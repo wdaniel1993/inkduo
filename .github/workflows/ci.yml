@@ -82,14 +82,14 @@ jobs:
           else
             gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/test-build" -f sha="$COMMIT" >/dev/null
           fi
-          if gh release view test-build >/dev/null 2>&1; then
-            gh release edit test-build --title "Test build" --prerelease --latest=false --notes-file notes.md
+          if gh release view test-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit test-build -R "$GITHUB_REPOSITORY" --title "Test build" --prerelease --latest=false --notes-file notes.md
           else
-            gh release create test-build --title "Test build" --prerelease --latest=false --notes-file notes.md
+            gh release create test-build -R "$GITHUB_REPOSITORY" --title "Test build" --prerelease --latest=false --notes-file notes.md
           fi
-          gh release upload test-build "dist/$FILE" --clobber
-          for old in $(gh release view test-build --json assets --jq '.assets[].name'); do
-            if [ "$old" != "$FILE" ]; then gh release delete-asset test-build "$old" -y; fi
+          gh release upload test-build "dist/$FILE" -R "$GITHUB_REPOSITORY" --clobber
+          for old in $(gh release view test-build -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'); do
+            if [ "$old" != "$FILE" ]; then gh release delete-asset test-build "$old" -R "$GITHUB_REPOSITORY" -y; fi
           done
-          gh release view test-build --json name,tagName,isPrerelease,assets \
+          gh release view test-build -R "$GITHUB_REPOSITORY" --json name,tagName,isPrerelease,assets \
             --jq '{name, tagName, isPrerelease, assets: [.assets[].name]}'
