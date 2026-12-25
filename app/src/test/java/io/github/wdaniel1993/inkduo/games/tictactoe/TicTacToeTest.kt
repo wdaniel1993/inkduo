@@ -92,4 +92,25 @@ class TicTacToeTest {
         val decoded = TicTacToeCodec.decode(parseJson(TicTacToeCodec.encode(state).stringify()))
         assertEquals(state, decoded)
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playRejectsACellThatIsOffTheBoard() {
+        TicTacToe.play(start, Cell(0, 3))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playRejectsAMoveAfterTheGameIsOver() {
+        var s = play(start, 0, 0)
+        s = play(s, 1, 0)
+        s = play(s, 0, 1)
+        s = play(s, 1, 1)
+        s = play(s, 0, 2)
+        TicTacToe.play(s, Cell(2, 2))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun theCodecRefusesAShortBoard() {
+        val broken = start.copy(cells = List(8) { null })
+        TicTacToeCodec.decode(parseJson(TicTacToeCodec.encode(broken).stringify()))
+    }
 }

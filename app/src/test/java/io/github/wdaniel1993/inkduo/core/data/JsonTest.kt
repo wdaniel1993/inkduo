@@ -69,4 +69,47 @@ class JsonTest {
         val decoded = stroke.toJson().also { assertNotNull(it) }.toStroke()
         assertEquals(stroke.points, decoded.points)
     }
+
+    @Test
+    fun aFloatDerivedDoubleRoundTripsExactly() {
+        val value = 0.1f.toDouble()
+        assertEquals(Json.Num(value), parseJson(Json.Num(value).stringify()))
+    }
+
+    @Test
+    fun escapesAndControlCharactersSurvive() {
+        val tree = obj("s" to Json.Str("line\nbreak\ttab \"quote\" slash \\ \u0001"))
+        assertEquals(tree, parseJson(tree.stringify()))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aTruncatedDocumentIsRefused() {
+        parseJson("{\"a\":")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aTruncatedEscapeIsRefused() {
+        parseJson("\"abc\\")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aNumberOutOfRangeIsRefused() {
+        parseJson("[1e999]")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aForeignGalleryVersionIsRefused() {
+        decodeGallery(parseJson("{\"version\":2,\"pictures\":[]}"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aForeignSessionVersionIsRefused() {
+        parseJson("{\"version\":2,\"game\":\"x\",\"state\":{},\"ink\":[]}").toSession()
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aPictureWithAZeroCanvasIsRefused() {
+        val json = encodeGallery(listOf(GalleryPicture(1L, "squiggle", "x", 1L, 0f, 10f, emptyList())))
+        decodeGallery(parseJson(json.stringify()))
+    }
 }

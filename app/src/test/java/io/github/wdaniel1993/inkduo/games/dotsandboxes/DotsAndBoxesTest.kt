@@ -117,4 +117,37 @@ class DotsAndBoxesTest {
         val decoded = DotsAndBoxesCodec.decode(parseJson(DotsAndBoxesCodec.encode(s).stringify()))
         assertEquals(s, decoded)
     }
+
+    @Test
+    fun theQuickBoardHasNineBoxesAndTheyAllGetClaimed() {
+        val n = DotsAndBoxes.QUICK_DOTS
+        var s = DotsAndBoxes.start(GameOptions(board, mapOf("size" to n.toString())))
+        assertEquals(9, s.owners.size)
+        for (r in 0 until n) for (c in 0 until n - 1) s = draw(s, r * n + c, r * n + c + 1)
+        for (r in 0 until n - 1) for (c in 0 until n) s = draw(s, r * n + c, (r + 1) * n + c)
+        val outcome = DotsAndBoxes.outcome(s) as Outcome.Scored
+        assertEquals(9, outcome.scores.sum())
+        assertEquals(25, DotsAndBoxes.start(GameOptions(board)).owners.size)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playRejectsAnEdgeOffTheBoard() {
+        DotsAndBoxes.play(start, Edge(horizontal = true, row = 0, col = 5))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playRejectsAMoveAfterTheGameIsOver() {
+        var s = quick
+        s = draw(s, 0, 1)
+        s = draw(s, 1, 3)
+        s = draw(s, 2, 3)
+        s = draw(s, 0, 2)
+        DotsAndBoxes.play(s, Edge(horizontal = true, row = 0, col = 0))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun theCodecRefusesEdgesThatDoNotFitTheBoard() {
+        val broken = start.copy(horizontal = start.horizontal.drop(1))
+        DotsAndBoxesCodec.decode(parseJson(DotsAndBoxesCodec.encode(broken).stringify()))
+    }
 }

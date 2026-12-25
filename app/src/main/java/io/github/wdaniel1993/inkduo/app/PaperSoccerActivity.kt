@@ -24,7 +24,9 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
     private val soccerPainter = PaperSoccerPainter()
     override val painter: BoardPainter<PaperSoccerState> get() = soccerPainter
 
-    override fun newState(area: Area): PaperSoccerState = PaperSoccer.start(GameOptions(area))
+    /** A pitch of exactly 8 : 10 squares, so the point spacing is the same on both axes. */
+    override fun newState(area: Area): PaperSoccerState =
+        PaperSoccer.start(GameOptions(Ui.fitAspect(area, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS)))
 
     override fun turn(state: PaperSoccerState): Int = state.turn
 

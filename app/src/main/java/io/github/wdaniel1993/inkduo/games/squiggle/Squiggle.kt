@@ -14,7 +14,7 @@ import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import kotlin.math.sqrt
 
-enum class SquigglePhase { SQUIGGLE, ADD, DONE }
+enum class SquigglePhase { SQUIGGLE, HANDOVER, ADD, DONE }
 
 data class SquigglePicture(val squiggle: Stroke, val additions: List<Stroke>, val title: String)
 
@@ -49,7 +49,14 @@ object Squiggle {
     fun addSquiggle(state: SquiggleState, stroke: Stroke): MoveResult<SquiggleState> {
         if (state.phase != SquigglePhase.SQUIGGLE) return MoveResult.Rejected("It is not time for a new squiggle")
         if (length(stroke) < minLength(state.area)) return MoveResult.Rejected("Go a bit wilder")
-        return MoveResult.Accepted(state.copy(squiggle = stroke, additions = emptyList(), phase = SquigglePhase.ADD))
+        // The first pen lift ends the turn: the tablet is passed before the partner adds anything.
+        return MoveResult.Accepted(state.copy(squiggle = stroke, additions = emptyList(), phase = SquigglePhase.HANDOVER))
+    }
+
+    /** The partner tapped Ready on the handover screen. */
+    fun ready(state: SquiggleState): SquiggleState {
+        require(state.phase == SquigglePhase.HANDOVER) { "nothing to hand over" }
+        return state.copy(phase = SquigglePhase.ADD)
     }
 
     /** The partner's ink: as many strokes as they like until they are happy. */
@@ -103,7 +110,7 @@ object SquiggleCodec : StateCodec<SquiggleState> {
     override fun decode(json: Json): SquiggleState {
         val o = json as Json.Obj
         val squiggle = o.fields.getValue("squiggle").takeIf { it != Json.Null }?.toStroke()
-        return SquiggleState(
+        val state = SquiggleState(
             area = o.obj("area").toArea(),
             round = o.int("round"),
             phase = SquigglePhase.valueOf(o.str("phase")),
@@ -118,5 +125,10 @@ object SquiggleCodec : StateCodec<SquiggleState> {
                 )
             },
         )
+        require(state.round in 0..1) { "round out of range: ${state.round}" }
+        require(state.phase != SquigglePhase.ADD && state.phase != SquigglePhase.HANDOVER || state.squiggle != null) {
+            "a picture in progress needs its squiggle"
+        }
+        return state
     }
 }

@@ -28,8 +28,8 @@ import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterState
 
 /**
  * Spec 4.3: A draws the head, B the body, A the legs; after every part everything except a strip
- * at the fold is hidden (masking), and the next round starts with B. At the end a full reveal and
- * a name; each monster goes to the gallery.
+ * at the fold is hidden, and the next round starts with B. At the end a full reveal and a name.
+ * The flow state (phases, masking, handovers) is saved, so a restart restores the same moment.
  */
 class MonsterActivity : Activity() {
 
@@ -139,20 +139,19 @@ class MonsterActivity : Activity() {
                 // While masked, everything already on the page is clipped to the fold strip; the
                 // part being drawn now stays visible.
                 board.visibleFrom = if (s.masked) board.strokeCount else 0
+                board.liveStyle = styleFor(s.drawer)
                 status.text = getString(R.string.monster_status_draw, Ui.playerName(this, s.drawer), partLabel(s.part))
                 done.text = getString(R.string.button_done)
                 done.visibility = View.VISIBLE
                 pen.setPaused(false)
-                pen.requestRedraw(full = true)
             }
             MonsterPhase.HANDOVER -> {
                 pen.setMasked(true)
                 board.visibleFrom = board.strokeCount
-                done.visibility = View.GONE
                 status.text = ""
+                done.visibility = View.GONE
                 handover.show(getString(R.string.handover_part, Ui.playerName(this, s.drawer), partLabel(s.part)))
                 pen.setPaused(true)
-                pen.requestRedraw(full = true)
             }
             MonsterPhase.REVEAL -> {
                 pen.setMasked(false)
@@ -160,8 +159,8 @@ class MonsterActivity : Activity() {
                 status.text = getString(R.string.monster_status_reveal)
                 done.text = getString(R.string.button_name)
                 done.visibility = View.VISIBLE
-                pen.setPaused(false)
-                pen.requestRedraw(full = true)
+                // Naming only: the pen stays off so no stroke sneaks onto a finished monster.
+                pen.setPaused(true)
             }
             MonsterPhase.DONE -> {
                 finished.visibility = View.VISIBLE
@@ -170,6 +169,7 @@ class MonsterActivity : Activity() {
                 pen.setPaused(true)
             }
         }
+        pen.requestRedraw(full = true)
     }
 
     private fun partLabel(part: MonsterPart): String = when (part) {
@@ -226,22 +226,15 @@ class MonsterActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.monster_name_prompt)
             .setView(input)
+            .setCancelable(false)
             .setPositiveButton(R.string.button_ok) { _, _ ->
                 val named = FoldedMonster.name(s, input.text.toString().ifBlank { getString(R.string.monster_unnamed) })
-                store.addPicture(toGallery(System.currentTimeMillis(), named.creatures.last()))
+                store.addPicture(toGallery(store.nextPictureId(), named.creatures.last()))
                 state = named
                 save()
-                if (named.phase == MonsterPhase.DONE) {
-                    applyPhase()
-                } else {
-                    // A second monster: fresh page, and B starts (spec 4.3).
-                    rebuildInk()
-                    handover.show(getString(R.string.handover_part, Ui.playerName(this, named.drawer), partLabel(named.part)))
-                    pen.setPaused(true)
-                    status.text = ""
-                    done.visibility = View.GONE
-                    pen.requestRedraw(full = true)
-                }
+                rebuildInk()
+                // A second monster comes back as HANDOVER (B starts), the end as DONE.
+                applyPhase()
             }
             .setNegativeButton(R.string.button_cancel, null)
             .show()
@@ -250,8 +243,10 @@ class MonsterActivity : Activity() {
     private fun onReady() {
         handover.hide()
         val s = state ?: return
-        state = if (s.phase == MonsterPhase.HANDOVER) FoldedMonster.handOver(s) else s
-        save()
+        if (s.phase == MonsterPhase.HANDOVER) {
+            state = FoldedMonster.handOver(s)
+            save()
+        }
         applyPhase()
     }
 

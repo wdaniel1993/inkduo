@@ -128,4 +128,47 @@ class PaperSoccerTest {
         val decoded = PaperSoccerCodec.decode(parseJson(PaperSoccerCodec.encode(state).stringify()))
         assertEquals(state, decoded)
     }
+
+    @Test
+    fun aChainOfBouncesKeepsTheSamePlayerMoving() {
+        // Two points ahead each already have a line, so two moves in a row bounce.
+        val first = start.index(4, 4)
+        val second = start.index(5, 5)
+        val state = start.copy(
+            used = listOf(
+                PaperSoccerState.key(first, start.index(4, 3)),
+                PaperSoccerState.key(second, start.index(5, 6)),
+            ),
+        )
+        val one = move(state, 4, 4)
+        assertEquals(first, one.ball)
+        assertEquals("first bounce: same player", 0, one.turn)
+        val two = move(one, 5, 5)
+        assertEquals(second, two.ball)
+        assertEquals("second bounce: still the same player", 0, two.turn)
+        val three = move(two, 5, 4)
+        assertEquals("a free point passes the turn", 1, three.turn)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playRejectsAJumpThatIsNotANeighbour() {
+        PaperSoccer.play(start, SoccerMove(centre, start.index(2, 5)))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playRejectsABorderMove() {
+        val onBorder = start.index(0, 3)
+        PaperSoccer.play(start.copy(ball = onBorder), SoccerMove(onBorder, start.index(0, 2)))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playRejectsAMoveAfterTheGoal() {
+        val scored = move(start.copy(ball = start.index(4, 1)), 4, 0)
+        PaperSoccer.play(scored, SoccerMove(scored.ball, start.index(4, 1)))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun theCodecRefusesABallOffThePitch() {
+        PaperSoccerCodec.decode(parseJson(PaperSoccerCodec.encode(start.copy(ball = 99)).stringify()))
+    }
 }

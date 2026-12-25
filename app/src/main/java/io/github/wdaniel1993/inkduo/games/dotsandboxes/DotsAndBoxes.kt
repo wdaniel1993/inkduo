@@ -114,6 +114,13 @@ object DotsAndBoxes : Game<DotsAndBoxesState, Edge> {
     }
 
     override fun play(state: DotsAndBoxesState, move: Edge): DotsAndBoxesState {
+        require(outcome(state) == null) { "the game is over" }
+        require(move.row >= 0 && move.col >= 0) { "edge $move is off the board" }
+        if (move.horizontal) {
+            require(move.row < state.size && move.col < state.boxesPerSide) { "edge $move is off the board" }
+        } else {
+            require(move.row < state.boxesPerSide && move.col < state.size) { "edge $move is off the board" }
+        }
         require(!state.has(move)) { "edge $move is already drawn" }
         val horizontal = if (move.horizontal) {
             state.horizontal.toMutableList().also { it[state.hIndex(move.row, move.col)] = true }
@@ -170,7 +177,7 @@ object DotsAndBoxesCodec : StateCodec<DotsAndBoxesState> {
 
     override fun decode(json: Json): DotsAndBoxesState {
         val o = json as Json.Obj
-        return DotsAndBoxesState(
+        val state = DotsAndBoxesState(
             area = o.obj("area").toArea(),
             size = o.int("size"),
             horizontal = o.arr("horizontal").items.map { (it as Json.Bool).value },
@@ -178,5 +185,12 @@ object DotsAndBoxesCodec : StateCodec<DotsAndBoxesState> {
             owners = o.arr("owners").items.map { (it as? Json.Num)?.value?.toInt() },
             turn = o.int("turn"),
         )
+        require(state.size >= 2) { "a dots board needs at least two dots per side" }
+        require(state.horizontal.size == state.size * state.boxesPerSide) { "horizontal edges do not fit size ${state.size}" }
+        require(state.vertical.size == state.boxesPerSide * state.size) { "vertical edges do not fit size ${state.size}" }
+        require(state.owners.size == state.boxesPerSide * state.boxesPerSide) { "boxes do not fit size ${state.size}" }
+        require(state.owners.all { it == null || it == 0 || it == 1 }) { "a box belongs to player 0 or 1" }
+        require(state.turn in 0..1) { "turn out of range: ${state.turn}" }
+        return state
     }
 }

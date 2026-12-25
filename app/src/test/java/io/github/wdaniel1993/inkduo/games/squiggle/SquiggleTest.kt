@@ -18,6 +18,10 @@ class SquiggleTest {
     /** A squiggle of the given length, drawn horizontally. */
     private fun longEnough(length: Float) = line(10f, 10f, 10f + length, 10f)
 
+    /** An accepted squiggle plus the handover Ready tap. */
+    private fun handedOver(state: SquiggleState): SquiggleState =
+        Squiggle.ready((Squiggle.addSquiggle(state, longEnough(60f)) as MoveResult.Accepted).move)
+
     @Test
     fun aStartsWithTheSquiggleAndBAdds() {
         assertEquals(0, start.squigglePlayer)
@@ -34,17 +38,20 @@ class SquiggleTest {
     }
 
     @Test
-    fun theFirstStrokeEndsTheSquiggleTurn() {
+    fun theFirstStrokeEndsTheSquiggleTurnWithAHandover() {
         val afterSquiggle = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
-        assertEquals(SquigglePhase.ADD, afterSquiggle.phase)
+        assertEquals(SquigglePhase.HANDOVER, afterSquiggle.phase)
         assertTrue(afterSquiggle.additions.isEmpty())
-        // A second squiggle is not allowed once the partner adds.
+        // A second squiggle is not allowed once the turn is over.
         assertTrue(Squiggle.addSquiggle(afterSquiggle, longEnough(80f)) is MoveResult.Rejected)
+        val ready = Squiggle.ready(afterSquiggle)
+        assertEquals(SquigglePhase.ADD, ready.phase)
+        assertTrue(Squiggle.addSquiggle(ready, longEnough(80f)) is MoveResult.Rejected)
     }
 
     @Test
     fun thePartnerAddsManyStrokesThenTitlesThePicture() {
-        var s = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
+        var s = handedOver(start)
         s = Squiggle.add(s, line(0f, 0f, 5f, 5f))
         s = Squiggle.add(s, line(5f, 5f, 10f, 10f))
         assertEquals(2, s.additions.size)
@@ -56,26 +63,29 @@ class SquiggleTest {
 
     @Test
     fun theSecondPictureSwapsTheRolesAndThenTheGameIsDone() {
-        var s = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
-        s = Squiggle.finish(s, "first")
+        var s = Squiggle.finish(handedOver(start), "first")
         assertEquals(1, s.round)
         assertEquals(SquigglePhase.SQUIGGLE, s.phase)
         assertEquals("round 1: B draws the squiggle", 1, s.squigglePlayer)
         assertEquals(0, s.partner)
         assertNull(s.squiggle)
-        s = (Squiggle.addSquiggle(s, longEnough(60f)) as MoveResult.Accepted).move
-        s = Squiggle.finish(s, "second")
+        s = Squiggle.finish(handedOver(s), "second")
         assertEquals(SquigglePhase.DONE, s.phase)
         assertEquals(listOf("first", "second"), s.pictures.map { it.title })
     }
 
     @Test
     fun stateSurvivesTheCodec() {
-        var s = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
-        s = Squiggle.add(s, line(1f, 2f, 3f, 4f))
+        var s = Squiggle.add(handedOver(start), line(1f, 2f, 3f, 4f))
         s = Squiggle.finish(s, "cat")
         s = (Squiggle.addSquiggle(s, longEnough(70f)) as MoveResult.Accepted).move
         val decoded = SquiggleCodec.decode(parseJson(SquiggleCodec.encode(s).stringify()))
         assertEquals(s, decoded)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aPictureInProgressWithoutItsSquiggleIsNotDecoded() {
+        val broken = SquiggleState(board, round = 0, phase = SquigglePhase.ADD, squiggle = null)
+        SquiggleCodec.decode(parseJson(SquiggleCodec.encode(broken).stringify()))
     }
 }

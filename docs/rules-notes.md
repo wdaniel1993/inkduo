@@ -46,7 +46,8 @@ change them deliberately.
 - Tic Tac Toe, Dots and Boxes and Paper Soccer alternate turns on one screen with both players
   seated together; no handover screen.
 - Squiggle and Folded Monster show a full-page "Pass the tablet to …" screen (a white sheet, pen
-  paused) between turns.
+  paused) between turns, and the handover is part of the saved state (`HANDOVER` phase), so a
+  restart at that moment shows the sheet again instead of skipping to the next player.
 - The player to move is always written in the status line; A's ink is solid, B's is dashed.
 
 ## Storage

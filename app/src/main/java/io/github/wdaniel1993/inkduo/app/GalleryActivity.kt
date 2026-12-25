@@ -7,6 +7,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Toast
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Store
@@ -66,7 +67,8 @@ class PictureActivity : Activity() {
 
         val share = Ui.button(this, getString(R.string.button_share)) {
             val uri = PngExport.save(this, picture)
-            PngExport.share(this, uri)
+            if (uri != null) PngExport.share(this, uri)
+            else Toast.makeText(this, R.string.share_failed, Toast.LENGTH_SHORT).show()
         }
         column.addView(share, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         setContentView(column)

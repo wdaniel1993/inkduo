@@ -68,7 +68,8 @@ object FoldedMonster {
         require(state.phase == MonsterPhase.REVEAL) { "nothing to name" }
         val creatures = state.creatures + MonsterCreature(name.trim(), state.parts, state.firstDrawer)
         return if (state.round == 0) {
-            MonsterState(state.area, round = 1, phase = MonsterPhase.DRAWING, firstDrawer = 1, creatures = creatures)
+            // A second monster: B starts, and the tablet is passed to them first.
+            MonsterState(state.area, round = 1, phase = MonsterPhase.HANDOVER, firstDrawer = 1, creatures = creatures)
         } else {
             MonsterState(state.area, round = 1, phase = MonsterPhase.DONE, firstDrawer = 1, creatures = creatures)
         }
@@ -95,7 +96,7 @@ object FoldedMonsterCodec : StateCodec<MonsterState> {
 
     override fun decode(json: Json): MonsterState {
         val o = json as Json.Obj
-        return MonsterState(
+        val state = MonsterState(
             area = o.obj("area").toArea(),
             round = o.int("round"),
             phase = MonsterPhase.valueOf(o.str("phase")),
@@ -110,5 +111,9 @@ object FoldedMonsterCodec : StateCodec<MonsterState> {
                 )
             },
         )
+        require(state.round in 0..1) { "round out of range: ${state.round}" }
+        require(state.firstDrawer in 0..1) { "firstDrawer out of range: ${state.firstDrawer}" }
+        require(state.parts.size <= MonsterPart.entries.size) { "too many parts: ${state.parts.size}" }
+        return state
     }
 }

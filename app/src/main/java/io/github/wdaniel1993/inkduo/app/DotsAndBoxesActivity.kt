@@ -23,8 +23,12 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
     private val dots: Int
         get() = if (intent.getBooleanExtra(EXTRA_QUICK, false)) DotsAndBoxes.QUICK_DOTS else DotsAndBoxes.DOTS
 
+    /** A square board, so the horizontal and vertical dot spacing (and the snap tolerance) match. */
     override fun newState(area: Area): DotsAndBoxesState =
-        DotsAndBoxes.start(GameOptions(area, mapOf("size" to dots.toString())))
+        DotsAndBoxes.start(GameOptions(Ui.fitAspect(area, 1f), mapOf("size" to dots.toString())))
+
+    /** The 6 x 6 and the quick 4 x 4 board share one session file; a board of another size is not ours. */
+    override fun validRestored(state: DotsAndBoxesState): Boolean = state.size == dots
 
     override fun turn(state: DotsAndBoxesState): Int = state.turn
 

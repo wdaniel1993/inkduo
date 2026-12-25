@@ -121,7 +121,11 @@ object PaperSoccer : Game<PaperSoccerState, SoccerMove> {
     }
 
     override fun play(state: PaperSoccerState, move: SoccerMove): PaperSoccerState {
+        require(outcome(state) == null) { "the game is over" }
         require(move.from == state.ball) { "the move has to start at the ball" }
+        require(move.to in 0 until state.pointCount) { "point ${move.to} is off the pitch" }
+        require(move.to in neighbours(state, state.ball)) { "point ${move.to} is not a neighbour of the ball" }
+        require(!(state.isBorder(move.from) && state.isBorder(move.to))) { "no moves along the border" }
         val key = PaperSoccerState.key(move.from, move.to)
         require(!state.used.contains(key)) { "that line is already used" }
         // A bounce is decided by the board as it was before the new line; the outline counts as lines.
@@ -186,7 +190,7 @@ object PaperSoccerCodec : StateCodec<PaperSoccerState> {
 
     override fun decode(json: Json): PaperSoccerState {
         val o = json as Json.Obj
-        return PaperSoccerState(
+        val state = PaperSoccerState(
             area = o.obj("area").toArea(),
             cols = o.int("cols"),
             rows = o.int("rows"),
@@ -194,5 +198,15 @@ object PaperSoccerCodec : StateCodec<PaperSoccerState> {
             used = o.arr("used").ints(),
             turn = o.int("turn"),
         )
+        require(state.cols >= PaperSoccerState.GOAL_WIDTH + 2 && state.rows >= 2) { "pitch too small: ${state.cols} x ${state.rows}" }
+        require(state.cols % 2 == 0 && state.rows % 2 == 0) { "pitch sides must be even: ${state.cols} x ${state.rows}" }
+        require(state.pointCount < PaperSoccerState.KEY_STRIDE) { "too many points for the edge key" }
+        require(state.ball in 0 until state.pointCount) { "ball point out of range: ${state.ball}" }
+        require(state.used.all { it >= 0 && it / PaperSoccerState.KEY_STRIDE < state.pointCount &&
+            it % PaperSoccerState.KEY_STRIDE < state.pointCount && it / PaperSoccerState.KEY_STRIDE < it % PaperSoccerState.KEY_STRIDE }) {
+            "a drawn line key does not fit the pitch"
+        }
+        require(state.turn in 0..1) { "turn out of range: ${state.turn}" }
+        return state
     }
 }

@@ -15,6 +15,7 @@ class FoldedMonsterTest {
     private val start = FoldedMonster.start(board)
     private val part = listOf(line(0f, 0f, 10f, 10f))
 
+    /** Commits [parts] parts, tapping Ready on every handover in between. */
     private fun drawnThrough(state: MonsterState, parts: Int): MonsterState {
         var s = state
         repeat(parts) {
@@ -52,25 +53,38 @@ class FoldedMonsterTest {
     }
 
     @Test
-    fun theNextRoundStartsWithB() {
-        val revealed = drawnThrough(start, 3)
-        val round2 = FoldedMonster.name(revealed, "  Grumblebum ")
-        assertEquals(1, round2.round)
-        assertEquals("B starts the second monster", 1, round2.firstDrawer)
-        assertEquals("B draws the head", 1, round2.drawer)
-        assertEquals(MonsterPhase.DRAWING, round2.phase)
-        assertTrue(round2.parts.isEmpty())
-        assertFalse(round2.masked)
-        assertEquals(listOf("Grumblebum"), round2.creatures.map { it.name })
+    fun theNextRoundStartsWithBAfterAHandover() {
+        val named = FoldedMonster.name(drawnThrough(start, 3), "  Grumblebum ")
+        assertEquals(1, named.round)
+        assertEquals(MonsterPhase.HANDOVER, named.phase)
+        assertEquals("the tablet is passed to B before the second monster", 1, named.firstDrawer)
+        assertEquals("B draws the head", 1, named.drawer)
+        assertTrue(named.masked)
+        assertTrue(named.parts.isEmpty())
+        assertEquals(listOf("Grumblebum"), named.creatures.map { it.name })
+        val ready = FoldedMonster.handOver(named)
+        assertEquals(MonsterPhase.DRAWING, ready.phase)
+        assertFalse(ready.masked)
+        assertEquals(1, ready.drawer)
+    }
+
+    @Test
+    fun theSecondRoundAlternatesBThenAThenB() {
+        val round2 = FoldedMonster.handOver(FoldedMonster.name(drawnThrough(start, 3), "first"))
+        assertEquals("B: head", 1, round2.drawer)
+        val afterHead = FoldedMonster.handOver(FoldedMonster.commitPart(round2, part))
+        assertEquals("A: body", 0, afterHead.drawer)
+        val afterBody = FoldedMonster.handOver(FoldedMonster.commitPart(afterHead, part))
+        assertEquals("B: legs", 1, afterBody.drawer)
+        assertEquals(MonsterPhase.REVEAL, FoldedMonster.commitPart(afterBody, part).phase)
     }
 
     @Test
     fun bothRoundsEndTheGame() {
-        val first = FoldedMonster.name(drawnThrough(start, 3), "first")
-        val second = FoldedMonster.name(drawnThrough(first, 3), "second")
-        assertEquals(MonsterPhase.DONE, second.phase)
-        assertEquals(listOf("first", "second"), second.creatures.map { it.name })
-        assertEquals("round 2 parts belong to B, A, B", listOf(1, 0, 1), second.creatures[1].parts.indices.map { (second.creatures[1].firstDrawer + it) % 2 })
+        val firstNamed = FoldedMonster.name(drawnThrough(start, 3), "first")
+        val secondNamed = FoldedMonster.name(drawnThrough(FoldedMonster.handOver(firstNamed), 3), "second")
+        assertEquals(MonsterPhase.DONE, secondNamed.phase)
+        assertEquals(listOf("first", "second"), secondNamed.creatures.map { it.name })
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -78,10 +92,22 @@ class FoldedMonsterTest {
         FoldedMonster.commitPart(start, emptyList())
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun readyIsOnlyAcceptedAfterAPartWasCommitted() {
+        FoldedMonster.handOver(start)
+    }
+
     @Test
     fun stateSurvivesTheCodec() {
         val state = FoldedMonster.name(drawnThrough(start, 3), "blob")
         val decoded = FoldedMonsterCodec.decode(parseJson(FoldedMonsterCodec.encode(state).stringify()))
         assertEquals(state, decoded)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun tooManyPartsAreRefusedByTheCodec() {
+        var s = drawnThrough(start, 3)
+        val broken = s.copy(parts = s.parts + listOf(part))
+        FoldedMonsterCodec.decode(parseJson(FoldedMonsterCodec.encode(broken).stringify()))
     }
 }

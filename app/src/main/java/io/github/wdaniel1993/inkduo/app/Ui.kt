@@ -6,6 +6,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.game.Area
 
 /** Shared view helpers: one look across the app, and controls above the 12 mm touch floor. */
 object Ui {
@@ -17,6 +18,18 @@ object Ui {
 
     fun playerName(context: Context, player: Int): String =
         context.getString(if (player == 0) R.string.player_a else R.string.player_b)
+
+    /**
+     * The largest rectangle of the given width/height aspect, centred in [area]. The grid games
+     * use it so the dot or point spacing is the same on both axes (one snap tolerance fits both).
+     */
+    fun fitAspect(area: Area, aspect: Float): Area {
+        val width = minOf(area.width, area.height * aspect)
+        val height = width / aspect
+        val left = area.left + (area.width - width) / 2f
+        val top = area.top + (area.height - height) / 2f
+        return Area(left, top, left + width, top + height)
+    }
 
     fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label

@@ -54,6 +54,8 @@ object TicTacToe : Game<TicTacToeState, Cell> {
     }
 
     override fun play(state: TicTacToeState, move: Cell): TicTacToeState {
+        require(outcome(state) == null) { "the game is over" }
+        require(move.row in 0..2 && move.col in 0..2) { "cell ${move.row},${move.col} is off the board" }
         require(state.cells[move.index] == null) { "cell ${move.index} is taken" }
         val cells = state.cells.toMutableList()
         cells[move.index] = state.turn
@@ -86,11 +88,16 @@ object TicTacToeCodec : StateCodec<TicTacToeState> {
 
     override fun decode(json: Json): TicTacToeState {
         val o = json as Json.Obj
-        return TicTacToeState(
+        val state = TicTacToeState(
             area = o.obj("area").toArea(),
             cells = o.arr("cells").items.map { cell -> (cell as? Json.Num)?.value?.toInt() },
             turn = o.int("turn"),
             starter = o.int("starter"),
         )
+        require(state.cells.size == 9) { "a 3 x 3 board needs 9 cells, got ${state.cells.size}" }
+        require(state.cells.all { it == null || it == 0 || it == 1 }) { "a cell belongs to player 0 or 1" }
+        require(state.turn in 0..1) { "turn out of range: ${state.turn}" }
+        require(state.starter in 0..1) { "starter out of range: ${state.starter}" }
+        return state
     }
 }

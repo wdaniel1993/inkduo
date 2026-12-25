@@ -18,14 +18,17 @@ import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
 import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec
 import io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase
 import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleState
 
 /**
- * Spec 4.1: A draws one squiggle, B adds to it until happy, gives it a title; then the roles
- * swap. After two pictures both are shown side by side. Each finished picture goes to the gallery.
+ * Spec 4.1: A draws one squiggle, the tablet is passed, B adds to it until happy and gives it a
+ * title; then the roles swap. After two pictures both are shown side by side.
+ * Every phase is part of the saved state, so a restart also restores a pending handover.
  */
 class SquiggleActivity : Activity() {
 
@@ -77,10 +80,7 @@ class SquiggleActivity : Activity() {
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
         val redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
-        column.addView(
-            Ui.buttonRow(this, done, redraw),
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
-        )
+        column.addView(Ui.buttonRow(this, done, redraw), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         handover = HandoverView(this)
@@ -113,12 +113,12 @@ class SquiggleActivity : Activity() {
         showPhase()
     }
 
-    /** Draw the current picture's ink again, with the squiggle in the heavier line (spec 4.1). */
+    /** Draw the current picture's ink: the squiggle in the heavier line (spec 4.1), additions normally. */
     private fun rebuildInk() {
         val s = state ?: return
         board.clearStrokes()
         val squiggle = s.squiggle
-        if (s.phase == SquigglePhase.ADD && squiggle != null) {
+        if (squiggle != null && (s.phase == SquigglePhase.HANDOVER || s.phase == SquigglePhase.ADD)) {
             board.add(DrawnStroke(InkStyle.HEAVY, squiggle))
             for (addition in s.additions) board.add(DrawnStroke(InkStyle.SOLID, addition))
         }
@@ -131,26 +131,33 @@ class SquiggleActivity : Activity() {
         when (s.phase) {
             SquigglePhase.SQUIGGLE -> {
                 status.text = getString(R.string.squiggle_status_squiggle, Ui.playerName(this, s.squigglePlayer))
+                board.liveStyle = InkStyle.HEAVY
                 done.visibility = View.GONE
                 pen.setPaused(false)
             }
+            SquigglePhase.HANDOVER -> {
+                status.text = ""
+                done.visibility = View.GONE
+                handover.show(getString(R.string.handover_add, Ui.playerName(this, s.partner)))
+                pen.setPaused(true)
+            }
             SquigglePhase.ADD -> {
                 status.text = getString(R.string.squiggle_status_add, Ui.playerName(this, s.partner))
+                board.liveStyle = InkStyle.SOLID
                 done.visibility = View.VISIBLE
                 pen.setPaused(false)
             }
             SquigglePhase.DONE -> {
-                pairView.pictures = s.pictures.mapIndexed { index, picture -> toGallery(0L, picture.title, picture.squiggle, picture.additions) }
+                pairView.pictures = s.pictures.map { picture -> toGallery(0L, picture.title, picture.squiggle, picture.additions) }
                 pairView.invalidate()
                 finished.visibility = View.VISIBLE
-                handover.hide()
                 pen.setPaused(true)
             }
         }
         pen.requestRedraw(full = true)
     }
 
-    private fun toGallery(id: Long, title: String, squiggle: io.github.wdaniel1993.inkduo.core.ink.Stroke, additions: List<io.github.wdaniel1993.inkduo.core.ink.Stroke>): GalleryPicture {
+    private fun toGallery(id: Long, title: String, squiggle: Stroke, additions: List<Stroke>): GalleryPicture {
         val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
         val layers = buildList {
             add(DrawnStroke(InkStyle.HEAVY, squiggle))
@@ -159,22 +166,19 @@ class SquiggleActivity : Activity() {
         return GalleryPicture(id, SquiggleCodec.gameId, title, System.currentTimeMillis(), area.width, area.height, layers)
     }
 
-    private fun onStroke(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke) {
+    private fun onStroke(stroke: Stroke) {
         val s = state ?: return
         when (s.phase) {
             SquigglePhase.SQUIGGLE -> {
                 when (val result = Squiggle.addSquiggle(s, stroke)) {
-                    is io.github.wdaniel1993.inkduo.core.game.MoveResult.Accepted -> {
+                    is MoveResult.Accepted -> {
                         state = result.move
                         board.add(DrawnStroke(InkStyle.HEAVY, stroke))
                         save()
-                        // A's turn ends at the first pen lift: hand the tablet over.
-                        handover.show(getString(R.string.handover_add, Ui.playerName(this, state!!.partner)))
-                        pen.setPaused(true)
-                        pen.requestRedraw(full = true)
-                        status.text = getString(R.string.squiggle_status_squiggle, Ui.playerName(this, state!!.squigglePlayer))
+                        // The first pen lift ends the turn: the handover sheet asks for the partner.
+                        showPhase()
                     }
-                    is io.github.wdaniel1993.inkduo.core.game.MoveResult.Rejected -> {
+                    is MoveResult.Rejected -> {
                         status.text = result.message
                         pen.requestRedraw(full = true)
                     }
@@ -186,34 +190,41 @@ class SquiggleActivity : Activity() {
                 save()
                 pen.requestRedraw(full = false)
             }
-            SquigglePhase.DONE -> pen.requestRedraw(full = false)
+            SquigglePhase.HANDOVER, SquigglePhase.DONE -> pen.requestRedraw(full = false)
         }
     }
 
     private fun onReady() {
+        val s = state ?: return
+        if (s.phase != SquigglePhase.HANDOVER) return
         handover.hide()
-        pen.setPaused(false)
+        state = Squiggle.ready(s)
+        save()
         showPhase()
     }
 
     private fun onDone() {
         val s = state ?: return
         if (s.phase != SquigglePhase.ADD) return
+        // The dialog covers the board: the pen must not draw behind it.
+        pen.setPaused(true)
         val input = EditText(this)
         AlertDialog.Builder(this)
             .setTitle(R.string.squiggle_title_prompt)
             .setView(input)
-            .setPositiveButton(R.string.button_ok) { _, _ -> finishPicture(input.text.toString().ifBlank { getString(R.string.squiggle_untitled) }) }
-            .setNegativeButton(R.string.button_cancel, null)
+            .setCancelable(false)
+            .setPositiveButton(R.string.button_ok) { _, _ ->
+                finishPicture(input.text.toString().ifBlank { getString(R.string.squiggle_untitled) })
+            }
+            .setNegativeButton(R.string.button_cancel) { _, _ -> pen.setPaused(false) }
             .show()
     }
 
     private fun finishPicture(title: String) {
         val s = state ?: return
         val next = Squiggle.finish(s, title)
-        // Save the finished picture to the gallery (the title is already trimmed by the rules).
         val picture = next.pictures.last()
-        store.addPicture(toGallery(System.currentTimeMillis(), picture.title, picture.squiggle, picture.additions))
+        store.addPicture(toGallery(store.nextPictureId(), picture.title, picture.squiggle, picture.additions))
         state = next
         save()
         rebuildInk()

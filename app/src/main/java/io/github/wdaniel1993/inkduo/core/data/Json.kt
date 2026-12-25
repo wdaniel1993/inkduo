@@ -56,11 +56,11 @@ private fun writeJson(out: StringBuilder, json: Json) {
     }
 }
 
-/** Keeps coordinates short: an integral double prints as an integer, a float as its float text. */
-private fun numString(value: Double): String = when {
-    value == value.toLong().toDouble() && abs(value) < 1e15 -> value.toLong().toString()
-    value.toFloat().toDouble() == value -> value.toFloat().toString()
-    else -> value.toString()
+/** Integral doubles print as integers; every other number prints its exact (shortest) double text. */
+private fun numString(value: Double): String {
+    require(value.isFinite()) { "JSON cannot carry $value" }
+    if (value == value.toLong().toDouble() && abs(value) < 1e15) return value.toLong().toString()
+    return value.toString()
 }
 
 private fun writeString(out: StringBuilder, text: String) {
@@ -121,6 +121,7 @@ private class JsonParser(private val text: String) {
         at++
         val fields = LinkedHashMap<String, Json>()
         skipWhitespace()
+        require(at < text.length) { "unterminated object" }
         if (text[at] == '}') {
             at++
             return Json.Obj(fields)
@@ -129,10 +130,12 @@ private class JsonParser(private val text: String) {
             skipWhitespace()
             val key = string()
             skipWhitespace()
+            require(at < text.length) { "expected ':' at $at" }
             require(text[at] == ':') { "expected ':' at $at" }
             at++
             fields[key] = value()
             skipWhitespace()
+            require(at < text.length) { "unterminated object" }
             when (text[at]) {
                 ',' -> at++
                 '}' -> {
@@ -148,6 +151,7 @@ private class JsonParser(private val text: String) {
         at++
         val items = ArrayList<Json>()
         skipWhitespace()
+        require(at < text.length) { "unterminated array" }
         if (text[at] == ']') {
             at++
             return Json.Arr(items)
@@ -155,6 +159,7 @@ private class JsonParser(private val text: String) {
         while (true) {
             items.add(value())
             skipWhitespace()
+            require(at < text.length) { "unterminated array" }
             when (text[at]) {
                 ',' -> at++
                 ']' -> {
@@ -167,7 +172,7 @@ private class JsonParser(private val text: String) {
     }
 
     private fun string(): String {
-        require(text[at] == '"') { "expected a string at $at" }
+        require(at < text.length && text[at] == '"') { "expected a string at $at" }
         at++
         val out = StringBuilder()
         while (true) {
@@ -176,6 +181,7 @@ private class JsonParser(private val text: String) {
             when (ch) {
                 '"' -> return out.toString()
                 '\\' -> {
+                    require(at < text.length) { "unterminated escape" }
                     val esc = text[at++]
                     when (esc) {
                         '"' -> out.append('"')
@@ -187,6 +193,7 @@ private class JsonParser(private val text: String) {
                         'r' -> out.append('\r')
                         't' -> out.append('\t')
                         'u' -> {
+                            require(at + 4 <= text.length) { "short unicode escape at $at" }
                             out.append(text.substring(at, at + 4).toInt(16).toChar())
                             at += 4
                         }
@@ -202,7 +209,9 @@ private class JsonParser(private val text: String) {
         val start = at
         if (text[at] == '-') at++
         while (at < text.length && (text[at].isDigit() || text[at] in ".eE+-")) at++
-        return text.substring(start, at).toDouble()
+        val value = text.substring(start, at).toDouble()
+        require(value.isFinite()) { "number out of range at $start" }
+        return value
     }
 
     private fun expect(word: String) {

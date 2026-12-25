@@ -91,7 +91,7 @@ fun GalleryPicture.toJson(): Json = obj(
 
 fun Json.toGalleryPicture(): GalleryPicture {
     val o = this as Json.Obj
-    return GalleryPicture(
+    val picture = GalleryPicture(
         id = o.long("id"),
         game = o.str("game"),
         title = o.str("title"),
@@ -100,6 +100,10 @@ fun Json.toGalleryPicture(): GalleryPicture {
         height = o.float("height"),
         layers = o.arr("layers").toDrawnStrokes(),
     )
+    require(picture.width > 0f && picture.height > 0f && picture.width.isFinite() && picture.height.isFinite()) {
+        "a picture needs a positive canvas size"
+    }
+    return picture
 }
 
 fun encodeGallery(pictures: List<GalleryPicture>): Json = obj(

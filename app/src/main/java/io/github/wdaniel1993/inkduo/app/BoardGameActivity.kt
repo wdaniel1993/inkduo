@@ -48,6 +48,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
     /** A fresh game after a result; Tic Tac Toe flips the starting player. */
     protected open fun rematch(state: S): S = newState(area())
 
+    /** Whether a restored session really belongs to the board this screen was opened with. */
+    protected open fun validRestored(state: S): Boolean = true
+
     /** Extra game-specific buttons for the bottom row. */
     protected open fun extraButtons(row: LinearLayout) {}
 
@@ -109,7 +112,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
     private fun begin() {
         if (state != null || board.width == 0 || board.height == 0) return
         val session = store.loadSession(gameId)?.takeIf { it.game == gameId }
-        val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }
+        val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }?.takeIf { validRestored(it) }
         if (session != null && restored != null) {
             board.clearStrokes()
             for (ink in session.ink) board.add(ink)
@@ -127,11 +130,15 @@ abstract class BoardGameActivity<S, M> : Activity() {
         val over = resultText(s)
         status.text = over ?: defaultStatus(s)
         done.text = getString(if (over != null) R.string.button_new_game else R.string.button_done)
+        board.liveStyle = styleFor(turn(s))
+        // A finished game takes no more ink until New game.
+        pen.setPaused(over != null)
         pen.requestRedraw(full = true)
     }
 
     private fun onStroke(stroke: Stroke) {
         val s = state ?: return
+        if (resultText(s) != null) return
         board.add(DrawnStroke(styleFor(turn(s)), stroke))
         uncommitted++
         pen.requestRedraw(full = false)
