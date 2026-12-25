@@ -25,7 +25,10 @@ class InkduoApp : Application() {
         ResManager.init(this)
         RxBaseAction.init(this)
         true
-    } catch (e: Throwable) {
+    } catch (e: RuntimeException) {
+        Log.e(TAG, "BOOX SDK init failed; the Android input fallback stays available", e)
+        false
+    } catch (e: LinkageError) {
         Log.e(TAG, "BOOX SDK init failed; the Android input fallback stays available", e)
         false
     }

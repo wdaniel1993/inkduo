@@ -22,7 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4 (v4 tag → 0b6dd653 → 48b5f213 → this commit)
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4 (annotated tag chain -> commit)
 
       - name: Check tag and secrets
         env:
@@ -31,8 +31,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.INKDUO_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.INKDUO_KEY_PASSWORD }}
         run: |
-          echo "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || {
-            echo "::error::release tags must look like vX.Y.Z"
+          echo "$GITHUB_REF_NAME" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || {
+            echo "::error::release tags must look like vX.Y.Z without leading zeros"
             exit 1
           }
           for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
@@ -52,7 +52,12 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
-          VERSION_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          MAJOR=$((10#$MAJOR)); MINOR=$((10#$MINOR)); PATCH=$((10#$PATCH))
+          if [ "$MAJOR" -gt 2000 ] || [ "$MINOR" -gt 999 ] || [ "$PATCH" -gt 999 ]; then
+            echo "::error::version components out of range (major <= 2000, minor/patch <= 999)"
+            exit 1
+          fi
+          VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
           ./gradlew :app:testDebugUnitTest :app:assembleRelease \
             -PversionName="$VERSION" -PversionCode="$VERSION_CODE"
 

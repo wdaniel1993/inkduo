@@ -7,123 +7,99 @@ import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.InkSurface
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.core.ink.StrokeListener
+import io.github.wdaniel1993.inkduo.core.ink.StrokeTracker
 
 /**
  * MotionEvent fallback for the emulator and non-BOOX devices: stylus and mouse draw, fingers
  * are left to the UI. The view forwards its touch events here via [onTouchEvent].
  *
- * One active pointer per stroke: the pointer that went down first. A second finger resting on
- * the screen neither starts a stroke nor breaks the one in progress.
+ * Every gesture is consumed, so the board keeps receiving events when a palm rests down first
+ * and a pen arrives second; the pointer rules live in [StrokeTracker] and are unit tested.
  * shortcut: no area/excluded clipping — the board view is the only input surface in this app.
  */
 class BasicInkSurface(private val view: View) : InkSurface {
 
     private var listener: StrokeListener? = null
     private var enabled = false
-    private var points = ArrayList<InkPoint>()
-    private var activePointerId = MotionEvent.INVALID_POINTER_ID
+    private val tracker = StrokeTracker()
 
     /** Points of the stroke in progress, for the view's live preview. */
-    fun liveStroke(): List<InkPoint> = points
+    fun liveStroke(): List<InkPoint> = tracker.live
 
+    /** Leaves input disabled until the caller enables it (see [setInputEnabled]). */
     override fun open(area: Rect, excluded: List<Rect>, listener: StrokeListener) {
         this.listener = listener
-        enabled = true
-        cancel()
+        tracker.cancel()
     }
 
     override fun setInputEnabled(enabled: Boolean) {
         this.enabled = enabled
-        if (!enabled) cancel()
+        if (!enabled) tracker.cancel()
     }
 
     override fun setInkVisible(visible: Boolean) = Unit // the app's own copy is the only thing drawn
 
-    override fun refresh(full: Boolean) = view.invalidate()
+    /** The caller has already redrawn its own copy; a full refresh is that draw again. */
+    override fun refresh(full: Boolean) {
+        if (full) view.invalidate()
+    }
 
     override fun close() {
         listener = null
         enabled = false
-        cancel()
+        tracker.cancel()
     }
 
     fun onTouchEvent(event: MotionEvent): Boolean {
         if (!enabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (!draws(event.getToolType(0))) return false
-                points = ArrayList()
-                activePointerId = event.getPointerId(0)
-                add(event, 0)
-                view.invalidate()
-                return true
+                tracker.down(event.getPointerId(0), draws(event.getToolType(0)), event.getX(0), event.getY(0), event.getPressure(0))
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = event.actionIndex
+                tracker.pointerDown(
+                    event.getPointerId(i), draws(event.getToolType(i)),
+                    event.getX(i), event.getY(i), event.getPressure(i),
+                )
             }
             MotionEvent.ACTION_MOVE -> {
-                val index = activeIndex(event) ?: return false
-                for (h in 0 until event.historySize) {
-                    points.add(
-                        InkPoint(
-                            event.getHistoricalX(h, index),
-                            event.getHistoricalY(h, index),
-                            event.getHistoricalPressure(h, index),
-                        ),
-                    )
+                val id = tracker.active ?: return true // a finger-only gesture: consumed and ignored
+                val index = event.findPointerIndex(id)
+                if (index < 0) {
+                    tracker.cancel()
+                } else {
+                    val history = ArrayList<InkPoint>(event.historySize)
+                    for (h in 0 until event.historySize) {
+                        history.add(
+                            InkPoint(
+                                event.getHistoricalX(h, index),
+                                event.getHistoricalY(h, index),
+                                event.getHistoricalPressure(h, index),
+                            ),
+                        )
+                    }
+                    tracker.move(history, event.getX(index), event.getY(index), event.getPressure(index))
                 }
-                add(event, index)
-                view.invalidate()
-                return true
             }
             MotionEvent.ACTION_UP -> {
-                val index = activeIndex(event)
-                if (index != null) add(event, index)
-                finish()
-                return true
-            }
-            MotionEvent.ACTION_POINTER_UP -> {
-                // Only the stroke's own pointer lifting ends it; fingers coming and going do not.
-                if (event.getPointerId(event.actionIndex) == activePointerId) {
-                    finish()
-                    return true
+                val id = tracker.active
+                if (id != null) {
+                    val index = event.findPointerIndex(id)
+                    if (index >= 0) emit(tracker.up(event.getX(index), event.getY(index), event.getPressure(index)))
+                    else tracker.cancel()
                 }
-                return activePointerId != MotionEvent.INVALID_POINTER_ID
             }
-            MotionEvent.ACTION_POINTER_DOWN -> return activePointerId != MotionEvent.INVALID_POINTER_ID
-            MotionEvent.ACTION_CANCEL -> {
-                val active = activePointerId != MotionEvent.INVALID_POINTER_ID
-                cancel()
-                return active
-            }
+            MotionEvent.ACTION_POINTER_UP -> emit(tracker.pointerUp(event.getPointerId(event.actionIndex)))
+            MotionEvent.ACTION_CANCEL -> tracker.cancel()
             else -> return false
         }
-    }
-
-    /** Pointer index of the stroke's own pointer; null when the stroke is no longer active. */
-    private fun activeIndex(event: MotionEvent): Int? {
-        if (activePointerId == MotionEvent.INVALID_POINTER_ID) return null
-        val index = event.findPointerIndex(activePointerId)
-        if (index < 0) {
-            cancel() // the pointer vanished without an UP (lost capture): drop the stroke
-            return null
-        }
-        return index
-    }
-
-    private fun finish() {
-        val stroke = if (points.isNotEmpty()) Stroke(points) else null
-        points = ArrayList()
-        activePointerId = MotionEvent.INVALID_POINTER_ID
         view.invalidate()
+        return true
+    }
+
+    private fun emit(stroke: Stroke?) {
         if (stroke != null) listener?.onStroke(stroke)
-    }
-
-    private fun cancel() {
-        points = ArrayList()
-        activePointerId = MotionEvent.INVALID_POINTER_ID
-        view.invalidate()
-    }
-
-    private fun add(event: MotionEvent, index: Int) {
-        points.add(InkPoint(event.getX(index), event.getY(index), event.getPressure(index)))
     }
 
     private fun draws(toolType: Int) = toolType != MotionEvent.TOOL_TYPE_FINGER

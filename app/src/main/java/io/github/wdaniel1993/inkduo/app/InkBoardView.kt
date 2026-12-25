@@ -22,8 +22,16 @@ class InkBoardView(context: Context) : View(context) {
 
     var masked = false
 
+    /**
+     * Called once per presented frame: redraws requested while a frame is pending coalesce into
+     * one delivery, and a full (GC) refresh requested by any of them is never downgraded.
+     */
+    var onFrameDrawn: ((full: Boolean) -> Unit)? = null
+
     private val paths = ArrayList<Path>()
-    private var afterDraw: (() -> Unit)? = null
+    private var pending = false
+    private var pendingFull = false
+    private var scheduled = false
 
     private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
@@ -47,15 +55,22 @@ class InkBoardView(context: Context) : View(context) {
         paths.clear()
     }
 
-    /** Redraw, then run [action] once the new frame has been drawn. */
-    fun redrawThen(action: () -> Unit) {
+    /** Ask for a redraw; [onFrameDrawn] fires once the new frame has been presented. */
+    fun requestRedraw(full: Boolean) {
+        pending = true
+        pendingFull = pendingFull || full
         if (width == 0 || height == 0 || !isAttachedToWindow) {
-            // Nothing will be drawn yet: run at once rather than leaving the pen paused.
-            post(action)
+            // Nothing will be drawn: deliver now rather than leaving the pen paused.
+            deliver()
             return
         }
-        afterDraw = action
         invalidate()
+    }
+
+    /** Drop a pending delivery, e.g. when the Activity stops. */
+    fun cancelPending() {
+        pending = false
+        pendingFull = false
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -70,9 +85,28 @@ class InkBoardView(context: Context) : View(context) {
         val live = fallback?.liveStroke()
         if (live != null && live.isNotEmpty()) canvas.drawPath(live.toPath(), inkPaint)
         if (masked) drawMask(canvas)
-        val action = afterDraw
-        afterDraw = null
-        if (action != null) post(action)
+        if (pending) scheduleDelivery()
+    }
+
+    /**
+     * Deliver after the frame has been committed (API 29+), with a posted fallback in case no
+     * frame commit arrives. Both paths call [deliver], which is idempotent.
+     */
+    private fun scheduleDelivery() {
+        if (scheduled) return
+        scheduled = true
+        val observer = viewTreeObserver
+        if (observer.isAlive) observer.registerFrameCommitCallback { deliver() }
+        post { deliver() }
+    }
+
+    private fun deliver() {
+        scheduled = false
+        if (!pending) return
+        val full = pendingFull
+        pending = false
+        pendingFull = false
+        onFrameDrawn?.invoke(full)
     }
 
     private fun drawMask(canvas: Canvas) {

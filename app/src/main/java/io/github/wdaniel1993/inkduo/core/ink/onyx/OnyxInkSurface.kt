@@ -34,6 +34,7 @@ class OnyxInkSurface(
     private var points = ArrayList<InkPoint>()
     private var inkVisible = true
 
+    /** Leaves input disabled until the caller enables it (see [setInputEnabled]). */
     override fun open(area: Rect, excluded: List<Rect>, listener: StrokeListener) {
         close()
         this.listener = listener
@@ -46,7 +47,6 @@ class OnyxInkSurface(
             enableFingerTouch(false) // palm and finger never draw
             enableSideBtnErase(false)
         }
-        setInputEnabled(true)
     }
 
     override fun setInputEnabled(enabled: Boolean) {
