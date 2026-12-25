@@ -1,0 +1,65 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "io.github.wdaniel1993.inkduo"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "io.github.wdaniel1993.inkduo"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = providers.gradleProperty("versionCode").orElse("1").get().toInt()
+        versionName = providers.gradleProperty("versionName").orElse("0.1.0").get()
+    }
+
+    val keystoreFile = providers.environmentVariable("INKDUO_KEYSTORE_FILE").orNull
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = providers.environmentVariable("INKDUO_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("INKDUO_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("INKDUO_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    packaging {
+        // onyxsdk-pen and onyxsdk-pennative both ship this library; either copy is fine.
+        jniLibs.pickFirsts.add("lib/*/libc++_shared.so")
+        resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+    }
+    lint {
+        // No app icon yet (M0 is a pen test screen); keep lint useful for code, not for branding.
+        disable += "MissingApplicationIcon"
+    }
+}
+
+dependencies {
+    // Onyx Pen SDK, pinned as the spec requires (verified on the Note Air6 C by SadPaint, MIT).
+    implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.4.4") {
+        // Unused legacy helpers that are no longer on Maven Central.
+        exclude(group = "pub.devrel", module = "easypermissions")
+        exclude(group = "com.tencent", module = "mmkv")
+        exclude(group = "com.jakewharton.hugo.fix", module = "hugo-annotations")
+    }
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
+    testImplementation("junit:junit:4.13.2")
+}
