@@ -68,12 +68,20 @@ goals), the Squiggle and Folded Monster flows, and the JSON codecs.
 
 ## Releases (maintainer only)
 
-1. Create a release keystore, keep the only offline copy yourself, and add four repository secrets:
-   `INKDUO_KEYSTORE_BASE64` (base64 of the `.jks`), `INKDUO_KEYSTORE_PASSWORD`,
-   `INKDUO_KEY_ALIAS`, `INKDUO_KEY_PASSWORD`.
+1. The signing keystore stays off the repository. Its four secrets live in the GitHub environment
+   `release`, which only accepts `v*` tags: `INKDUO_KEYSTORE_BASE64` (base64 of the `.p12`),
+   `INKDUO_KEYSTORE_PASSWORD`, `INKDUO_KEY_ALIAS` (`inkduo`), `INKDUO_KEY_PASSWORD`.
 2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The `Release` workflow runs the unit tests, builds a signed release APK, verifies the
    signature, writes `SHA256SUMS` and publishes a GitHub release.
+
+Release certificate (SHA-256 fingerprint, RSA 4096, valid until 2054-05-12):
+
+```
+D0:8D:19:39:15:B6:D4:09:39:B6:A9:E2:E2:40:20:51:0E:37:DE:E7:F8:65:F7:0A:AB:ED:40:6F:28:75:C2:79
+```
+
+`apksigner verify --print-certs inkduo-<version>.apk` must print this fingerprint.
 
 ## License
 
