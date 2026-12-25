@@ -33,6 +33,10 @@ Ponytail does **not** override these maintainer rules:
 - Never commit secrets, keystores, Tailscale IPs, hostnames or auth files. The signing keystore
   stays off the repository; its four secrets live in the GitHub environment `release`, which only
   accepts `v*` tags. The app is offline and needs no permissions.
+- **The one exception**: `keystore/inkduo-test.p12` (alias `inkduo-test`, password `inkduo-test`)
+  is committed on purpose. It is a fixed, test-only key for debug builds (`applicationIdSuffix
+  .test`, label "Inkduo Test"); it must never sign a release, and the release keystore must never
+  be committed.
 
 ## Build and test
 

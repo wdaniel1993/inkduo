@@ -26,3 +26,70 @@ jobs:
           name: inkduo-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  # Rolling "Test build" prerelease for the tablet: only after a green build on main or on a PR
+  # from this repository (never a fork). Only this job has contents: write, and it uses neither
+  # the "release" environment nor its signing secrets.
+  publish-test:
+    needs: build
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: test-build
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: inkduo-debug-apk
+          path: dist
+      - name: Update the Test build prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            LABEL="pr-${PR_NUMBER}"
+            COMMIT="$PR_HEAD_SHA"
+            SOURCE="PR #${PR_NUMBER}"
+          else
+            LABEL="main"
+            COMMIT="$GITHUB_SHA"
+            SOURCE="main"
+          fi
+          SHORT="${COMMIT:0:7}"
+          FILE="inkduo-${LABEL}-${SHORT}.apk"
+          cp dist/app-debug.apk "dist/$FILE"
+          SHA=$(sha256sum "dist/$FILE" | cut -d' ' -f1)
+          cat > notes.md <<EOF
+          Rolling **Test build** — replaced on every green CI run on \`main\` and on PRs from this repository (never forks).
+
+          - source: ${SOURCE} at commit \`${COMMIT}\`
+          - file: \`${FILE}\`
+          - sha256: \`${SHA}\`
+          - app: **Inkduo Test** (\`io.github.wdaniel1993.inkduo.test\`), debug build, signed with the test-only key in the repo
+
+          Not a release. Install it on the tablet by opening this page and tapping the APK under Assets; it installs next to the real app.
+          EOF
+          if gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/test-build" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/test-build" -f sha="$COMMIT" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/test-build" -f sha="$COMMIT" >/dev/null
+          fi
+          if gh release view test-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit test-build -R "$GITHUB_REPOSITORY" --title "Test build" --prerelease --latest=false --notes-file notes.md
+          else
+            gh release create test-build -R "$GITHUB_REPOSITORY" --title "Test build" --prerelease --latest=false --notes-file notes.md
+          fi
+          gh release upload test-build "dist/$FILE" -R "$GITHUB_REPOSITORY" --clobber
+          for old in $(gh release view test-build -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'); do
+            if [ "$old" != "$FILE" ]; then gh release delete-asset test-build "$old" -R "$GITHUB_REPOSITORY" -y; fi
+          done
+          gh release view test-build -R "$GITHUB_REPOSITORY" --json name,tagName,isPrerelease,assets \
+            --jq '{name, tagName, isPrerelease, assets: [.assets[].name]}'

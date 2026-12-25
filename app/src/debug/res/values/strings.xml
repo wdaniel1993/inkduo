@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug builds only: installs next to the real app as its own launcher entry. -->
+    <string name="app_name">Inkduo Test</string>
+</resources>
