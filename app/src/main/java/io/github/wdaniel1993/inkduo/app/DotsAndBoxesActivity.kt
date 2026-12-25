@@ -1,0 +1,66 @@
+package io.github.wdaniel1993.inkduo.app
+
+import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
+import io.github.wdaniel1993.inkduo.app.boards.DotsAndBoxesPainter
+import io.github.wdaniel1993.inkduo.core.data.StateCodec
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.Game
+import io.github.wdaniel1993.inkduo.core.game.GameOptions
+import io.github.wdaniel1993.inkduo.core.game.Outcome
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxes
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesState
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.Edge
+
+class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
+
+    override val gameId = DotsAndBoxesCodec.gameId
+    override val game: Game<DotsAndBoxesState, Edge> = DotsAndBoxes
+    override val codec: StateCodec<DotsAndBoxesState> = DotsAndBoxesCodec
+    override val painter: BoardPainter<DotsAndBoxesState> = DotsAndBoxesPainter
+
+    private val dots: Int
+        get() = if (intent.getBooleanExtra(EXTRA_QUICK, false)) DotsAndBoxes.QUICK_DOTS else DotsAndBoxes.DOTS
+
+    /** The 6 x 6 and the quick 4 x 4 board keep separate sessions, so switching modes loses nothing. */
+    override val sessionKey: String get() = DotsAndBoxes.sessionKey(dots)
+
+    /**
+     * A square board inset from the view edges, so every outer dot is fully visible and easy to
+     * reach and the dot spacing (and the snap tolerance) matches on both axes.
+     */
+    override fun newState(area: Area): DotsAndBoxesState =
+        DotsAndBoxes.start(GameOptions(inset(area), mapOf("size" to dots.toString())))
+
+    /** A session of another board size, or of a different board rectangle, is not ours. */
+    override fun validRestored(state: DotsAndBoxesState): Boolean =
+        state.size == dots && state.area.isCloseTo(inset(area()))
+
+    /** A rematch on the current board, with the other player starting. */
+    override fun rematch(state: DotsAndBoxesState): DotsAndBoxesState = DotsAndBoxes.rematch(state, inset(area()))
+
+    private fun inset(area: Area): Area = Ui.boardArea(area, 1f, BOARD_INSET_DP * resources.displayMetrics.density)
+
+    override fun turn(state: DotsAndBoxesState): Int = state.turn
+
+    override fun defaultStatus(state: DotsAndBoxesState): String = getString(
+        R.string.dnb_status,
+        Ui.playerName(this, state.turn),
+        state.owners.count { it == 0 },
+        state.owners.count { it == 1 },
+    )
+
+    override fun resultText(state: DotsAndBoxesState): String? {
+        val outcome = DotsAndBoxes.outcome(state) as? Outcome.Scored ?: return null
+        val a = outcome.scores[0]
+        val b = outcome.scores[1]
+        return if (a >= b) getString(R.string.dnb_result, Ui.playerName(this, 0), a, b)
+        else getString(R.string.dnb_result, Ui.playerName(this, 1), b, a)
+    }
+
+    companion object {
+        const val EXTRA_QUICK = "quick"
+        const val BOARD_INSET_DP = 32
+    }
+}

@@ -1,14 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Inkduo</string>
-    <string name="hint" formatted="false">Draw, then Done. Hide leaves a 5&#37; strip at the fold and pauses the pen.</string>
+    <string name="menu_footer">Two players, one tablet. Fully offline: no account, no server, no permissions.</string>
+
+    <string name="player_a">A</string>
+    <string name="player_b">B</string>
+
+    <string name="title_squiggle">Squiggle</string>
+    <string name="title_tictactoe">Tic Tac Toe</string>
+    <string name="title_monster">Folded Monster</string>
+    <string name="title_dotsandboxes">Dots and Boxes</string>
+    <string name="title_papersoccer">Paper Soccer</string>
+
+    <string name="rules_squiggle">A draws one continuous squiggle and lifts the pen. B adds to it until it looks like something, then gives the picture a title. Play a second picture with the roles swapped, then both are shown side by side.</string>
+    <string name="rules_tictactoe">Draw your mark inside a free cell — an X, an O or a scribble. Tap Done when you are ready; a mark with less than 60% of its length in one cell is refused. Three in a row wins, and a full board is a draw.</string>
+    <string name="rules_monster">A draws the head, B the body and A the legs, each in one of three equal zones on the page. While you draw, the page shows only a thin strip at the fold above your zone, and ink outside your zone is refused. At the end the whole monster is revealed and named, then a second one starts with B.</string>
+    <string name="rules_dotsandboxes">Join two neighbouring dots with a line, then tap Done to commit it. Whoever closes a box claims it and gets another turn, and one line can close two boxes. The player with the most boxes wins.</string>
+    <string name="rules_papersoccer">Draw a line from the ball to one of its eight neighbours; a line can be used once, and never along an outer edge. Landing on a border point, or on a point that already has a line, bounces the ball and you move again; a player without a legal move loses. A attacks the bottom goal and B the top one, and a ball in a goal scores for whoever attacks it.</string>
+
+    <string name="button_start">Start</string>
+    <string name="button_quick">Quick game (4 × 4 dots)</string>
     <string name="button_done">Done</string>
-    <string name="button_hide">Hide</string>
-    <string name="button_reveal">Reveal</string>
-    <string name="button_refresh">Refresh</string>
-    <string name="button_clear">Clear</string>
+    <string name="button_redraw">Redraw</string>
+    <string name="button_new_game">New game</string>
+    <string name="button_name">Name it</string>
+    <string name="button_ok">OK</string>
+    <string name="button_cancel">Cancel</string>
+    <string name="button_ready">Ready</string>
+    <string name="button_back">Back to games</string>
+    <string name="button_share">Share PNG</string>
+    <string name="button_ticks">Ticks on / off</string>
+    <string name="new_game_confirm">Start a new game? The finished one is cleared.</string>
+
     <string name="source_onyx">BOOX pen</string>
     <string name="source_fallback">Android fallback</string>
-    <string name="status">%1$s · strokes %2$d · redraws %3$d</string>
-    <string name="status_masked">%1$s · masked, pen paused</string>
+
+    <string name="ttt_status">%1$s to play — draw in a cell, then Done</string>
+    <string name="result_win">%1$s wins</string>
+    <string name="result_draw">A draw</string>
+
+    <string name="dnb_status">%1$s to play — boxes: A %2$d, B %3$d</string>
+    <string name="dnb_result">%1$s wins, %2$d – %3$d</string>
+
+    <string name="soccer_status">%1$s to move — draw from the ball</string>
+    <string name="soccer_goal">Goal for %1$s</string>
+    <string name="soccer_stuck">%1$s wins — no moves left</string>
+
+    <string name="squiggle_status_squiggle">%1$s: draw one squiggle, lift the pen when done</string>
+    <string name="squiggle_status_add">%1$s: add to the squiggle, then Done</string>
+    <string name="squiggle_title_prompt">Title for this picture</string>
+    <string name="squiggle_untitled">Untitled</string>
+    <string name="handover_add">Pass the tablet to %1$s.\nAdd to the squiggle, then give it a title.</string>
+
+    <string name="part_head">head</string>
+    <string name="part_body">body</string>
+    <string name="part_legs">legs</string>
+    <string name="monster_status_draw">%1$s draws the %2$s</string>
+    <string name="monster_status_reveal">The monster is revealed — give it a name</string>
+    <string name="monster_name_prompt">Name the monster</string>
+    <string name="monster_unnamed">Unnamed monster</string>
+    <string name="handover_part">Pass the tablet to %1$s.\nDraw the %2$s.</string>
+
+    <string name="gallery_title">Gallery</string>
+    <string name="gallery_empty">Nothing saved yet. Finish a picture in Squiggle or Folded Monster.</string>
+    <string name="gallery_entry">%1$s — %2$s</string>
+    <string name="share_picture">Share picture</string>
+    <string name="share_failed">Could not save the PNG</string>
 </resources>

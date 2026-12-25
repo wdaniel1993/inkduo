@@ -1,0 +1,124 @@
+package io.github.wdaniel1993.inkduo.core.data
+
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+
+/**
+ * Stored format versions; a file carrying another version is refused (read as "nothing stored").
+ * Sessions: 2 — the grid games inset their boards, so a stored board area from version 1 no
+ * longer fits. Gallery: 1 — the picture format has never changed, so old galleries keep loading.
+ */
+const val SESSION_VERSION = 2
+const val GALLERY_VERSION = 1
+
+/** A game's own state <-> JSON. Kept apart so the Game interface stays the four methods of the spec. */
+interface StateCodec<S> {
+    val gameId: String
+    fun encode(state: S): Json
+    fun decode(json: Json): S
+}
+
+fun Area.toJson(): Json = obj(
+    "left" to Json.Num(left.toDouble()),
+    "top" to Json.Num(top.toDouble()),
+    "right" to Json.Num(right.toDouble()),
+    "bottom" to Json.Num(bottom.toDouble()),
+)
+
+fun Json.Obj.toArea(): Area = Area(float("left"), float("top"), float("right"), float("bottom"))
+
+fun Stroke.toJson(): Json = arr(points.map { p ->
+    arr(listOf(Json.Num(p.x.toDouble()), Json.Num(p.y.toDouble()), Json.Num(p.pressure.toDouble())))
+})
+
+fun Json.toStroke(): Stroke {
+    val points = (this as Json.Arr).items.map { item ->
+        val p = (item as Json.Arr).items
+        InkPoint((p[0] as Json.Num).value.toFloat(), (p[1] as Json.Num).value.toFloat(), (p[2] as Json.Num).value.toFloat())
+    }
+    return Stroke(points)
+}
+
+fun DrawnStroke.toJson(): Json = obj("style" to Json.Str(style.name), "points" to stroke.toJson())
+
+fun Json.toDrawnStroke(): DrawnStroke {
+    val o = this as Json.Obj
+    return DrawnStroke(InkStyle.valueOf(o.str("style")), o.fields.getValue("points").toStroke())
+}
+
+fun List<DrawnStroke>.toJson(): Json = arr(map { it.toJson() })
+
+fun Json.toDrawnStrokes(): List<DrawnStroke> = (this as Json.Arr).items.map { it.toDrawnStroke() }
+
+/** What survives a restart: the game in progress, its logical state and the committed ink. */
+data class Session(val game: String, val state: Json, val ink: List<DrawnStroke> = emptyList())
+
+fun Session.toJson(): Json = obj(
+    "version" to Json.Num(SESSION_VERSION.toDouble()),
+    "game" to Json.Str(game),
+    "state" to state,
+    "ink" to ink.toJson(),
+)
+
+fun Json.toSession(): Session {
+    val o = this as Json.Obj
+    val version = o.int("version")
+    require(version == SESSION_VERSION) { "unsupported session version $version" }
+    return Session(o.str("game"), o.obj("state"), o.arr("ink").toDrawnStrokes())
+}
+
+/**
+ * A finished picture in the gallery. [width] and [height] are the board size it was drawn on,
+ * so the same strokes can be rendered on a page, in the gallery or into a PNG.
+ */
+data class GalleryPicture(
+    val id: Long,
+    val game: String,
+    val title: String,
+    val createdAt: Long,
+    val width: Float,
+    val height: Float,
+    val layers: List<DrawnStroke>,
+)
+
+fun GalleryPicture.toJson(): Json = obj(
+    "id" to Json.Num(id.toDouble()),
+    "game" to Json.Str(game),
+    "title" to Json.Str(title),
+    "createdAt" to Json.Num(createdAt.toDouble()),
+    "width" to Json.Num(width.toDouble()),
+    "height" to Json.Num(height.toDouble()),
+    "layers" to layers.toJson(),
+)
+
+fun Json.toGalleryPicture(): GalleryPicture {
+    val o = this as Json.Obj
+    val picture = GalleryPicture(
+        id = o.long("id"),
+        game = o.str("game"),
+        title = o.str("title"),
+        createdAt = o.long("createdAt"),
+        width = o.float("width"),
+        height = o.float("height"),
+        layers = o.arr("layers").toDrawnStrokes(),
+    )
+    require(picture.width > 0f && picture.height > 0f && picture.width.isFinite() && picture.height.isFinite()) {
+        "a picture needs a positive canvas size"
+    }
+    return picture
+}
+
+fun encodeGallery(pictures: List<GalleryPicture>): Json = obj(
+    "version" to Json.Num(GALLERY_VERSION.toDouble()),
+    "pictures" to arr(pictures.map { it.toJson() }),
+)
+
+fun decodeGallery(json: Json): List<GalleryPicture> {
+    val o = json as Json.Obj
+    val version = o.int("version")
+    require(version == GALLERY_VERSION) { "unsupported gallery version $version" }
+    return o.arr("pictures").items.map { it.toGalleryPicture() }
+}

@@ -7,34 +7,42 @@ import org.junit.Test
 class MaskGeometryTest {
 
     @Test
-    fun stripIsCentredAndFivePercentTall() {
-        val strip = MaskGeometry.strip(1000)
-        assertEquals(50, strip.bottom - strip.top)
-        assertEquals(475, strip.top)
-        assertEquals(525, strip.bottom)
+    fun foldsSitAtOneThirdAndTwoThirdsOfThePage() {
+        assertEquals(200, MaskGeometry.foldRow(600, 1))
+        assertEquals(400, MaskGeometry.foldRow(600, 2))
     }
 
     @Test
-    fun bandRoundsToTheNearestPixel() {
+    fun theStripIsCentredOnItsFoldAndFivePercentTall() {
+        // 600 px page: fold 1 at row 200, strip 30 px tall -> 185..215; fold 2 at 400 -> 385..415.
+        assertEquals(MaskGeometry.Strip(185, 215), MaskGeometry.foldStrip(600, 1))
+        assertEquals(MaskGeometry.Strip(385, 415), MaskGeometry.foldStrip(600, 2))
+    }
+
+    @Test
+    fun theBandRoundsToTheNearestPixel() {
         // 399 * 5% = 19.95 -> 20 px (truncation gave 19); 39 * 5% = 1.95 -> 2 px (not 1).
-        val tall = MaskGeometry.strip(399)
-        assertEquals(20, tall.bottom - tall.top)
-        assertEquals(189, tall.top)
-        assertEquals(2, MaskGeometry.strip(39).let { it.bottom - it.top })
+        assertEquals(20, MaskGeometry.foldStrip(399, 1).let { it.bottom - it.top })
+        assertEquals(2, MaskGeometry.foldStrip(39, 1).let { it.bottom - it.top })
     }
 
     @Test
-    fun stripHasAtLeastOneRowAndStaysInsideThePage() {
-        for (height in intArrayOf(1, 2, 10, 39, 399, 2400, 3601)) {
-            val strip = MaskGeometry.strip(height)
-            assertTrue("strip inside the page at $height", strip.top >= 0 && strip.bottom <= height)
-            assertTrue("strip non-empty at $height", strip.bottom > strip.top)
+    fun everyStripStaysInsideThePageAndIsNonEmpty() {
+        for (height in intArrayOf(1, 2, 10, 39, 399, 600, 2400, 3601)) {
+            for (fold in 1..2) {
+                val strip = MaskGeometry.foldStrip(height, fold)
+                assertTrue("strip inside the page at $height fold $fold", strip.top >= 0 && strip.bottom <= height)
+                assertTrue("strip non-empty at $height fold $fold", strip.bottom > strip.top)
+            }
+            assertTrue("fold 1 above fold 2 at $height", MaskGeometry.foldRow(height, 1) <= MaskGeometry.foldRow(height, 2))
         }
     }
 
     @Test
-    fun zeroAndNegativeHeightsHaveNoStrip() {
-        assertEquals(MaskGeometry.Strip(0, 0), MaskGeometry.strip(0))
-        assertEquals(MaskGeometry.Strip(0, 0), MaskGeometry.strip(-10))
+    fun zeroHeightsAndInvalidFoldsHaveNoStrip() {
+        assertEquals(MaskGeometry.Strip(0, 0), MaskGeometry.foldStrip(0, 1))
+        assertEquals(MaskGeometry.Strip(0, 0), MaskGeometry.foldStrip(-10, 2))
+        assertEquals(MaskGeometry.Strip(0, 0), MaskGeometry.foldStrip(600, 0))
+        assertEquals(MaskGeometry.Strip(0, 0), MaskGeometry.foldStrip(600, 3))
     }
 }

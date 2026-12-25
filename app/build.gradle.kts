@@ -19,6 +19,7 @@ android {
     signingConfigs {
         if (keystoreFile != null) {
             create("release") {
+                storeType = "PKCS12"
                 storeFile = file(keystoreFile)
                 storePassword = providers.environmentVariable("INKDUO_KEYSTORE_PASSWORD").orNull
                 keyAlias = providers.environmentVariable("INKDUO_KEY_ALIAS").orNull
@@ -41,15 +42,31 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        // Robolectric needs the merged resources to open real Activities on the JVM.
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
     packaging {
         // onyxsdk-pen and onyxsdk-pennative both ship this library; either copy is fine.
         jniLibs.pickFirsts.add("lib/*/libc++_shared.so")
         resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
     }
-    lint {
-        // No app icon yet (M0 is a pen test screen); keep lint useful for code, not for branding.
-        disable += "MissingApplicationIcon"
-    }
+}
+
+// The Android SDK jar Robolectric runs against is a normal Gradle dependency, so its checksum is
+// verified like every other artifact; the tests run offline against the copy in build/.
+val robolectricSdk: Configuration by configurations.creating
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
+val copyRobolectricSdk = tasks.register<Copy>("copyRobolectricSdk") {
+    from(robolectricSdk)
+    into(robolectricSdkDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricSdk)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
 }
 
 dependencies {
@@ -62,4 +79,8 @@ dependencies {
     }
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     testImplementation("junit:junit:4.13.2")
+    // JVM smoke tests: open every Activity on Robolectric and draw a frame.
+    testImplementation("org.robolectric:robolectric:4.15.1")
+    robolectricSdk("org.robolectric:android-all-instrumented:10-robolectric-5803371-i7")
 }
+

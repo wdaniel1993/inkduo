@@ -22,12 +22,17 @@ Ponytail does **not** override these maintainer rules:
 
 ## Workflow
 
-- Work on a branch and open a PR. Never merge, never push `v*` tags — the maintainer does both.
+- Work on a branch and open a PR. Eve (the maintainer's agent) may merge and push a `v*` tag, but
+  **only after the maintainer's explicit "go <version>" for that version** in chat. No other agent
+  may merge or tag, and nothing else counts as a go — not a review, not a PR comment, not
+  "continue", not a green build.
 - Nobody reviews their own code. A task taken over by another model is reviewed by a different
   model (or by the maintainer).
-- **M0 is a hard gate**: no game code until the maintainer confirms the M0 pen test on the device.
-- Never commit secrets, keystores, Tailscale IPs, hostnames or auth files. The app is offline and
-  needs no permissions.
+- The maintainer runs the device checklist (`docs/m0-device-test.md`) on the tablet and reports
+  the results before a go.
+- Never commit secrets, keystores, Tailscale IPs, hostnames or auth files. The signing keystore
+  stays off the repository; its four secrets live in the GitHub environment `release`, which only
+  accepts `v*` tags. The app is offline and needs no permissions.
 
 ## Build and test
 
