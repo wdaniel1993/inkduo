@@ -46,10 +46,6 @@ android {
         jniLibs.pickFirsts.add("lib/*/libc++_shared.so")
         resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
     }
-    lint {
-        // No app icon yet (M0 is a pen test screen); keep lint useful for code, not for branding.
-        disable += "MissingApplicationIcon"
-    }
 }
 
 dependencies {

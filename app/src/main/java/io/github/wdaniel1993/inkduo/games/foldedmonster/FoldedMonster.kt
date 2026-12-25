@@ -10,6 +10,7 @@ import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.data.toStroke
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 
 enum class MonsterPhase { DRAWING, HANDOVER, REVEAL, DONE }
@@ -45,10 +46,27 @@ object FoldedMonster {
 
     fun start(area: Area): MonsterState = MonsterState(area, round = 0, phase = MonsterPhase.DRAWING, firstDrawer = 0)
 
+    /**
+     * Ink drawn while part [state.partIndex] is active has to stay in that part's zone (plus the
+     * overlap at its folds); anything else is refused before it reaches the board state.
+     */
+    fun readStroke(state: MonsterState, stroke: Stroke): MoveResult<Stroke> {
+        if (state.phase != MonsterPhase.DRAWING) return MoveResult.Rejected("No part is being drawn")
+        val band = MonsterGeometry.band(state.partIndex, state.area.height)
+        if (stroke.points.any { it.y !in band.top..band.bottom }) {
+            return MoveResult.Rejected("Stay inside your part of the page")
+        }
+        return MoveResult.Accepted(stroke)
+    }
+
     /** The drawer taps Done: the part is kept, and the tablet is masked for the next player. */
     fun commitPart(state: MonsterState, strokes: List<Stroke>): MonsterState {
         require(state.phase == MonsterPhase.DRAWING) { "no part is being drawn" }
         require(strokes.isNotEmpty()) { "a part needs at least one stroke" }
+        val band = MonsterGeometry.band(state.partIndex, state.area.height)
+        require(strokes.all { stroke -> stroke.points.all { it.y >= band.top && it.y <= band.bottom } }) {
+            "a part's ink has to stay inside its zone"
+        }
         val parts = state.parts + listOf(strokes)
         return if (parts.size < MonsterPart.entries.size) {
             state.copy(parts = parts, phase = MonsterPhase.HANDOVER)

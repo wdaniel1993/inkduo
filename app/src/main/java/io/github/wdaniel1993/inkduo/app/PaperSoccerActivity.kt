@@ -24,9 +24,13 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
     private val soccerPainter = PaperSoccerPainter()
     override val painter: BoardPainter<PaperSoccerState> get() = soccerPainter
 
-    /** A pitch of exactly 8 : 10 squares, so the point spacing is the same on both axes. */
-    override fun newState(area: Area): PaperSoccerState =
-        PaperSoccer.start(GameOptions(Ui.fitAspect(area, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS)))
+    /**
+     * A pitch of 8 : 10 squares, inset from the view edges so every outer point is fully visible
+     * and reachable, with square cells (one snap tolerance fits both axes).
+     */
+    override fun newState(area: Area): PaperSoccerState = PaperSoccer.start(
+        GameOptions(Ui.boardArea(area, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS, BOARD_INSET_DP * resources.displayMetrics.density)),
+    )
 
     override fun turn(state: PaperSoccerState): Int = state.turn
 
@@ -47,5 +51,9 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
             updateScreen()
         }
         row.addView(ticks, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
+    companion object {
+        const val BOARD_INSET_DP = 32
     }
 }

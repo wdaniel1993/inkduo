@@ -79,9 +79,12 @@ Ranked by fun for two, build effort, reuse of shared parts, and fit with a share
 
 - **Goal:** draw one creature without seeing each other's parts.
 - **Flow:** A draws the head, B the body, A the legs. The next round starts with B.
-- **Masking:** after each part, hide everything except a thin strip at the fold (about 5% of page height), so lines can be continued.
+- **Folds:** the page is folded into three equal zones — head, body, legs — with folds at 1/3 and 2/3 of the page height.
+- **Masking:** while a player draws a part, show only a thin strip at the fold above that part (about 5% of page height), so lines can be continued. After each part the page is hidden the same way for the handover.
+- **Ink limit:** a player's ink must stay inside their own zone plus a small overlap at the folds that bound it; ink outside is refused.
+- **Zone marker:** the zone being drawn is marked on the page.
 - **End:** full reveal, then name the monster.
-- **Done when:** no hidden part is ever visible during handover, including as e-ink ghosting.
+- **Done when:** no hidden part is ever visible during handover, including as e-ink ghosting; ink outside the active zone is refused; strip position per part is covered by unit tests.
 
 ### 4.4 Dots and Boxes
 

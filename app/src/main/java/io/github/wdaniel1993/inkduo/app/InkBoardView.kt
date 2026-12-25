@@ -27,11 +27,11 @@ class InkBoardView(context: Context) : View(context) {
     var underlay: ((Canvas) -> Unit)? = null
 
     /**
-     * Masking (spec 4.3). While [masked], strokes before [visibleFrom] are clipped to the fold
-     * strip and strokes from [visibleFrom] on stay visible; with [visibleFrom] at the stroke count
-     * everything is hidden except the strip.
+     * Masking (spec 4.3). While a fold [maskStrip] is set, strokes before [visibleFrom] are
+     * clipped to that strip and strokes from [visibleFrom] on stay visible; with [visibleFrom] at
+     * the stroke count everything is hidden except the strip. Null shows every stroke.
      */
-    var masked = false
+    var maskStrip: MaskGeometry.Strip? = null
     var visibleFrom = 0
 
     /** Style the fallback's live preview is drawn in. */
@@ -96,8 +96,8 @@ class InkBoardView(context: Context) : View(context) {
         canvas.drawColor(Color.WHITE)
         underlay?.invoke(canvas)
         val split = minOf(visibleFrom, strokes.size)
-        if (masked) {
-            val strip = MaskGeometry.strip(height)
+        val strip = maskStrip
+        if (strip != null) {
             canvas.save()
             canvas.clipRect(0f, strip.top.toFloat(), width.toFloat(), strip.bottom.toFloat())
             for (i in 0 until split) palette.draw(canvas, strokes[i])

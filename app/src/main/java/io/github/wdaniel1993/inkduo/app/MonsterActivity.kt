@@ -2,6 +2,9 @@ package io.github.wdaniel1993.inkduo.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -17,11 +20,14 @@ import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.styleFor
+import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonster
 import io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonsterCodec
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterCreature
+import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterPart
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterPhase
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterState
@@ -44,6 +50,22 @@ class MonsterActivity : Activity() {
     private var state: MonsterState? = null
     private var uncommitted = 0
 
+    private val density = resources.displayMetrics.density
+    private val foldPaint = Paint().apply {
+        color = Color.GRAY
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+    }
+    private val zonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * density
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.DKGRAY
+        textSize = 16f * density
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
@@ -51,6 +73,7 @@ class MonsterActivity : Activity() {
         pen = PenSession(this, board)
         pen.onStroke = { stroke -> onStroke(stroke) }
         pen.onCreate()
+        board.underlay = { canvas -> drawZones(canvas) }
         board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             if (state == null && r - l > 0 && b - t > 0) begin()
         }
@@ -135,10 +158,10 @@ class MonsterActivity : Activity() {
         finished.visibility = View.GONE
         when (s.phase) {
             MonsterPhase.DRAWING -> {
-                pen.setMasked(s.masked)
-                // While masked, everything already on the page is clipped to the fold strip; the
-                // part being drawn now stays visible.
-                board.visibleFrom = if (s.masked) board.strokeCount else 0
+                // Only the strip at the fold above this zone is visible; the new ink stays visible.
+                val strip = MonsterGeometry.foldAbove(s.partIndex, board.height)
+                pen.setMask(strip)
+                board.visibleFrom = if (strip != null) board.strokeCount else 0
                 board.liveStyle = styleFor(s.drawer)
                 status.text = getString(R.string.monster_status_draw, Ui.playerName(this, s.drawer), partLabel(s.part))
                 done.text = getString(R.string.button_done)
@@ -146,7 +169,7 @@ class MonsterActivity : Activity() {
                 pen.setPaused(false)
             }
             MonsterPhase.HANDOVER -> {
-                pen.setMasked(true)
+                pen.setMask(MonsterGeometry.foldAbove(s.partIndex, board.height))
                 board.visibleFrom = board.strokeCount
                 status.text = ""
                 done.visibility = View.GONE
@@ -154,7 +177,7 @@ class MonsterActivity : Activity() {
                 pen.setPaused(true)
             }
             MonsterPhase.REVEAL -> {
-                pen.setMasked(false)
+                pen.setMask(null)
                 board.visibleFrom = 0
                 status.text = getString(R.string.monster_status_reveal)
                 done.text = getString(R.string.button_name)
@@ -163,6 +186,7 @@ class MonsterActivity : Activity() {
                 pen.setPaused(true)
             }
             MonsterPhase.DONE -> {
+                pen.setMask(null)
                 finished.visibility = View.VISIBLE
                 pairView.pictures = s.creatures.mapIndexed { index, creature -> toGallery(System.currentTimeMillis() + index, creature) }
                 pairView.invalidate()
@@ -191,10 +215,36 @@ class MonsterActivity : Activity() {
 
     private fun onStroke(stroke: Stroke) {
         val s = state ?: return
-        if (s.phase != MonsterPhase.DRAWING) return
-        board.add(DrawnStroke(styleFor(s.drawer), stroke))
-        uncommitted++
-        pen.requestRedraw(full = false)
+        when (val result = FoldedMonster.readStroke(s, stroke)) {
+            is MoveResult.Accepted -> {
+                board.add(DrawnStroke(styleFor(s.drawer), stroke))
+                uncommitted++
+                status.text = getString(R.string.monster_status_draw, Ui.playerName(this, s.drawer), partLabel(s.part))
+                pen.requestRedraw(full = false)
+            }
+            is MoveResult.Rejected -> {
+                // Ink outside the zone is refused: the app's own copy never had it, the redraw clears it.
+                status.text = result.message
+                pen.requestRedraw(full = true)
+            }
+        }
+    }
+
+    /** Fold lines at 1/3 and 2/3, and the zone of the part being drawn marked on the page. */
+    private fun drawZones(canvas: Canvas) {
+        val s = state ?: return
+        val h = board.height.toFloat()
+        val w = board.width.toFloat()
+        if (h <= 0f || w <= 0f) return
+        for (fold in 1 until MonsterGeometry.ZONES) {
+            val y = MaskGeometry.foldRow(board.height, fold).toFloat()
+            canvas.drawLine(0f, y, w, y, foldPaint)
+        }
+        if (s.phase == MonsterPhase.DRAWING) {
+            val zone = MonsterGeometry.zone(s.partIndex, h)
+            canvas.drawRect(1f, zone.top + 1f, w - 1f, zone.bottom - 1f, zonePaint)
+            canvas.drawText(partLabel(s.part), labelPaint.textSize, zone.top + labelPaint.textSize, labelPaint)
+        }
     }
 
     private fun redrawLast() {

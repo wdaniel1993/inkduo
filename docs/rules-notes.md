@@ -11,8 +11,10 @@ change them deliberately.
 - **Dots and Boxes** — the stroke's first and last point snap to the nearest dot within 45% of
   the dot spacing; they must be direct neighbours and the edge must still be free.
 - **Paper Soccer** — the stroke has to start within 45% of the spacing of the ball and end within
-  that distance of one of its eight neighbouring points. "Moving along the border" means an edge
-  between two border points.
+  that distance of one of its eight neighbouring points. "Moving along the border" means a move
+  along one of the four outer edges (both points on the same boundary line); a diagonal across a
+  corner square, for example (0,1) to (1,0), is legal and bounces like any other arrival on a
+  border point.
 - A grid game keeps the hand-drawn stroke as it was drawn (design rule 2); the logical move is
   what the rules see.
 
@@ -26,6 +28,13 @@ change them deliberately.
   (the pitch outline counts for border points). After a bounce the same player moves again.
 - A player with no legal move from the ball loses; a ball on a goal point ends the game at once.
 
+## Board placement
+
+- Dots and Boxes and Paper Soccer inset their board from the view edges (32 dp) so every outer dot
+  or point is fully visible and easy to reach with the pen; the remaining area keeps its aspect
+  (1:1 for Dots and Boxes, 8:10 for Paper Soccer) so the squares stay square and one snap tolerance
+  fits both axes.
+
 ## Dots and Boxes
 
 - 6 × 6 dots gives 25 boxes and 4 × 4 dots gives 9 boxes; both are odd, so there is no tie.
@@ -37,9 +46,13 @@ change them deliberately.
 - **Squiggle** — A's opening squiggle must be at least 12% of the board's shorter side long,
   otherwise it is refused with "Go a bit wilder". It is one continuous stroke; the first pen lift
   ends A's turn. The squiggle stays in a heavier line than the partner's additions.
-- **Folded Monster** — the visible strip is the centred band of about 5% of the page height
-  (`MaskGeometry`). The mask hides everything except that strip while handing over and while the
-  next part is drawn; the part being drawn stays visible. Round two starts with B.
+- **Folded Monster** — the page is three equal zones (head 0..1/3, body 1/3..2/3, legs 2/3..1)
+  with folds at 1/3 and 2/3 (`MonsterGeometry`, `MaskGeometry.foldRow/foldStrip`). While a part is
+  drawn, only the band of about 5% of the page height centred on the fold **above** that part is
+  visible (fold 1 for the body, fold 2 for the legs; the head has no fold above it and is unmasked).
+  Ink must stay inside the zone plus a 3% overlap at the folds it touches — `FoldedMonster.readStroke`
+  refuses anything else and `commitPart` enforces the same rule. The zone being drawn is outlined
+  and labelled. Round two starts with B.
 
 ## Turns and handovers (UI)
 

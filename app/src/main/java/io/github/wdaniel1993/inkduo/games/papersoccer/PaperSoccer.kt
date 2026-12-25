@@ -59,6 +59,17 @@ data class PaperSoccerState(
     /** The two goal mouths: the boundary points between the posts on the top and bottom edges. */
     fun isGoalPoint(p: Int): Boolean = (py(p) == 0 || py(p) == rows) && px(p) in goalFrom..goalTo
 
+    /**
+     * True only when the edge from [a] to [b] runs along one of the four outer edges (both points
+     * on the same top, bottom, left or right line). A diagonal across a corner square, such as
+     * (0,1) to (1,0), is not along an edge and stays legal.
+     */
+    fun isBorderEdge(a: Int, b: Int): Boolean {
+        if (!isBorder(a) || !isBorder(b)) return false
+        return (px(a) == 0 && px(b) == 0) || (px(a) == cols && px(b) == cols) ||
+            (py(a) == 0 && py(b) == 0) || (py(a) == rows && py(b) == rows)
+    }
+
     /** True when a line already ends at [p]; the pitch outline counts for border points. */
     fun hasLine(p: Int): Boolean {
         if (isBorder(p)) return true
@@ -79,7 +90,7 @@ data class PaperSoccerState(
 
 /**
  * Spec 4.5. Rules as on paper:
- * - a line can be used only once, and moving along the outer border is not allowed;
+ * - a line can be used only once, and a move along an outer edge of the pitch is not allowed;
  * - landing on a border point or on a point that already has a line bounces the ball, and the
  *   same player moves again;
  * - a ball in a goal scores for the player attacking that goal, whoever moved it there;
@@ -115,7 +126,7 @@ object PaperSoccer : Game<PaperSoccerState, SoccerMove> {
         val to = Snap.nearest(end, nodes, tolerance) ?: return MoveResult.Rejected("End the line on a point")
         if (to == state.ball) return MoveResult.Rejected("Draw to a neighbouring point")
         if (!neighbours(state, state.ball).contains(to)) return MoveResult.Rejected("Move to one of the 8 neighbouring points")
-        if (state.isBorder(state.ball) && state.isBorder(to)) return MoveResult.Rejected("You cannot move along the border")
+        if (state.isBorderEdge(state.ball, to)) return MoveResult.Rejected("You cannot move along the border")
         if (state.used.contains(PaperSoccerState.key(state.ball, to))) return MoveResult.Rejected("That line is already used")
         return MoveResult.Accepted(SoccerMove(state.ball, to))
     }
@@ -125,7 +136,7 @@ object PaperSoccer : Game<PaperSoccerState, SoccerMove> {
         require(move.from == state.ball) { "the move has to start at the ball" }
         require(move.to in 0 until state.pointCount) { "point ${move.to} is off the pitch" }
         require(move.to in neighbours(state, state.ball)) { "point ${move.to} is not a neighbour of the ball" }
-        require(!(state.isBorder(move.from) && state.isBorder(move.to))) { "no moves along the border" }
+        require(!state.isBorderEdge(move.from, move.to)) { "no moves along the border" }
         val key = PaperSoccerState.key(move.from, move.to)
         require(!state.used.contains(key)) { "that line is already used" }
         // A bounce is decided by the board as it was before the new line; the outline counts as lines.
@@ -153,7 +164,7 @@ object PaperSoccer : Game<PaperSoccerState, SoccerMove> {
         return neighbours(state, state.ball)
             .filter { to ->
                 !state.used.contains(PaperSoccerState.key(state.ball, to)) &&
-                    !(state.isBorder(state.ball) && state.isBorder(to))
+                    !state.isBorderEdge(state.ball, to)
             }
             .map { to -> SoccerMove(state.ball, to) }
     }

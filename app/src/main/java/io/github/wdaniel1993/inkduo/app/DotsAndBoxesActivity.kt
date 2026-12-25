@@ -23,9 +23,12 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
     private val dots: Int
         get() = if (intent.getBooleanExtra(EXTRA_QUICK, false)) DotsAndBoxes.QUICK_DOTS else DotsAndBoxes.DOTS
 
-    /** A square board, so the horizontal and vertical dot spacing (and the snap tolerance) match. */
+    /**
+     * A square board inset from the view edges, so every outer dot is fully visible and easy to
+     * reach and the dot spacing (and the snap tolerance) matches on both axes.
+     */
     override fun newState(area: Area): DotsAndBoxesState =
-        DotsAndBoxes.start(GameOptions(Ui.fitAspect(area, 1f), mapOf("size" to dots.toString())))
+        DotsAndBoxes.start(GameOptions(Ui.boardArea(area, 1f, BOARD_INSET_DP * resources.displayMetrics.density), mapOf("size" to dots.toString())))
 
     /** The 6 x 6 and the quick 4 x 4 board share one session file; a board of another size is not ours. */
     override fun validRestored(state: DotsAndBoxesState): Boolean = state.size == dots
@@ -49,5 +52,6 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
 
     companion object {
         const val EXTRA_QUICK = "quick"
+        const val BOARD_INSET_DP = 32
     }
 }

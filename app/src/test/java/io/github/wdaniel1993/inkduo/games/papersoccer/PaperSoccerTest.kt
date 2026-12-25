@@ -171,4 +171,26 @@ class PaperSoccerTest {
     fun theCodecRefusesABallOffThePitch() {
         PaperSoccerCodec.decode(parseJson(PaperSoccerCodec.encode(start.copy(ball = 99)).stringify()))
     }
+
+    @Test
+    fun aDiagonalAcrossACornerSquareIsLegal() {
+        val onLeftEdge = start.index(0, 1)
+        val onTopEdge = start.index(1, 0)
+        val state = start.copy(ball = onLeftEdge)
+        assertEquals(MoveResult.Accepted(SoccerMove(onLeftEdge, onTopEdge)), moving(state, "corner", 1, 0))
+        val played = move(state, 1, 0)
+        assertEquals(onTopEdge, played.ball)
+        assertEquals("landing on the border bounces, so the same player moves again", 0, played.turn)
+        val legal = PaperSoccer.legalMoves(played).map { it.to }
+        assertTrue("along the top edge is forbidden", onTopEdge != start.index(0, 0) && start.index(0, 0) !in legal)
+        assertTrue("along the top edge is forbidden", onTopEdge != start.index(2, 0) && start.index(2, 0) !in legal)
+        assertTrue("an inward move is available", start.index(2, 1) in legal)
+        assertTrue("the corner diagonal is used up", onLeftEdge !in legal)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun playRejectsAMoveAlongAnOuterEdge() {
+        val onLeftEdge = start.index(0, 3)
+        PaperSoccer.play(start.copy(ball = onLeftEdge), SoccerMove(onLeftEdge, start.index(0, 2)))
+    }
 }

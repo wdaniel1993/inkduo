@@ -7,13 +7,14 @@ import com.onyx.android.sdk.api.device.epd.EpdController
 import io.github.wdaniel1993.inkduo.InkduoApp
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.ink.InkSurface
+import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.core.ink.StrokeListener
 import io.github.wdaniel1993.inkduo.core.ink.basic.BasicInkSurface
 import io.github.wdaniel1993.inkduo.core.ink.onyx.OnyxInkSurface
 
 /**
  * Owns the pen surface for one Activity: open/close, pause → redraw → refresh → resume
- * (spec section 7), handover masking and the "screen is covered" pause.
+ * (spec section 7), fold-strip masking and the "screen is covered" pause.
  *
  * Every state change follows the same rule: pause raw input, let the app draw its own copy, and
  * only then refresh — a refresh issued before the draw would publish the stale frame.
@@ -26,8 +27,8 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     /** Called after every presented frame (e.g. to update a redraw counter). */
     var onRedrawn: (() -> Unit)? = null
 
-    /** Masked: the fold strip is shown and hidden ink stays hidden while the pen is paused. */
-    var masked = false
+    /** The fold strip the view may show while masking (spec 4.3), or null when nothing is hidden. */
+    var maskStrip: MaskGeometry.Strip? = null
         private set
 
     /** Paused: a full-screen sheet (handover) covers the board, so the pen must not draw. */
@@ -71,10 +72,10 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     fun sourceName(): String =
         activity.getString(if (onOnyx) R.string.source_onyx else R.string.source_fallback)
 
-    fun setMasked(on: Boolean) {
-        if (masked == on) return
-        masked = on
-        board.masked = on
+    fun setMask(strip: MaskGeometry.Strip?) {
+        if (maskStrip == strip) return
+        maskStrip = strip
+        board.maskStrip = strip
         requestRedraw(full = true)
     }
 

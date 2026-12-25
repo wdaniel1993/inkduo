@@ -4,6 +4,8 @@ import io.github.wdaniel1993.inkduo.core.TestInk.line
 import io.github.wdaniel1993.inkduo.core.data.parseJson
 import io.github.wdaniel1993.inkduo.core.data.stringify
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,13 +15,18 @@ class FoldedMonsterTest {
 
     private val board = Area(0f, 0f, 400f, 600f)
     private val start = FoldedMonster.start(board)
-    private val part = listOf(line(0f, 0f, 10f, 10f))
+
+    /** A stroke inside the zone of the part that is being drawn right now. */
+    private fun strokeFor(state: MonsterState): List<Stroke> {
+        val y = MonsterGeometry.band(state.partIndex, state.area.height).top + 10f
+        return listOf(line(10f, y, 50f, y))
+    }
 
     /** Commits [parts] parts, tapping Ready on every handover in between. */
     private fun drawnThrough(state: MonsterState, parts: Int): MonsterState {
         var s = state
         repeat(parts) {
-            s = FoldedMonster.commitPart(s, part)
+            s = FoldedMonster.commitPart(s, strokeFor(s))
             if (s.phase == MonsterPhase.HANDOVER) s = FoldedMonster.handOver(s)
         }
         return s
@@ -31,7 +38,7 @@ class FoldedMonsterTest {
         assertEquals(MonsterPart.HEAD, start.part)
         assertEquals("A draws the head", 0, start.drawer)
         assertFalse(start.masked)
-        val afterHead = FoldedMonster.commitPart(start, part)
+        val afterHead = FoldedMonster.commitPart(start, strokeFor(start))
         assertEquals(MonsterPhase.HANDOVER, afterHead.phase)
         assertEquals("B draws the body", 1, afterHead.drawer)
         assertEquals(MonsterPart.BODY, afterHead.part)
@@ -40,16 +47,40 @@ class FoldedMonsterTest {
 
     @Test
     fun everyHandoverIsMaskedAndTheRevealIsNot() {
-        val drawingBody = FoldedMonster.handOver(FoldedMonster.commitPart(start, part))
+        val drawingBody = FoldedMonster.handOver(FoldedMonster.commitPart(start, strokeFor(start)))
         assertTrue("drawing the body stays masked", drawingBody.masked)
         assertEquals("B draws the body", 1, drawingBody.drawer)
-        val drawingLegs = FoldedMonster.handOver(FoldedMonster.commitPart(drawingBody, part))
+        val drawingLegs = FoldedMonster.handOver(FoldedMonster.commitPart(drawingBody, strokeFor(drawingBody)))
         assertTrue("drawing the legs stays masked", drawingLegs.masked)
         assertEquals("A draws the legs", 0, drawingLegs.drawer)
-        val reveal = FoldedMonster.commitPart(drawingLegs, part)
+        val reveal = FoldedMonster.commitPart(drawingLegs, strokeFor(drawingLegs))
         assertEquals(MonsterPhase.REVEAL, reveal.phase)
         assertFalse("the full reveal shows everything", reveal.masked)
         assertEquals(3, reveal.parts.size)
+    }
+
+    @Test
+    fun inkOutsideTheActiveZoneIsRefused() {
+        // Head zone is 0..200 (+18 px overlap): a stroke down in the body is refused.
+        assertTrue(FoldedMonster.readStroke(start, line(0f, 10f, 50f, 10f)) is MoveResult.Accepted)
+        assertEquals(
+            MoveResult.Rejected("Stay inside your part of the page"),
+            FoldedMonster.readStroke(start, line(0f, 300f, 50f, 300f)),
+        )
+        // Body zone is 182..418: the overlap at fold 1 is allowed, the middle of the head is not.
+        val drawingBody = FoldedMonster.handOver(FoldedMonster.commitPart(start, strokeFor(start)))
+        assertTrue(FoldedMonster.readStroke(drawingBody, line(0f, 190f, 50f, 190f)) is MoveResult.Accepted)
+        assertTrue(FoldedMonster.readStroke(drawingBody, line(0f, 100f, 50f, 100f)) is MoveResult.Rejected)
+        // Legs zone is 382..600: drawing over the body is refused.
+        val drawingLegs = FoldedMonster.handOver(FoldedMonster.commitPart(drawingBody, strokeFor(drawingBody)))
+        assertTrue(FoldedMonster.readStroke(drawingLegs, line(0f, 590f, 50f, 590f)) is MoveResult.Accepted)
+        assertTrue(FoldedMonster.readStroke(drawingLegs, line(0f, 250f, 50f, 250f)) is MoveResult.Rejected)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aCommittedPartHasToStayInsideItsZone() {
+        // A stroke crossing out of the head zone is not committed either.
+        FoldedMonster.commitPart(start, listOf(line(0f, 10f, 50f, 260f)))
     }
 
     @Test
@@ -72,11 +103,11 @@ class FoldedMonsterTest {
     fun theSecondRoundAlternatesBThenAThenB() {
         val round2 = FoldedMonster.handOver(FoldedMonster.name(drawnThrough(start, 3), "first"))
         assertEquals("B: head", 1, round2.drawer)
-        val afterHead = FoldedMonster.handOver(FoldedMonster.commitPart(round2, part))
+        val afterHead = FoldedMonster.handOver(FoldedMonster.commitPart(round2, strokeFor(round2)))
         assertEquals("A: body", 0, afterHead.drawer)
-        val afterBody = FoldedMonster.handOver(FoldedMonster.commitPart(afterHead, part))
+        val afterBody = FoldedMonster.handOver(FoldedMonster.commitPart(afterHead, strokeFor(afterHead)))
         assertEquals("B: legs", 1, afterBody.drawer)
-        assertEquals(MonsterPhase.REVEAL, FoldedMonster.commitPart(afterBody, part).phase)
+        assertEquals(MonsterPhase.REVEAL, FoldedMonster.commitPart(afterBody, strokeFor(afterBody)).phase)
     }
 
     @Test
@@ -106,8 +137,8 @@ class FoldedMonsterTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun tooManyPartsAreRefusedByTheCodec() {
-        var s = drawnThrough(start, 3)
-        val broken = s.copy(parts = s.parts + listOf(part))
+        val s = drawnThrough(start, 3)
+        val broken = s.copy(parts = s.parts + listOf(strokeFor(start)))
         FoldedMonsterCodec.decode(parseJson(FoldedMonsterCodec.encode(broken).stringify()))
     }
 }

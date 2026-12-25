@@ -16,6 +16,7 @@ import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec
+import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry
 
 /**
  * One-screen rules (design rule 6): a title, one picture and at most three sentences, then Start.
@@ -148,20 +149,29 @@ class RulesView : View {
     private fun drawMonster(canvas: Canvas, w: Float, h: Float) {
         val left = w * 0.2f
         val right = w * 0.8f
-        val top = h * 0.15f
-        val bottom = h * 0.85f
-        // the whole creature, then two masks leaving the fold strip visible
-        canvas.drawCircle((left + right) / 2f, top + (bottom - top) * 0.25f, (right - left) * 0.18f, heavy)
+        val top = h * 0.04f
+        val bottom = h * 0.96f
+        val cx = (left + right) / 2f
+        // a creature across the three zones: head, body, legs
+        canvas.drawCircle(cx, top + (bottom - top) * 0.17f, (right - left) * 0.16f, heavy)
         canvas.drawLine(left + (right - left) * 0.3f, top + (bottom - top) * 0.45f, left + (right - left) * 0.7f, top + (bottom - top) * 0.45f, heavy)
         canvas.drawLine(left + (right - left) * 0.35f, top + (bottom - top) * 0.6f, left + (right - left) * 0.3f, bottom, heavy)
         canvas.drawLine(left + (right - left) * 0.65f, top + (bottom - top) * 0.6f, left + (right - left) * 0.7f, bottom, heavy)
 
-        val strip = MaskGeometry.strip(h.toInt())
+        // Only the strip at the fold above the zone being drawn stays visible (here: the legs).
+        val strip = MonsterGeometry.foldAbove(2, h.toInt())
         val mask = Paint().apply { color = Color.WHITE }
-        canvas.drawRect(left, top, right, strip.top.toFloat(), mask)
-        canvas.drawRect(left, strip.bottom.toFloat(), right, bottom, mask)
-        canvas.drawLine(left, strip.top.toFloat(), right, strip.top.toFloat(), faint)
-        canvas.drawLine(left, strip.bottom.toFloat(), right, strip.bottom.toFloat(), faint)
+        if (strip != null) {
+            canvas.drawRect(0f, 0f, w, strip.top.toFloat(), mask)
+            canvas.drawRect(0f, strip.bottom.toFloat(), w, h, mask)
+        }
+        for (fold in 1 until MonsterGeometry.ZONES) {
+            val y = MaskGeometry.foldRow(h.toInt(), fold).toFloat()
+            canvas.drawLine(left, y, right, y, faint)
+        }
+        // the active zone
+        val zone = MonsterGeometry.zone(2, h)
+        canvas.drawRect(2f * density, zone.top + 2f, w - 2f * density, zone.bottom - 2f, line)
     }
 
     private fun drawDotsAndBoxes(canvas: Canvas, w: Float, h: Float) {

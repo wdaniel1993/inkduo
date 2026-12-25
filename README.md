@@ -11,7 +11,7 @@ spec left open are written down in [docs/rules-notes.md](docs/rules-notes.md).
 
 - **Squiggle** (co-op) — A draws one squiggle, B turns it into a picture and titles it; then swap.
 - **Tic Tac Toe** (duel) — marks are hand-drawn; the cell holding most of the stroke counts.
-- **Folded Monster** (co-op) — head, body, legs, each drawn with everything but a fold strip hidden.
+- **Folded Monster** (co-op) — head, body, legs, one equal zone each, with only the fold strip above your zone visible.
 - **Dots and Boxes** (duel) — 6 × 6 dots (25 boxes) or a quick 4 × 4 board; closing a box gives a turn.
 - **Paper Soccer** (duel) — draw from the ball to a neighbour; landing on a line or the border bounces.
 
@@ -71,7 +71,7 @@ goals), the Squiggle and Folded Monster flows, and the JSON codecs.
 1. Create a release keystore, keep the only offline copy yourself, and add four repository secrets:
    `INKDUO_KEYSTORE_BASE64` (base64 of the `.jks`), `INKDUO_KEYSTORE_PASSWORD`,
    `INKDUO_KEY_ALIAS`, `INKDUO_KEY_PASSWORD`.
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The `Release` workflow runs the unit tests, builds a signed release APK, verifies the
    signature, writes `SHA256SUMS` and publishes a GitHub release.
 

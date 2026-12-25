@@ -20,6 +20,16 @@ object Ui {
         context.getString(if (player == 0) R.string.player_a else R.string.player_b)
 
     /**
+     * The board rectangle for a grid game: [inset] px off every side so the outer dots or points
+     * are fully visible and easy to reach with the pen, then the largest rectangle of the given
+     * width/height [aspect] (square for Dots and Boxes, 8:10 for Paper Soccer so squares stay square).
+     */
+    fun boardArea(area: Area, aspect: Float, inset: Float): Area {
+        val inner = Area(area.left + inset, area.top + inset, area.right - inset, area.bottom - inset)
+        return fitAspect(inner, aspect)
+    }
+
+    /**
      * The largest rectangle of the given width/height aspect, centred in [area]. The grid games
      * use it so the dot or point spacing is the same on both axes (one snap tolerance fits both).
      */
