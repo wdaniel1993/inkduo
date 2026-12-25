@@ -1,0 +1,131 @@
+package io.github.wdaniel1993.inkduo.games.papersoccer
+
+import io.github.wdaniel1993.inkduo.core.TestInk.line
+import io.github.wdaniel1993.inkduo.core.data.parseJson
+import io.github.wdaniel1993.inkduo.core.data.stringify
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.GameOptions
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.game.Outcome
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PaperSoccerTest {
+
+    private val board = Area(0f, 0f, 800f, 1000f) // 8 x 10 squares: pitch points every 100 px
+    private val start = PaperSoccer.start(GameOptions(board))
+    private val centre = start.index(4, 5) // 49
+
+    private fun moving(state: PaperSoccerState, name: String, toX: Int, toY: Int): MoveResult<SoccerMove> {
+        val from = state.point(state.ball)
+        val to = state.point(state.index(toX, toY))
+        return PaperSoccer.readMove(state, listOf(line(from.x, from.y, to.x, to.y)))
+    }
+
+    private fun move(state: PaperSoccerState, toX: Int, toY: Int): PaperSoccerState {
+        val result = moving(state, "move", toX, toY)
+        return PaperSoccer.play(state, (result as MoveResult.Accepted).move)
+    }
+
+    @Test
+    fun theBallStartsInTheCentreOnAnEightByTenPitch() {
+        assertEquals(8, start.cols)
+        assertEquals(10, start.rows)
+        assertEquals(centre, start.ball)
+        assertEquals(0, start.turn)
+        assertEquals(3, start.goalFrom)
+        assertEquals(5, start.goalTo)
+        assertNull(PaperSoccer.outcome(start))
+        assertTrue(PaperSoccer.legalMoves(start).size == 8)
+    }
+
+    @Test
+    fun aStrokeFromTheBallToOneNeighbourIsAMove() {
+        assertEquals(MoveResult.Accepted(SoccerMove(centre, start.index(4, 4))), moving(start, "up", 4, 4))
+    }
+
+    @Test
+    fun theLineHasToStartAtTheBall() {
+        val a = start.point(start.index(3, 5))
+        val b = start.point(start.index(2, 5))
+        val result = PaperSoccer.readMove(start, listOf(line(a.x, a.y, b.x, b.y)))
+        assertEquals(MoveResult.Rejected("Start the line at the ball"), result)
+    }
+
+    @Test
+    fun aPointTwoStepsAwayIsNotAMove() {
+        assertEquals(true, moving(start, "too far", 2, 5) is MoveResult.Rejected)
+    }
+
+    @Test
+    fun movingAlongTheBorderIsNotAllowed() {
+        val onBorder = start.copy(ball = start.index(0, 3))
+        assertEquals(MoveResult.Rejected("You cannot move along the border"), moving(onBorder, "along", 0, 2))
+    }
+
+    @Test
+    fun aLineCanBeUsedOnlyOnce() {
+        val used = start.copy(used = listOf(PaperSoccerState.key(centre, start.index(4, 4))))
+        assertEquals(MoveResult.Rejected("That line is already used"), moving(used, "again", 4, 4))
+    }
+
+    @Test
+    fun anOpenMoveSwitchesTheTurn() {
+        val next = move(start, 4, 4)
+        assertEquals(start.index(4, 4), next.ball)
+        assertEquals(1, next.turn)
+    }
+
+    @Test
+    fun landingOnAPointWithALineBouncesAndTheSamePlayerMovesAgain() {
+        val target = start.index(4, 4)
+        val line = start.index(4, 3)
+        val state = start.copy(used = listOf(PaperSoccerState.key(target, line)))
+        val bounced = move(state, 4, 4)
+        assertEquals(target, bounced.ball)
+        assertEquals("same player moves again", 0, bounced.turn)
+        // ...and the next legal move from the bounce point is available.
+        val chain = move(bounced, 3, 3)
+        assertEquals(start.index(3, 3), chain.ball)
+        assertEquals(1, chain.turn)
+    }
+
+    @Test
+    fun theBorderBouncesToo() {
+        val nearTop = start.copy(ball = start.index(1, 1))
+        val bounced = move(nearTop, 1, 0)
+        assertEquals(start.index(1, 0), bounced.ball)
+        assertEquals(0, bounced.turn)
+    }
+
+    @Test
+    fun aGoalScoresForThePlayerAttackingItWhoeverMovedItThere() {
+        val topGoal = start.index(4, 0)
+        for (turn in listOf(0, 1)) {
+            val state = start.copy(ball = start.index(4, 1), turn = turn)
+            val scored = move(state, 4, 0)
+            assertEquals(topGoal, scored.ball)
+            assertEquals("player 1 attacks the top goal", Outcome.Winner(1), PaperSoccer.outcome(scored))
+        }
+        val bottom = start.copy(ball = start.index(4, 9), turn = 1)
+        val own = move(bottom, 4, 10)
+        assertEquals(Outcome.Winner(0), PaperSoccer.outcome(own))
+    }
+
+    @Test
+    fun aCornerWithNoFreeLineIsADeadEnd() {
+        val corner = start.index(0, 0)
+        val state = start.copy(ball = corner, used = listOf(PaperSoccerState.key(corner, start.index(1, 1))))
+        assertTrue(PaperSoccer.legalMoves(state).isEmpty())
+        assertEquals(Outcome.Winner(1), PaperSoccer.outcome(state)) // player 0 cannot move, player 1 wins
+    }
+
+    @Test
+    fun stateSurvivesTheCodec() {
+        val state = move(move(start, 4, 4), 3, 4)
+        val decoded = PaperSoccerCodec.decode(parseJson(PaperSoccerCodec.encode(state).stringify()))
+        assertEquals(state, decoded)
+    }
+}

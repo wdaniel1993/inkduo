@@ -1,0 +1,237 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
+import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec
+import io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase
+import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleState
+
+/**
+ * Spec 4.1: A draws one squiggle, B adds to it until happy, gives it a title; then the roles
+ * swap. After two pictures both are shown side by side. Each finished picture goes to the gallery.
+ */
+class SquiggleActivity : Activity() {
+
+    private lateinit var board: InkBoardView
+    private lateinit var pen: PenSession
+    private lateinit var status: TextView
+    private lateinit var done: Button
+    private lateinit var handover: HandoverView
+    private lateinit var finished: LinearLayout
+    private lateinit var pairView: PicturePairView
+    private lateinit var store: Store
+    private var state: SquiggleState? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = Store(this)
+        setContentView(buildUi())
+        pen = PenSession(this, board)
+        pen.onStroke = { stroke -> onStroke(stroke) }
+        pen.onCreate()
+        board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            if (state == null && r - l > 0 && b - t > 0) begin()
+        }
+        board.post { begin() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        pen.onStart()
+    }
+
+    override fun onStop() {
+        pen.onStop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        pen.onDestroy()
+        super.onDestroy()
+    }
+
+    private fun buildUi(): View {
+        val root = FrameLayout(this)
+
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        status = Ui.textView(this, 15f)
+        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        board = InkBoardView(this)
+        column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        done = Ui.button(this, getString(R.string.button_done)) { onDone() }
+        val redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
+        column.addView(
+            Ui.buttonRow(this, done, redraw),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        handover = HandoverView(this)
+        handover.onReady = { onReady() }
+        root.addView(handover, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        finished = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        pairView = PicturePairView(this)
+        finished.addView(pairView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val doneRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        doneRow.addView(
+            Ui.button(this, getString(R.string.button_back)) {
+                store.clearSession(SquiggleCodec.gameId)
+                finish()
+            },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+        )
+        finished.addView(doneRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        finished.visibility = View.GONE
+        root.addView(finished, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        return root
+    }
+
+    private fun begin() {
+        if (state != null || board.width == 0 || board.height == 0) return
+        val session = store.loadSession(SquiggleCodec.gameId)?.takeIf { it.game == SquiggleCodec.gameId }
+        val restored = session?.let { s -> runCatching { SquiggleCodec.decode(s.state) }.getOrNull() }
+        state = restored ?: Squiggle.start(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()))
+        rebuildInk()
+        showPhase()
+    }
+
+    /** Draw the current picture's ink again, with the squiggle in the heavier line (spec 4.1). */
+    private fun rebuildInk() {
+        val s = state ?: return
+        board.clearStrokes()
+        val squiggle = s.squiggle
+        if (s.phase == SquigglePhase.ADD && squiggle != null) {
+            board.add(DrawnStroke(InkStyle.HEAVY, squiggle))
+            for (addition in s.additions) board.add(DrawnStroke(InkStyle.SOLID, addition))
+        }
+    }
+
+    private fun showPhase() {
+        val s = state ?: return
+        handover.hide()
+        finished.visibility = View.GONE
+        when (s.phase) {
+            SquigglePhase.SQUIGGLE -> {
+                status.text = getString(R.string.squiggle_status_squiggle, Ui.playerName(this, s.squigglePlayer))
+                done.visibility = View.GONE
+                pen.setPaused(false)
+            }
+            SquigglePhase.ADD -> {
+                status.text = getString(R.string.squiggle_status_add, Ui.playerName(this, s.partner))
+                done.visibility = View.VISIBLE
+                pen.setPaused(false)
+            }
+            SquigglePhase.DONE -> {
+                pairView.pictures = s.pictures.mapIndexed { index, picture -> toGallery(0L, picture.title, picture.squiggle, picture.additions) }
+                pairView.invalidate()
+                finished.visibility = View.VISIBLE
+                handover.hide()
+                pen.setPaused(true)
+            }
+        }
+        pen.requestRedraw(full = true)
+    }
+
+    private fun toGallery(id: Long, title: String, squiggle: io.github.wdaniel1993.inkduo.core.ink.Stroke, additions: List<io.github.wdaniel1993.inkduo.core.ink.Stroke>): GalleryPicture {
+        val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        val layers = buildList {
+            add(DrawnStroke(InkStyle.HEAVY, squiggle))
+            for (addition in additions) add(DrawnStroke(InkStyle.SOLID, addition))
+        }
+        return GalleryPicture(id, SquiggleCodec.gameId, title, System.currentTimeMillis(), area.width, area.height, layers)
+    }
+
+    private fun onStroke(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke) {
+        val s = state ?: return
+        when (s.phase) {
+            SquigglePhase.SQUIGGLE -> {
+                when (val result = Squiggle.addSquiggle(s, stroke)) {
+                    is io.github.wdaniel1993.inkduo.core.game.MoveResult.Accepted -> {
+                        state = result.move
+                        board.add(DrawnStroke(InkStyle.HEAVY, stroke))
+                        save()
+                        // A's turn ends at the first pen lift: hand the tablet over.
+                        handover.show(getString(R.string.handover_add, Ui.playerName(this, state!!.partner)))
+                        pen.setPaused(true)
+                        pen.requestRedraw(full = true)
+                        status.text = getString(R.string.squiggle_status_squiggle, Ui.playerName(this, state!!.squigglePlayer))
+                    }
+                    is io.github.wdaniel1993.inkduo.core.game.MoveResult.Rejected -> {
+                        status.text = result.message
+                        pen.requestRedraw(full = true)
+                    }
+                }
+            }
+            SquigglePhase.ADD -> {
+                state = Squiggle.add(s, stroke)
+                board.add(DrawnStroke(InkStyle.SOLID, stroke))
+                save()
+                pen.requestRedraw(full = false)
+            }
+            SquigglePhase.DONE -> pen.requestRedraw(full = false)
+        }
+    }
+
+    private fun onReady() {
+        handover.hide()
+        pen.setPaused(false)
+        showPhase()
+    }
+
+    private fun onDone() {
+        val s = state ?: return
+        if (s.phase != SquigglePhase.ADD) return
+        val input = EditText(this)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.squiggle_title_prompt)
+            .setView(input)
+            .setPositiveButton(R.string.button_ok) { _, _ -> finishPicture(input.text.toString().ifBlank { getString(R.string.squiggle_untitled) }) }
+            .setNegativeButton(R.string.button_cancel, null)
+            .show()
+    }
+
+    private fun finishPicture(title: String) {
+        val s = state ?: return
+        val next = Squiggle.finish(s, title)
+        // Save the finished picture to the gallery (the title is already trimmed by the rules).
+        val picture = next.pictures.last()
+        store.addPicture(toGallery(System.currentTimeMillis(), picture.title, picture.squiggle, picture.additions))
+        state = next
+        save()
+        rebuildInk()
+        showPhase()
+    }
+
+    /** Take back the partner's last stroke while the picture is still open. */
+    private fun redrawLast() {
+        val s = state ?: return
+        if (s.phase != SquigglePhase.ADD || s.additions.isEmpty()) return
+        state = s.copy(additions = s.additions.dropLast(1))
+        rebuildInk()
+        save()
+        pen.requestRedraw(full = true)
+    }
+
+    private fun save() {
+        val s = state ?: return
+        store.saveSession(Session(SquiggleCodec.gameId, SquiggleCodec.encode(s)))
+    }
+}

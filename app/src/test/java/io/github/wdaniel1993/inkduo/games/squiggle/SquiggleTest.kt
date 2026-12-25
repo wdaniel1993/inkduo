@@ -1,0 +1,81 @@
+package io.github.wdaniel1993.inkduo.games.squiggle
+
+import io.github.wdaniel1993.inkduo.core.TestInk.line
+import io.github.wdaniel1993.inkduo.core.data.parseJson
+import io.github.wdaniel1993.inkduo.core.data.stringify
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SquiggleTest {
+
+    private val board = Area(0f, 0f, 400f, 300f) // min side 300: shortest squiggle 36 px
+    private val start = Squiggle.start(board)
+
+    /** A squiggle of the given length, drawn horizontally. */
+    private fun longEnough(length: Float) = line(10f, 10f, 10f + length, 10f)
+
+    @Test
+    fun aStartsWithTheSquiggleAndBAdds() {
+        assertEquals(0, start.squigglePlayer)
+        assertEquals(1, start.partner)
+        assertEquals(SquigglePhase.SQUIGGLE, start.phase)
+    }
+
+    @Test
+    fun aStrokeThatIsTooShortIsRejectedWithGoABitWilder() {
+        val result = Squiggle.addSquiggle(start, longEnough(20f))
+        assertEquals(MoveResult.Rejected("Go a bit wilder"), result)
+        val accepted = Squiggle.addSquiggle(start, longEnough(60f))
+        assertTrue(accepted is MoveResult.Accepted)
+    }
+
+    @Test
+    fun theFirstStrokeEndsTheSquiggleTurn() {
+        val afterSquiggle = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
+        assertEquals(SquigglePhase.ADD, afterSquiggle.phase)
+        assertTrue(afterSquiggle.additions.isEmpty())
+        // A second squiggle is not allowed once the partner adds.
+        assertTrue(Squiggle.addSquiggle(afterSquiggle, longEnough(80f)) is MoveResult.Rejected)
+    }
+
+    @Test
+    fun thePartnerAddsManyStrokesThenTitlesThePicture() {
+        var s = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
+        s = Squiggle.add(s, line(0f, 0f, 5f, 5f))
+        s = Squiggle.add(s, line(5f, 5f, 10f, 10f))
+        assertEquals(2, s.additions.size)
+        s = Squiggle.finish(s, "  A very odd cat ")
+        assertEquals(1, s.pictures.size)
+        assertEquals("A very odd cat", s.pictures[0].title)
+        assertEquals(2, s.pictures[0].additions.size)
+    }
+
+    @Test
+    fun theSecondPictureSwapsTheRolesAndThenTheGameIsDone() {
+        var s = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
+        s = Squiggle.finish(s, "first")
+        assertEquals(1, s.round)
+        assertEquals(SquigglePhase.SQUIGGLE, s.phase)
+        assertEquals("round 1: B draws the squiggle", 1, s.squigglePlayer)
+        assertEquals(0, s.partner)
+        assertNull(s.squiggle)
+        s = (Squiggle.addSquiggle(s, longEnough(60f)) as MoveResult.Accepted).move
+        s = Squiggle.finish(s, "second")
+        assertEquals(SquigglePhase.DONE, s.phase)
+        assertEquals(listOf("first", "second"), s.pictures.map { it.title })
+    }
+
+    @Test
+    fun stateSurvivesTheCodec() {
+        var s = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
+        s = Squiggle.add(s, line(1f, 2f, 3f, 4f))
+        s = Squiggle.finish(s, "cat")
+        s = (Squiggle.addSquiggle(s, longEnough(70f)) as MoveResult.Accepted).move
+        val decoded = SquiggleCodec.decode(parseJson(SquiggleCodec.encode(s).stringify()))
+        assertEquals(s, decoded)
+    }
+}

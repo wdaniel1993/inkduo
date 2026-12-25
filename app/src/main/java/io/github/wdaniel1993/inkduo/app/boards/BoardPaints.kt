@@ -1,0 +1,74 @@
+package io.github.wdaniel1993.inkduo.app.boards
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+
+/** Paints for the board artwork drawn under the ink; one density-scaled set per Activity. */
+class BoardPaints(val density: Float) {
+
+    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+    }
+    val heavy = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        style = Paint.Style.STROKE
+        strokeWidth = 5f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        style = Paint.Style.STROKE
+        strokeWidth = 4f * density
+    }
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        style = Paint.Style.FILL
+    }
+    val faint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.GRAY
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        alpha = 110
+    }
+
+    val dotRadius: Float = 5f * density
+
+    /** Player 0's claimed box: diagonal hatching (design rule 3: patterns, never colour). */
+    fun hatch(canvas: Canvas, rect: RectF) {
+        canvas.save()
+        canvas.clipRect(rect)
+        val step = 14f * density
+        var x = rect.left - rect.height()
+        while (x < rect.right) {
+            canvas.drawLine(x, rect.bottom, x + rect.height(), rect.top, line)
+            x += step
+        }
+        canvas.restore()
+    }
+
+    /** Player 1's claimed box: a regular dot pattern. */
+    fun stipple(canvas: Canvas, rect: RectF) {
+        canvas.save()
+        canvas.clipRect(rect)
+        val step = 14f * density
+        var y = rect.top + step / 2f
+        while (y < rect.bottom) {
+            var x = rect.left + step / 2f
+            while (x < rect.right) {
+                canvas.drawCircle(x, y, 2f * density, fill)
+                x += step
+            }
+            y += step
+        }
+        canvas.restore()
+    }
+}
+
+/** Draws a game's board and state overlays; the hand-drawn ink goes on top of this. */
+interface BoardPainter<S> {
+    fun draw(canvas: Canvas, state: S, paints: BoardPaints)
+}

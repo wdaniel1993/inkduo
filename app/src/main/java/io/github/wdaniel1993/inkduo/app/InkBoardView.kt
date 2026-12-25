@@ -5,54 +5,67 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.view.MotionEvent
 import android.view.View
-import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
-import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.core.ink.basic.BasicInkSurface
 
-/** The app's own copy of the ink: every committed stroke, redrawn as a still image. */
+/**
+ * The app's own copy of the page ink: every committed stroke, redrawn as a still image
+ * (design rule 4). Raw native ink never stays on screen: the pen is paused after each stroke and
+ * the page is redrawn from here.
+ */
 @SuppressLint("ClickableViewAccessibility") // a drawing surface: touches are ink, not clicks
 class InkBoardView(context: Context) : View(context) {
 
     /** Non-null only on the MotionEvent fallback; raw input goes through the Onyx SDK instead. */
     var fallback: BasicInkSurface? = null
 
-    var masked = false
+    /** Board artwork under the ink (grid, dots, owned-box patterns, ball ring, ticks). */
+    var underlay: ((Canvas) -> Unit)? = null
 
     /**
-     * Called once per presented frame: redraws requested while a frame is pending coalesce into
-     * one delivery, and a full (GC) refresh requested by any of them is never downgraded.
+     * Masking (spec 4.3). While [masked], strokes before [visibleFrom] are clipped to the fold
+     * strip and strokes from [visibleFrom] on stay visible; with [visibleFrom] at the stroke count
+     * everything is hidden except the strip.
      */
+    var masked = false
+    var visibleFrom = 0
+
+    /** Style the fallback's live preview is drawn in. */
+    var liveStyle: InkStyle = InkStyle.SOLID
+
+    /** Called once per presented frame: requests coalesce and a full refresh is never downgraded. */
     var onFrameDrawn: ((full: Boolean) -> Unit)? = null
 
-    private val paths = ArrayList<Path>()
+    private val strokes = ArrayList<DrawnStroke>()
+    private val palette = InkPalette(resources.displayMetrics.density)
+    private val guidePaint = Paint().apply {
+        color = Color.GRAY
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * resources.displayMetrics.density
+    }
     private var pending = false
     private var pendingFull = false
     private var scheduled = false
 
-    private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        strokeWidth = 4f * resources.displayMetrics.density
-    }
-    private val maskPaint = Paint().apply { color = Color.WHITE }
-    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.GRAY
-        style = Paint.Style.STROKE
-        strokeWidth = 1f * resources.displayMetrics.density
+    val strokeCount: Int get() = strokes.size
+
+    /** A snapshot of the committed ink, e.g. to save a session. */
+    fun strokes(): List<DrawnStroke> = strokes.toList()
+
+    fun add(stroke: DrawnStroke) {
+        strokes.add(stroke)
     }
 
-    fun addStroke(stroke: Stroke) {
-        paths.add(stroke.toPath())
+    fun truncate(count: Int) {
+        while (strokes.size > count) strokes.removeAt(strokes.size - 1)
     }
 
     fun clearStrokes() {
-        paths.clear()
+        strokes.clear()
     }
 
     /** Ask for a redraw; [onFrameDrawn] fires once the new frame has been presented. */
@@ -81,10 +94,24 @@ class InkBoardView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.WHITE)
-        for (path in paths) canvas.drawPath(path, inkPaint)
+        underlay?.invoke(canvas)
+        val split = minOf(visibleFrom, strokes.size)
+        if (masked) {
+            val strip = MaskGeometry.strip(height)
+            canvas.save()
+            canvas.clipRect(0f, strip.top.toFloat(), width.toFloat(), strip.bottom.toFloat())
+            for (i in 0 until split) palette.draw(canvas, strokes[i])
+            canvas.restore()
+            if (strip.bottom > strip.top) {
+                canvas.drawLine(0f, strip.top.toFloat(), width.toFloat(), strip.top.toFloat(), guidePaint)
+                canvas.drawLine(0f, strip.bottom.toFloat(), width.toFloat(), strip.bottom.toFloat(), guidePaint)
+            }
+        } else {
+            for (i in 0 until split) palette.draw(canvas, strokes[i])
+        }
+        for (i in split until strokes.size) palette.draw(canvas, strokes[i])
         val live = fallback?.liveStroke()
-        if (live != null && live.isNotEmpty()) canvas.drawPath(live.toPath(), inkPaint)
-        if (masked) drawMask(canvas)
+        if (live != null && live.isNotEmpty()) palette.drawPath(canvas, live, liveStyle)
         if (pending) scheduleDelivery()
     }
 
@@ -107,29 +134,5 @@ class InkBoardView(context: Context) : View(context) {
         pending = false
         pendingFull = false
         onFrameDrawn?.invoke(full)
-    }
-
-    private fun drawMask(canvas: Canvas) {
-        val strip = MaskGeometry.strip(height)
-        if (strip.bottom <= strip.top) return
-        val top = strip.top.toFloat()
-        val bottom = strip.bottom.toFloat()
-        canvas.drawRect(0f, 0f, width.toFloat(), top, maskPaint)
-        canvas.drawRect(0f, bottom, width.toFloat(), height.toFloat(), maskPaint)
-        canvas.drawLine(0f, top, width.toFloat(), top, guidePaint)
-        canvas.drawLine(0f, bottom, width.toFloat(), bottom, guidePaint)
-    }
-
-    private fun Stroke.toPath(): Path = points.toPath()
-
-    private fun List<InkPoint>.toPath(): Path {
-        val pts = this
-        return Path().apply {
-            val first = pts.first()
-            moveTo(first.x, first.y)
-            // A single tap is a dot: a zero-length segment with a round cap draws it.
-            if (pts.size == 1) lineTo(first.x + 0.01f, first.y)
-            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-        }
     }
 }

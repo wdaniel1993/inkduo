@@ -1,0 +1,114 @@
+package io.github.wdaniel1993.inkduo.games.foldedmonster
+
+import io.github.wdaniel1993.inkduo.core.data.Json
+import io.github.wdaniel1993.inkduo.core.data.StateCodec
+import io.github.wdaniel1993.inkduo.core.data.arr
+import io.github.wdaniel1993.inkduo.core.data.int
+import io.github.wdaniel1993.inkduo.core.data.obj
+import io.github.wdaniel1993.inkduo.core.data.str
+import io.github.wdaniel1993.inkduo.core.data.toArea
+import io.github.wdaniel1993.inkduo.core.data.toJson
+import io.github.wdaniel1993.inkduo.core.data.toStroke
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+
+enum class MonsterPhase { DRAWING, HANDOVER, REVEAL, DONE }
+
+/** The three parts of a monster, in the order they are drawn. */
+enum class MonsterPart(val label: String) { HEAD("head"), BODY("body"), LEGS("legs") }
+
+data class MonsterCreature(val name: String, val parts: List<List<Stroke>>, val firstDrawer: Int)
+
+/**
+ * Spec 4.3. A draws the head, B the body, A the legs; the next round starts with B. After each
+ * part everything except a strip at the fold is hidden, so lines can be continued but not seen.
+ */
+data class MonsterState(
+    val area: Area,
+    val round: Int,
+    val phase: MonsterPhase,
+    val parts: List<List<Stroke>> = emptyList(),
+    val firstDrawer: Int = 0,
+    val creatures: List<MonsterCreature> = emptyList(),
+) {
+    /** The part about to be drawn, 0..2; 3 once all parts are on the page. */
+    val partIndex: Int get() = parts.size
+    val drawer: Int get() = (firstDrawer + parts.size) % 2
+    val part: MonsterPart get() = MonsterPart.entries[minOf(parts.size, 2)]
+
+    /** Everything except the fold strip is hidden while handing over and while drawing later parts. */
+    val masked: Boolean get() = phase == MonsterPhase.HANDOVER || (phase == MonsterPhase.DRAWING && parts.isNotEmpty())
+}
+
+/** Folded Monster needs no `readMove`: the parts are pure ink (spec section 6). */
+object FoldedMonster {
+
+    fun start(area: Area): MonsterState = MonsterState(area, round = 0, phase = MonsterPhase.DRAWING, firstDrawer = 0)
+
+    /** The drawer taps Done: the part is kept, and the tablet is masked for the next player. */
+    fun commitPart(state: MonsterState, strokes: List<Stroke>): MonsterState {
+        require(state.phase == MonsterPhase.DRAWING) { "no part is being drawn" }
+        require(strokes.isNotEmpty()) { "a part needs at least one stroke" }
+        val parts = state.parts + listOf(strokes)
+        return if (parts.size < MonsterPart.entries.size) {
+            state.copy(parts = parts, phase = MonsterPhase.HANDOVER)
+        } else {
+            state.copy(parts = parts, phase = MonsterPhase.REVEAL)
+        }
+    }
+
+    /** The next player taps Ready on the handover screen and starts drawing (still masked). */
+    fun handOver(state: MonsterState): MonsterState {
+        require(state.phase == MonsterPhase.HANDOVER) { "nothing to hand over" }
+        return state.copy(phase = MonsterPhase.DRAWING)
+    }
+
+    /** After the full reveal the monster gets a name; a first round is followed by a second, B first. */
+    fun name(state: MonsterState, name: String): MonsterState {
+        require(state.phase == MonsterPhase.REVEAL) { "nothing to name" }
+        val creatures = state.creatures + MonsterCreature(name.trim(), state.parts, state.firstDrawer)
+        return if (state.round == 0) {
+            MonsterState(state.area, round = 1, phase = MonsterPhase.DRAWING, firstDrawer = 1, creatures = creatures)
+        } else {
+            MonsterState(state.area, round = 1, phase = MonsterPhase.DONE, firstDrawer = 1, creatures = creatures)
+        }
+    }
+}
+
+object FoldedMonsterCodec : StateCodec<MonsterState> {
+    override val gameId = "foldedMonster"
+
+    override fun encode(state: MonsterState): Json = obj(
+        "area" to state.area.toJson(),
+        "round" to Json.Num(state.round.toDouble()),
+        "phase" to Json.Str(state.phase.name),
+        "firstDrawer" to Json.Num(state.firstDrawer.toDouble()),
+        "parts" to arr(state.parts.map { part -> arr(part.map { it.toJson() }) }),
+        "creatures" to arr(state.creatures.map { creature ->
+            obj(
+                "name" to Json.Str(creature.name),
+                "firstDrawer" to Json.Num(creature.firstDrawer.toDouble()),
+                "parts" to arr(creature.parts.map { part -> arr(part.map { it.toJson() }) }),
+            )
+        }),
+    )
+
+    override fun decode(json: Json): MonsterState {
+        val o = json as Json.Obj
+        return MonsterState(
+            area = o.obj("area").toArea(),
+            round = o.int("round"),
+            phase = MonsterPhase.valueOf(o.str("phase")),
+            parts = o.arr("parts").items.map { part -> (part as Json.Arr).items.map { it.toStroke() } },
+            firstDrawer = o.int("firstDrawer"),
+            creatures = o.arr("creatures").items.map { item ->
+                val c = item as Json.Obj
+                MonsterCreature(
+                    name = c.str("name"),
+                    parts = c.arr("parts").items.map { part -> (part as Json.Arr).items.map { it.toStroke() } },
+                    firstDrawer = c.int("firstDrawer"),
+                )
+            },
+        )
+    }
+}
