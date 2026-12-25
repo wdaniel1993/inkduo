@@ -82,9 +82,13 @@ jobs:
           REPORT=$("$APKSIGNER" verify --print-certs "dist/inkduo-$VERSION.apk")
           echo "$REPORT"
           EXPECTED="D0:8D:19:39:15:B6:D4:09:39:B6:A9:E2:E2:40:20:51:0E:37:DE:E7:F8:65:F7:0A:AB:ED:40:6F:28:75:C2:79"
-          ACTUAL=$(echo "$REPORT" | grep -i 'certificate SHA-256 digest' | head -1 | awk '{print toupper($NF)}')
-          if [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "::error::APK is signed with $ACTUAL, expected $EXPECTED (README certificate fingerprint)"
+          # apksigner prints the digest without colons; the README keeps them for reading, so
+          # both sides are normalised (colons stripped, upper-cased) before comparing.
+          normalize() { tr -d ':' | tr 'a-f' 'A-F'; }
+          EXPECTED_PLAIN=$(echo "$EXPECTED" | normalize)
+          ACTUAL=$(echo "$REPORT" | grep -i 'certificate SHA-256 digest' | head -1 | awk '{print $NF}' | normalize)
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED_PLAIN" ]; then
+            echo "::error::APK is signed with ${ACTUAL:-no SHA-256 digest found}, expected $EXPECTED_PLAIN (README certificate fingerprint)"
             exit 1
           fi
           (cd dist && sha256sum -b "inkduo-$VERSION.apk" > SHA256SUMS && cat SHA256SUMS)

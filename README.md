@@ -81,7 +81,8 @@ Release certificate (SHA-256 fingerprint, RSA 4096, valid until 2054-05-12):
 D0:8D:19:39:15:B6:D4:09:39:B6:A9:E2:E2:40:20:51:0E:37:DE:E7:F8:65:F7:0A:AB:ED:40:6F:28:75:C2:79
 ```
 
-`apksigner verify --print-certs inkduo-<version>.apk` must print this fingerprint.
+`apksigner verify --print-certs inkduo-<version>.apk` prints this digest **without colons**
+(`d0d81939…c279`); the release workflow strips the colons before comparing it with the value above.
 
 ## License
 
