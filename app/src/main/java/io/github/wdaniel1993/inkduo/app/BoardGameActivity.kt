@@ -192,7 +192,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
         val s = state ?: return
         AlertDialog.Builder(this)
             .setMessage(R.string.new_game_confirm)
-            .setCancelable(false)
+            .setCancelable(true)
             .setPositiveButton(R.string.button_new_game) { _, _ -> startNew(s) }
             .setNegativeButton(R.string.button_cancel, null)
             .show()
@@ -206,7 +206,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
         updateScreen()
     }
 
-    private fun area(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+    /** The board view rectangle; a fresh game insets this, a restored one has to match it. */
+    protected fun area(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
 
     private fun save() {
         val s = state ?: return

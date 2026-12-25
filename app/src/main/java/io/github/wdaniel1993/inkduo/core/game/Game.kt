@@ -14,6 +14,11 @@ data class Area(val left: Float, val top: Float, val right: Float, val bottom: F
     /** This rectangle with [by] taken off every side. */
     fun inset(by: Float): Area = Area(left + by, top + by, right - by, bottom - by)
 
+    /** Whether every side matches [other] within [tolerance] px (a restored board's saved area). */
+    fun isCloseTo(other: Area, tolerance: Float = 2f): Boolean =
+        kotlin.math.abs(left - other.left) <= tolerance && kotlin.math.abs(top - other.top) <= tolerance &&
+            kotlin.math.abs(right - other.right) <= tolerance && kotlin.math.abs(bottom - other.bottom) <= tolerance
+
     /**
      * The largest rectangle of the given width/height [aspect] centred in this one. The grid games
      * use it so the dot or point spacing is the same on both axes (one snap tolerance fits both).

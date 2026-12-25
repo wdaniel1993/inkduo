@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.games.papersoccer
 
 import io.github.wdaniel1993.inkduo.core.TestInk.line
+import io.github.wdaniel1993.inkduo.core.data.Json
 import io.github.wdaniel1993.inkduo.core.data.parseJson
 import io.github.wdaniel1993.inkduo.core.data.stringify
 import io.github.wdaniel1993.inkduo.core.game.Area
@@ -213,5 +214,24 @@ class PaperSoccerTest {
         assertEquals(1, second.turn)
         assertEquals(1, second.starter)
         assertEquals(second, PaperSoccerCodec.decode(parseJson(PaperSoccerCodec.encode(second).stringify())))
+    }
+
+    @Test
+    fun aMissingOrWrongTypedStarterDecodesAsPlayerZero() {
+        val second = PaperSoccer.start(GameOptions(board, mapOf("starter" to "1")))
+        val encoded = PaperSoccerCodec.encode(second) as Json.Obj
+        assertEquals(0, PaperSoccerCodec.decode(Json.Obj(encoded.fields - "starter")).starter)
+        assertEquals(0, PaperSoccerCodec.decode(Json.Obj(encoded.fields + ("starter" to Json.Str("first")))).starter)
+    }
+
+    @Test
+    fun aRematchFlipsTheStarterAndKeepsThePitch() {
+        val first = PaperSoccer.start(GameOptions(board, mapOf("starter" to "1")))
+        val second = PaperSoccer.rematch(first, board)
+        assertEquals(0, second.starter)
+        assertEquals(0, second.turn)
+        assertEquals(first.cols, second.cols)
+        assertEquals(first.rows, second.rows)
+        assertEquals(1, PaperSoccer.rematch(second, board).starter)
     }
 }

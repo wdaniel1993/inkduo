@@ -44,4 +44,15 @@ class MonsterGeometryTest {
         assertEquals(true, band.bottom in band)
         assertEquals(false, band.top - 1f in band)
     }
+
+    @Test
+    fun theAllowedBandEndsExactlyAtTheVisibleStripRows() {
+        // 829 is an odd height where float thirds and whole-pixel strips disagree.
+        val page = 829
+        val h = page.toFloat()
+        assertEquals(MaskGeometry.foldStrip(page, 1).bottom.toFloat(), MonsterGeometry.band(0, h).bottom, 0f)
+        assertEquals(MaskGeometry.foldStrip(page, 1).top.toFloat(), MonsterGeometry.band(1, h).top, 0f)
+        assertEquals(MaskGeometry.foldStrip(page, 2).bottom.toFloat(), MonsterGeometry.band(1, h).bottom, 0f)
+        assertEquals(MaskGeometry.foldStrip(page, 2).top.toFloat(), MonsterGeometry.band(2, h).top, 0f)
+    }
 }

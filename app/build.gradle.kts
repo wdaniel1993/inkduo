@@ -19,6 +19,7 @@ android {
     signingConfigs {
         if (keystoreFile != null) {
             create("release") {
+                storeType = "PKCS12"
                 storeFile = file(keystoreFile)
                 storePassword = providers.environmentVariable("INKDUO_KEYSTORE_PASSWORD").orNull
                 keyAlias = providers.environmentVariable("INKDUO_KEY_ALIAS").orNull
@@ -54,6 +55,20 @@ android {
     }
 }
 
+// The Android SDK jar Robolectric runs against is a normal Gradle dependency, so its checksum is
+// verified like every other artifact; the tests run offline against the copy in build/.
+val robolectricSdk: Configuration by configurations.creating
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
+val copyRobolectricSdk = tasks.register<Copy>("copyRobolectricSdk") {
+    from(robolectricSdk)
+    into(robolectricSdkDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(copyRobolectricSdk)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+}
+
 dependencies {
     // Onyx Pen SDK, pinned as the spec requires (verified on the Note Air6 C by SadPaint, MIT).
     implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.4.4") {
@@ -66,4 +81,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // JVM smoke tests: open every Activity on Robolectric and draw a frame.
     testImplementation("org.robolectric:robolectric:4.15.1")
+    robolectricSdk("org.robolectric:android-all-instrumented:10-robolectric-5803371-i7")
 }
+

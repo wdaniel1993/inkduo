@@ -142,11 +142,14 @@ class MonsterActivity : Activity() {
         if (state != null || board.width == 0 || board.height == 0) return
         val session = store.loadSession(FoldedMonsterCodec.gameId)?.takeIf { it.game == FoldedMonsterCodec.gameId }
         val restored = session?.let { s -> runCatching { FoldedMonsterCodec.decode(s.state) }.getOrNull() }
-        state = restored ?: FoldedMonster.start(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()))
+            ?.takeIf { it.area.isCloseTo(boardArea()) }
+        state = restored ?: FoldedMonster.start(boardArea())
         rebuildInk()
         uncommitted = 0
         applyPhase()
     }
+
+    private fun boardArea(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
 
     /** Draw every completed part of the current monster, each in its drawer's style. */
     private fun rebuildInk() {
@@ -164,7 +167,8 @@ class MonsterActivity : Activity() {
     private fun applyPhase() {
         val s = state ?: return
         // One source of truth for masking: the fold above the part being drawn (null = everything visible).
-        val strip = FoldedMonster.visibleStrip(s, board.height)
+        // The saved area is the geometry of the strokes (validated on restore), so the mask uses it too.
+        val strip = FoldedMonster.visibleStrip(s, s.area.height.toInt())
         pen.setMask(strip)
         handover.hide()
         finished.visibility = View.GONE
@@ -213,7 +217,7 @@ class MonsterActivity : Activity() {
     }
 
     private fun toGallery(id: Long, creature: MonsterCreature): GalleryPicture {
-        val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        val area = state?.area ?: boardArea()
         return GalleryPicture(id, FoldedMonsterCodec.gameId, creature.name, System.currentTimeMillis(), area.width, area.height, FoldedMonster.layers(creature))
     }
 
@@ -241,11 +245,11 @@ class MonsterActivity : Activity() {
     private fun drawZones(canvas: Canvas) {
         val s = state ?: return
         if (s.phase != MonsterPhase.DRAWING && s.phase != MonsterPhase.HANDOVER) return
-        val h = board.height.toFloat()
-        val w = board.width.toFloat()
+        val h = s.area.height
+        val w = s.area.width
         if (h <= 0f || w <= 0f) return
         for (fold in 1 until MonsterGeometry.ZONES) {
-            val y = MaskGeometry.foldRow(board.height, fold).toFloat()
+            val y = MaskGeometry.foldRow(h.toInt(), fold).toFloat()
             canvas.drawLine(0f, y, w, y, foldPaint)
         }
         if (s.phase == MonsterPhase.DRAWING) {

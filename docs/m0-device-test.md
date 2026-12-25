@@ -56,6 +56,16 @@ and handover in **Folded Monster**, the board edges in **Paper Soccer**, the gal
 15. **Rotation.** The games are portrait only (locked in the manifest); rotating the tablet keeps
     the screen upright and the pen still draws over the whole board.
 
+## New game and the two Dots boards
+
+16. **New game asks first.** Finish a game of *Tic Tac Toe* and tap **New game**: a dialog asks;
+    Cancel (or Back) keeps the result on screen, OK starts a fresh game with the other player
+    starting. Turn the tablet over? No — just check the dialog does not block the pen afterwards.
+17. **Dots and Boxes keeps two saves.** Start the 6 x 6 *Dots and Boxes*, close a box, go Back and
+    open the quick 4 x 4 game from the menu: it is its own fresh board, not the 6 x 6 save. Play a
+    line there, force-close the app, reopen both modes: the 6 x 6 has its box and the 4 x 4 has its
+    line.
+
 ## Questions to answer
 
 - Does the pen-up redraw feel instant, or is the refresh flash annoying?

@@ -28,16 +28,17 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
      * A pitch of 8 : 10 squares, inset from the view edges so every outer point is fully visible
      * and reachable, with square cells (one snap tolerance fits both axes).
      */
-    override fun newState(area: Area): PaperSoccerState = PaperSoccer.start(
-        GameOptions(Ui.boardArea(area, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS, BOARD_INSET_DP * resources.displayMetrics.density)),
-    )
+    override fun newState(area: Area): PaperSoccerState = PaperSoccer.start(GameOptions(inset(area)))
 
-    override fun rematch(state: PaperSoccerState): PaperSoccerState = PaperSoccer.start(
-        GameOptions(
-            state.area,
-            mapOf("cols" to state.cols.toString(), "rows" to state.rows.toString(), "starter" to (1 - state.starter).toString()),
-        ),
-    )
+    /** A saved pitch of another shape, or on a different board rectangle, is not ours. */
+    override fun validRestored(state: PaperSoccerState): Boolean =
+        state.cols == PaperSoccer.COLS && state.rows == PaperSoccer.ROWS && state.area.isCloseTo(inset(area()))
+
+    /** A rematch on the current board, with the other player starting. */
+    override fun rematch(state: PaperSoccerState): PaperSoccerState = PaperSoccer.rematch(state, inset(area()))
+
+    private fun inset(area: Area): Area =
+        Ui.boardArea(area, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS, BOARD_INSET_DP * resources.displayMetrics.density)
 
     override fun turn(state: PaperSoccerState): Int = state.turn
 

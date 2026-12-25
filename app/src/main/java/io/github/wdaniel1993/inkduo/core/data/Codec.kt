@@ -7,10 +7,12 @@ import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 
 /**
- * The stored format version; a session or gallery file with another version is refused.
- * 2: the grid games inset their boards, so a stored board area from version 1 no longer fits.
+ * Stored format versions; a file carrying another version is refused (read as "nothing stored").
+ * Sessions: 2 — the grid games inset their boards, so a stored board area from version 1 no
+ * longer fits. Gallery: 1 — the picture format has never changed, so old galleries keep loading.
  */
-const val STORAGE_VERSION = 2
+const val SESSION_VERSION = 2
+const val GALLERY_VERSION = 1
 
 /** A game's own state <-> JSON. Kept apart so the Game interface stays the four methods of the spec. */
 interface StateCodec<S> {
@@ -55,7 +57,7 @@ fun Json.toDrawnStrokes(): List<DrawnStroke> = (this as Json.Arr).items.map { it
 data class Session(val game: String, val state: Json, val ink: List<DrawnStroke> = emptyList())
 
 fun Session.toJson(): Json = obj(
-    "version" to Json.Num(STORAGE_VERSION.toDouble()),
+    "version" to Json.Num(SESSION_VERSION.toDouble()),
     "game" to Json.Str(game),
     "state" to state,
     "ink" to ink.toJson(),
@@ -64,7 +66,7 @@ fun Session.toJson(): Json = obj(
 fun Json.toSession(): Session {
     val o = this as Json.Obj
     val version = o.int("version")
-    require(version == STORAGE_VERSION) { "unsupported session version $version" }
+    require(version == SESSION_VERSION) { "unsupported session version $version" }
     return Session(o.str("game"), o.obj("state"), o.arr("ink").toDrawnStrokes())
 }
 
@@ -110,13 +112,13 @@ fun Json.toGalleryPicture(): GalleryPicture {
 }
 
 fun encodeGallery(pictures: List<GalleryPicture>): Json = obj(
-    "version" to Json.Num(STORAGE_VERSION.toDouble()),
+    "version" to Json.Num(GALLERY_VERSION.toDouble()),
     "pictures" to arr(pictures.map { it.toJson() }),
 )
 
 fun decodeGallery(json: Json): List<GalleryPicture> {
     val o = json as Json.Obj
     val version = o.int("version")
-    require(version == STORAGE_VERSION) { "unsupported gallery version $version" }
+    require(version == GALLERY_VERSION) { "unsupported gallery version $version" }
     return o.arr("pictures").items.map { it.toGalleryPicture() }
 }

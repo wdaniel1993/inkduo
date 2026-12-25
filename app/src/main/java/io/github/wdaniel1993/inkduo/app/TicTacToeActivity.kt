@@ -22,6 +22,9 @@ class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
 
     override fun newState(area: Area): TicTacToeState = TicTacToe.start(GameOptions(area))
 
+    /** A saved grid on another board rectangle would put the cells in the wrong place. */
+    override fun validRestored(state: TicTacToeState): Boolean = state.area.isCloseTo(area())
+
     override fun rematch(state: TicTacToeState): TicTacToeState = TicTacToe.rematch(state)
 
     override fun turn(state: TicTacToeState): Int = state.turn

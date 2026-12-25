@@ -109,8 +109,10 @@ class SquiggleActivity : Activity() {
     private fun begin() {
         if (state != null || board.width == 0 || board.height == 0) return
         val session = store.loadSession(SquiggleCodec.gameId)?.takeIf { it.game == SquiggleCodec.gameId }
+        val boardArea = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
         val restored = session?.let { s -> runCatching { SquiggleCodec.decode(s.state) }.getOrNull() }
-        state = restored ?: Squiggle.start(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()))
+            ?.takeIf { it.area.isCloseTo(boardArea) }
+        state = restored ?: Squiggle.start(boardArea)
         rebuildInk()
         showPhase()
     }

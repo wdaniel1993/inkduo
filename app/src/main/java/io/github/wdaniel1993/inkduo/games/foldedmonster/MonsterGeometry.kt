@@ -11,9 +11,6 @@ object MonsterGeometry {
 
     const val ZONES = MaskGeometry.ZONES
 
-    /** How far a zone reaches past a fold: half the visible strip, so it never exceeds what is shown. */
-    const val OVERLAP_FRACTION = MaskGeometry.FOLD_FRACTION / 2f
-
     /** A horizontal band of the page in pixels. */
     data class Band(val top: Float, val bottom: Float) {
         operator fun contains(y: Float): Boolean = y >= top && y <= bottom
@@ -25,14 +22,17 @@ object MonsterGeometry {
         return Band(height * index / ZONES, height * (index + 1) / ZONES)
     }
 
-    /** The zone plus the overlap at the folds it touches: all the ink allowed while drawing [index]. */
+    /**
+     * The zone plus the overlap at the folds it touches: all the ink allowed while drawing [index].
+     * The overlap edges are the visible strip's own pixel rows, so allowed ink never reaches past
+     * what the player sees (the strip is rounded to whole pixels by [MaskGeometry.foldStrip]).
+     */
     fun band(index: Int, height: Float): Band {
         val zone = zone(index, height)
-        val overlap = height * OVERLAP_FRACTION
-        return Band(
-            if (index > 0) zone.top - overlap else zone.top,
-            if (index < ZONES - 1) zone.bottom + overlap else zone.bottom,
-        )
+        val page = height.toInt()
+        val top = if (index > 0) MaskGeometry.foldStrip(page, index, ZONES).top.toFloat() else zone.top
+        val bottom = if (index < ZONES - 1) MaskGeometry.foldStrip(page, index + 1, ZONES).bottom.toFloat() else zone.bottom
+        return Band(top, bottom)
     }
 
     /**

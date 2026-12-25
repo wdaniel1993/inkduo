@@ -31,14 +31,16 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
      * reach and the dot spacing (and the snap tolerance) matches on both axes.
      */
     override fun newState(area: Area): DotsAndBoxesState =
-        DotsAndBoxes.start(GameOptions(Ui.boardArea(area, 1f, BOARD_INSET_DP * resources.displayMetrics.density), mapOf("size" to dots.toString())))
+        DotsAndBoxes.start(GameOptions(inset(area), mapOf("size" to dots.toString())))
 
-    /** The 6 x 6 and the quick 4 x 4 board share one session file; a board of another size is not ours. */
-    override fun validRestored(state: DotsAndBoxesState): Boolean = state.size == dots
+    /** A session of another board size, or of a different board rectangle, is not ours. */
+    override fun validRestored(state: DotsAndBoxesState): Boolean =
+        state.size == dots && state.area.isCloseTo(inset(area()))
 
-    override fun rematch(state: DotsAndBoxesState): DotsAndBoxesState = DotsAndBoxes.start(
-        GameOptions(state.area, mapOf("size" to dots.toString(), "starter" to (1 - state.starter).toString())),
-    )
+    /** A rematch on the current board, with the other player starting. */
+    override fun rematch(state: DotsAndBoxesState): DotsAndBoxesState = DotsAndBoxes.rematch(state, inset(area()))
+
+    private fun inset(area: Area): Area = Ui.boardArea(area, 1f, BOARD_INSET_DP * resources.displayMetrics.density)
 
     override fun turn(state: DotsAndBoxesState): Int = state.turn
 

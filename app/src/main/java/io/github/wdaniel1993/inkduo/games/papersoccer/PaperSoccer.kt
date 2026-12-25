@@ -117,6 +117,11 @@ object PaperSoccer : Game<PaperSoccerState, SoccerMove> {
         return PaperSoccerState(options.area, cols, rows, ball, emptyList(), turn = starter, starter = starter)
     }
 
+    /** A rematch of [state] on [area]: same pitch, the other player starts. */
+    fun rematch(state: PaperSoccerState, area: Area): PaperSoccerState = start(
+        GameOptions(area, mapOf("cols" to state.cols.toString(), "rows" to state.rows.toString(), "starter" to (1 - state.starter).toString())),
+    )
+
     override fun readMove(state: PaperSoccerState, strokes: List<Stroke>): MoveResult<SoccerMove> {
         if (outcome(state) != null) return MoveResult.Rejected("The game is over")
         if (strokes.isEmpty()) return MoveResult.Rejected("Draw from the ball to a neighbouring point")

@@ -97,6 +97,19 @@ class JsonTest {
         parseJson("[1e999]")
     }
 
+    @Test
+    fun theGalleryKeepsItsOwnVersionSoOldGalleriesStillLoad() {
+        val text = encodeGallery(emptyList()).stringify()
+        assertTrue(text.contains("\"version\":1"))
+        assertEquals(emptyList<GalleryPicture>(), decodeGallery(parseJson(text)))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aVersionOneSessionIsRefused() {
+        // Version 1 predates the inset boards, so its saved board area no longer fits.
+        parseJson("{\"version\":1,\"game\":\"dotsAndBoxes\",\"state\":{},\"ink\":[]}").toSession()
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun aForeignGalleryVersionIsRefused() {
         decodeGallery(parseJson("{\"version\":99,\"pictures\":[]}"))

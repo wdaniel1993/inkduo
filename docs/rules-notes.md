@@ -50,9 +50,11 @@ change them deliberately.
   with folds at 1/3 and 2/3 (`MonsterGeometry`, `MaskGeometry.foldRow/foldStrip`). While a part is
   drawn, only the band of about 5% of the page height centred on the fold **above** that part is
   visible (fold 1 for the body, fold 2 for the legs; the head has no fold above it and is unmasked).
-  Ink must stay inside the zone plus a 3% overlap at the folds it touches — `FoldedMonster.readStroke`
-  refuses anything else and `commitPart` enforces the same rule. The zone being drawn is outlined
-  and labelled. Round two starts with B.
+  Ink must stay inside the zone plus the visible strip's own pixel rows at the folds it touches
+  (`MonsterGeometry.band` takes its overlap edges from `MaskGeometry.foldStrip`, so allowed ink
+  never reaches past what is shown) — `FoldedMonster.readStroke` refuses anything else and
+  `commitPart` enforces the same rule. The zone being drawn is outlined and labelled. Round two
+  starts with B.
 
 ## Turns and handovers (UI)
 
@@ -65,7 +67,13 @@ change them deliberately.
 
 ## Storage
 
-- Sessions are versioned JSON in app storage (`files/inkduo/session-<game>.json`) — the logical
-  state plus the committed ink, saved after every committed move and on every refusal.
-- The gallery is `gallery.json` in the same place; a corrupt or foreign file is ignored, not a
-  crash.
+- Sessions are versioned JSON in app storage (`files/inkduo/session-<sessionKey>.json`) — the
+  logical state plus the committed ink, saved after every committed move and on every refusal.
+  `sessionKey` is the game id, except Dots and Boxes, which keys by board size (`dotsAndBoxes-6`,
+  `dotsAndBoxes-4`), so the 6 x 6 and the quick 4 x 4 game keep separate saves.
+- Session format version is 2; a version 1 session is refused (its saved board area predates the
+  board inset), so an old save starts a fresh game instead of landing on the old board.
+- A restored board is only accepted when its saved area still matches the current board
+  (`Area.isCloseTo`, 2 px), so a resized screen cannot shift the grid, dots or fold strips.
+- The gallery is `gallery.json` in the same place, format version 1 (unchanged, so existing
+  galleries keep loading); a corrupt or foreign file is ignored, not a crash.

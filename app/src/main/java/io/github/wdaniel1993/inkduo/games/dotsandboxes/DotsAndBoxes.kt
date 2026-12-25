@@ -104,6 +104,11 @@ object DotsAndBoxes : Game<DotsAndBoxesState, Edge> {
     /** The session file a board of [size] dots uses; the 6 x 6 and the quick 4 x 4 game keep separate saves. */
     fun sessionKey(size: Int): String = "dotsAndBoxes-$size"
 
+    /** A rematch of [state] on [area]: same board size, the other player starts. */
+    fun rematch(state: DotsAndBoxesState, area: Area): DotsAndBoxesState = start(
+        GameOptions(area, mapOf("size" to state.size.toString(), "starter" to (1 - state.starter).toString())),
+    )
+
     override fun readMove(state: DotsAndBoxesState, strokes: List<Stroke>): MoveResult<Edge> {
         if (outcome(state) != null) return MoveResult.Rejected("The game is over")
         val points = strokes.flatMap { it.points }

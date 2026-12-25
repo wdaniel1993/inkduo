@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.games.dotsandboxes
 
 import io.github.wdaniel1993.inkduo.core.TestInk.line
+import io.github.wdaniel1993.inkduo.core.data.Json
 import io.github.wdaniel1993.inkduo.core.data.parseJson
 import io.github.wdaniel1993.inkduo.core.data.stringify
 import io.github.wdaniel1993.inkduo.core.game.Area
@@ -173,5 +174,23 @@ class DotsAndBoxesTest {
         val b = s.dot(0, 1)
         val result = DotsAndBoxes.readMove(s, listOf(line(a.x + 3f, a.y + 2f, b.x - 4f, b.y + 3f)))
         assertEquals(MoveResult.Accepted(Edge(horizontal = true, row = 0, col = 0)), result)
+    }
+
+    @Test
+    fun aMissingOrWrongTypedStarterDecodesAsPlayerZero() {
+        val second = DotsAndBoxes.start(GameOptions(board, mapOf("size" to "4", "starter" to "1")))
+        val encoded = DotsAndBoxesCodec.encode(second) as Json.Obj
+        assertEquals(0, DotsAndBoxesCodec.decode(Json.Obj(encoded.fields - "starter")).starter)
+        assertEquals(0, DotsAndBoxesCodec.decode(Json.Obj(encoded.fields + ("starter" to Json.Str("first")))).starter)
+    }
+
+    @Test
+    fun aRematchFlipsTheStarterAndKeepsTheBoardSize() {
+        val first = DotsAndBoxes.start(GameOptions(board, mapOf("size" to "4")))
+        val second = DotsAndBoxes.rematch(first, board)
+        assertEquals(1, second.starter)
+        assertEquals(1, second.turn)
+        assertEquals(4, second.size)
+        assertEquals(0, DotsAndBoxes.rematch(second, board).starter)
     }
 }

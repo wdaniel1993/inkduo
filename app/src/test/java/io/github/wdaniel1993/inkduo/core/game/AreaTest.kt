@@ -38,4 +38,12 @@ class AreaTest {
         assertEquals(600f, pitch.height, 0.01f)
         assertEquals(760f, pitch.left, 0.01f)
     }
+
+    @Test
+    fun isCloseToAllowsTwoPixelsOfDriftAndRefusesMore() {
+        val board = Area(0f, 0f, 1080f, 1432f)
+        assertTrue(board.isCloseTo(Area(0f, 0f, 1079f, 1430f)))
+        assertTrue(!board.isCloseTo(Area(0f, 0f, 1080f, 1400f)))
+        assertTrue(!board.isCloseTo(Area(0f, 0f, 1080f, 1470f)))
+    }
 }

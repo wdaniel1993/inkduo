@@ -1,11 +1,14 @@
 package io.github.wdaniel1993.inkduo.app
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
@@ -20,22 +23,25 @@ import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterPhase
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Opens every Activity on the JVM (Robolectric), lays the page out at tablet size and draws a
- * frame, plus a Folded Monster session saved in each phase. A crash in a field initialiser or a
- * broken restore path then fails CI before an APK reaches a tablet.
+ * frame, plus a Folded Monster session saved on the real board in each phase. A crash in a field
+ * initialiser or a broken restore path then fails CI before an APK reaches a tablet.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // real pixels on the bitmap, so the frame can be checked
 class ActivitySmokeTest {
 
     private val pageWidth = 1080
@@ -45,6 +51,7 @@ class ActivitySmokeTest {
 
     @Test
     fun everyActivityOpensAndDrawsAFrame() {
+        Store(app).clearSession(FoldedMonsterCodec.gameId)
         Store(app).addPicture(samplePicture())
         val pictureId = Store(app).loadGallery().first().id
         val launches = listOf(
@@ -70,28 +77,83 @@ class ActivitySmokeTest {
 
     @Test
     fun everySavedFoldedMonsterPhaseOpensAndDraws() {
-        val states = monsterPhases(Area(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat()))
+        Store(app).clearSession(FoldedMonsterCodec.gameId)
+        val area = monsterBoardArea()
+        val states = monsterPhases(area)
         assertEquals(8, states.size)
         for ((name, state) in states) {
             Store(app).saveSession(Session(FoldedMonsterCodec.gameId, FoldedMonsterCodec.encode(state)))
             openAndDraw(MonsterActivity::class.java, Intent(), "Folded Monster at '$name'")
+            // The saved session is on the same area as the real board, so it is restored, not ignored.
+            val restored = FoldedMonsterCodec.decode(Store(app).loadSession(FoldedMonsterCodec.gameId)!!.state)
+            assertEquals("the '$name' session is still the one on disk", state, restored)
         }
     }
 
-    private fun <T : android.app.Activity> openAndDraw(activityClass: Class<T>, intent: Intent, what: String) {
+    private fun <T : Activity> openAndDraw(activityClass: Class<T>, intent: Intent, what: String) {
         intent.setClass(app, activityClass)
-        val activity = Robolectric.buildActivity(activityClass, intent).setup().get()
-        shadowOf(Looper.getMainLooper()).idle()
-        val decor = activity.window.decorView
-        decor.measure(
-            View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
-        )
-        decor.layout(0, 0, pageWidth, pageHeight)
-        shadowOf(Looper.getMainLooper()).idle()
-        val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
-        decor.draw(Canvas(bitmap))
-        assertNotEquals("$what drew no frame at all", 0, bitmap.getPixel(pageWidth / 2, pageHeight / 2))
+        val controller = Robolectric.buildActivity(activityClass, intent).setup()
+        try {
+            val activity = controller.get()
+            shadowOf(Looper.getMainLooper()).idle()
+            val decor = activity.window.decorView
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, pageWidth, pageHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+            val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
+            decor.draw(Canvas(bitmap))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("$what closed itself", activity.isFinishing)
+            val dark = darkPixelCount(bitmap)
+            assertTrue("$what drew a blank page ($dark dark pixels)", dark >= 10)
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    /** Text, buttons and ink are dark on the white page; a blank frame has none of them. */
+    private fun darkPixelCount(bitmap: Bitmap): Int {
+        var dark = 0
+        for (y in 0 until bitmap.height step 4) {
+            for (x in 0 until bitmap.width step 4) {
+                val pixel = bitmap.getPixel(x, y)
+                if ((Color.red(pixel) + Color.green(pixel) + Color.blue(pixel)) / 3 < 128) dark++
+            }
+        }
+        return dark
+    }
+
+    /** The board rectangle the Folded Monster screen really lays out, so the fixtures match it. */
+    private fun monsterBoardArea(): Area {
+        val controller = Robolectric.buildActivity(MonsterActivity::class.java, Intent().setClass(app, MonsterActivity::class.java)).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val decor = controller.get().window.decorView
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, pageWidth, pageHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+            val board = findBoard(decor) ?: error("no InkBoardView on the Folded Monster screen")
+            assertTrue("the board has a real size", board.width > 0 && board.height > 0)
+            return Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun findBoard(view: View): InkBoardView? {
+        if (view is InkBoardView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) findBoard(view.getChildAt(i))?.let { return it }
+        }
+        return null
     }
 
     private fun samplePicture(): GalleryPicture = GalleryPicture(
@@ -113,7 +175,7 @@ class ActivitySmokeTest {
     /** A stroke inside the zone of the part that is being drawn in [state]. */
     private fun strokeIn(state: MonsterState): List<Stroke> {
         val y = MonsterGeometry.band(state.partIndex, state.area.height).top + 20f
-        return listOf(line(100f, y, 300f, y + 40f))
+        return listOf(line(state.area.width * 0.2f, y, state.area.width * 0.6f, y + 40f))
     }
 
     /** Every phase a Folded Monster session can be saved in, including a finished second monster. */
