@@ -66,6 +66,14 @@ Game rules are plain Kotlin with no Android or Onyx imports, so they run as fast
 Boxes (extra turns, double boxes, final score), Paper Soccer (bounce chains, dead ends, own
 goals), the Squiggle and Folded Monster flows, and the JSON codecs.
 
+## Test builds
+
+Every green CI run on `main` and on pull requests from this repository (never forks) replaces the
+rolling prerelease [**Test build**](https://github.com/wdaniel1993/inkduo/releases/tag/test-build):
+one APK, debug-signed with the test-only key in the repo, as **Inkduo Test**
+(`io.github.wdaniel1993.inkduo.test`) so it installs next to the real app. The file name carries
+the PR number (or `main`) and the short commit; the release notes carry the commit and its SHA-256.
+
 ## Releases (maintainer only)
 
 1. The signing keystore stays off the repository. Its four secrets live in the GitHub environment

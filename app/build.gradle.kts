@@ -17,6 +17,15 @@ android {
 
     val keystoreFile = providers.environmentVariable("INKDUO_KEYSTORE_FILE").orNull
     signingConfigs {
+        // The one keystore in the repo, and test-only: it signs debug builds so every test build
+        // has the same signature and installs next to the real app. Never use it for a release.
+        create("test") {
+            storeType = "PKCS12"
+            storeFile = rootProject.file("keystore/inkduo-test.p12")
+            storePassword = "inkduo-test"
+            keyAlias = "inkduo-test"
+            keyPassword = "inkduo-test"
+        }
         if (keystoreFile != null) {
             create("release") {
                 storeType = "PKCS12"
@@ -29,6 +38,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the real app: id .test, name "Inkduo Test" (app/src/debug/res).
+            applicationIdSuffix = ".test"
+            signingConfig = signingConfigs.getByName("test")
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
