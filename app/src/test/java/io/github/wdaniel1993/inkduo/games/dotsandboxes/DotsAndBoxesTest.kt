@@ -150,4 +150,28 @@ class DotsAndBoxesTest {
         val broken = start.copy(horizontal = start.horizontal.drop(1))
         DotsAndBoxesCodec.decode(parseJson(DotsAndBoxesCodec.encode(broken).stringify()))
     }
+
+    @Test
+    fun theStarterOptionSetsWhoMovesFirstAndSurvivesTheCodec() {
+        val second = DotsAndBoxes.start(GameOptions(board, mapOf("size" to "4", "starter" to "1")))
+        assertEquals(1, second.turn)
+        assertEquals(1, second.starter)
+        val decoded = DotsAndBoxesCodec.decode(parseJson(DotsAndBoxesCodec.encode(second).stringify()))
+        assertEquals(second, decoded)
+    }
+
+    @Test
+    fun theTwoBoardSizesKeepSeparateSessions() {
+        assertTrue(DotsAndBoxes.sessionKey(DotsAndBoxes.DOTS) != DotsAndBoxes.sessionKey(DotsAndBoxes.QUICK_DOTS))
+    }
+
+    @Test
+    fun outerDotsStillSnapOnAnInsetBoard() {
+        val inset = Area(64f, 64f, 1000f, 1000f)
+        val s = DotsAndBoxes.start(GameOptions(inset))
+        val a = s.dot(0, 0)
+        val b = s.dot(0, 1)
+        val result = DotsAndBoxes.readMove(s, listOf(line(a.x + 3f, a.y + 2f, b.x - 4f, b.y + 3f)))
+        assertEquals(MoveResult.Accepted(Edge(horizontal = true, row = 0, col = 0)), result)
+    }
 }

@@ -10,7 +10,10 @@ import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.data.toStroke
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.game.styleFor
+import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 
 enum class MonsterPhase { DRAWING, HANDOVER, REVEAL, DONE }
@@ -36,9 +39,6 @@ data class MonsterState(
     val partIndex: Int get() = parts.size
     val drawer: Int get() = (firstDrawer + parts.size) % 2
     val part: MonsterPart get() = MonsterPart.entries[minOf(parts.size, 2)]
-
-    /** Everything except the fold strip is hidden while handing over and while drawing later parts. */
-    val masked: Boolean get() = phase == MonsterPhase.HANDOVER || (phase == MonsterPhase.DRAWING && parts.isNotEmpty())
 }
 
 /** Folded Monster needs no `readMove`: the parts are pure ink (spec section 6). */
@@ -75,7 +75,24 @@ object FoldedMonster {
         }
     }
 
-    /** The next player taps Ready on the handover screen and starts drawing (still masked). */
+    /**
+     * The fold strip the page may show for this state: the fold above the part being drawn (or
+     * about to be drawn after a handover). Null when everything is visible (head, reveal, end).
+     */
+    fun visibleStrip(state: MonsterState, height: Int): MaskGeometry.Strip? = when (state.phase) {
+        MonsterPhase.DRAWING, MonsterPhase.HANDOVER -> MonsterGeometry.foldAbove(state.partIndex, height)
+        MonsterPhase.REVEAL, MonsterPhase.DONE -> null
+    }
+
+    /** A finished monster as gallery layers: each part in the style of the player who drew it. */
+    fun layers(creature: MonsterCreature): List<DrawnStroke> = buildList {
+        creature.parts.forEachIndexed { index, part ->
+            val style = styleFor((creature.firstDrawer + index) % 2)
+            for (stroke in part) add(DrawnStroke(style, stroke))
+        }
+    }
+
+    /** The next player taps Ready on the handover screen and starts drawing. */
     fun handOver(state: MonsterState): MonsterState {
         require(state.phase == MonsterPhase.HANDOVER) { "nothing to hand over" }
         return state.copy(phase = MonsterPhase.DRAWING)

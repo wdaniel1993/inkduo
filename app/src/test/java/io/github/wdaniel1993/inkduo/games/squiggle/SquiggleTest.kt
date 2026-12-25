@@ -4,6 +4,7 @@ import io.github.wdaniel1993.inkduo.core.TestInk.line
 import io.github.wdaniel1993.inkduo.core.data.parseJson
 import io.github.wdaniel1993.inkduo.core.data.stringify
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -72,6 +73,15 @@ class SquiggleTest {
         s = Squiggle.finish(handedOver(s), "second")
         assertEquals(SquigglePhase.DONE, s.phase)
         assertEquals(listOf("first", "second"), s.pictures.map { it.title })
+    }
+
+    @Test
+    fun layersKeepTheSquiggleHeavier() {
+        val s = Squiggle.finish(Squiggle.add(handedOver(start), line(0f, 0f, 5f, 5f)), "cat")
+        val layers = Squiggle.layers(s.pictures.single())
+        assertEquals(2, layers.size)
+        assertEquals(InkStyle.HEAVY, layers[0].style)
+        assertEquals(InkStyle.SOLID, layers[1].style)
     }
 
     @Test

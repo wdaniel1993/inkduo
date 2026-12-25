@@ -32,6 +32,7 @@ data class DotsAndBoxesState(
     val vertical: List<Boolean>,
     val owners: List<Int?>,
     val turn: Int,
+    val starter: Int = 0,
 ) {
     val boxesPerSide: Int get() = size - 1
 
@@ -86,6 +87,8 @@ object DotsAndBoxes : Game<DotsAndBoxesState, Edge> {
     override fun start(options: GameOptions): DotsAndBoxesState {
         val size = options.options["size"]?.toIntOrNull() ?: DOTS
         require(size >= 2) { "a dots board needs at least two dots per side" }
+        val starter = options.options["starter"]?.toIntOrNull() ?: 0
+        require(starter == 0 || starter == 1) { "starter has to be player 0 or 1" }
         val boxes = size - 1
         return DotsAndBoxesState(
             area = options.area,
@@ -93,9 +96,13 @@ object DotsAndBoxes : Game<DotsAndBoxesState, Edge> {
             horizontal = List(size * boxes) { false },
             vertical = List(boxes * size) { false },
             owners = List(boxes * boxes) { null },
-            turn = 0,
+            turn = starter,
+            starter = starter,
         )
     }
+
+    /** The session file a board of [size] dots uses; the 6 x 6 and the quick 4 x 4 game keep separate saves. */
+    fun sessionKey(size: Int): String = "dotsAndBoxes-$size"
 
     override fun readMove(state: DotsAndBoxesState, strokes: List<Stroke>): MoveResult<Edge> {
         if (outcome(state) != null) return MoveResult.Rejected("The game is over")
@@ -173,6 +180,7 @@ object DotsAndBoxesCodec : StateCodec<DotsAndBoxesState> {
         "vertical" to arr(state.vertical.map { Json.Bool(it) }),
         "owners" to arr(state.owners.map { owner -> if (owner == null) Json.Null else Json.Num(owner.toDouble()) }),
         "turn" to Json.Num(state.turn.toDouble()),
+        "starter" to Json.Num(state.starter.toDouble()),
     )
 
     override fun decode(json: Json): DotsAndBoxesState {
@@ -184,6 +192,7 @@ object DotsAndBoxesCodec : StateCodec<DotsAndBoxesState> {
             vertical = o.arr("vertical").items.map { (it as Json.Bool).value },
             owners = o.arr("owners").items.map { (it as? Json.Num)?.value?.toInt() },
             turn = o.int("turn"),
+            starter = (o.fields["starter"] as? Json.Num)?.value?.toInt() ?: 0,
         )
         require(state.size >= 2) { "a dots board needs at least two dots per side" }
         require(state.horizontal.size == state.size * state.boxesPerSide) { "horizontal edges do not fit size ${state.size}" }
@@ -191,6 +200,7 @@ object DotsAndBoxesCodec : StateCodec<DotsAndBoxesState> {
         require(state.owners.size == state.boxesPerSide * state.boxesPerSide) { "boxes do not fit size ${state.size}" }
         require(state.owners.all { it == null || it == 0 || it == 1 }) { "a box belongs to player 0 or 1" }
         require(state.turn in 0..1) { "turn out of range: ${state.turn}" }
+        require(state.starter in 0..1) { "starter out of range: ${state.starter}" }
         return state
     }
 }

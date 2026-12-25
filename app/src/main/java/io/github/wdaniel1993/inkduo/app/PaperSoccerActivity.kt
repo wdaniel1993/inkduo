@@ -32,6 +32,13 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
         GameOptions(Ui.boardArea(area, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS, BOARD_INSET_DP * resources.displayMetrics.density)),
     )
 
+    override fun rematch(state: PaperSoccerState): PaperSoccerState = PaperSoccer.start(
+        GameOptions(
+            state.area,
+            mapOf("cols" to state.cols.toString(), "rows" to state.rows.toString(), "starter" to (1 - state.starter).toString()),
+        ),
+    )
+
     override fun turn(state: PaperSoccerState): Int = state.turn
 
     override fun defaultStatus(state: PaperSoccerState): String =

@@ -36,6 +36,7 @@ data class PaperSoccerState(
     val ball: Int,
     val used: List<Int>,
     val turn: Int,
+    val starter: Int = 0,
 ) {
     val pointCols: Int get() = cols + 1
     val pointCount: Int get() = (cols + 1) * (rows + 1)
@@ -110,8 +111,10 @@ object PaperSoccer : Game<PaperSoccerState, SoccerMove> {
         require(cols >= PaperSoccerState.GOAL_WIDTH + 2 && rows >= 2) { "paper soccer needs room for the goals" }
         require(cols % 2 == 0 && rows % 2 == 0) { "the ball starts on a centre point, so both sides are even" }
         require((cols + 1) * (rows + 1) < PaperSoccerState.KEY_STRIDE) { "too many points for the edge key" }
+        val starter = options.options["starter"]?.toIntOrNull() ?: 0
+        require(starter == 0 || starter == 1) { "starter has to be player 0 or 1" }
         val ball = (rows / 2) * (cols + 1) + cols / 2
-        return PaperSoccerState(options.area, cols, rows, ball, emptyList(), turn = 0)
+        return PaperSoccerState(options.area, cols, rows, ball, emptyList(), turn = starter, starter = starter)
     }
 
     override fun readMove(state: PaperSoccerState, strokes: List<Stroke>): MoveResult<SoccerMove> {
@@ -197,6 +200,7 @@ object PaperSoccerCodec : StateCodec<PaperSoccerState> {
         "ball" to Json.Num(state.ball.toDouble()),
         "used" to arr(state.used.map { Json.Num(it.toDouble()) }),
         "turn" to Json.Num(state.turn.toDouble()),
+        "starter" to Json.Num(state.starter.toDouble()),
     )
 
     override fun decode(json: Json): PaperSoccerState {
@@ -208,6 +212,7 @@ object PaperSoccerCodec : StateCodec<PaperSoccerState> {
             ball = o.int("ball"),
             used = o.arr("used").ints(),
             turn = o.int("turn"),
+            starter = (o.fields["starter"] as? Json.Num)?.value?.toInt() ?: 0,
         )
         require(state.cols >= PaperSoccerState.GOAL_WIDTH + 2 && state.rows >= 2) { "pitch too small: ${state.cols} x ${state.rows}" }
         require(state.cols % 2 == 0 && state.rows % 2 == 0) { "pitch sides must be even: ${state.cols} x ${state.rows}" }
@@ -218,6 +223,7 @@ object PaperSoccerCodec : StateCodec<PaperSoccerState> {
             "a drawn line key does not fit the pitch"
         }
         require(state.turn in 0..1) { "turn out of range: ${state.turn}" }
+        require(state.starter in 0..1) { "starter out of range: ${state.starter}" }
         return state
     }
 }

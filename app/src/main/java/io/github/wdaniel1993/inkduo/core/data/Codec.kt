@@ -6,8 +6,11 @@ import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 
-/** The stored format version; a session or gallery file with another version is refused. */
-const val STORAGE_VERSION = 1
+/**
+ * The stored format version; a session or gallery file with another version is refused.
+ * 2: the grid games inset their boards, so a stored board area from version 1 no longer fits.
+ */
+const val STORAGE_VERSION = 2
 
 /** A game's own state <-> JSON. Kept apart so the Game interface stays the four methods of the spec. */
 interface StateCodec<S> {

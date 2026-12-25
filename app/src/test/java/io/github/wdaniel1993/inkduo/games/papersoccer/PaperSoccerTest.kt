@@ -182,8 +182,8 @@ class PaperSoccerTest {
         assertEquals(onTopEdge, played.ball)
         assertEquals("landing on the border bounces, so the same player moves again", 0, played.turn)
         val legal = PaperSoccer.legalMoves(played).map { it.to }
-        assertTrue("along the top edge is forbidden", onTopEdge != start.index(0, 0) && start.index(0, 0) !in legal)
-        assertTrue("along the top edge is forbidden", onTopEdge != start.index(2, 0) && start.index(2, 0) !in legal)
+        assertTrue("along the top edge is forbidden", start.index(0, 0) !in legal)
+        assertTrue("along the top edge is forbidden", start.index(2, 0) !in legal)
         assertTrue("an inward move is available", start.index(2, 1) in legal)
         assertTrue("the corner diagonal is used up", onLeftEdge !in legal)
     }
@@ -192,5 +192,26 @@ class PaperSoccerTest {
     fun playRejectsAMoveAlongAnOuterEdge() {
         val onLeftEdge = start.index(0, 3)
         PaperSoccer.play(start.copy(ball = onLeftEdge), SoccerMove(onLeftEdge, start.index(0, 2)))
+    }
+
+    @Test
+    fun everyCornerDiagonalIsLegal() {
+        // Each corner square has one diagonal that is not along an outer edge: (0,1)->(1,0) and
+        // its rotations (8,1)->(7,0), (0,9)->(1,10), (8,9)->(7,10).
+        val diagonals = listOf(start.index(0, 1) to start.index(1, 0), start.index(8, 1) to start.index(7, 0),
+            start.index(0, 9) to start.index(1, 10), start.index(8, 9) to start.index(7, 10))
+        for ((ballIndex, target) in diagonals) {
+            val state = start.copy(ball = ballIndex)
+            val result = moving(state, "d", target % start.pointCols, target / start.pointCols)
+            assertTrue("diagonal from $ballIndex to $target was $result", result is MoveResult.Accepted)
+        }
+    }
+
+    @Test
+    fun theStarterOptionSetsWhoMovesFirstAndSurvivesTheCodec() {
+        val second = PaperSoccer.start(GameOptions(board, mapOf("starter" to "1")))
+        assertEquals(1, second.turn)
+        assertEquals(1, second.starter)
+        assertEquals(second, PaperSoccerCodec.decode(parseJson(PaperSoccerCodec.encode(second).stringify())))
     }
 }

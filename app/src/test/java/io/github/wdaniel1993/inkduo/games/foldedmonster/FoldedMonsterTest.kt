@@ -4,10 +4,12 @@ import io.github.wdaniel1993.inkduo.core.TestInk.line
 import io.github.wdaniel1993.inkduo.core.data.parseJson
 import io.github.wdaniel1993.inkduo.core.data.stringify
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,25 +39,25 @@ class FoldedMonsterTest {
         assertEquals(MonsterPhase.DRAWING, start.phase)
         assertEquals(MonsterPart.HEAD, start.part)
         assertEquals("A draws the head", 0, start.drawer)
-        assertFalse(start.masked)
+        assertNull("the head has no fold above it", FoldedMonster.visibleStrip(start, 600))
         val afterHead = FoldedMonster.commitPart(start, strokeFor(start))
         assertEquals(MonsterPhase.HANDOVER, afterHead.phase)
         assertEquals("B draws the body", 1, afterHead.drawer)
         assertEquals(MonsterPart.BODY, afterHead.part)
-        assertTrue(afterHead.masked)
+        assertEquals("the body sees the first fold", MaskGeometry.Strip(185, 215), FoldedMonster.visibleStrip(afterHead, 600))
     }
 
     @Test
     fun everyHandoverIsMaskedAndTheRevealIsNot() {
         val drawingBody = FoldedMonster.handOver(FoldedMonster.commitPart(start, strokeFor(start)))
-        assertTrue("drawing the body stays masked", drawingBody.masked)
+        assertEquals("drawing the body shows the first fold", MaskGeometry.Strip(185, 215), FoldedMonster.visibleStrip(drawingBody, 600))
         assertEquals("B draws the body", 1, drawingBody.drawer)
         val drawingLegs = FoldedMonster.handOver(FoldedMonster.commitPart(drawingBody, strokeFor(drawingBody)))
-        assertTrue("drawing the legs stays masked", drawingLegs.masked)
+        assertEquals("drawing the legs shows the second fold", MaskGeometry.Strip(385, 415), FoldedMonster.visibleStrip(drawingLegs, 600))
         assertEquals("A draws the legs", 0, drawingLegs.drawer)
         val reveal = FoldedMonster.commitPart(drawingLegs, strokeFor(drawingLegs))
         assertEquals(MonsterPhase.REVEAL, reveal.phase)
-        assertFalse("the full reveal shows everything", reveal.masked)
+        assertNull("the full reveal shows everything", FoldedMonster.visibleStrip(reveal, 600))
         assertEquals(3, reveal.parts.size)
     }
 
@@ -90,12 +92,12 @@ class FoldedMonsterTest {
         assertEquals(MonsterPhase.HANDOVER, named.phase)
         assertEquals("the tablet is passed to B before the second monster", 1, named.firstDrawer)
         assertEquals("B draws the head", 1, named.drawer)
-        assertTrue(named.masked)
+        assertNull("the second monster starts with a clean page", FoldedMonster.visibleStrip(named, 600))
         assertTrue(named.parts.isEmpty())
         assertEquals(listOf("Grumblebum"), named.creatures.map { it.name })
         val ready = FoldedMonster.handOver(named)
         assertEquals(MonsterPhase.DRAWING, ready.phase)
-        assertFalse(ready.masked)
+        assertNull(FoldedMonster.visibleStrip(ready, 600))
         assertEquals(1, ready.drawer)
     }
 
@@ -126,6 +128,13 @@ class FoldedMonsterTest {
     @Test(expected = IllegalArgumentException::class)
     fun readyIsOnlyAcceptedAfterAPartWasCommitted() {
         FoldedMonster.handOver(start)
+    }
+
+    @Test
+    fun layersKeepTheStyleOfEachDrawer() {
+        val named = FoldedMonster.name(drawnThrough(start, 3), "blob")
+        val layers = FoldedMonster.layers(named.creatures.single())
+        assertEquals(listOf(InkStyle.SOLID, InkStyle.DASHED, InkStyle.SOLID), layers.map { it.style })
     }
 
     @Test

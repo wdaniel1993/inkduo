@@ -41,6 +41,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        // Robolectric needs the merged resources to open real Activities on the JVM.
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
     packaging {
         // onyxsdk-pen and onyxsdk-pennative both ship this library; either copy is fine.
         jniLibs.pickFirsts.add("lib/*/libc++_shared.so")
@@ -58,4 +64,6 @@ dependencies {
     }
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     testImplementation("junit:junit:4.13.2")
+    // JVM smoke tests: open every Activity on Robolectric and draw a frame.
+    testImplementation("org.robolectric:robolectric:4.15.1")
 }

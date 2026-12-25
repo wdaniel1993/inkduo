@@ -10,6 +10,8 @@ import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.data.toStroke
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import kotlin.math.sqrt
@@ -75,6 +77,12 @@ object Squiggle {
         } else {
             SquiggleState(state.area, round = 1, phase = SquigglePhase.DONE, pictures = pictures)
         }
+    }
+
+    /** A finished picture as gallery layers: the squiggle stays visibly heavier (spec 4.1). */
+    fun layers(picture: SquigglePicture): List<DrawnStroke> = buildList {
+        add(DrawnStroke(InkStyle.HEAVY, picture.squiggle))
+        for (addition in picture.additions) add(DrawnStroke(InkStyle.SOLID, addition))
     }
 
     fun length(stroke: Stroke): Float {

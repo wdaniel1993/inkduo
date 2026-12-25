@@ -21,12 +21,12 @@ class MonsterGeometryTest {
 
     @Test
     fun theAllowedBandAddsTheOverlapOnlyAtTheFoldsTheZoneTouches() {
-        // Overlap is 3% of the page height = 18 px at 600: head reaches down to 218, legs up to 382.
+        // Overlap is half the 5% strip = 15 px at 600: head reaches to 215, body 185..415, legs to 385.
         assertEquals(0f, MonsterGeometry.band(0, height).top, 0.01f)
-        assertEquals(218f, MonsterGeometry.band(0, height).bottom, 0.01f)
-        assertEquals(182f, MonsterGeometry.band(1, height).top, 0.01f)
-        assertEquals(418f, MonsterGeometry.band(1, height).bottom, 0.01f)
-        assertEquals(382f, MonsterGeometry.band(2, height).top, 0.01f)
+        assertEquals(215f, MonsterGeometry.band(0, height).bottom, 0.01f)
+        assertEquals(185f, MonsterGeometry.band(1, height).top, 0.01f)
+        assertEquals(415f, MonsterGeometry.band(1, height).bottom, 0.01f)
+        assertEquals(385f, MonsterGeometry.band(2, height).top, 0.01f)
         assertEquals(600f, MonsterGeometry.band(2, height).bottom, 0.01f)
     }
 

@@ -23,6 +23,9 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
     private val dots: Int
         get() = if (intent.getBooleanExtra(EXTRA_QUICK, false)) DotsAndBoxes.QUICK_DOTS else DotsAndBoxes.DOTS
 
+    /** The 6 x 6 and the quick 4 x 4 board keep separate sessions, so switching modes loses nothing. */
+    override val sessionKey: String get() = DotsAndBoxes.sessionKey(dots)
+
     /**
      * A square board inset from the view edges, so every outer dot is fully visible and easy to
      * reach and the dot spacing (and the snap tolerance) matches on both axes.
@@ -32,6 +35,10 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
 
     /** The 6 x 6 and the quick 4 x 4 board share one session file; a board of another size is not ours. */
     override fun validRestored(state: DotsAndBoxesState): Boolean = state.size == dots
+
+    override fun rematch(state: DotsAndBoxesState): DotsAndBoxesState = DotsAndBoxes.start(
+        GameOptions(state.area, mapOf("size" to dots.toString(), "starter" to (1 - state.starter).toString())),
+    )
 
     override fun turn(state: DotsAndBoxesState): Int = state.turn
 

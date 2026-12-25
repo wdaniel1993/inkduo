@@ -24,22 +24,7 @@ object Ui {
      * are fully visible and easy to reach with the pen, then the largest rectangle of the given
      * width/height [aspect] (square for Dots and Boxes, 8:10 for Paper Soccer so squares stay square).
      */
-    fun boardArea(area: Area, aspect: Float, inset: Float): Area {
-        val inner = Area(area.left + inset, area.top + inset, area.right - inset, area.bottom - inset)
-        return fitAspect(inner, aspect)
-    }
-
-    /**
-     * The largest rectangle of the given width/height aspect, centred in [area]. The grid games
-     * use it so the dot or point spacing is the same on both axes (one snap tolerance fits both).
-     */
-    fun fitAspect(area: Area, aspect: Float): Area {
-        val width = minOf(area.width, area.height * aspect)
-        val height = width / aspect
-        val left = area.left + (area.width - width) / 2f
-        val top = area.top + (area.height - height) / 2f
-        return Area(left, top, left + width, top + height)
-    }
+    fun boardArea(area: Area, aspect: Float, inset: Float): Area = area.inset(inset).fitAspect(aspect)
 
     fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label

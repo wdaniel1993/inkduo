@@ -152,24 +152,17 @@ class RulesView : View {
         val top = h * 0.04f
         val bottom = h * 0.96f
         val cx = (left + right) / 2f
-        // a creature across the three zones: head, body, legs
+        // the whole creature across the three zones: head, body, legs — visible, not hidden
         canvas.drawCircle(cx, top + (bottom - top) * 0.17f, (right - left) * 0.16f, heavy)
         canvas.drawLine(left + (right - left) * 0.3f, top + (bottom - top) * 0.45f, left + (right - left) * 0.7f, top + (bottom - top) * 0.45f, heavy)
         canvas.drawLine(left + (right - left) * 0.35f, top + (bottom - top) * 0.6f, left + (right - left) * 0.3f, bottom, heavy)
         canvas.drawLine(left + (right - left) * 0.65f, top + (bottom - top) * 0.6f, left + (right - left) * 0.7f, bottom, heavy)
-
-        // Only the strip at the fold above the zone being drawn stays visible (here: the legs).
-        val strip = MonsterGeometry.foldAbove(2, h.toInt())
-        val mask = Paint().apply { color = Color.WHITE }
-        if (strip != null) {
-            canvas.drawRect(0f, 0f, w, strip.top.toFloat(), mask)
-            canvas.drawRect(0f, strip.bottom.toFloat(), w, h, mask)
-        }
+        // both folds at 1/3 and 2/3 of the page
         for (fold in 1 until MonsterGeometry.ZONES) {
             val y = MaskGeometry.foldRow(h.toInt(), fold).toFloat()
             canvas.drawLine(left, y, right, y, faint)
         }
-        // the active zone
+        // the zone being drawn (the legs) is marked
         val zone = MonsterGeometry.zone(2, h)
         canvas.drawRect(2f * density, zone.top + 2f, w - 2f * density, zone.bottom - 2f, line)
     }

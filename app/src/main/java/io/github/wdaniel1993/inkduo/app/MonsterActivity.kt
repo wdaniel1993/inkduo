@@ -43,6 +43,7 @@ class MonsterActivity : Activity() {
     private lateinit var pen: PenSession
     private lateinit var status: TextView
     private lateinit var done: Button
+    private lateinit var redraw: Button
     private lateinit var handover: HandoverView
     private lateinit var finished: LinearLayout
     private lateinit var pairView: PicturePairView
@@ -50,20 +51,28 @@ class MonsterActivity : Activity() {
     private var state: MonsterState? = null
     private var uncommitted = 0
 
-    private val density = resources.displayMetrics.density
-    private val foldPaint = Paint().apply {
-        color = Color.GRAY
-        style = Paint.Style.STROKE
-        strokeWidth = 1.5f * density
+    // Lazy: an Activity's fields are initialised before attachBaseContext(), so `resources` is
+    // still null there and reading it in a field initialiser crashes on open.
+    private val density by lazy { resources.displayMetrics.density }
+    private val foldPaint by lazy {
+        Paint().apply {
+            color = Color.GRAY
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * density
+        }
     }
-    private val zonePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        style = Paint.Style.STROKE
-        strokeWidth = 2.5f * density
+    private val zonePaint by lazy {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f * density
+        }
     }
-    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.DKGRAY
-        textSize = 16f * density
+    private val labelPaint by lazy {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.DKGRAY
+            textSize = 16f * density
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,7 +113,7 @@ class MonsterActivity : Activity() {
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
-        val redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
+        redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
         column.addView(Ui.buttonRow(this, done, redraw), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -154,39 +163,40 @@ class MonsterActivity : Activity() {
 
     private fun applyPhase() {
         val s = state ?: return
+        // One source of truth for masking: the fold above the part being drawn (null = everything visible).
+        val strip = FoldedMonster.visibleStrip(s, board.height)
+        pen.setMask(strip)
         handover.hide()
         finished.visibility = View.GONE
         when (s.phase) {
             MonsterPhase.DRAWING -> {
-                // Only the strip at the fold above this zone is visible; the new ink stays visible.
-                val strip = MonsterGeometry.foldAbove(s.partIndex, board.height)
-                pen.setMask(strip)
+                // While masked, earlier ink is clipped to the strip; the part being drawn stays visible.
                 board.visibleFrom = if (strip != null) board.strokeCount else 0
                 board.liveStyle = styleFor(s.drawer)
                 status.text = getString(R.string.monster_status_draw, Ui.playerName(this, s.drawer), partLabel(s.part))
                 done.text = getString(R.string.button_done)
                 done.visibility = View.VISIBLE
+                redraw.visibility = View.VISIBLE
                 pen.setPaused(false)
             }
             MonsterPhase.HANDOVER -> {
-                pen.setMask(MonsterGeometry.foldAbove(s.partIndex, board.height))
                 board.visibleFrom = board.strokeCount
                 status.text = ""
                 done.visibility = View.GONE
+                redraw.visibility = View.GONE
                 handover.show(getString(R.string.handover_part, Ui.playerName(this, s.drawer), partLabel(s.part)))
                 pen.setPaused(true)
             }
             MonsterPhase.REVEAL -> {
-                pen.setMask(null)
                 board.visibleFrom = 0
                 status.text = getString(R.string.monster_status_reveal)
                 done.text = getString(R.string.button_name)
                 done.visibility = View.VISIBLE
+                redraw.visibility = View.GONE
                 // Naming only: the pen stays off so no stroke sneaks onto a finished monster.
                 pen.setPaused(true)
             }
             MonsterPhase.DONE -> {
-                pen.setMask(null)
                 finished.visibility = View.VISIBLE
                 pairView.pictures = s.creatures.mapIndexed { index, creature -> toGallery(System.currentTimeMillis() + index, creature) }
                 pairView.invalidate()
@@ -204,13 +214,7 @@ class MonsterActivity : Activity() {
 
     private fun toGallery(id: Long, creature: MonsterCreature): GalleryPicture {
         val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
-        val layers = buildList {
-            creature.parts.forEachIndexed { index, part ->
-                val style = styleFor((creature.firstDrawer + index) % 2)
-                for (stroke in part) add(DrawnStroke(style, stroke))
-            }
-        }
-        return GalleryPicture(id, FoldedMonsterCodec.gameId, creature.name, System.currentTimeMillis(), area.width, area.height, layers)
+        return GalleryPicture(id, FoldedMonsterCodec.gameId, creature.name, System.currentTimeMillis(), area.width, area.height, FoldedMonster.layers(creature))
     }
 
     private fun onStroke(stroke: Stroke) {
@@ -230,9 +234,13 @@ class MonsterActivity : Activity() {
         }
     }
 
-    /** Fold lines at 1/3 and 2/3, and the zone of the part being drawn marked on the page. */
+    /**
+     * Fold lines at 1/3 and 2/3 and the zone of the part being drawn. Only while folding is in
+     * play: the reveal and the end show the clean picture, with no guide lines on top of it.
+     */
     private fun drawZones(canvas: Canvas) {
         val s = state ?: return
+        if (s.phase != MonsterPhase.DRAWING && s.phase != MonsterPhase.HANDOVER) return
         val h = board.height.toFloat()
         val w = board.width.toFloat()
         if (h <= 0f || w <= 0f) return

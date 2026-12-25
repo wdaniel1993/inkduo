@@ -23,6 +23,7 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
 import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec
 import io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase
+import io.github.wdaniel1993.inkduo.games.squiggle.SquigglePicture
 import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleState
 
 /**
@@ -36,6 +37,7 @@ class SquiggleActivity : Activity() {
     private lateinit var pen: PenSession
     private lateinit var status: TextView
     private lateinit var done: Button
+    private lateinit var redraw: Button
     private lateinit var handover: HandoverView
     private lateinit var finished: LinearLayout
     private lateinit var pairView: PicturePairView
@@ -79,7 +81,7 @@ class SquiggleActivity : Activity() {
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
-        val redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
+        redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
         column.addView(Ui.buttonRow(this, done, redraw), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -133,11 +135,13 @@ class SquiggleActivity : Activity() {
                 status.text = getString(R.string.squiggle_status_squiggle, Ui.playerName(this, s.squigglePlayer))
                 board.liveStyle = InkStyle.HEAVY
                 done.visibility = View.GONE
+                redraw.visibility = View.GONE
                 pen.setPaused(false)
             }
             SquigglePhase.HANDOVER -> {
                 status.text = ""
                 done.visibility = View.GONE
+                redraw.visibility = View.GONE
                 handover.show(getString(R.string.handover_add, Ui.playerName(this, s.partner)))
                 pen.setPaused(true)
             }
@@ -145,10 +149,11 @@ class SquiggleActivity : Activity() {
                 status.text = getString(R.string.squiggle_status_add, Ui.playerName(this, s.partner))
                 board.liveStyle = InkStyle.SOLID
                 done.visibility = View.VISIBLE
+                redraw.visibility = View.VISIBLE
                 pen.setPaused(false)
             }
             SquigglePhase.DONE -> {
-                pairView.pictures = s.pictures.map { picture -> toGallery(0L, picture.title, picture.squiggle, picture.additions) }
+                pairView.pictures = s.pictures.map { picture -> toGallery(0L, picture) }
                 pairView.invalidate()
                 finished.visibility = View.VISIBLE
                 pen.setPaused(true)
@@ -157,13 +162,9 @@ class SquiggleActivity : Activity() {
         pen.requestRedraw(full = true)
     }
 
-    private fun toGallery(id: Long, title: String, squiggle: Stroke, additions: List<Stroke>): GalleryPicture {
+    private fun toGallery(id: Long, picture: SquigglePicture): GalleryPicture {
         val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
-        val layers = buildList {
-            add(DrawnStroke(InkStyle.HEAVY, squiggle))
-            for (addition in additions) add(DrawnStroke(InkStyle.SOLID, addition))
-        }
-        return GalleryPicture(id, SquiggleCodec.gameId, title, System.currentTimeMillis(), area.width, area.height, layers)
+        return GalleryPicture(id, SquiggleCodec.gameId, picture.title, System.currentTimeMillis(), area.width, area.height, Squiggle.layers(picture))
     }
 
     private fun onStroke(stroke: Stroke) {
@@ -224,7 +225,7 @@ class SquiggleActivity : Activity() {
         val s = state ?: return
         val next = Squiggle.finish(s, title)
         val picture = next.pictures.last()
-        store.addPicture(toGallery(store.nextPictureId(), picture.title, picture.squiggle, picture.additions))
+        store.addPicture(toGallery(store.nextPictureId(), picture))
         state = next
         save()
         rebuildInk()

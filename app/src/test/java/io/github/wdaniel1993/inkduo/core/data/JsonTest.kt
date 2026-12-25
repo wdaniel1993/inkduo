@@ -56,7 +56,7 @@ class JsonTest {
             ink = listOf(DrawnStroke(InkStyle.DASHED, Stroke(listOf(InkPoint(5f, 6f, 1f))))),
         )
         val text = session.toJson().stringify()
-        assertTrue(text.contains("\"version\":1"))
+        assertTrue(text.contains("\"version\":2"))
         val decoded = parseJson(text).toSession()
         assertEquals(session, decoded)
     }
@@ -99,12 +99,12 @@ class JsonTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun aForeignGalleryVersionIsRefused() {
-        decodeGallery(parseJson("{\"version\":2,\"pictures\":[]}"))
+        decodeGallery(parseJson("{\"version\":99,\"pictures\":[]}"))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun aForeignSessionVersionIsRefused() {
-        parseJson("{\"version\":2,\"game\":\"x\",\"state\":{},\"ink\":[]}").toSession()
+        parseJson("{\"version\":99,\"game\":\"x\",\"state\":{},\"ink\":[]}").toSession()
     }
 
     @Test(expected = IllegalArgumentException::class)

@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -32,6 +33,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     protected abstract val gameId: String
     protected abstract val game: Game<S, M>
+
+    /** The session file this screen reads and writes; a mode with its own board keeps its own save. */
+    protected open val sessionKey: String get() = gameId
     protected abstract val codec: StateCodec<S>
     protected abstract val painter: BoardPainter<S>
 
@@ -111,7 +115,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun begin() {
         if (state != null || board.width == 0 || board.height == 0) return
-        val session = store.loadSession(gameId)?.takeIf { it.game == gameId }
+        val session = store.loadSession(sessionKey)?.takeIf { it.game == sessionKey }
         val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }?.takeIf { validRestored(it) }
         if (session != null && restored != null) {
             board.clearStrokes()
@@ -141,6 +145,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
         if (resultText(s) != null) return
         board.add(DrawnStroke(styleFor(turn(s)), stroke))
         uncommitted++
+        // A refusal note only applies to the ink it refused: the next stroke brings the prompt back.
+        status.text = defaultStatus(s)
         pen.requestRedraw(full = false)
     }
 
@@ -148,7 +154,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
     private fun commit() {
         val s = state ?: return
         if (resultText(s) != null) {
-            startNew(s)
+            confirmNewGame()
             return
         }
         if (uncommitted == 0) return
@@ -172,11 +178,24 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     /** Drop the ink that has not been committed yet (design rule 5: redraw until Done). */
     private fun dropUncommitted() {
-        if (uncommitted == 0) return
-        board.truncate(board.strokeCount - uncommitted)
-        uncommitted = 0
-        status.text = state?.let { defaultStatus(it) } ?: ""
-        pen.requestRedraw(full = true)
+        val s = state ?: return
+        if (uncommitted > 0) {
+            board.truncate(board.strokeCount - uncommitted)
+            uncommitted = 0
+            pen.requestRedraw(full = true)
+        }
+        status.text = resultText(s) ?: defaultStatus(s)
+    }
+
+    /** Ask before a finished result is cleared, so a stray tap cannot wipe it. */
+    private fun confirmNewGame() {
+        val s = state ?: return
+        AlertDialog.Builder(this)
+            .setMessage(R.string.new_game_confirm)
+            .setCancelable(false)
+            .setPositiveButton(R.string.button_new_game) { _, _ -> startNew(s) }
+            .setNegativeButton(R.string.button_cancel, null)
+            .show()
     }
 
     private fun startNew(previous: S) {
@@ -191,6 +210,6 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun save() {
         val s = state ?: return
-        store.saveSession(Session(gameId, codec.encode(s), board.strokes()))
+        store.saveSession(Session(sessionKey, codec.encode(s), board.strokes()))
     }
 }

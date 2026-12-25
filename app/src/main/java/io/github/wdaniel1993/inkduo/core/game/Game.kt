@@ -10,6 +10,21 @@ data class Area(val left: Float, val top: Float, val right: Float, val bottom: F
     val width: Float get() = right - left
     val height: Float get() = bottom - top
     val minSide: Float get() = minOf(width, height)
+
+    /** This rectangle with [by] taken off every side. */
+    fun inset(by: Float): Area = Area(left + by, top + by, right - by, bottom - by)
+
+    /**
+     * The largest rectangle of the given width/height [aspect] centred in this one. The grid games
+     * use it so the dot or point spacing is the same on both axes (one snap tolerance fits both).
+     */
+    fun fitAspect(aspect: Float): Area {
+        val fittedWidth = minOf(width, height * aspect)
+        val fittedHeight = fittedWidth / aspect
+        val x = left + (width - fittedWidth) / 2f
+        val y = top + (height - fittedHeight) / 2f
+        return Area(x, y, x + fittedWidth, y + fittedHeight)
+    }
 }
 
 /** Board geometry plus game-specific options, as strings so they survive JSON storage. */

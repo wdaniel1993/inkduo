@@ -11,8 +11,8 @@ object MonsterGeometry {
 
     const val ZONES = MaskGeometry.ZONES
 
-    /** How far a zone reaches past a fold, as a fraction of the page height. */
-    const val OVERLAP_FRACTION = 0.03f
+    /** How far a zone reaches past a fold: half the visible strip, so it never exceeds what is shown. */
+    const val OVERLAP_FRACTION = MaskGeometry.FOLD_FRACTION / 2f
 
     /** A horizontal band of the page in pixels. */
     data class Band(val top: Float, val bottom: Float) {
