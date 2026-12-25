@@ -8,18 +8,11 @@ of the ladder that holds — does this need to exist, is it already in the repo,
 platform feature, installed dependency, one line, and only then the minimum that works. Never cut
 validation, error handling, security, accessibility or tests.
 
-Ponytail for a Pi driver (the supported install for Pi is the package — it brings the always-on
-ruleset, the `/ponytail` commands and the seven skills):
-
-```sh
-pi install git:github.com/DietrichGebert/ponytail -l   # project scope, lands in .pi/ (gitignored)
-pi -p "…"      # print mode ignores .pi/settings.json + package skills until the project is trusted
-```
-
-Trust the checkout once (`/trust` interactively, or `{"<checkout path>": true}` in
-`~/.pi/agent/trust.json`) or pass `pi -a`; without it Pi silently skips the project's packages and
-skills. Agents that do not run Pi read `.agents/skills/` (Agent Skills); ponytail's skills are in
-the package at `skills/ponytail*/SKILL.md` and can be copied there if needed.
+Ponytail skills are vendored in this repo under `.agents/skills/` (ponytail 5.4.0, MIT — see
+`.agents/skills/README.md`) — the agent-independent Agent Skills location that Pi, Codex, Claude and
+OpenCode all read. No package install is needed; the always-on ruleset is this file. Pi
+print mode (`pi -p`) needs the checkout trusted once (`/trust`, or `{"<checkout path>": true}` in
+`~/.pi/agent/trust.json`, or `pi -a`), otherwise it skips project skills silently.
 
 Ponytail does **not** override these maintainer rules:
 
