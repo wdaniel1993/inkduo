@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Inkduo</string>
+    <string name="hint" formatted="false">Draw, then Done. Hide leaves a 5&#37; strip at the fold and pauses the pen.</string>
+    <string name="button_done">Done</string>
+    <string name="button_hide">Hide</string>
+    <string name="button_reveal">Reveal</string>
+    <string name="button_refresh">Refresh</string>
+    <string name="button_clear">Clear</string>
+    <string name="source_onyx">BOOX pen</string>
+    <string name="source_fallback">Android fallback</string>
+    <string name="status">%1$s · strokes %2$d · redraws %3$d</string>
+    <string name="status_masked">%1$s · masked, pen paused</string>
+</resources>

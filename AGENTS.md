@@ -8,6 +8,12 @@ of the ladder that holds — does this need to exist, is it already in the repo,
 platform feature, installed dependency, one line, and only then the minimum that works. Never cut
 validation, error handling, security, accessibility or tests.
 
+Ponytail skills are vendored in this repo under `.agents/skills/` (ponytail 5.4.0, MIT — see
+`.agents/README.md`) — the agent-independent Agent Skills location that Pi, Codex, Claude and
+OpenCode all read. No package install is needed; the always-on ruleset is this file. Pi
+print mode (`pi -p`) needs the checkout trusted once (`/trust`, or `{"<checkout path>": true}` in
+`~/.pi/agent/trust.json`, or `pi -a`), otherwise it skips project skills silently.
+
 Ponytail does **not** override these maintainer rules:
 
 - Keep the spec's `InkSurface` and `Game` interfaces (docs/spec.md section 6) and every rule test,
