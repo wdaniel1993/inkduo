@@ -4,13 +4,17 @@
 
     <!-- The app is fully offline: drop every permission the Onyx SDK manifest adds. -->
     <uses-permission tools:node="removeAll" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- removeAll alone does not strip this one from the merged Onyx manifest; it must be named. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        tools:node="remove"
+        tools:ignore="ScopedStorage" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
         android:name=".InkduoApp"
-        android:label="Inkduo"
+        android:label="@string/app_name"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         tools:replace="android:allowBackup,android:label">

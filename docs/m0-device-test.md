@@ -14,13 +14,16 @@ A fail names what was seen (timing, doubled ink, ghosts, missed samples).
    canvas must not draw. Buttons must still respond to a finger tap.
 6. **Masking hides without ghosts.** Draw a few strokes across the middle. Tap **Hide**: the whole
    canvas should turn white except a strip about 5% of the height at the fold, after one full
-   refresh. Look for any remnant of the hidden ink — especially near the strip edges and next to
-   where lines cross the strip.
+   refresh. The status line adds `masked, pen paused` — the pen must not draw anything while
+   masked (try it across the whole canvas). Look for any remnant of the hidden ink — especially
+   near the strip edges and next to where lines cross the strip.
 7. **Reveal is clean.** Tap **Reveal**: the picture returns exactly as drawn, no grey ghosts of the
-   mask edges.
+   mask edges, and the pen draws again.
 8. **Refresh works.** After several cycles, tap **Refresh**: the screen goes clean.
 9. **Survives what it should.** Press Home and return; lock and unlock; the app must reopen with
-   the pen still working.
+   the pen still working and the ink redrawn.
+10. **Rotation.** Rotate the tablet with a few strokes on screen: the ink stays and the pen still
+    draws over the whole canvas (the pen area is re-registered for the new size).
 
 ## Questions to answer in the PR comment
 

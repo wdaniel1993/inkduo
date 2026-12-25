@@ -2,6 +2,7 @@ package io.github.wdaniel1993.inkduo.core.ink.onyx
 
 import android.graphics.Color
 import android.graphics.Rect
+import android.util.Log
 import android.view.View
 import com.onyx.android.sdk.api.device.epd.EpdController
 import com.onyx.android.sdk.api.device.epd.UpdateMode
@@ -32,7 +33,6 @@ class OnyxInkSurface(
     private var listener: StrokeListener? = null
     private var points = ArrayList<InkPoint>()
     private var inkVisible = true
-    private var refreshSupported = true
 
     override fun open(area: Rect, excluded: List<Rect>, listener: StrokeListener) {
         close()
@@ -60,21 +60,21 @@ class OnyxInkSurface(
         helper?.setRawDrawingRenderEnabled(visible)
     }
 
+    /**
+     * Called after the app's own copy has been drawn (the caller invalidates while raw input is
+     * paused). A partial refresh is that draw; a full refresh asks the panel for a clean GC
+     * update, which is what clears ghosting. A failure is logged, never cached: one transient
+     * error must not disable GC for the rest of the session.
+     */
     override fun refresh(full: Boolean) {
-        if (!full) {
-            view.invalidate()
-            return
+        if (!full) return
+        try {
+            EpdController.refreshScreen(view, UpdateMode.GC)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "GC refresh failed", e)
+        } catch (e: LinkageError) {
+            Log.w(TAG, "GC refresh failed", e)
         }
-        if (refreshSupported) {
-            try {
-                EpdController.refreshScreen(view, UpdateMode.GC)
-            } catch (e: RuntimeException) {
-                refreshSupported = false
-            } catch (e: LinkageError) {
-                refreshSupported = false
-            }
-        }
-        view.invalidate()
     }
 
     override fun close() {
@@ -108,5 +108,9 @@ class OnyxInkSurface(
 
     private fun add(point: TouchPoint?) {
         if (point != null) points.add(InkPoint(point.x, point.y, point.pressure))
+    }
+
+    private companion object {
+        const val TAG = "inkduo"
     }
 }

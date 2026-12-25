@@ -14,7 +14,7 @@ The plan is in [docs/spec.md](docs/spec.md).
 - **Done** pauses raw drawing, redraws the app's own copy of the ink, and resumes — the cycle
   every committed move needs, because the panel does not refresh while raw drawing is on.
 - **Hide / Reveal** masks everything except a 5% strip at the fold (the Folded Monster
-  handover) with a full refresh, so ghosting can be checked.
+  handover) with a full refresh, so ghosting can be checked; the pen is paused while masked.
 - **Refresh** forces a clean (GC) refresh. **Clear** empties the board.
 
 The device checklist is [docs/m0-device-test.md](docs/m0-device-test.md).

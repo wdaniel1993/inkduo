@@ -12,6 +12,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.onyx.android.sdk.api.device.epd.EpdController
+import io.github.wdaniel1993.inkduo.InkduoApp
+import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.ink.InkSurface
 import io.github.wdaniel1993.inkduo.core.ink.StrokeListener
 import io.github.wdaniel1993.inkduo.core.ink.basic.BasicInkSurface
@@ -29,14 +31,27 @@ class MainActivity : Activity() {
     private var surface: InkSurface? = null
     private var onOnyx = false
     private var strokes = 0
-    private var commits = 0
+    private var redraws = 0
     private var masked = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        onOnyx = isOnyxTablet()
+        onOnyx = InkduoApp.sdkReady && isOnyxTablet()
         setContentView(buildUi())
+        board.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) openSurface()
+        }
         board.post { openSurface() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (surface != null) redraw(full = true)
+    }
+
+    override fun onStop() {
+        surface?.setInputEnabled(false)
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -48,9 +63,16 @@ class MainActivity : Activity() {
     private fun buildUi(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
+        val hint = TextView(this).apply {
+            setText(R.string.hint)
+            textSize = 13f
+            setPadding(dp(14), dp(10), dp(14), dp(2))
+        }
+        root.addView(hint, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
         status = TextView(this).apply {
             textSize = 14f
-            setPadding(dp(14), dp(8), dp(14), dp(4))
+            setPadding(dp(14), dp(0), dp(14), dp(6))
         }
         root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -58,21 +80,21 @@ class MainActivity : Activity() {
         root.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(button("Done") { commit() })
-        hideButton = button("Hide") { toggleMask() }
+        row.addView(button(R.string.button_done) { redraw(full = false) })
+        hideButton = button(R.string.button_hide) { toggleMask() }
         row.addView(hideButton)
-        row.addView(button("Refresh") { cycle(full = true) })
-        row.addView(button("Clear") {
+        row.addView(button(R.string.button_refresh) { redraw(full = true) })
+        row.addView(button(R.string.button_clear) {
             board.clearStrokes()
             strokes = 0
-            cycle(full = true)
+            redraw(full = true)
         })
         root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         return root
     }
 
-    private fun button(label: String, onClick: () -> Unit): Button = Button(this).apply {
-        text = label
+    private fun button(label: Int, onClick: () -> Unit): Button = Button(this).apply {
+        setText(label)
         textSize = 16f
         gravity = Gravity.CENTER
         minHeight = dp(64) // comfortably above the 12 mm touch-target floor
@@ -81,12 +103,13 @@ class MainActivity : Activity() {
     }
 
     private fun openSurface() {
-        if (board.width == 0) return
+        if (board.width == 0 || board.height == 0) return
+        surface?.close()
         val area = Rect(0, 0, board.width, board.height)
         val listener = StrokeListener { stroke ->
             strokes++
             board.addStroke(stroke)
-            cycle(full = false)
+            redraw(full = false)
         }
         surface = if (onOnyx) {
             OnyxInkSurface(board, 4f * resources.displayMetrics.density).also { it.open(area, emptyList(), listener) }
@@ -96,35 +119,38 @@ class MainActivity : Activity() {
                 it.open(area, emptyList(), listener)
             }
         }
+        if (masked) surface?.setInputEnabled(false)
         updateStatus()
     }
 
-    /** Pause raw input, redraw our own copy, refresh, resume — the move cycle of spec section 7. */
-    private fun cycle(full: Boolean) {
+    /**
+     * Pause raw input, redraw the app's own copy, refresh, resume (spec section 7). The refresh
+     * runs only after the view has drawn the new frame; a GC refresh issued before the draw
+     * would publish the stale one. While masked the pen stays paused, so hidden ink can never
+     * become visible.
+     */
+    private fun redraw(full: Boolean) {
         val s = surface ?: return
         s.setInputEnabled(false)
-        board.invalidate()
-        s.refresh(full)
-        s.setInputEnabled(true)
-        commits++
-        updateStatus()
-    }
-
-    private fun commit() {
-        cycle(full = false)
+        board.redrawThen {
+            s.refresh(full)
+            s.setInputEnabled(!masked)
+            redraws++
+            updateStatus()
+        }
     }
 
     private fun toggleMask() {
         masked = !masked
         board.masked = masked
-        hideButton.text = if (masked) "Reveal" else "Hide"
-        cycle(full = true)
+        hideButton.setText(if (masked) R.string.button_reveal else R.string.button_hide)
+        redraw(full = true)
     }
 
     private fun updateStatus() {
-        val source = if (onOnyx) "BOOX pen" else "Android fallback"
-        status.text = "Draw, then Done. Hide leaves a 5% strip at the fold.\n" +
-            "$source · strokes $strokes · redraws $commits" + if (masked) " · masked" else ""
+        val source = getString(if (onOnyx) R.string.source_onyx else R.string.source_fallback)
+        val line = getString(R.string.status, source, strokes, redraws)
+        status.text = if (masked) getString(R.string.status_masked, line) else line
     }
 
     private fun isOnyxTablet(): Boolean {
