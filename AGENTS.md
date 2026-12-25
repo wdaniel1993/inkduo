@@ -9,7 +9,7 @@ platform feature, installed dependency, one line, and only then the minimum that
 validation, error handling, security, accessibility or tests.
 
 Ponytail skills are vendored in this repo under `.agents/skills/` (ponytail 5.4.0, MIT — see
-`.agents/skills/README.md`) — the agent-independent Agent Skills location that Pi, Codex, Claude and
+`.agents/README.md`) — the agent-independent Agent Skills location that Pi, Codex, Claude and
 OpenCode all read. No package install is needed; the always-on ruleset is this file. Pi
 print mode (`pi -p`) needs the checkout trusted once (`/trust`, or `{"<checkout path>": true}` in
 `~/.pi/agent/trust.json`, or `pi -a`), otherwise it skips project skills silently.
