@@ -144,7 +144,12 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     }
 
     /** Show or hide the live raw ink (Blind Portrait draws blind: input on, ink hidden). */
+    /** The last ink-visibility request; for tests (the raw surface cannot be inspected there). */
+    var inkVisible: Boolean = true
+        private set
+
     fun setInkVisible(visible: Boolean) {
+        inkVisible = visible
         surface?.setInkVisible(visible)
     }
 

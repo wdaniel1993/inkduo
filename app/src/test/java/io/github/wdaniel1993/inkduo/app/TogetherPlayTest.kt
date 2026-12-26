@@ -87,6 +87,14 @@ class TogetherPlayTest {
         assertEquals("the picture is in the gallery", 1, gallery.size)
         assertEquals("twoHalves", gallery[0].game)
         assertEquals("both halves and the crossing strokes are in the picture", 3, gallery[0].layers.size)
+        // The seam cut is real: Fox's layers end at the seam, Owl's start there.
+        val seam = gallery[0].width / 2f
+        val firstLayers = gallery[0].layers
+        assertTrue("Fox's two strokes are on the left half only", firstLayers[0].stroke.points.all { it.x <= seam + 0.5f } && firstLayers[1].stroke.points.all { it.x <= seam + 0.5f })
+        assertTrue("the crossing stroke was cut at the seam", firstLayers[1].stroke.points.any { it.x > seam - 1f })
+        assertTrue("Owl's stroke is on the right half only", firstLayers[2].stroke.points.all { it.x >= seam - 0.5f })
+        assertEquals("Fox's strokes are solid, Owl's dashed", io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID, firstLayers[0].style)
+        assertEquals("Owl's stroke is dashed", io.github.wdaniel1993.inkduo.core.game.InkStyle.DASHED, firstLayers[2].style)
     }
 
     @Test
@@ -104,6 +112,7 @@ class TogetherPlayTest {
             frame(activity)
             assertEquals("nothing of Fox's drawing shows on the board", 0, board.strokeCount)
             assertTrue("the live ink flag is off while drawing blind", board.hideInk)
+            assertTrue("the raw surface was told to hide ink", !activity.inkVisibleNow())
             button(activity, "Done")!!.performClick()
             assertNotNull("Owl gets the handover", button(activity, "I'm ready"))
             button(activity, "I'm ready")!!.performClick()
@@ -113,6 +122,7 @@ class TogetherPlayTest {
             button(activity, "Done")!!.performClick()
             frame(activity)
             assertNotNull("the reveal page shows", findReveal(activity.window.decorView))
+            assertTrue("ink is visible again after the reveal", activity.inkVisibleNow())
             controller.pause().stop()
         } finally {
             runCatching { controller.destroy() }

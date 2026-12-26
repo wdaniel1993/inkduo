@@ -279,9 +279,10 @@ object SimPainter : BoardPainter<SimState, SimEdge> {
             }
             val bounds = android.graphics.RectF()
             path.computeBounds(bounds, true)
-            paints.art?.let { art -> paints.wash(canvas, art.playerWash(loser, 0), Area(bounds.left, bounds.top, bounds.right, bounds.bottom)) }
+            // The wash and the pattern are both clipped to the triangle: nothing spills outside it.
             canvas.save()
             canvas.clipPath(path)
+            paints.art?.let { art -> paints.wash(canvas, art.playerWash(loser, 0), Area(bounds.left, bounds.top, bounds.right, bounds.bottom)) }
             if (loser == 0) paints.hatch(canvas, bounds) else paints.stipple(canvas, bounds)
             canvas.restore()
             val thick = android.graphics.Paint(paints.heavy).apply { strokeWidth = 7f * paints.density }

@@ -6,6 +6,7 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import java.util.Random
@@ -58,7 +59,7 @@ class TwoHalvesActivity : TogetherActivity() {
 
     /** Example: a dotted line inside the half of the player who is about to draw. */
     private fun drawExample(canvas: android.graphics.Canvas) {
-        if (strokes.isNotEmpty()) return
+        if (strokes.isNotEmpty() || RuleCard.exampleDone(this, "twoHalves")) return
         val w = screen.board.width.toFloat()
         val h = screen.board.height.toFloat()
         val paint = Design.dotted(resources.displayMetrics.density)
@@ -118,14 +119,20 @@ class TwoHalvesActivity : TogetherActivity() {
             screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
             return
         }
+        val exampleShown = !RuleCard.exampleDone(this, "twoHalves")
         val clipped = Stroke(
             stroke.points.map { p -> if (fox) p.copy(x = minOf(p.x, seam)) else p.copy(x = maxOf(p.x, seam)) },
         )
-        val drawn = DrawnStroke(InkStyle.SOLID, clipped)
+        val drawn = DrawnStroke(styleFor(if (fox) 0 else 1), clipped)
         strokes.add(drawn)
         board.add(drawn)
         screen.setStatus("")
-        screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
+        if (exampleShown) {
+            RuleCard.markExampleDone(this, "twoHalves")
+            screen.pen.requestRedraw(full = false, region = null)
+        } else {
+            screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
+        }
     }
 
     private fun onDone() {
@@ -175,6 +182,7 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.board.clearStrokes()
         screen.board.revealStrip = null
         screen.setPrompt(getString(R.string.prompt_line, prompt))
+        // The example belongs to the first game of a session only.
         handoverFox()
     }
 

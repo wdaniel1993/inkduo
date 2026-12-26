@@ -115,6 +115,8 @@ class SimTest {
         assertNull(again.loser)
     }
 
+    private fun triangleOfTheOthersCheck(s: SimState): SimState = s
+
     @Test
     fun theCodecRoundTripsAndRefusesBrokenStates() {
         var s = play(start, 0, 1) // Fox
@@ -138,5 +140,14 @@ class SimTest {
         assertTrue("14 lines is not a Sim board", runCatching { SimCodec.decode(tooFew) }.isFailure)
         val loserWithoutTriangle = s.copy(triangle = null)
         assertTrue("a loser needs the triangle", runCatching { SimCodec.decode(SimCodec.encode(loserWithoutTriangle)) }.isFailure)
+        val triangleWithoutLoser = s.copy(loser = null)
+        assertTrue("a triangle needs its loser", runCatching { SimCodec.decode(SimCodec.encode(triangleWithoutLoser)) }.isFailure)
+        val triangleOfTheOther = s.copy(loser = 1)
+        assertTrue("the triangle's lines must belong to the loser", runCatching { SimCodec.decode(SimCodec.encode(triangleOfTheOthersCheck(s))) }.let {
+            // edges stay Fox's while loser says Owl
+            runCatching { SimCodec.decode(SimCodec.encode(triangleOfTheOther)) }.isFailure
+        })
+        val noLoss = s.copy(loser = null, triangle = null)
+        assertEquals("a finished-without-a-loss board is fine", noLoss, SimCodec.decode(SimCodec.encode(noLoss)))
     }
 }

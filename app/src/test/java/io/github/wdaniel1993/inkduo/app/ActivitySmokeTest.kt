@@ -98,6 +98,7 @@ class ActivitySmokeTest {
         for ((name, state) in states) {
             Store(app).saveSession(Session(FoldedMonsterCodec.gameId, FoldedMonsterCodec.encode(state)))
             openAndDraw(MonsterActivity::class.java, Intent(), "Folded Monster at '$name'")
+            assertTrue("the '$name' session was restored, not replaced by a fresh monster", MonsterActivity.lastRestored)
             // The saved session is on the same area as the real board, so it is restored, not ignored.
             val restored = FoldedMonsterCodec.decode(Store(app).loadSession(FoldedMonsterCodec.gameId)!!.state)
             assertEquals("the '$name' session is still the one on disk", state, restored)

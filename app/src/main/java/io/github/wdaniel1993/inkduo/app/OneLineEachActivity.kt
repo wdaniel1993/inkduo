@@ -7,6 +7,7 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import java.util.Random
@@ -21,6 +22,7 @@ class OneLineEachActivity : TogetherActivity() {
     private lateinit var screen: TogetherScreen
     private lateinit var prompt: String
     private val strokes = ArrayList<DrawnStroke>()
+    private var asking = false
     private val random = Random()
     private var finished = false
 
@@ -61,13 +63,21 @@ class OneLineEachActivity : TogetherActivity() {
     }
 
     private fun onStroke(stroke: Stroke) {
-        if (finished) return
-        val drawn = DrawnStroke(InkStyle.SOLID, stroke)
+        if (finished || asking || strokes.size >= TOTAL_LINES) return
+        val exampleShown = !RuleCard.exampleDone(this, "oneLineEach")
+        // Fox's lines are solid, Owl's dashed — the cards and the saved picture say whose is whose.
+        val drawn = DrawnStroke(styleFor(current()), stroke)
         strokes.add(drawn)
         screen.board.add(drawn)
-        if (!RuleCard.exampleDone(this, "oneLineEach")) RuleCard.markExampleDone(this, "oneLineEach")
-        screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
-        if (strokes.size >= TOTAL_LINES) askName() else turn()
+        if (strokes.size >= TOTAL_LINES) {
+            // A full refresh clears the dotted example even if the line was drawn away from it.
+            screen.pen.requestRedraw(full = false, region = null)
+            askName()
+        } else {
+            if (exampleShown) RuleCard.markExampleDone(this, "oneLineEach")
+            screen.pen.requestRedraw(full = false, region = if (exampleShown) null else stroke.bounds(24f * resources.displayMetrics.density))
+            turn()
+        }
     }
 
     private fun undo() {
@@ -79,6 +89,9 @@ class OneLineEachActivity : TogetherActivity() {
     }
 
     private fun askName() {
+        // Nothing may reach the board behind the dialog: the pen is off until the reveal/restart.
+        asking = true
+        screen.pen.setPaused(true)
         val input = EditText(this).apply {
             setText(prompt)
             setSelection(text.length)
@@ -93,7 +106,9 @@ class OneLineEachActivity : TogetherActivity() {
     }
 
     private fun reveal(title: String) {
+        asking = false
         finished = true
+        screen.pen.setPaused(true)
         val board = screen.board
         val picture = GalleryPicture(
             id = store.nextPictureId(),

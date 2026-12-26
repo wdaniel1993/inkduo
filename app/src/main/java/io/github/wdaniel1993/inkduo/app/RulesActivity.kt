@@ -293,7 +293,10 @@ class RulesView : View {
         }
         val bounds = android.graphics.RectF()
         tri.computeBounds(bounds, true)
+        canvas.save()
+        canvas.clipPath(tri)
         wash(canvas, art.playerFill(1, 0), bounds.left, bounds.top, bounds.right, bounds.bottom)
+        canvas.restore()
         canvas.drawLine(pts[0].first, pts[0].second, pts[1].first, pts[1].second, heavy)
         canvas.drawLine(pts[1].first, pts[1].second, pts[2].first, pts[2].second, heavy)
         canvas.drawPath(tri, dash)

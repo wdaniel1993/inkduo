@@ -79,7 +79,7 @@ class MonsterActivity : Activity() {
     private val labelPaint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.DKGRAY
-            textSize = 16f * density
+            textSize = 21f * density
         }
     }
 
@@ -145,7 +145,7 @@ class MonsterActivity : Activity() {
             LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@MonsterActivity, 132)).apply { topMargin = Design.dp(this@MonsterActivity, Design.GAP_DP) },
         )
         status = Design.text(this, 23f, 500).apply { gravity = Gravity.CENTER }
-        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@MonsterActivity, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
@@ -183,6 +183,7 @@ class MonsterActivity : Activity() {
         val restored = session?.let { s -> runCatching { FoldedMonsterCodec.decode(s.state) }.getOrNull() }
             ?.takeIf { it.area.isCloseTo(boardArea()) }
         state = restored ?: FoldedMonster.start(boardArea())
+        lastRestored = restored != null
         rebuildInk()
         uncommitted = 0
         applyPhase()
@@ -252,6 +253,8 @@ class MonsterActivity : Activity() {
             }
             MonsterPhase.REVEAL -> {
                 board.visibleFrom = 0
+                // The pen is off and nobody's turn: both cards go white.
+                turn(-1, "")
                 status.text = getString(R.string.monster_status_reveal)
                 done.text = getString(R.string.button_name)
                 done.visibility = View.VISIBLE
@@ -398,8 +401,12 @@ class MonsterActivity : Activity() {
         pen.refreshView(label)
     }
 
-    private companion object {
+    companion object {
         /** A full GC refresh every this many strokes, to keep ghosting down. */
         const val FULL_EVERY = 15
+
+        /** True when the last open restored a saved session (for the smoke test). */
+        var lastRestored: Boolean = false
     }
+
 }

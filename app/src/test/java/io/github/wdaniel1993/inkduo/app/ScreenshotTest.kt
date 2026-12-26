@@ -294,7 +294,7 @@ class ScreenshotTest {
             shot("game-ultimate-start", activity)
             val w = board.width.toFloat()
             val h = board.height.toFloat()
-            // A full X in the centre cell of the centre board (two strokes).
+            // A full X (two strokes) in the framed centre board; the strokes snap to one cell.
             stroke(board, w * 0.38f, h * 0.38f, w * 0.46f, h * 0.46f)
             frame(activity)
             stroke(board, w * 0.46f, h * 0.38f, w * 0.38f, h * 0.46f)
@@ -349,11 +349,20 @@ class ScreenshotTest {
         }
         Store(app).clearSession("squiggle")
 
+        Store(app).clearSession("foldedMonster")
         open(MonsterActivity::class.java).let { c ->
             val activity = c.get()
+            val board = findBoard(activity.window.decorView)!!
+            // Draw the head, lift Done: the shot is the handover to Owl for the body.
+            stroke(board, board.width * 0.36f, board.height * 0.1f, board.width * 0.64f, board.height * 0.16f)
+            advance(450)
+            frame(activity)
+            clickText(activity, "Done")
+            frame(activity)
             shot("monster-handover", activity)
             c.pause().stop().destroy()
         }
+        Store(app).clearSession("foldedMonster")
 
         // Several saved pictures for the gallery grid, and one of them full screen.
         fun drawn(id: Long, game: String, title: String, at: Long, dash: Boolean): io.github.wdaniel1993.inkduo.core.data.GalleryPicture {

@@ -4,6 +4,7 @@ import android.os.Bundle
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -102,14 +103,17 @@ class BlindPortraitActivity : TogetherActivity() {
      */
     private fun combined(): List<DrawnStroke> {
         val half = screen.board.width / 2f
-        fun place(strokes: List<Stroke>, offset: Float): List<DrawnStroke> = strokes.map { stroke ->
-            DrawnStroke(InkStyle.SOLID, Stroke(stroke.points.map { p -> InkPoint(offset + p.x * 0.5f, p.y * 0.5f, p.pressure) }))
+        fun place(strokes: List<Stroke>, offset: Float, player: Int): List<DrawnStroke> = strokes.map { stroke ->
+            DrawnStroke(styleFor(player), Stroke(stroke.points.map { p -> InkPoint(offset + p.x * 0.5f, p.y * 0.5f, p.pressure) }))
         }
         val out = ArrayList<DrawnStroke>()
-        out += place(foxStrokes, 0f)
-        out += place(owlStrokes, half)
+        out += place(foxStrokes, 0f, 0)
+        out += place(owlStrokes, half, 1)
         return out
     }
+
+    /** For tests: whether the raw surface is allowed to draw ink right now. */
+    internal fun inkVisibleNow(): Boolean = screen.pen.inkVisible
 
     private fun reveal() {
         phase = Phase.REVEAL

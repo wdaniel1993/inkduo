@@ -113,7 +113,7 @@ class SquiggleActivity : Activity() {
             LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@SquiggleActivity, 132)).apply { topMargin = Design.dp(this@SquiggleActivity, Design.GAP_DP) },
         )
         status = Design.text(this, 23f, 500).apply { gravity = Gravity.CENTER }
-        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@SquiggleActivity, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }

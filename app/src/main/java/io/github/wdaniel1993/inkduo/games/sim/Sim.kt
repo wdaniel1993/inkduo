@@ -147,6 +147,16 @@ object SimCodec : StateCodec<SimState> {
             "the losing triangle needs three different dots"
         }
         require(state.loser == null || state.triangle != null) { "a loser comes with the triangle" }
+        require(state.loser != null || state.triangle == null) { "a triangle comes with its loser" }
+        if (state.loser != null && state.triangle != null) {
+            val t = state.triangle
+            for (edge in listOf(t[0] to t[1], t[1] to t[2], t[2] to t[0])) {
+                val index = SimState.pairIndex(edge.first, edge.second)
+                require(index >= 0 && state.edges[index] == state.loser) {
+                    "the losing triangle's three lines all belong to the loser"
+                }
+            }
+        }
         require(state.starter in 0..1) { "starter out of range: ${state.starter}" }
         return state
     }
