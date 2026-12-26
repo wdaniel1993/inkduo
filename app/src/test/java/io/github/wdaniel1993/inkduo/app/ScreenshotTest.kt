@@ -116,6 +116,59 @@ class ScreenshotTest {
         return (walk(activity.window.decorView) as? TextView)?.text?.toString() ?: ""
     }
 
+    /** One pen-down..pen-up polyline through [pts]. */
+    private fun polyline(board: InkBoardView, vararg pts: Pair<Float, Float>) {
+        var t = 1000L
+        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, pts.first().first, pts.first().second, 0)
+        board.dispatchTouchEvent(down)
+        down.recycle()
+        for (i in 1 until pts.size) {
+            t += 10
+            val a = MotionEvent.obtain(1000L, t, MotionEvent.ACTION_MOVE, pts[i].first, pts[i].second, 0)
+            board.dispatchTouchEvent(a)
+            a.recycle()
+        }
+        t += 10
+        val up = MotionEvent.obtain(1000L, t, MotionEvent.ACTION_UP, pts.last().first, pts.last().second, 0)
+        board.dispatchTouchEvent(up)
+        up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** A simple drawn face: an oval and a smiling mouth, as a polyline. */
+    private fun face(board: InkBoardView, cx: Float, cy: Float): Array<Pair<Float, Float>> {
+        val rx = board.width * 0.16f
+        val ry = board.height * 0.14f
+        return (0..14).map {
+            val a = Math.PI * 2 * it / 14.0
+            Pair((board.width * cx + rx * kotlin.math.cos(a)).toFloat(), (board.height * cy + ry * kotlin.math.sin(a)).toFloat())
+        }.toTypedArray()
+    }
+
+    private fun xIn(board: InkBoardView, col: Int, row: Int) {
+        val cw = board.width / 3f
+        val ch = board.height / 3f
+        val l = col * cw
+        val t = row * ch
+        val p = 0.22f
+        polyline(board, Pair(l + cw * p, t + ch * p), Pair(l + cw * (1 - p), t + ch * (1 - p)))
+        polyline(board, Pair(l + cw * (1 - p), t + ch * p), Pair(l + cw * p, t + ch * (1 - p)))
+    }
+
+    private fun oIn(board: InkBoardView, col: Int, row: Int) {
+        val cw = board.width / 3f
+        val ch = board.height / 3f
+        val cx = col * cw + cw / 2f
+        val cy = row * ch + ch / 2f
+        val rx = cw * 0.3f
+        val ry = ch * 0.3f
+        val pts = (0..12).map {
+            val a = Math.PI * 2 * it / 12.0
+            Pair((cx + rx * kotlin.math.cos(a)).toFloat(), (cy + ry * kotlin.math.sin(a)).toFloat())
+        }
+        polyline(board, *pts.toTypedArray())
+    }
+
     private fun stroke(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
         val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y0, 0)
         board.dispatchTouchEvent(down)
@@ -163,20 +216,21 @@ class ScreenshotTest {
         val w = board.width.toFloat()
         val h = board.height.toFloat()
         shot("game-tictactoe-start", activity)
-        stroke(board, w * 0.07f, h * 0.07f, w * 0.26f, h * 0.26f)
+        // Fox fills the left column: X (0,0), Owl O (1,1), X (0,1), Owl O (2,2), X (0,2) wins.
+        xIn(board, 0, 0)
         advance(450)
         frame(activity)
-        stroke(board, w * 0.40f, h * 0.07f, w * 0.58f, h * 0.26f)
+        oIn(board, 1, 1)
         advance(450)
         frame(activity)
-        stroke(board, w * 0.07f, h * 0.40f, w * 0.26f, h * 0.58f)
+        xIn(board, 0, 1)
         advance(450)
         frame(activity)
         shot("game-tictactoe-drawing", activity)
-        stroke(board, w * 0.40f, h * 0.40f, w * 0.58f, h * 0.58f)
+        oIn(board, 2, 2)
         advance(450)
         frame(activity)
-        stroke(board, w * 0.07f, h * 0.72f, w * 0.26f, h * 0.92f)
+        xIn(board, 0, 2)
         advance(450)
         frame(activity)
         advance(700)
@@ -335,14 +389,18 @@ class ScreenshotTest {
         clickText(a, "I'm ready")
         frame(a)
         shot("twohalves-fox-drawing", a)
-        stroke(board, w * 0.12f, h * 0.45f, w * 0.4f, h * 0.3f)
+        // Fox's half: the left ear and the back of a cat.
+        polyline(board, Pair(w * 0.14f, h * 0.42f), Pair(w * 0.18f, h * 0.3f), Pair(w * 0.3f, h * 0.26f), Pair(w * 0.44f, h * 0.34f))
         frame(a)
-        stroke(board, w * 0.2f, h * 0.5f, w * 0.42f, h * 0.55f)
+        polyline(board, Pair(w * 0.18f, h * 0.5f), Pair(w * 0.28f, h * 0.56f), Pair(w * 0.42f, h * 0.52f))
         frame(a)
         clickText(a, "Done")
         clickText(a, "I'm ready")
         frame(a)
-        stroke(board, w * 0.72f, h * 0.3f, w * 0.88f, h * 0.5f)
+        // Owl's half at the seam: the other ear and the back, continued.
+        polyline(board, Pair(w * 0.56f, h * 0.34f), Pair(w * 0.7f, h * 0.26f), Pair(w * 0.82f, h * 0.3f), Pair(w * 0.86f, h * 0.42f))
+        frame(a)
+        polyline(board, Pair(w * 0.58f, h * 0.52f), Pair(w * 0.74f, h * 0.56f), Pair(w * 0.86f, h * 0.5f))
         frame(a)
         shot("twohalves-seam", a)
         clickText(a, "Done")
@@ -357,13 +415,21 @@ class ScreenshotTest {
         shot("blindportrait-handover", b)
         clickText(b, "I'm ready")
         frame(b)
-        stroke(bb, bb.width * 0.2f, bb.height * 0.25f, bb.width * 0.62f, bb.height * 0.5f)
+        polyline(bb, *face(bb, 0.5f, 0.42f))
+        frame(b)
+        polyline(bb, Pair(bb.width * 0.42f, bb.height * 0.4f), Pair(bb.width * 0.44f, bb.height * 0.42f))
+        frame(b)
+        polyline(bb, Pair(bb.width * 0.56f, bb.height * 0.4f), Pair(bb.width * 0.58f, bb.height * 0.42f))
         frame(b)
         shot("blindportrait-drawing", b)
         clickText(b, "Done")
         clickText(b, "I'm ready")
         frame(b)
-        stroke(bb, bb.width * 0.3f, bb.height * 0.7f, bb.width * 0.8f, bb.height * 0.42f)
+        polyline(bb, *face(bb, 0.46f, 0.5f))
+        frame(b)
+        polyline(bb, Pair(bb.width * 0.4f, bb.height * 0.48f), Pair(bb.width * 0.42f, bb.height * 0.5f))
+        frame(b)
+        polyline(bb, Pair(bb.width * 0.52f, bb.height * 0.48f), Pair(bb.width * 0.54f, bb.height * 0.5f))
         frame(b)
         clickText(b, "Done")
         frame(b)
