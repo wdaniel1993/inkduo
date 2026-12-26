@@ -1,0 +1,139 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.os.Bundle
+import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+
+/**
+ * Blind Portrait (Together): Fox draws Owl and Owl draws Fox while the ink stays hidden — the
+ * page is wiped after every stroke and the drawing lives only in memory. Then both portraits are
+ * revealed side by side and saved to the gallery.
+ */
+class BlindPortraitActivity : TogetherActivity() {
+
+    private enum class Phase { FOX_DRAW, OWL_DRAW, REVEAL }
+
+    private lateinit var screen: TogetherScreen
+    private var phase = Phase.FOX_DRAW
+    private val foxStrokes = ArrayList<Stroke>()
+    private val owlStrokes = ArrayList<Stroke>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startSession()
+        screen = TogetherScreen(
+            this,
+            getString(R.string.title_blindportrait),
+            gameId = "blindPortrait",
+            onReady = { onReady() },
+            onStroke = { stroke -> onStroke(stroke) },
+            onDone = { onDone() },
+            onUndo = { undo() },
+        )
+        screen.board.hideInk = true
+        handoverFox()
+    }
+
+    private fun handoverFox() {
+        screen.showHandover(
+            getString(R.string.handover_to, Ui.playerName(this, 0)),
+            getString(R.string.portrait_handover_line, Ui.playerName(this, 1)),
+            0,
+            getString(R.string.title_blindportrait),
+        )
+    }
+
+    private fun handoverOwl() {
+        screen.showHandover(
+            getString(R.string.handover_to, Ui.playerName(this, 1)),
+            getString(R.string.portrait_handover_line, Ui.playerName(this, 0)),
+            1,
+            getString(R.string.title_blindportrait),
+        )
+    }
+
+    private fun onReady() {
+        screen.hideHandover()
+        showStatus()
+        screen.pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun showStatus() {
+        val who = if (phase == Phase.FOX_DRAW) 0 else 1
+        val what = getString(if (phase == Phase.FOX_DRAW) R.string.how_portrait_owl else R.string.how_portrait_fox)
+        screen.setStatus(getString(R.string.portrait_status, Ui.playerName(this, who), what))
+    }
+
+    private fun onStroke(stroke: Stroke) {
+        if (phase == Phase.REVEAL) return
+        if (phase == Phase.FOX_DRAW) foxStrokes.add(stroke) else owlStrokes.add(stroke)
+        // The page is wiped where the stroke landed: the ink stays hidden, the screen refreshes.
+        screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
+    }
+
+    private fun onDone() {
+        when (phase) {
+            Phase.FOX_DRAW -> {
+                phase = Phase.OWL_DRAW
+                handoverOwl()
+            }
+            Phase.OWL_DRAW -> reveal()
+            Phase.REVEAL -> Unit
+        }
+    }
+
+    private fun undo() {
+        val list = if (phase == Phase.FOX_DRAW) foxStrokes else owlStrokes
+        if (list.isEmpty()) return
+        list.removeAt(list.size - 1)
+        screen.pen.requestRedraw(full = false, region = null)
+    }
+
+    /** Both portraits side by side in one picture: Fox's on the left, Owl's on the right. */
+    private fun combined(): List<DrawnStroke> {
+        val w = screen.board.width.toFloat()
+        val half = w / 2f
+        fun place(strokes: List<Stroke>, offset: Float): List<DrawnStroke> = strokes.map { stroke ->
+            DrawnStroke(InkStyle.SOLID, Stroke(stroke.points.map { p -> InkPoint(offset + p.x * 0.5f, p.y, p.pressure) }))
+        }
+        val out = ArrayList<DrawnStroke>()
+        out += place(foxStrokes, 0f)
+        out += place(owlStrokes, half)
+        return out
+    }
+
+    private fun reveal() {
+        phase = Phase.REVEAL
+        val board = screen.board
+        val picture = GalleryPicture(
+            id = store.nextPictureId(),
+            game = "blindPortrait",
+            title = getString(R.string.portrait_reveal_title),
+            createdAt = System.currentTimeMillis(),
+            width = board.width.toFloat(),
+            height = board.height.toFloat(),
+            layers = combined(),
+        )
+        saver.post { store.addPicture(picture) }
+        val caption = getString(R.string.portrait_reveal_fox) + " · " + getString(R.string.portrait_reveal_owl)
+        screen.showReveal(RevealView(this, getString(R.string.portrait_reveal_title), picture, caption) { restart() })
+    }
+
+    private fun restart() {
+        foxStrokes.clear()
+        owlStrokes.clear()
+        phase = Phase.FOX_DRAW
+        screen.hideReveal()
+        screen.setStatus("")
+        handoverFox()
+    }
+
+    override fun onDestroy() {
+        screen.pen.onDestroy()
+        super.onDestroy()
+    }
+}
