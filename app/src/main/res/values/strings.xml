@@ -53,6 +53,10 @@
     <string name="button_ready">I\'m ready</string>
     <string name="button_back">Back to games</string>
     <string name="button_share">Share PNG</string>
+    <string name="menu_restart">Restart</string>
+    <string name="menu_rules">Rules</string>
+    <string name="menu_back_to_games">Back to games</string>
+    <string name="restart_confirm">Restart the game? Everything drawn in this game is cleared.</string>
     <string name="button_rename">Rename</string>
     <string name="button_delete">Delete</string>
     <string name="picture_rename_prompt">Rename the picture</string>

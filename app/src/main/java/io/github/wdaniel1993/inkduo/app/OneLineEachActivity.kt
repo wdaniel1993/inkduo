@@ -43,6 +43,7 @@ class OneLineEachActivity : TogetherActivity() {
             showDone = true,
             doneLabel = getString(R.string.button_name_picture),
             showAnother = true,
+            onRestart = { restartFromMenu() },
         )
         screen.onAnother = { anotherPrompt() }
         screen.done?.visibility = android.view.View.GONE
@@ -85,6 +86,19 @@ class OneLineEachActivity : TogetherActivity() {
             screen.done?.visibility = android.view.View.GONE
         }
         return true
+    }
+
+    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
+    private fun restartFromMenu() {
+        if (strokes.isEmpty() && !finished) {
+            restart()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setMessage(R.string.restart_confirm)
+            .setPositiveButton(R.string.menu_restart) { _, _ -> restart() }
+            .setNegativeButton(R.string.button_cancel, null)
+            .show()
     }
 
     /** Another prompt before the first line: nothing is drawn yet. */

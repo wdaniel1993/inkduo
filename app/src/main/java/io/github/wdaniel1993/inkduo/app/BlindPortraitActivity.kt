@@ -38,6 +38,7 @@ class BlindPortraitActivity : TogetherActivity() {
             onStroke = { stroke -> onStroke(stroke) },
             onDone = { onDone() },
             onUndo = { undo() },
+            onRestart = { restartFromMenu() },
         )
         screen.board.hideInk = true
         if (!restore()) handoverFox()
@@ -162,6 +163,19 @@ class BlindPortraitActivity : TogetherActivity() {
 
     /** For tests: whether the raw surface is allowed to draw ink right now. */
     internal fun inkVisibleNow(): Boolean = screen.pen.inkVisible
+
+    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
+    private fun restartFromMenu() {
+        if (foxStrokes.isEmpty() && owlStrokes.isEmpty()) {
+            restart()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setMessage(R.string.restart_confirm)
+            .setPositiveButton(R.string.menu_restart) { _, _ -> restart() }
+            .setNegativeButton(R.string.button_cancel, null)
+            .show()
+    }
 
     private fun reveal() {
         phase = Phase.REVEAL

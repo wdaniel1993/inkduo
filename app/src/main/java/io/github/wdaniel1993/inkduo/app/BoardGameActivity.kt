@@ -167,7 +167,14 @@ abstract class BoardGameActivity<S, M> : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.GAP_DP))
         }
-        val header = Design.header(this, getString(titleRes), onBack = { finish() }, onHelp = { RuleCard.show(this, gameId) })
+        val header = Design.header(
+            this,
+            getString(titleRes),
+            onBack = { finish() },
+            onHelp = null,
+            onRestart = { restartFromMenu() },
+            onRules = { RuleCard.show(this, gameId) },
+        )
         root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         val cardHeight = Design.dp(this, 132)
@@ -247,6 +254,33 @@ abstract class BoardGameActivity<S, M> : Activity() {
             .setPositiveButton(R.string.button_new_game) { _, _ -> dialogClosed(restarted = true, previous = finished) }
             .setNegativeButton(R.string.button_cancel) { _, _ -> dialogClosed(restarted = false, previous = null) }
             .show()
+    }
+
+    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
+    private fun restartFromMenu() {
+        if (history == null) return
+        if (board.strokeCount == 0) {
+            startFresh()
+            return
+        }
+        send(FlowEvent.DialogOpened(now()))
+        AlertDialog.Builder(this)
+            .setMessage(R.string.restart_confirm)
+            .setCancelable(true)
+            .setOnCancelListener { send(FlowEvent.DialogClosed(now(), false)) }
+            .setPositiveButton(R.string.menu_restart) { _, _ -> startFresh() }
+            .setNegativeButton(R.string.button_cancel) { _, _ -> send(FlowEvent.DialogClosed(now(), false)) }
+            .show()
+    }
+
+    /** A new game at once: the board is cleared and the old game cannot come back. */
+    private fun startFresh() {
+        if (history == null) return
+        board.clearStrokes()
+        history = UndoHistory(newState(area()), 0)
+        // The queue is in order: whatever save was still waiting is followed by the fresh state.
+        send(FlowEvent.DialogClosed(now(), true))
+        saveNow()
     }
 
     private fun dialogClosed(restarted: Boolean, previous: S?) {

@@ -136,7 +136,9 @@ class MonsterActivity : Activity() {
                 this,
                 getString(R.string.title_monster),
                 onBack = { finish() },
-                onHelp = { RuleCard.show(this, FoldedMonsterCodec.gameId) },
+                onHelp = null,
+                onRestart = { restartFromMenu() },
+                onRules = { RuleCard.show(this, FoldedMonsterCodec.gameId) },
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
@@ -341,12 +343,29 @@ class MonsterActivity : Activity() {
         }
     }
 
+    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
+    private fun restartFromMenu() {
+        val s = state ?: return
+        val drawn = s.parts.isNotEmpty() || uncommitted > 0
+        if (!drawn) {
+            restartMonster()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setMessage(R.string.restart_confirm)
+            .setPositiveButton(R.string.menu_restart) { _, _ -> restartMonster() }
+            .setNegativeButton(R.string.button_cancel, null)
+            .show()
+    }
+
     /** Play again from the finished monster: a new monster, Fox starts. */
     private fun restartMonster() {
         state = FoldedMonster.start(boardArea())
         uncommitted = 0
         lastRestored = false
-        store.clearSession(FoldedMonsterCodec.gameId)
+        pendingSession = null
+        savePending = false
+        saver.post { store.clearSession(FoldedMonsterCodec.gameId) }
         rebuildInk()
         applyPhase()
     }

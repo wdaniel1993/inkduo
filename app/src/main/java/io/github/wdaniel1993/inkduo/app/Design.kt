@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -92,8 +93,38 @@ object Design {
         setOnClickListener { onClick() }
     }
 
+    /** The game menu in the header: Restart, Rules, Back to games. */
+    fun gameMenu(context: Context, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?) {
+        val items = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+        if (onRestart != null) {
+            items.add(context.getString(R.string.menu_restart))
+            actions.add(onRestart)
+        }
+        if (onRules != null) {
+            items.add(context.getString(R.string.menu_rules))
+            actions.add(onRules)
+        }
+        items.add(context.getString(R.string.menu_back_to_games))
+        actions.add({ onBack?.invoke() ?: (context as? Activity)?.finish() })
+        AlertDialog.Builder(context)
+            .setItems(items.toTypedArray()) { _, which -> actions[which].invoke() }
+            .show()
+    }
+
     /** "←  Title  ?" — the header of every game and card screen. */
-    fun header(context: Context, title: String, onBack: (() -> Unit)?, onHelp: (() -> Unit)?): LinearLayout {
+    /**
+     * The header row: back, title, and a menu button with Restart, Rules and Back to games in the
+     * ten games (the "?" button stays for the pages without a game menu, or when [onMenu] is off).
+     */
+    fun header(
+        context: Context,
+        title: String,
+        onBack: (() -> Unit)?,
+        onHelp: (() -> Unit)?,
+        onRestart: (() -> Unit)? = null,
+        onRules: (() -> Unit)? = null,
+    ): LinearLayout {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -111,7 +142,9 @@ object Design {
             maxLines = 1
         }
         row.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (onHelp != null) {
+        if (onRestart != null || onRules != null) {
+            row.addView(circleButton(context, "≡", { gameMenu(context, onRestart, onRules, onBack) }), LinearLayout.LayoutParams(size, size))
+        } else if (onHelp != null) {
             row.addView(circleButton(context, "?", onHelp), LinearLayout.LayoutParams(size, size))
         } else {
             row.addView(View(context), LinearLayout.LayoutParams(size, size))

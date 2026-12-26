@@ -30,6 +30,7 @@ class TogetherScreen(
     showDone: Boolean = true,
     doneLabel: String? = null,
     showAnother: Boolean = false,
+    onRestart: (() -> Unit)? = null,
 ) {
 
     val root = FrameLayout(activity)
@@ -54,7 +55,14 @@ class TogetherScreen(
             )
         }
         column.addView(
-            Design.header(activity, title, onBack = { activity.finish() }, onHelp = { RuleCard.show(activity, gameId) }),
+            Design.header(
+                activity,
+                title,
+                onBack = { activity.finish() },
+                onHelp = null,
+                onRestart = onRestart,
+                onRules = { RuleCard.show(activity, gameId) },
+            ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
         column.addView(

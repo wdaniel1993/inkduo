@@ -48,6 +48,7 @@ class TwoHalvesActivity : TogetherActivity() {
             onDone = { onDone() },
             onUndo = { undo() },
             showAnother = true,
+            onRestart = { restartFromMenu() },
         )
         screen.onAnother = { anotherPrompt() }
         screen.setPrompt(getString(R.string.prompt_line, prompt))
@@ -79,6 +80,19 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.setAnotherVisible(false)
         if (phase == Phase.FOX_DRAW) handoverFox() else handoverOwl()
         return true
+    }
+
+    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
+    private fun restartFromMenu() {
+        if (groups.isEmpty()) {
+            restart()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setMessage(R.string.restart_confirm)
+            .setPositiveButton(R.string.menu_restart) { _, _ -> restart() }
+            .setNegativeButton(R.string.button_cancel, null)
+            .show()
     }
 
     /** Another prompt before the first line: nothing is drawn yet, so nothing to save. */

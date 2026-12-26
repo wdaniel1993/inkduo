@@ -106,7 +106,9 @@ class SquiggleActivity : Activity() {
                 this,
                 getString(R.string.title_squiggle),
                 onBack = { finish() },
-                onHelp = { RuleCard.show(this, SquiggleCodec.gameId) },
+                onHelp = null,
+                onRestart = { restartFromMenu() },
+                onRules = { RuleCard.show(this, SquiggleCodec.gameId) },
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
@@ -237,12 +239,30 @@ class SquiggleActivity : Activity() {
         pen.requestRedraw(full = phaseChanged)
     }
 
+    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
+    private fun restartFromMenu() {
+        val s = state ?: return
+        val drawn = s.squiggle != null || s.additions.isNotEmpty() || s.pictures.isNotEmpty()
+        if (!drawn) {
+            restartSquiggle()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setMessage(R.string.restart_confirm)
+            .setPositiveButton(R.string.menu_restart) { _, _ -> restartSquiggle() }
+            .setNegativeButton(R.string.button_cancel, null)
+            .show()
+    }
+
     /** Play again from the finished pictures: a new game, Fox starts. */
     private fun restartSquiggle() {
         val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
         state = Squiggle.start(area)
         shownPhase = null
-        store.clearSession(SquiggleCodec.gameId)
+        // Any save still waiting is dropped; the old game must not come back.
+        pendingSession = null
+        savePending = false
+        saver.post { store.clearSession(SquiggleCodec.gameId) }
         rebuildInk()
         showPhase()
     }
