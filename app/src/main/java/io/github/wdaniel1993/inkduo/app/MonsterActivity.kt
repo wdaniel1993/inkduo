@@ -186,7 +186,11 @@ class MonsterActivity : Activity() {
         state = restored ?: FoldedMonster.start(boardArea())
         lastRestored = restored != null
         rebuildInk()
-        uncommitted = 0
+        // The strokes drawn since the last Done come back too (they are the tail of the saved ink).
+        val committed = state!!.parts.sumOf { it.size }
+        val extra = session?.ink?.drop(committed)?.map { it.stroke }.orEmpty()
+        for (stroke in extra) board.add(DrawnStroke(InkStyle.SOLID, stroke))
+        uncommitted = extra.size
         applyPhase()
     }
 
@@ -290,6 +294,13 @@ class MonsterActivity : Activity() {
             is MoveResult.Accepted -> {
                 board.add(DrawnStroke(InkStyle.SOLID, stroke))
                 uncommitted++
+                // Save after every stroke, not only on Done: the lines of this part go in as ink.
+                pendingSession = Session(
+                    FoldedMonsterCodec.gameId,
+                    FoldedMonsterCodec.encode(s),
+                    board.strokes().map { DrawnStroke(InkStyle.SOLID, it.stroke) },
+                )
+                savePending = true
                 status.text = ""
                 turn(s.drawer, getString(R.string.how_monster, partLabel(s.part)))
                 strokesSinceFull++
@@ -353,21 +364,24 @@ class MonsterActivity : Activity() {
     }
 
     private fun askName(s: MonsterState) {
-        val input = EditText(this)
+        val suggested = getString(R.string.monster_unnamed)
+        val input = EditText(this).apply { setText(suggested); setSelection(text.length) }
+        fun name(title: String) {
+            val named = FoldedMonster.name(s, title.ifBlank { suggested })
+            val entry = toGallery(store.nextPictureId(), named.creatures.last())
+            saver.post { store.addPicture(entry) }
+            state = named
+            save()
+            rebuildInk()
+            // A second monster comes back as HANDOVER (B starts), the end as DONE.
+            applyPhase()
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.monster_name_prompt)
             .setView(input)
             .setCancelable(false)
-            .setPositiveButton(R.string.button_ok) { _, _ ->
-                val named = FoldedMonster.name(s, input.text.toString().ifBlank { getString(R.string.monster_unnamed) })
-                val entry = toGallery(store.nextPictureId(), named.creatures.last())
-                saver.post { store.addPicture(entry) }
-                state = named
-                save()
-                rebuildInk()
-                // A second monster comes back as HANDOVER (B starts), the end as DONE.
-                applyPhase()
-            }
+            .setPositiveButton(R.string.button_ok) { _, _ -> name(input.text.toString()) }
+            .setNeutralButton(R.string.button_skip) { _, _ -> name(suggested) }
             .setNegativeButton(R.string.button_cancel) { _, _ -> pen.requestRedraw(full = false) }
             .show()
     }
@@ -385,7 +399,11 @@ class MonsterActivity : Activity() {
     /** Queue the session; it is written once the frame showing it is on screen. */
     private fun save() {
         val s = state ?: return
-        pendingSession = Session(FoldedMonsterCodec.gameId, FoldedMonsterCodec.encode(s))
+        pendingSession = Session(
+            FoldedMonsterCodec.gameId,
+            FoldedMonsterCodec.encode(s),
+            board.strokes().map { DrawnStroke(InkStyle.SOLID, it.stroke) },
+        )
         savePending = true
     }
 

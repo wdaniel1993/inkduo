@@ -28,6 +28,8 @@ class TogetherScreen(
     private val onDone: () -> Unit,
     private val onUndo: (() -> Unit)?,
     showDone: Boolean = true,
+    doneLabel: String? = null,
+    showAnother: Boolean = false,
 ) {
 
     val root = FrameLayout(activity)
@@ -37,6 +39,7 @@ class TogetherScreen(
     val pen: PenSession
     val done: Button?
     val undo: Button?
+    val another: Button?
     private val status: TextView
     private val prompt: TextView
     private val timing: TextView?
@@ -59,14 +62,27 @@ class TogetherScreen(
             LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 132)).apply { topMargin = Design.dp(activity, Design.GAP_DP) },
         )
         prompt = Design.text(activity, 27f, 600).apply { gravity = Gravity.CENTER }
-        column.addView(prompt, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) })
+        if (showAnother) {
+            // "Another prompt": a new prompt before the first line of the picture is drawn.
+            val promptRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            promptRow.addView(prompt, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            another = Ui.button(activity, activity.getString(R.string.button_another_prompt)) { onAnother?.invoke() }
+            promptRow.addView(
+                another,
+                LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(activity, 76)).apply { marginStart = Design.dp(activity, Design.GAP_DP / 2) },
+            )
+            column.addView(promptRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) })
+        } else {
+            another = null
+            column.addView(prompt, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) })
+        }
         status = Design.text(activity, 23f, 500).apply {
             gravity = Gravity.CENTER
             tag = BoardGameActivity.STATUS_TAG
         }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 56)))
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        done = if (showDone) Ui.button(activity, activity.getString(R.string.button_done)) { onDone() } else null
+        done = if (showDone) Ui.button(activity, doneLabel ?: activity.getString(R.string.button_done)) { onDone() } else null
         undo = if (onUndo != null) Ui.button(activity, activity.getString(R.string.button_undo)) { onUndo() } else null
         val buttons = listOfNotNull(done, undo)
         if (buttons.isNotEmpty()) {
@@ -105,6 +121,13 @@ class TogetherScreen(
                 badgeText = null,
             )
         }
+    }
+
+    /** Set by the screen's owner: "Another prompt" was tapped. */
+    var onAnother: (() -> Unit)? = null
+
+    fun setAnotherVisible(visible: Boolean) {
+        another?.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     fun setPrompt(text: String) {

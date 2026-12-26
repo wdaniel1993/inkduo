@@ -63,7 +63,7 @@ object OneLineEachCodec : StateCodec<OneLineSnapshot> {
         val o = json as Json.Obj
         val snapshot = OneLineSnapshot(o.str("prompt"), o.arr("lines").items.map { it.toStroke() })
         require(snapshot.prompt.isNotBlank()) { "a one line each session needs a prompt" }
-        require(snapshot.lines.size < 12) { "an unfinished one line each has fewer than twelve lines" }
+        require(snapshot.lines.size <= 12) { "one line each has at most twelve lines" }
         return snapshot
     }
 }

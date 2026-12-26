@@ -47,8 +47,11 @@ class TwoHalvesActivity : TogetherActivity() {
             onStroke = { stroke -> onStroke(stroke) },
             onDone = { onDone() },
             onUndo = { undo() },
+            showAnother = true,
         )
+        screen.onAnother = { anotherPrompt() }
         screen.setPrompt(getString(R.string.prompt_line, prompt))
+        screen.setAnotherVisible(true)
         screen.board.underlay = { canvas -> drawSeam(canvas) }
         screen.board.example = { canvas -> drawExample(canvas) }
         if (!restore()) handoverFox()
@@ -77,9 +80,17 @@ class TwoHalvesActivity : TogetherActivity() {
         return true
     }
 
+    /** Another prompt before the first line: nothing is drawn yet, so nothing to save. */
+    private fun anotherPrompt() {
+        if (groups.isNotEmpty() || phase == Phase.REVEAL) return
+        prompt = Prompts.next(random)
+        screen.setPrompt(getString(R.string.prompt_line, prompt))
+    }
+
     private fun save() {
         val board = screen.board
         if (board.width == 0 || phase == Phase.REVEAL) return
+        if (groups.isEmpty()) return // an empty game is not saved
         saver.save(
             Session(
                 GAME_ID,
@@ -189,6 +200,7 @@ class TwoHalvesActivity : TogetherActivity() {
             board.add(drawn)
         }
         groups.add(pieces)
+        screen.setAnotherVisible(false)
         screen.setStatus("")
         save()
         if (exampleShown) {

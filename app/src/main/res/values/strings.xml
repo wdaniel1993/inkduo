@@ -53,6 +53,9 @@
     <string name="button_ready">I\'m ready</string>
     <string name="button_back">Back to games</string>
     <string name="button_share">Share PNG</string>
+    <string name="button_another_prompt">Another prompt</string>
+    <string name="button_skip">Skip</string>
+    <string name="button_name_picture">Name</string>
     <string name="button_back_to_drawing">Back to drawing</string>
     <string name="button_show_moves">Show moves</string>
     <string name="button_hide_moves">Hide moves</string>

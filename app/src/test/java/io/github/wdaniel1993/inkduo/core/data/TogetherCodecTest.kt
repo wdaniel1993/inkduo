@@ -33,7 +33,9 @@ class TogetherCodecTest {
         val snapshot = OneLineSnapshot("a paper bird", listOf(line(1f to 1f, 2f to 2f), line(3f to 3f, 4f to 4f)))
         assertEquals(snapshot, OneLineEachCodec.decode(OneLineEachCodec.encode(snapshot)))
         val twelve = OneLineSnapshot("a paper bird", List(12) { line(1f to 1f, 2f to 2f) })
-        assertTrue("a finished picture is never a session", runCatching { OneLineEachCodec.decode(OneLineEachCodec.encode(twelve)) }.isFailure)
+        assertEquals("twelve lines save (to ask for the name on reopening)", twelve, OneLineEachCodec.decode(OneLineEachCodec.encode(twelve)))
+        val thirteen = OneLineSnapshot("a paper bird", List(13) { line(1f to 1f, 2f to 2f) })
+        assertTrue("more than twelve lines is refused", runCatching { OneLineEachCodec.decode(OneLineEachCodec.encode(thirteen)) }.isFailure)
         assertTrue(runCatching { OneLineEachCodec.decode(OneLineEachCodec.encode(snapshot.copy(prompt = ""))) }.isFailure)
     }
 

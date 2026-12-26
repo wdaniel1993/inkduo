@@ -57,6 +57,7 @@ class BlindPortraitActivity : TogetherActivity() {
 
     private fun save() {
         if (phase == Phase.REVEAL) return
+        if (foxStrokes.isEmpty() && owlStrokes.isEmpty()) return // an empty game is not saved
         saver.save(
             Session(
                 GAME_ID,
