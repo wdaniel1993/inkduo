@@ -1,8 +1,11 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
@@ -11,37 +14,98 @@ import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 
 /**
- * The shared "Pass the tablet to B" screen (spec section 6). A plain white page covers the board,
- * so the handover is clean even on e-ink, and the pen stays paused until Ready is tapped.
+ * The shared "Pass the tablet to Owl" screen (docs/design handover): a full-page picture of the
+ * next player on a watercolour wash, one large title, one line saying what to draw, one big
+ * black button. The page covers the board, so the handover is clean even on e-ink, and the pen
+ * stays paused until the button is tapped.
  */
 class HandoverView(context: Context) : LinearLayout(context) {
 
     var onReady: (() -> Unit)? = null
 
-    private val message = TextView(context).apply {
-        textSize = 30f
-        gravity = Gravity.CENTER
-        setPadding(Ui.dp(context, 24), 0, Ui.dp(context, 24), Ui.dp(context, 24))
+    private val tag: TextView = Design.text(context, 13f, 600, Design.PAPER).apply {
+        background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 14)
+        setPadding(Design.dp(context, 16), Design.dp(context, 6), Design.dp(context, 16), Design.dp(context, 6))
     }
-    private val ready: Button = Ui.button(context, context.getString(R.string.button_ready)) {
+    private val art = HandoverArtView(context)
+    private val title: TextView = Design.text(context, 32f, 700).apply { gravity = Gravity.CENTER }
+    private val line: TextView = Design.text(context, 16f, 500).apply {
+        gravity = Gravity.CENTER
+        setPadding(Design.dp(context, 12), Design.dp(context, 6), Design.dp(context, 12), Design.dp(context, 10))
+    }
+    private val ready: Button = Ui.primaryButton(context, context.getString(R.string.button_ready)) {
         onReady?.invoke()
     }
 
     init {
         orientation = VERTICAL
-        gravity = Gravity.CENTER
+        gravity = Gravity.CENTER_HORIZONTAL
         setBackgroundColor(Color.WHITE)
-        addView(message, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(ready, LayoutParams(Ui.dp(context, 240), WRAP_CONTENT))
+        setPadding(Design.dp(context, Design.MARGIN_DP), Design.dp(context, 8), Design.dp(context, Design.MARGIN_DP), Design.dp(context, Design.MARGIN_DP))
+        addView(tag, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        addView(art, LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(context, 6) })
+        addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(ready, LayoutParams(MATCH_PARENT, Design.dp(context, 56)).apply { topMargin = Design.dp(context, 8) })
         visibility = GONE
     }
 
+    /** Single-string form (older callers): the first line is the title, the rest the line. */
     fun show(text: String) {
-        message.text = text
+        val parts = text.split("\n", limit = 2)
+        show(parts[0], parts.getOrElse(1) { "" }, -1, "")
+    }
+
+    /**
+     * Shows the handover: [title] ("Pass it to Owl"), [line] ("Draw the body. No peeking!"),
+     * the [player] whose picture is shown (0 Fox, 1 Owl, -1 sun wash) and an optional [tagName].
+     */
+    fun show(title: String, line: String, player: Int, tagName: String) {
+        this.title.text = title
+        this.line.text = line
+        this.line.visibility = if (line.isEmpty()) GONE else VISIBLE
+        this.tag.text = tagName
+        this.tag.visibility = if (tagName.isEmpty()) GONE else VISIBLE
+        art.player = player
+        art.invalidate()
         visibility = VISIBLE
     }
 
     fun hide() {
         visibility = GONE
+    }
+}
+
+/** The big picture on the handover: the next player's animal over a watercolour wash. */
+class HandoverArtView(context: Context) : View(context) {
+
+    var player: Int = -1
+
+    private val art = Design.Art(context)
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(Color.WHITE)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val washRes = when (player) {
+            0 -> art.playerWash(0, 2)
+            1 -> art.playerWash(1, 2)
+            else -> art.sun(0)
+        }
+        val rx = minOf(w * 0.44f, h * 0.46f)
+        val ry = minOf(h * 0.44f, w * 0.42f)
+        art.wash(canvas, washRes, RectF(w / 2f - rx, h / 2f - ry, w / 2f + rx, h / 2f + ry))
+        if (player >= 0) {
+            val size = minOf(h * 0.78f, w * 0.7f)
+            val drawable = context.resources
+                .getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.token_owl, context.theme)
+                .mutate()
+            drawable.setBounds(
+                ((w - size) / 2f).toInt(), ((h - size) / 2f).toInt(),
+                ((w + size) / 2f).toInt(), ((h + size) / 2f).toInt(),
+            )
+            drawable.draw(canvas)
+        }
     }
 }

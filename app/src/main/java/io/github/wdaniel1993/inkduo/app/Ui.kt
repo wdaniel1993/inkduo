@@ -37,28 +37,47 @@ object Ui {
      */
     fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label
-        textSize = 16f
+        textSize = 15f
         isAllCaps = false
         gravity = Gravity.CENTER
-        setTextColor(Color.BLACK)
+        typeface = Design.typeface(context, 600)
+        setTextColor(Design.INK)
         minHeight = dp(context, CONTROL_DP)
         minWidth = dp(context, CONTROL_DP)
         setPadding(dp(context, 8), 0, dp(context, 8), 0)
         fun outline(stroke: Int) = GradientDrawable().apply {
-            setColor(Color.WHITE)
-            setStroke(dp(context, 2), stroke)
-            cornerRadius = dp(context, 12).toFloat()
+            setColor(Design.PAPER)
+            setStroke(dp(context, Design.BORDER_DP), stroke)
+            cornerRadius = dp(context, 22).toFloat()
         }
         background = StateListDrawable().apply {
             addState(intArrayOf(-android.R.attr.state_enabled), outline(Color.GRAY))
-            addState(intArrayOf(), outline(Color.BLACK))
+            addState(intArrayOf(), outline(Design.INK))
         }
         setTextColor(
             ColorStateList(
                 arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(Color.GRAY, Color.BLACK),
+                intArrayOf(Color.GRAY, Design.INK),
             ),
         )
+        stateListAnimator = null
+        elevation = 0f
+        setOnClickListener { onClick() }
+    }
+
+    /**
+     * The one solid black button of a screen (design: one solid black element per area marks what
+     * matters now): white on black, pill shape, no ripple or shadow.
+     */
+    fun primaryButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
+        text = label
+        textSize = 17f
+        isAllCaps = false
+        gravity = Gravity.CENTER
+        typeface = Design.typeface(context, 600)
+        setTextColor(Design.PAPER)
+        background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 22)
+        minHeight = dp(context, 56)
         stateListAnimator = null
         elevation = 0f
         setOnClickListener { onClick() }
@@ -82,6 +101,8 @@ object Ui {
 
     fun textView(context: Context, sizeSp: Float): TextView = TextView(context).apply {
         textSize = sizeSp
+        typeface = Design.typeface(context, 500)
+        setTextColor(Design.INK)
         setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
     }
 

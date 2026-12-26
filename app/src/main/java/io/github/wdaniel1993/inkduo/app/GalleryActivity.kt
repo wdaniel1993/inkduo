@@ -21,11 +21,11 @@ class GalleryActivity : Activity() {
         super.onCreate(savedInstanceState)
         val store = Store(this)
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(Ui.textView(this, 26f).apply { text = getString(R.string.gallery_title) })
+        column.addView(Design.header(this, getString(R.string.gallery_title), onBack = { finish() }, onHelp = null))
 
         val pictures = store.loadGallery().sortedByDescending { it.createdAt }
         if (pictures.isEmpty()) {
-            column.addView(Ui.textView(this, 16f).apply { text = getString(R.string.gallery_empty) })
+            column.addView(Design.text(this, 14f, 500).apply { text = getString(R.string.gallery_empty); setPadding(Design.dp(this@GalleryActivity, 6), Design.dp(this@GalleryActivity, 12), 0, 0) })
         }
         val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         for (picture in pictures) {
@@ -62,7 +62,7 @@ class PictureActivity : Activity() {
         picture = found
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(Ui.textView(this, 22f).apply { text = picture.title })
+        column.addView(Design.header(this, picture.title, onBack = { finish() }, onHelp = null))
 
         val view = PictureView(this).apply { this.picture = picture }
         column.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))

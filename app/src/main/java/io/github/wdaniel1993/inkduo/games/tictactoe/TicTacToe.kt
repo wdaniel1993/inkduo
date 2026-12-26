@@ -84,11 +84,18 @@ object TicTacToe : Game<TicTacToeState, Cell> {
     /** Whose mark ink drawn in [cell] belongs to: the cell's owner, or the player to move in a free cell. */
     fun inkOwner(state: TicTacToeState, cell: Cell): Int = state.cells[cell.index] ?: state.turn
 
-    override fun outcome(state: TicTacToeState): Outcome? {
+    /** The three cells of the winning line, or null when nobody has three in a row yet. */
+    fun winningLine(state: TicTacToeState): List<Int>? {
         for (line in LINES) {
             val first = state.cells[line[0]]
-            if (first != null && state.cells[line[1]] == first && state.cells[line[2]] == first) return Outcome.Winner(first)
+            if (first != null && state.cells[line[1]] == first && state.cells[line[2]] == first) return line.toList()
         }
+        return null
+    }
+
+    override fun outcome(state: TicTacToeState): Outcome? {
+        val winner = winningLine(state)?.firstOrNull()?.let { state.cells[it] }
+        if (winner != null) return Outcome.Winner(winner)
         return if (state.cells.all { it != null }) Outcome.Draw else null
     }
 

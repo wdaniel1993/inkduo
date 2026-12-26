@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dots and Boxes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#111;text-decoration:none}a:hover{color:#111}
+</style>
+</helmet>
+<div style="width: 930px; height: 1240px; box-sizing: border-box; padding: 48px; background: #fff; color: #111; font-family: Outfit, sans-serif; display: flex; flex-direction: column; gap: 28px">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+<filter id="wash" x="-20%" y="-20%" width="140%" height="140%">
+<feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="4" seed="3" result="n"></feTurbulence>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="24" xChannelSelector="R" yChannelSelector="G" result="d"></feDisplacementMap>
+<feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="3" seed="8" result="m"></feTurbulence>
+<feColorMatrix in="m" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.9 -0.2" result="a"></feColorMatrix>
+<feComposite in="d" in2="a" operator="in" result="t"></feComposite>
+<feMorphology in="d" operator="erode" radius="2.5" result="e"></feMorphology>
+<feComposite in="d" in2="e" operator="out" result="rim"></feComposite>
+<feGaussianBlur in="rim" stdDeviation="0.8" result="r"></feGaussianBlur>
+<feMerge><feMergeNode in="t"></feMergeNode><feMergeNode in="r"></feMergeNode></feMerge>
+</filter>
+<filter id="washS" x="-20%" y="-20%" width="140%" height="140%">
+<feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="5" result="n"></feTurbulence>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" result="d"></feDisplacementMap>
+<feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" seed="8" result="m"></feTurbulence>
+<feColorMatrix in="m" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 0.05" result="a"></feColorMatrix>
+<feComposite in="d" in2="a" operator="in"></feComposite>
+</filter>
+<symbol id="fox" viewBox="0 0 100 100">
+<path d="M18 12 L36 33 Q50 28 64 33 L82 12 Q91 46 75 66 Q62 85 50 91 Q38 85 25 66 Q9 46 18 12Z" fill="#fff"></path>
+<path d="M20 16 L36 34 Q50 29 64 34 L80 16 Q88 44 78 54 Q62 58 50 80 Q38 58 22 54 Q12 44 20 16Z" fill="#F07A2E" filter="url(#washS)"></path>
+<path d="M18 12 L36 33 Q50 28 64 33 L82 12 Q91 46 75 66 Q62 85 50 91 Q38 85 25 66 Q9 46 18 12Z M19 53 Q38 56 50 79 Q62 56 81 53" fill="none" stroke="#111" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></path>
+<path d="M22 23 L32 35 L22 42Z M78 23 L68 35 L78 42Z" fill="#111"></path>
+<circle cx="37" cy="50" r="3.8" fill="#111"></circle><circle cx="63" cy="50" r="3.8" fill="#111"></circle><ellipse cx="50" cy="87" rx="6" ry="4.6" fill="#111"></ellipse>
+</symbol>
+<symbol id="owl" viewBox="0 0 100 100">
+<path d="M15 13 Q30 25 50 23 Q70 25 85 13 Q94 42 85 64 Q75 90 50 92 Q25 90 15 64 Q6 42 15 13Z" fill="#fff"></path>
+<path d="M18 17 Q30 27 50 25 Q70 27 82 17 Q90 42 82 63 Q72 87 50 89 Q28 87 18 63 Q10 42 18 17Z" fill="#2F8FC9" filter="url(#washS)"></path>
+<path d="M15 13 Q30 25 50 23 Q70 25 85 13 Q94 42 85 64 Q75 90 50 92 Q25 90 15 64 Q6 42 15 13Z M36 74 q5 6 10 0 M54 74 q5 6 10 0 M45 82 q5 5 10 0" fill="none" stroke="#111" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></path>
+<circle cx="34" cy="47" r="14" fill="#fff" stroke="#111" stroke-width="3"></circle><circle cx="66" cy="47" r="14" fill="#fff" stroke="#111" stroke-width="3"></circle>
+<circle cx="37" cy="48" r="6" fill="#111"></circle><circle cx="63" cy="48" r="6" fill="#111"></circle><path d="M44 57 L56 57 L50 69Z" fill="#111"></path>
+</symbol>
+</svg>
+<header style="display: flex; justify-content: space-between; align-items: center; height: 84px">
+<a href="Main.dc.html" aria-label="Back to menu" style="width: 84px; height: 84px; box-sizing: border-box; border: 3px solid #111; border-radius: 42px; display: flex; align-items: center; justify-content: center"><svg width="36" height="36" viewBox="0 0 44 44" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M38 22H7M19 10L7 22l12 12"></path></svg></a>
+<h1 style="margin: 0; font-size: 40px; font-weight: 700">Dots and Boxes</h1>
+<button aria-label="How to play" style="width: 84px; height: 84px; border: 3px solid #111; border-radius: 42px; background: #fff; color: #111; font: 700 38px Outfit, sans-serif">?</button>
+</header>
+<section aria-label="Score" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="height: 132px; box-sizing: border-box; border: 3px solid #111; border-radius: 32px; background: #111; color: #fff; padding: 0 28px 0 18px; display: flex; align-items: center; gap: 16px">
+<svg width="96" height="96" aria-hidden="true"><use href="#fox"></use></svg>
+<span style="display: flex; flex-direction: column; flex-grow: 1"><span style="font-size: 32px; font-weight: 600">Fox</span><span style="font-size: 23px; font-weight: 500">Your turn</span></span>
+<span style="font-size: 68px; font-weight: 700">4</span>
+</div>
+<div style="height: 132px; box-sizing: border-box; border: 3px solid #111; border-radius: 32px; padding: 0 28px 0 18px; display: flex; align-items: center; gap: 16px">
+<svg width="96" height="96" aria-hidden="true"><use href="#owl"></use></svg>
+<span style="display: flex; flex-direction: column; flex-grow: 1"><span style="font-size: 32px; font-weight: 600">Owl</span></span>
+<span style="font-size: 68px; font-weight: 700">3</span>
+</div>
+</section>
+<svg width="752" height="752" viewBox="0 0 752 752" fill="none" stroke="#111" stroke-linecap="round" style="align-self: center" role="img" aria-label="Board: Fox has four boxes in the top left, Owl has three in the lower right">
+<path d="{{foxBoxes}}" fill="#F07A2E" stroke="none" filter="url(#wash)"></path>
+<path d="{{owlBoxes}}" fill="#2F8FC9" stroke="none" filter="url(#wash)"></path>
+<path d="{{hatch}}" stroke-width="3"></path>
+<path d="{{stipple}}" stroke-width="8"></path>
+<path d="{{foxLines}}" stroke-width="7"></path>
+<path d="{{owlLines}}" stroke-width="7" stroke-dasharray="16 15"></path>
+<path d="{{dots}}" stroke-width="22"></path>
+</svg>
+<div style="display: flex; justify-content: center"><button style="height: 92px; padding: 0 44px; border: 3px solid #111; border-radius: 46px; background: #fff; color: #111; font: 600 30px Outfit, sans-serif; display: flex; align-items: center; gap: 18px"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#111" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6L4 14l8 8M5 14h16a9 9 0 0 1 0 18h-7"></path></svg>Undo</button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":930,"height":1240}}'>
+class Component extends DCLogic {
+renderVals() {
+const S = 136, M = 36, at = (i) => M + i * S;
+const fox = [[0,0],[1,0],[0,1],[1,1]], owl = [[3,3],[4,3],[3,4]];
+const rect = ([c, r]) => `M${at(c)} ${at(r)}h${S}v${S}h-${S}z`;
+const wob = (n) => ((n * 37) % 11) - 5;
+const H = (c, r) => 'h' + c + ',' + r, V = (c, r) => 'v' + c + ',' + r;
+const edges = {};
+const own = (b, p) => b.forEach(([c, r], i) => [H(c, r), V(c + 1, r), H(c, r + 1), V(c, r)].forEach((e, j) => { if (!edges[e]) edges[e] = (i + j) % 3 === 0 ? 1 - p : p; }));
+own(fox, 0); own(owl, 1);
+[[H(3,1),0],[V(4,0),1],[H(2,4),0],[V(1,3),1],[H(0,4),0],[V(5,1),1],[H(1,3),1],[V(3,2),0],[H(1,5),1]].forEach(([e, p]) => { if (!edges[e]) edges[e] = p; });
+let foxLines = '', owlLines = '';
+Object.keys(edges).forEach((e, n) => {
+const [c, r] = e.slice(1).split(',').map(Number), x = at(c), y = at(r), a = wob(n + 1), b = wob(n + 4);
+const d = e[0] === 'h' ? `M${x + 4} ${y + a / 2}C${x + 45} ${y + a} ${x + 90} ${y - b} ${x + S - 4} ${y + b / 2}` : `M${x + a / 2} ${y + 4}C${x + a} ${y + 45} ${x - b} ${y + 90} ${x + b / 2} ${y + S - 4}`;
+if (edges[e] === 0) foxLines += d; else owlLines += d;
+});
+let hatch = '', stipple = '', dots = '';
+fox.forEach(([c, r]) => { for (const k of [40, 68, 96]) hatch += `M${at(c) + k - 14} ${at(r) + 100}l28 -64`; });
+owl.forEach(([c, r]) => { for (const i of [38, 68, 98]) for (const j of [38, 68, 98]) stipple += `M${at(c) + i} ${at(r) + j}h.1`; });
+for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) dots += `M${at(i)} ${at(j)}h.1`;
+return { foxBoxes: fox.map(rect).join(''), owlBoxes: owl.map(rect).join(''), hatch, stipple, foxLines, owlLines, dots };
+}
+}
+</script>
+</body>
+</html>

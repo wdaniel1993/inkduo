@@ -5,9 +5,19 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import io.github.wdaniel1993.inkduo.app.Design
+import io.github.wdaniel1993.inkduo.core.game.Area
 
 /** Paints for the board artwork drawn under the ink; one density-scaled set per Activity. */
-class BoardPaints(val density: Float) {
+class BoardPaints(val density: Float, val art: Design.Art? = null) {
+
+    /** The dotted line of the example move shown until the first valid move. */
+    val example = Design.dotted(density)
+
+    /** A watercolour wash behind [area] (pre-rendered PNG; nothing is drawn without an Art). */
+    fun wash(canvas: Canvas, res: Int, area: Area) {
+        art?.wash(canvas, res, RectF(area.left, area.top, area.right, area.bottom))
+    }
 
     val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
@@ -72,6 +82,12 @@ class BoardPaints(val density: Float) {
 /** Draws a game's board and state overlays; the hand-drawn ink goes on top of this. */
 interface BoardPainter<S, M> {
     fun draw(canvas: Canvas, state: S, paints: BoardPaints)
+
+    /**
+     * A small dotted example of one move, drawn under the ink until the first valid move
+     * (guidance: the first time a game is opened the player sees what a move looks like).
+     */
+    fun example(canvas: Canvas, paints: BoardPaints) {}
 
     /**
      * The part of the board, besides the stroke itself, that a move to [state] can have changed:

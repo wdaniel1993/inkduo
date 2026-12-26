@@ -9,19 +9,50 @@ import io.github.wdaniel1993.inkduo.games.dotsandboxes.Edge
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerState
 import io.github.wdaniel1993.inkduo.games.papersoccer.SoccerMove
+import io.github.wdaniel1993.inkduo.core.game.Outcome
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
 
 /** The 3 x 3 grid of Tic Tac Toe; the marks themselves are the players' ink. */
 object TicTacToePainter : BoardPainter<TicTacToeState, Cell> {
     override fun draw(canvas: Canvas, state: TicTacToeState, paints: BoardPaints) {
         val area = state.area
+        // Colour is the reward: the winner's line gets a wash behind its three marks.
+        val winner = TicTacToe.outcome(state) as? Outcome.Winner
+        val line = TicTacToe.winningLine(state)
+        if (winner != null && line != null) {
+            line.forEachIndexed { index, cell ->
+                val row = cell / 3
+                val col = cell % 3
+                val box = Area(
+                    area.left + area.width * col / 3f - area.width * 0.04f,
+                    area.top + area.height * row / 3f - area.height * 0.04f,
+                    area.left + area.width * (col + 1) / 3f + area.width * 0.04f,
+                    area.top + area.height * (row + 1) / 3f + area.height * 0.04f,
+                )
+                paints.wash(canvas, paints.art?.playerWash(winner.player, index) ?: 0, box)
+            }
+        }
         for (i in 1..2) {
             val x = area.left + area.width * i / 3f
             val y = area.top + area.height * i / 3f
             canvas.drawLine(x, area.top, x, area.bottom, paints.line)
             canvas.drawLine(area.left, y, area.right, y, paints.line)
         }
+    }
+
+    /** Example move: a dotted X in the centre cell, gone with the first real stroke. */
+    override fun example(canvas: Canvas, paints: BoardPaints) {
+        val size = canvas.width.toFloat()
+        val c = size / 3f
+        val pad = c * 0.22f
+        val x0 = c + pad
+        val x1 = 2 * c - pad
+        val y0 = c + pad
+        val y1 = 2 * c - pad
+        canvas.drawLine(x0, y0, x1, y1, paints.example)
+        canvas.drawLine(x1, y0, x0, y1, paints.example)
     }
 
     /** A move lands in one cell: the whole cell is the changed area. */
@@ -47,6 +78,15 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
                 val topLeft = state.dot(row, col)
                 val bottomRight = state.dot(row + 1, col + 1)
                 val rect = RectF(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
+                // Colour is the reward: the claimed box gets the owner's wash under its pattern.
+                paints.art?.let { art ->
+                    val pad = state.spacing * 0.06f
+                    paints.wash(
+                        canvas,
+                        art.playerWash(owner, row * 7 + col * 3),
+                        Area(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad),
+                    )
+                }
                 if (owner == 0) paints.hatch(canvas, rect) else paints.stipple(canvas, rect)
             }
         }
@@ -56,6 +96,17 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
                 canvas.drawCircle(dot.x, dot.y, paints.dotRadius, paints.fill)
             }
         }
+    }
+
+    /** Example move: a dotted line between the first two dots of the top row. */
+    override fun example(canvas: Canvas, paints: BoardPaints) {
+        // Dots of a 6 x 6 board sit on a square grid inset inside the view; the first row is at
+        // the top-left of that square. Drawn without state: the view's own geometry.
+        val side = minOf(canvas.width, canvas.height).toFloat()
+        val step = side / 5f
+        val x0 = (canvas.width - side) / 2f + step * 0.15f
+        val y0 = (canvas.height - side) / 2f + step * 0.15f
+        canvas.drawLine(x0, y0, x0 + step * 0.7f, y0, paints.example)
     }
 
     /** Only boxes this move closed changed besides the line itself. */
@@ -80,6 +131,8 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
 class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerState, SoccerMove> {
     override fun draw(canvas: Canvas, state: PaperSoccerState, paints: BoardPaints) {
         val area = state.area
+        // The pitch is a green wash; no colour in the ink on top of it.
+        paints.art?.let { paints.wash(canvas, it.leaf(0), area.inset(-state.spacing * 0.2f)) }
         for (x in 0..state.cols) {
             val px = area.left + area.width * x / state.cols
             canvas.drawLine(px, area.top, px, area.bottom, paints.faint)
@@ -107,6 +160,14 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
                 )
             }
         }
+    }
+
+    /** Example move: a dotted line from the ball towards one legal neighbour. */
+    override fun example(canvas: Canvas, paints: BoardPaints) {
+        val side = minOf(canvas.width / 8f, canvas.height / 10f)
+        val cx = canvas.width / 2f
+        val cy = canvas.height / 2f
+        canvas.drawLine(cx, cy, cx + side * 0.7f, cy - side * 0.7f, paints.example)
     }
 
     /** The old and the new ball neighbourhood: ring plus ticks reach about 0.8 of a diagonal. */

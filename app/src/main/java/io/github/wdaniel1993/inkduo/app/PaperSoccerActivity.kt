@@ -18,6 +18,7 @@ import io.github.wdaniel1993.inkduo.games.papersoccer.SoccerMove
 class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
 
     override val gameId = PaperSoccerCodec.gameId
+    override val titleRes = R.string.title_papersoccer
     override val game: Game<PaperSoccerState, SoccerMove> = PaperSoccer
     override val codec: StateCodec<PaperSoccerState> = PaperSoccerCodec
 
@@ -42,8 +43,11 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
 
     override fun turn(state: PaperSoccerState): Int = state.turn
 
-    override fun defaultStatus(state: PaperSoccerState): String =
-        getString(R.string.soccer_status, Ui.playerName(this, state.turn))
+    override fun instruction(state: PaperSoccerState): String = getString(R.string.how_soccer)
+
+    /** A bounce leaves the turn with the same player: say so. */
+    override fun effectText(before: PaperSoccerState, after: PaperSoccerState, move: SoccerMove): String? =
+        if (PaperSoccer.outcome(after) == null && after.turn == before.turn) getString(R.string.effect_bounce) else null
 
     override fun resultText(state: PaperSoccerState): String? {
         val outcome = PaperSoccer.outcome(state) as? Outcome.Winner ?: return null

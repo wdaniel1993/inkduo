@@ -19,6 +19,28 @@ class PictureView(context: Context) : View(context) {
     }
 }
 
+/** A full-bleed white page with a sun wash behind a big centred title (reveal and win screens). */
+class RevealTitleView(context: Context) : View(context) {
+
+    var title: String = ""
+    private val art = Design.Art(context)
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Design.INK
+        textAlign = android.graphics.Paint.Align.CENTER
+        textSize = 28f * resources.displayMetrics.density
+        typeface = Design.typeface(context, 700)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(Color.WHITE)
+        val cy = height / 2f
+        val dstSec = android.graphics.RectF(width * 0.08f, cy - height * 0.42f, width * 0.92f, cy + height * 0.42f)
+        art.wash(canvas, art.sun(0), dstSec)
+        val y = cy - (paint.ascent() + paint.descent()) / 2f
+        canvas.drawText(title, width / 2f, y, paint)
+    }
+}
+
 /** Two finished pictures side by side (Squiggle end, Folded Monster end). */
 class PicturePairView(context: Context) : View(context) {
 

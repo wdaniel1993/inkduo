@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -88,6 +89,7 @@ class MonsterActivity : Activity() {
         val root = buildUi()
         setContentView(root)
         insetScreen(root)
+        RuleCard.maybeShow(this, FoldedMonsterCodec.gameId)
         pen = PenSession(this, board)
         pen.chrome = listOfNotNull(status, timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
@@ -123,8 +125,20 @@ class MonsterActivity : Activity() {
     private fun buildUi(): View {
         val root = FrameLayout(this)
 
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        status = Ui.textView(this, 15f)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Design.dp(this@MonsterActivity, Design.MARGIN_DP), 0, Design.dp(this@MonsterActivity, Design.MARGIN_DP), Design.dp(this@MonsterActivity, 8))
+        }
+        column.addView(
+            Design.header(
+                this,
+                getString(R.string.title_monster),
+                onBack = { finish() },
+                onHelp = { RuleCard.show(this, FoldedMonsterCodec.gameId) },
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        status = Design.text(this, 13f, 500).apply { gravity = Gravity.CENTER }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -208,7 +222,12 @@ class MonsterActivity : Activity() {
                 status.text = ""
                 done.visibility = View.GONE
                 redraw.visibility = View.GONE
-                handover.show(getString(R.string.handover_part, Ui.playerName(this, s.drawer), partLabel(s.part)))
+                handover.show(
+                    getString(R.string.handover_to, Ui.playerName(this, s.drawer)),
+                    getString(R.string.handover_part_line, partLabel(s.part)),
+                    s.drawer,
+                    getString(R.string.title_monster),
+                )
                 pen.setPaused(true)
             }
             MonsterPhase.REVEAL -> {

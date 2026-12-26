@@ -27,21 +27,28 @@ class RulesActivity : Activity() {
         super.onCreate(savedInstanceState)
         val info = MenuActivity.find(intent.getStringExtra(EXTRA_GAME) ?: MenuActivity.all.first().id)
 
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(Ui.textView(this, 26f).apply { text = getString(info.title) })
+        val returning = intent.getBooleanExtra(EXTRA_RETURN, false)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Design.dp(this@RulesActivity, Design.MARGIN_DP), 0, Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, 8))
+        }
+        column.addView(
+            Design.header(this, getString(info.title), onBack = { finish() }, onHelp = null),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = Design.dp(this@RulesActivity, Design.GAP_DP) },
+        )
 
         val picture = RulesView(this, info.id)
         column.addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
-        val rules = Ui.textView(this, 17f).apply {
+        val rules = Design.text(this, 15f, 500).apply {
             text = getString(info.rules)
             gravity = Gravity.START
-            setPadding(Ui.dp(this@RulesActivity, 18), Ui.dp(this@RulesActivity, 10), Ui.dp(this@RulesActivity, 18), Ui.dp(this@RulesActivity, 10))
+            setPadding(Design.dp(this@RulesActivity, 6), Design.dp(this@RulesActivity, 10), Design.dp(this@RulesActivity, 6), Design.dp(this@RulesActivity, 12))
         }
         column.addView(rules, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        val start = Ui.button(this, getString(R.string.button_start)) {
-            startActivity(Intent(this, info.activity))
+        val start = Ui.primaryButton(this, getString(if (returning) R.string.button_ok else R.string.button_start)) {
+            if (!returning) startActivity(Intent(this, info.activity))
             finish()
         }
         if (info.id == DotsAndBoxesCodec.gameId) {
@@ -65,6 +72,9 @@ class RulesActivity : Activity() {
 
     companion object {
         const val EXTRA_GAME = "game"
+
+        /** Opened from a running game ("?" or the first open): OK just returns to it. */
+        const val EXTRA_RETURN = "returnToGame"
     }
 }
 

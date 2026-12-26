@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -42,6 +43,7 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
 abstract class BoardGameActivity<S, M> : Activity() {
 
     protected abstract val gameId: String
+    protected abstract val titleRes: Int
     protected abstract val game: Game<S, M>
 
     /** The session file this screen reads and writes; a mode with its own board keeps its own save. */
@@ -54,7 +56,17 @@ abstract class BoardGameActivity<S, M> : Activity() {
     /** Whose ink is next, 0 = A (solid), 1 = B (dashed). */
     protected abstract fun turn(state: S): Int
 
-    protected abstract fun defaultStatus(state: S): String
+    /** The one-line instruction of the player to move ("Join two neighbouring dots"). */
+    protected open fun instruction(state: S): String = ""
+
+    /** A small badge on a player's card: the Tic Tac Toe mark (X / O) or a score. */
+    protected open fun badge(state: S, player: Int): String? = null
+
+    /** What this move did besides drawing: "Box! Go again", "Bounce! Go again"; null when plain. */
+    protected open fun effectText(before: S, after: S, move: M): String? = null
+
+    /** The status line when nothing else is shown; the turn itself lives on the player cards. */
+    protected open fun defaultStatus(state: S): String = ""
 
     /** The result line once the game is over, null while it runs. */
     protected abstract fun resultText(state: S): String?
@@ -86,12 +98,13 @@ abstract class BoardGameActivity<S, M> : Activity() {
         private set
 
     private lateinit var status: TextView
+    private val cards = ArrayList<PlayerCardView>()
     private var timing: TextView? = null
     private lateinit var undoButton: Button
     private lateinit var newGameButton: Button
     private lateinit var store: Store
     private lateinit var saver: SessionSaver
-    private val paints by lazy { BoardPaints(resources.displayMetrics.density) }
+    private val paints by lazy { BoardPaints(resources.displayMetrics.density, Design.Art(this)) }
     private var history: UndoHistory<S>? = null
     private lateinit var flow: GridFlow
 
@@ -106,6 +119,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
         setContentView(root)
         insetScreen(root)
         flow = GridFlow(redrawDelayMs, resultDelayMs, fullEveryMoves) { stroke -> applyStroke(stroke) }
+        RuleCard.maybeShow(this, gameId)
         pen = PenSession(this, board)
         pen.chrome = listOfNotNull(status, timing)
         pen.onPenDown = { send(FlowEvent.PenDown(now())) }
@@ -114,6 +128,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         board.underlay = { canvas -> history?.let { painter.draw(canvas, it.state, paints) } }
+        // The dotted example of a move shows until the first valid move (guidance).
+        board.example = { canvas -> if (showExample()) painter.example(canvas, paints) }
         board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             if (history == null && r - l > 0 && b - t > 0) begin()
         }
@@ -142,17 +158,37 @@ abstract class BoardGameActivity<S, M> : Activity() {
     }
 
     private fun buildUi(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        status = Ui.textView(this, 15f)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), 0, Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, 8))
+        }
+        val header = Design.header(this, getString(titleRes), onBack = { finish() }, onHelp = { RuleCard.show(this, gameId) })
+        root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        val cardHeight = Design.dp(this, 60)
+        for (player in 0..1) {
+            cards.add(PlayerCardView(this))
+        }
+        val playerRow = rowOf(this, cards[0], cards[1])
+        root.addView(playerRow, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
+
+        status = Design.text(this, 13f, 500).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, Design.dp(this@BoardGameActivity, 6), 0, 0)
+            visibility = View.GONE
+            tag = STATUS_TAG
+        }
         root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
         board = InkBoardView(this)
         root.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
         undoButton = Ui.button(this, getString(R.string.button_undo)) { undo() }
         newGameButton = Ui.button(this, getString(R.string.button_new_game)) { confirmNewGame() }
         newGameButton.visibility = View.GONE
         val row = Ui.buttonRow(this, undoButton, newGameButton)
         extraButtons(row)
-        root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, 6) })
         timing = Ui.debugLabel(this)?.also { label ->
             root.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -235,23 +271,48 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun runnableFor(timer: FlowTimer): Runnable = if (timer == FlowTimer.REDRAW) redrawDue else resultDue
 
-    /** Texts, buttons and live ink; the pen pause and the redraws are the flow's effects. */
+    /**
+     * Cards, status, buttons and live ink; the pen pause and the redraws are the flow's effects.
+     * The active player's card is black and carries the instruction of this turn.
+     */
     private fun syncUi() {
         val h = history ?: return
         val s = h.state
         val final = resultText(s)
         val over = final != null
-        // A refused stroke's reason stays in the status line until the next accepted stroke, Undo,
-        // new game or restart (the flow keeps it); a shown result wins over it.
-        status.text = when {
+        // A refused stroke's reason and an effect callout ("Box! Go again") stay in the status
+        // line until the next accepted stroke, Undo, new game or restart (the flow keeps them);
+        // a shown result wins over them.
+        val note = flow.reason
+        val line = when {
             over && flow.resultVisible -> final
-            flow.reason != null -> flow.reason
-            over -> status.text // the result still waits: keep what the line says
+            note != null -> note
+            over -> status.text.toString()
             else -> defaultStatus(s)
+        }
+        status.text = line
+        status.visibility = if (line.isEmpty()) View.GONE else View.VISIBLE
+        status.typeface = Design.typeface(this, if (over && flow.resultVisible) 700 else 500)
+        status.textSize = if (over && flow.resultVisible) 18f else 13f
+        val active = if (over) -1 else turn(s)
+        for (player in 0..1) {
+            val yours = player == active
+            cards[player].bind(
+                player = player,
+                active = yours,
+                turnLine = if (yours) getString(R.string.your_turn, instruction(s)) else "",
+                badgeText = badge(s, player),
+            )
         }
         newGameButton.visibility = if (over && flow.resultVisible) View.VISIBLE else View.GONE
         undoButton.isEnabled = h.canUndo
         board.liveStyle = styleFor(turn(s))
+    }
+
+    /** The dotted example move shows while no move has been played yet. */
+    private fun showExample(): Boolean {
+        val h = history ?: return false
+        return h.snapshots.isEmpty() && resultText(h.state) == null
     }
 
     /** Played by the flow for every lift that drew ink: rules, ink, undo history, changed area. */
@@ -273,7 +334,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
                     extra == null -> strokeArea
                     else -> strokeArea.union(extra)
                 }
-                StrokeOutcome.Accepted(moved, resultText(next) != null, changed)
+                StrokeOutcome.Accepted(moved, resultText(next) != null, changed, effectText(s, next, result.move))
             }
             is MoveResult.Rejected -> StrokeOutcome.Refused(result.message, strokeArea)
         }
@@ -310,8 +371,11 @@ abstract class BoardGameActivity<S, M> : Activity() {
     /** The board view rectangle; a fresh game insets this, a restored one has to match it. */
     protected fun area(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
 
-    private companion object {
+    companion object {
+        /** Test tag of the status line. */
+        const val STATUS_TAG = "inkduo.status"
+
         /** Padding around a stroke's bounds so its own width is inside the refreshed region. */
-        const val STROKE_PAD_DP = 24f
+        private const val STROKE_PAD_DP = 24f
     }
 }

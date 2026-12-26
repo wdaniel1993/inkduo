@@ -27,6 +27,9 @@ class InkBoardView(context: Context) : View(context) {
     /** Board artwork under the ink (grid, dots, owned-box patterns, ball ring, ticks). */
     var underlay: ((Canvas) -> Unit)? = null
 
+    /** The dotted example move, drawn under the ink until the first valid move (guidance). */
+    var example: ((Canvas) -> Unit)? = null
+
     /**
      * Masking (spec 4.3). While a fold [maskStrip] is set, strokes before [visibleFrom] are
      * clipped to that strip and strokes from [visibleFrom] on stay visible; with [visibleFrom] at
@@ -121,6 +124,7 @@ class InkBoardView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.WHITE)
         underlay?.invoke(canvas)
+        example?.invoke(canvas)
         val split = minOf(visibleFrom, strokes.size)
         val strip = maskStrip
         if (strip != null) {

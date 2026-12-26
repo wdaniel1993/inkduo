@@ -7,8 +7,11 @@ enum class FlowTimer { REDRAW, RESULT }
 
 /** What a lifted stroke did, as the flow needs to know it (the rules stay in the `Game`). */
 sealed interface StrokeOutcome {
-    /** Played: [moved] a real move (changes the state), [finished] the game, [changed] area besides ink. */
-    data class Accepted(val moved: Boolean, val finished: Boolean, val changed: Area?) : StrokeOutcome
+    /**
+     * Played: [moved] a real move (changes the state), [finished] the game, [changed] area besides
+     * ink. [note] is a short callout for a special effect ("Box! Go again"), shown like a reason.
+     */
+    data class Accepted(val moved: Boolean, val finished: Boolean, val changed: Area?, val note: String? = null) : StrokeOutcome
     /** Refused: the ink is removed and [message] is shown; [changed] is the stroke's own area. */
     data class Refused(val message: String, val changed: Area?) : StrokeOutcome
     /** Nothing to do: no game yet, or a finished result is on screen. */
@@ -67,7 +70,7 @@ class GridFlow(
     /** The finished result is on screen (or there is none yet). */
     var resultVisible: Boolean = true
         private set
-    /** Why the last stroke was refused; kept until the next accepted stroke, Undo, new game or restart. */
+    /** The status note: a refusal reason or an effect callout; kept until the next accepted stroke, Undo, new game or restart. */
     var reason: String? = null
         private set
 
@@ -121,7 +124,7 @@ class GridFlow(
                 listOf(FlowEffect.ShowReason(outcome.message)) + waits()
             }
             is StrokeOutcome.Accepted -> {
-                reason = null
+                reason = outcome.note
                 if (outcome.moved) movesSinceFull++
                 if (outcome.finished) {
                     resultVisible = resultDelayMs <= 0

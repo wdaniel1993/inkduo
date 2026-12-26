@@ -106,15 +106,18 @@ class ScreenInsetsTest {
                 val content = activity.window.decorView.findViewById<ViewGroup>(android.R.id.content)
                 val root = content.getChildAt(0)
                 assertNotNull("$name has no content root", root)
+                // The root's own padding (the design margin) is kept; the insets are added to it.
+                val base = listOf(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom)
+                content.dispatchApplyWindowInsets(fakedInsets())
                 assertEquals(
-                    "$name starts with padding on its root: absolute padding would erase it",
-                    listOf(0, 0, 0, 0),
+                    "$name did not reserve the system bars on top of its own margin",
+                    base.mapIndexed { i, v -> v + listOf(24, 72, 0, 48)[i] },
                     listOf(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom),
                 )
                 content.dispatchApplyWindowInsets(fakedInsets())
                 assertEquals(
-                    "$name did not reserve the system bars",
-                    listOf(24, 72, 0, 48),
+                    "$name doubled the gap on a second dispatch",
+                    base.mapIndexed { i, v -> v + listOf(24, 72, 0, 48)[i] },
                     listOf(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom),
                 )
                 @Suppress("DEPRECATION")
@@ -128,12 +131,17 @@ class ScreenInsetsTest {
     }
 
     @Test
-    fun `the root is a plain container, so absolute padding is the whole padding`() {
+    fun `a design margin on the root is kept and the insets are added to it`() {
         val controller = Robolectric.buildActivity(MenuActivity::class.java).create()
         try {
-            val root = controller.get().window.decorView
-                .findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-            assertTrue(root is FrameLayout || root is android.widget.ScrollView)
+            val content = controller.get().window.decorView.findViewById<ViewGroup>(android.R.id.content)
+            val root = content.getChildAt(0)
+            val margin = Design.dp(controller.get(), Design.MARGIN_DP)
+            assertEquals("Menu opens with the design margin", margin, root.paddingLeft)
+            content.dispatchApplyWindowInsets(fakedInsets())
+            assertEquals(margin + 24, root.paddingLeft)
+            assertEquals(0 + 72, root.paddingTop)
+            assertEquals(Design.dp(controller.get(), 12) + 48, root.paddingBottom)
         } finally {
             controller.destroy()
         }

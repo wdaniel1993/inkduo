@@ -61,13 +61,7 @@ internal fun screenPadding(insets: WindowInsets): ScreenPadding {
     )
 }
 
-/**
- * Reserves [padding] on [view].
- *
- * The value is absolute, not additive: every screen here sets its content view to a fresh root whose
- * own padding is zero, so re-applying the same insets (a rotation, a second dispatch) is idempotent
- * rather than doubling the gap.
- */
+/** Sets exactly [padding] on [view]. */
 internal fun applyScreenPadding(view: View, padding: ScreenPadding) {
     view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
 }
@@ -75,10 +69,18 @@ internal fun applyScreenPadding(view: View, padding: ScreenPadding) {
 /**
  * Keeps this screen clear of the system bars and any cutout, and darkens the system bar's icons so
  * the clock and the navigation glyphs stay readable on our white background.
+ *
+ * The root's own padding at install time (the design margin) is kept as a base and the insets are
+ * added to it, so re-applying the same insets (a rotation, a second dispatch) is idempotent.
  */
 internal fun Activity.insetScreen(root: View) {
+    val base = ScreenPadding(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom)
     root.setOnApplyWindowInsetsListener { view, insets ->
-        applyScreenPadding(view, screenPadding(insets))
+        val inset = screenPadding(insets)
+        applyScreenPadding(
+            view,
+            ScreenPadding(base.left + inset.left, base.top + inset.top, base.right + inset.right, base.bottom + inset.bottom),
+        )
         insets
     }
     // The listener only runs on a dispatch, so ask for one: without it the first frame is unpadded.

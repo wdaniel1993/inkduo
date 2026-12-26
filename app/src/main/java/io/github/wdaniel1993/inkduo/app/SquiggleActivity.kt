@@ -3,6 +3,7 @@ package io.github.wdaniel1993.inkduo.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -57,6 +58,7 @@ class SquiggleActivity : Activity() {
         val root = buildUi()
         setContentView(root)
         insetScreen(root)
+        RuleCard.maybeShow(this, SquiggleCodec.gameId)
         pen = PenSession(this, board)
         pen.chrome = listOfNotNull(status, timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
@@ -91,8 +93,20 @@ class SquiggleActivity : Activity() {
     private fun buildUi(): View {
         val root = FrameLayout(this)
 
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        status = Ui.textView(this, 15f)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Design.dp(this@SquiggleActivity, Design.MARGIN_DP), 0, Design.dp(this@SquiggleActivity, Design.MARGIN_DP), Design.dp(this@SquiggleActivity, 8))
+        }
+        column.addView(
+            Design.header(
+                this,
+                getString(R.string.title_squiggle),
+                onBack = { finish() },
+                onHelp = { RuleCard.show(this, SquiggleCodec.gameId) },
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        status = Design.text(this, 13f, 500).apply { gravity = Gravity.CENTER }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -164,7 +178,12 @@ class SquiggleActivity : Activity() {
                 status.text = ""
                 done.visibility = View.GONE
                 redraw.visibility = View.GONE
-                handover.show(getString(R.string.handover_add, Ui.playerName(this, s.partner)))
+                handover.show(
+                    getString(R.string.handover_to, Ui.playerName(this, s.partner)),
+                    getString(R.string.handover_add_line),
+                    s.partner,
+                    getString(R.string.title_squiggle),
+                )
                 pen.setPaused(true)
             }
             SquigglePhase.ADD -> {

@@ -1,0 +1,267 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.util.SparseArray
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
+
+/**
+ * The design language of docs/design/DESIGN.md: tokens, Outfit type, cards, the two players and
+ * the pre-rendered watercolour washes. Black ink first, watercolour as the reward: while playing
+ * ink stays black; colour appears when a box is claimed, a game is won or a picture is revealed.
+ * Everything here must also read in pure black and white (hatching and dots, never colour alone).
+ */
+object Design {
+
+    val INK = Color.rgb(0x11, 0x11, 0x11)
+    val PAPER = Color.WHITE
+    val FOX = Color.parseColor("#F07A2E")
+    val OWL = Color.parseColor("#2F8FC9")
+    val SUN = Color.parseColor("#F4B63F")
+    val LEAF = Color.parseColor("#4FA66A")
+
+    /** Screen margin and the gap between cards, in dp (design units / 2). */
+    const val MARGIN_DP = 20
+    const val GAP_DP = 12
+    const val RADIUS_DP = 16
+    const val BORDER_DP = 2
+
+    fun dp(context: Context, value: Int): Int = Ui.dp(context, value)
+
+    fun typeface(context: Context, weight: Int): Typeface = context.resources.getFont(
+        when (weight) {
+            700 -> R.font.outfit_700
+            600 -> R.font.outfit_600
+            else -> R.font.outfit_500
+        },
+    )
+
+    fun text(context: Context, sizeSp: Float, weight: Int = 500, color: Int = INK): TextView = TextView(context).apply {
+        textSize = sizeSp
+        typeface = typeface(context, weight)
+        setTextColor(color)
+        includeFontPadding = false
+    }
+
+    /** A card or button outline: white (or black) fill, solid ink border, rounded corners. */
+    fun rounded(context: Context, fill: Int = PAPER, stroke: Int = INK, radiusDp: Int = RADIUS_DP, dashed: Boolean = false): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(context, radiusDp).toFloat()
+            if (dashed) {
+                setStroke(dp(context, BORDER_DP), stroke, dp(context, 4).toFloat(), dp(context, 4).toFloat())
+            } else {
+                setStroke(dp(context, BORDER_DP), stroke)
+            }
+        }
+
+    /** A round still button for the header: back arrow or "?". */
+    fun circleButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
+        text = label
+        textSize = 18f
+        isAllCaps = false
+        gravity = Gravity.CENTER
+        typeface = typeface(context, 700)
+        setTextColor(INK)
+        setPadding(0, 0, 0, 0)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(PAPER)
+            setStroke(dp(context, BORDER_DP), INK)
+        }
+        minHeight = 0
+        minWidth = 0
+        stateListAnimator = null
+        elevation = 0f
+        setOnClickListener { onClick() }
+    }
+
+    /** "←  Title  ?" — the header of every game and card screen. */
+    fun header(context: Context, title: String, onBack: (() -> Unit)?, onHelp: (() -> Unit)?): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val size = dp(context, 44)
+        if (onBack != null) {
+            row.addView(circleButton(context, "←", onBack), LinearLayout.LayoutParams(size, size))
+        } else {
+            row.addView(View(context), LinearLayout.LayoutParams(size, size))
+        }
+        val label = text(context, 20f, 700).apply {
+            text = title
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }
+        row.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (onHelp != null) {
+            row.addView(circleButton(context, "?", onHelp), LinearLayout.LayoutParams(size, size))
+        } else {
+            row.addView(View(context), LinearLayout.LayoutParams(size, size))
+        }
+        return row
+    }
+
+    /** The pre-rendered watercolour washes (three variants per colour) and the player tokens. */
+    class Art(private val context: Context) {
+        private val washes = SparseArray<Bitmap>()
+
+        private fun bitmap(res: Int): Bitmap = washes[res] ?: BitmapFactory.decodeResource(context.resources, res).also {
+            washes.put(res, it)
+        }
+
+        /** The wash variants of a player: Fox orange for player 0, Owl blue for player 1. */
+        fun playerWash(player: Int, variant: Int): Int {
+            val base = if (player == 0) R.drawable.wash_fox_1 else R.drawable.wash_owl_1
+            return base + Math.floorMod(variant, 3)
+        }
+
+        fun sun(variant: Int): Int = R.drawable.wash_sun_1 + Math.floorMod(variant, 3)
+        fun leaf(variant: Int): Int = R.drawable.wash_leaf_1 + Math.floorMod(variant, 3)
+
+        /** Draws a wash bitmap scaled into [dst]; a no-op on a zero rect. */
+        fun wash(canvas: Canvas, res: Int, dst: RectF) {
+            if (dst.width() <= 0f || dst.height() <= 0f) return
+            canvas.drawBitmap(bitmap(res), null, dst, null)
+        }
+    }
+
+    /** A paint for the dotted example move shown until the first valid move. */
+    fun dotted(density: Float, widthDp: Float = 3f): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(0x11, 0x11, 0x11)
+        style = Paint.Style.STROKE
+        strokeWidth = widthDp * density
+        strokeCap = Paint.Cap.ROUND
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(3f * density, 7f * density), 0f)
+    }
+}
+
+/**
+ * One player's card (design: "two player cards, the active one black and saying 'Your turn'").
+ * Shows the animal, its name, the turn line and an optional badge (Tic Tac Toe's symbol, a score).
+ */
+class PlayerCardView(context: Context) : LinearLayout(context) {
+
+    /** The player this card currently shows (0 Fox, 1 Owl); for tests. */
+    var player: Int = -1
+        private set
+
+    /** True when this card is the black "your turn" card. */
+    var active: Boolean = false
+        private set
+
+    /** The turn line currently shown ("Your turn: draw an X"). */
+    var lineText: String = ""
+        private set
+
+    private val token = ImageView(context)
+    private val name = Design.text(context, 16f, 600)
+    private val line = Design.text(context, 11.5f, 500)
+    private val badge = Design.text(context, 30f, 700)
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(Design.dp(context, 8), 0, Design.dp(context, 12), 0)
+        addView(token, LayoutParams(Design.dp(context, 44), Design.dp(context, 44)))
+        val column = LinearLayout(context).apply { orientation = VERTICAL }
+        column.addView(name)
+        column.addView(line)
+        addView(column, LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(badge)
+    }
+
+    fun bind(player: Int, active: Boolean, turnLine: String, badgeText: String?) {
+        this.player = player
+        this.active = active
+        this.lineText = turnLine
+        val ink = if (active) Design.PAPER else Design.INK
+        background = Design.rounded(context, fill = if (active) Design.INK else Design.PAPER)
+        token.setImageResource(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)
+        name.text = Ui.playerName(context, player)
+        name.setTextColor(ink)
+        line.text = turnLine
+        line.setTextColor(ink)
+        line.visibility = if (turnLine.isEmpty()) GONE else VISIBLE
+        badge.text = badgeText ?: ""
+        badge.setTextColor(ink)
+        badge.visibility = if (badgeText.isNullOrEmpty()) GONE else VISIBLE
+    }
+}
+
+/** A card with a title, optional body and a click, used by the menu and the rule cards. */
+class DesignCard(context: Context, onClick: (() -> Unit)? = null) : LinearLayout(context) {
+
+    val title: TextView = Design.text(context, 15.5f, 600)
+    val body: TextView = Design.text(context, 11.5f, 500)
+    val tag: TextView = Design.text(context, 10.5f, 500)
+
+    init {
+        orientation = VERTICAL
+        background = Design.rounded(context)
+        if (onClick != null) {
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+    }
+}
+
+/** Lays [views] out in equal columns with the design gap between them. */
+fun rowOf(context: Context, vararg views: View): LinearLayout = LinearLayout(context).apply {
+    orientation = LinearLayout.HORIZONTAL
+    views.forEachIndexed { index, view ->
+        val params = LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
+        if (index > 0) params.marginStart = Design.dp(context, Design.GAP_DP)
+        addView(view, params)
+    }
+}
+
+/** First-run rule card: the first time a game is opened its rule card shows, the "?" brings it back. */
+object RuleCard {
+    private const val PREFS = "inkduo"
+    private const val KEY = "rules_seen_"
+
+    fun seen(context: Context, gameId: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY + gameId, false)
+
+    fun markSeen(context: Context, gameId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY + gameId, true).apply()
+    }
+
+    /** Opens the rule card for [gameId] when it has never been seen; returns true when it opened. */
+    fun maybeShow(activity: Activity, gameId: String): Boolean {
+        if (seen(activity, gameId)) return false
+        markSeen(activity, gameId)
+        activity.startActivity(
+            android.content.Intent(activity, RulesActivity::class.java)
+                .putExtra(RulesActivity.EXTRA_GAME, gameId)
+                .putExtra(RulesActivity.EXTRA_RETURN, true),
+        )
+        return true
+    }
+
+    /** The rule card again, from the "?" button. */
+    fun show(activity: Activity, gameId: String) {
+        activity.startActivity(
+            android.content.Intent(activity, RulesActivity::class.java)
+                .putExtra(RulesActivity.EXTRA_GAME, gameId)
+                .putExtra(RulesActivity.EXTRA_RETURN, true),
+        )
+    }
+}
