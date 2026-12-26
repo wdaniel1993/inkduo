@@ -67,6 +67,9 @@ class GridFlow(
     /** The finished result is on screen (or there is none yet). */
     var resultVisible: Boolean = true
         private set
+    /** Why the last stroke was refused; kept until the next accepted stroke, Undo, new game or restart. */
+    var reason: String? = null
+        private set
 
     private var resultPending = false
     private var pendingFull = false
@@ -93,6 +96,7 @@ class GridFlow(
         penDown = false
         resultVisible = true
         resultPending = false
+        reason = null
         clearPending()
         movesSinceFull = 0
         return listOf(
@@ -112,10 +116,12 @@ class GridFlow(
         return when (outcome) {
             StrokeOutcome.Ignored -> waits()
             is StrokeOutcome.Refused -> {
+                reason = outcome.message
                 addRegion(false, outcome.changed)
                 listOf(FlowEffect.ShowReason(outcome.message)) + waits()
             }
             is StrokeOutcome.Accepted -> {
+                reason = null
                 if (outcome.moved) movesSinceFull++
                 if (outcome.finished) {
                     resultVisible = resultDelayMs <= 0
@@ -155,6 +161,7 @@ class GridFlow(
     private fun undo(): List<FlowEffect> {
         resultVisible = true
         resultPending = false
+        reason = null
         clearPending()
         savePending = true
         return listOf(
@@ -170,6 +177,7 @@ class GridFlow(
         }
         resultVisible = true
         resultPending = false
+        reason = null
         clearPending()
         movesSinceFull = 0
         savePending = true

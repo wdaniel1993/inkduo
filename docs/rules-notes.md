@@ -72,7 +72,10 @@ change them deliberately.
   `StartTimer`, `CancelTimer`, `Save`, `ShowResult`, `ShowReason`. The screen forwards events and
   carries out effects; it keeps no timing state. One rule in every state: while the pen is down,
   the pen is never switched off, nothing is redrawn and a result is never shown. Pen-down cancels
-  both timers; pen-up starts them again (also after a refused stroke). Tic Tac Toe's 400 ms
+  both timers; pen-up starts them again (also after a refused stroke). A refused stroke's reason
+  stays in the flow's state (`reason`) until the next accepted stroke, Undo, a new game or a
+  restart, and the UI refresh reads it, so the reason is still in the status line after the
+  redraw has been shown. Tic Tac Toe's 400 ms
   resting wait (`redrawDelayMs`) and 1 s result wait live in the flow, so a second stroke that
   begins inside a wait never loses the pen. `GridFlowTest` runs event sequences on a fake clock.
 - Undo is `UndoHistory` (core/game): the state and committed ink count before every move, so a

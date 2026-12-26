@@ -227,10 +227,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
             is FlowEffect.CancelTimer -> board.removeCallbacks(runnableFor(effect.timer))
             FlowEffect.Save -> saveNow()
             is FlowEffect.ShowResult -> syncUi()
-            is FlowEffect.ShowReason -> {
-                syncUi()
-                status.text = effect.message
-            }
+            is FlowEffect.ShowReason -> syncUi()
         }
     }
 
@@ -242,7 +239,14 @@ abstract class BoardGameActivity<S, M> : Activity() {
         val s = h.state
         val final = resultText(s)
         val over = final != null
-        if (!over || flow.resultVisible) status.text = final ?: defaultStatus(s)
+        // A refused stroke's reason stays in the status line until the next accepted stroke, Undo,
+        // new game or restart (the flow keeps it); a shown result wins over it.
+        status.text = when {
+            over && flow.resultVisible -> final
+            flow.reason != null -> flow.reason
+            over -> status.text // the result still waits: keep what the line says
+            else -> defaultStatus(s)
+        }
         newGameButton.visibility = if (over && flow.resultVisible) View.VISIBLE else View.GONE
         undoButton.isEnabled = h.canUndo
         board.liveStyle = styleFor(turn(s))

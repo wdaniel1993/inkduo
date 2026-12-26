@@ -246,6 +246,75 @@ class GridPlayTest {
 
     // ---------- helpers ----------
 
+    @Test
+    fun aRefusedReasonStaysInTheTicTacToeStatusLineAfterTheRedraw() {
+        val controller = open(TicTacToeActivity::class.java)
+        try {
+            val activity = controller.get()
+            val board = findBoard(activity.window.decorView)!!
+            val w = board.width.toFloat()
+            val h = board.height.toFloat()
+            playStroke(activity, board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f) // A claims (0, 0)
+            playStroke(activity, board, w * 0.40f, h * 0.05f, w * 0.58f, h * 0.25f) // B claims (0, 1)
+            assertEquals("A to play — draw in a free cell and lift the pen", statusText(activity))
+            stroke(board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f) // A again in (0, 0): taken
+            assertEquals("That cell is taken", statusText(activity))
+            advance(450)
+            settle(activity)
+            assertEquals("the reason survives the redraw", "That cell is taken", statusText(activity))
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun aRefusedReasonStaysInTheDotsAndBoxesStatusLineAfterTheRedraw() {
+        Store(app).clearSession("dotsAndBoxes-6")
+        val controller = open(DotsAndBoxesActivity::class.java)
+        try {
+            val activity = controller.get()
+            val board = findBoard(activity.window.decorView)!!
+            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 32f * activity.resources.displayMetrics.density)
+            val step = pitch.width / 5f // 6 x 6 dots: 5 boxes per side
+            val cx = pitch.left + step * 0.5f
+            val cy = pitch.top + step * 0.5f
+            stroke(board, cx - step * 0.1f, cy, cx + step * 0.1f, cy) // between four dots, on none
+            assertEquals("Start the line on a dot", statusText(activity))
+            advance(50)
+            settle(activity)
+            assertEquals("the reason survives the redraw", "Start the line on a dot", statusText(activity))
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun aRefusedReasonStaysInThePaperSoccerStatusLineAfterTheRedraw() {
+        Store(app).clearSession("paperSoccer")
+        val controller = open(PaperSoccerActivity::class.java)
+        try {
+            val activity = controller.get()
+            val board = findBoard(activity.window.decorView)!!
+            val pitch = Ui.boardArea(
+                Area(0f, 0f, board.width.toFloat(), board.height.toFloat()),
+                8f / 10f,
+                32f * activity.resources.displayMetrics.density,
+            )
+            val x = pitch.left + pitch.width * 0.1f
+            val y = pitch.top + pitch.height * 0.15f
+            stroke(board, x, y, x + pitch.width * 0.08f, y + pitch.height * 0.05f) // far from the ball
+            assertEquals("Start the line at the ball", statusText(activity))
+            advance(50)
+            settle(activity)
+            assertEquals("the reason survives the redraw", "Start the line at the ball", statusText(activity))
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
     private fun seedPreWinGame() {
         val area = boardArea()
         var s = TicTacToe.start(io.github.wdaniel1993.inkduo.core.game.GameOptions(area))

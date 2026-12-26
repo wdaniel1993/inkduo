@@ -3,6 +3,7 @@ package io.github.wdaniel1993.inkduo.core.game
 import io.github.wdaniel1993.inkduo.core.TestInk.stroke
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -255,5 +256,46 @@ class GridFlowTest {
         val rig = Rig()
         val start = rig.fire(FlowEvent.Start(0, finished = false))
         assertTrue(start.contains(FlowEffect.SetPen(true)))
+    }
+
+    @Test
+    fun aRefusedReasonStaysUntilTheNextAcceptedStroke() {
+        val rig = Rig(outcomes = ArrayDeque(listOf(
+            StrokeOutcome.Refused("Start the line on a dot", other),
+            StrokeOutcome.Accepted(moved = true, finished = false, changed = changed),
+        )))
+        rig.fire(FlowEvent.Start(0))
+        rig.fire(FlowEvent.PenDown(10))
+        assertEquals(FlowEffect.ShowReason("Start the line on a dot"), rig.fire(FlowEvent.PenUp(20, stroke1())).first())
+        assertEquals("Start the line on a dot", rig.flow.reason)
+        assertEquals(listOf(FlowEffect.Redraw(false, other)), rig.advance(420))
+        assertEquals("still in the status line after the redraw", "Start the line on a dot", rig.flow.reason)
+        rig.fire(FlowEvent.PenDown(500))
+        rig.fire(FlowEvent.PenUp(510, stroke(0f, 0f, 10f, 10f)))
+        assertNull("an accepted stroke clears the reason", rig.flow.reason)
+    }
+
+    @Test
+    fun theReasonIsClearedByUndoANewGameAndARestart() {
+        fun refused(): Rig {
+            val rig = Rig(outcomes = ArrayDeque(listOf(StrokeOutcome.Refused("That line is already drawn", other))))
+            rig.fire(FlowEvent.Start(0))
+            rig.fire(FlowEvent.PenDown(10))
+            rig.fire(FlowEvent.PenUp(20, stroke1()))
+            assertEquals("That line is already drawn", rig.flow.reason)
+            return rig
+        }
+        val undo = refused()
+        undo.fire(FlowEvent.Undo(1000))
+        assertNull("Undo clears the reason", undo.flow.reason)
+        val newGame = refused()
+        newGame.fire(FlowEvent.DialogClosed(1000, restarted = true))
+        assertNull("a new game clears the reason", newGame.flow.reason)
+        val cancel = refused()
+        cancel.fire(FlowEvent.DialogClosed(1000, restarted = false))
+        assertEquals("Cancel keeps the reason", "That line is already drawn", cancel.flow.reason)
+        val restart = refused()
+        restart.fire(FlowEvent.Start(1000, finished = false))
+        assertNull("a restart clears the reason", restart.flow.reason)
     }
 }
