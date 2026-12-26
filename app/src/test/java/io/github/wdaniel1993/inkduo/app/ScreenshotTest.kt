@@ -28,6 +28,7 @@ import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -293,7 +294,10 @@ class ScreenshotTest {
             shot("game-ultimate-start", activity)
             val w = board.width.toFloat()
             val h = board.height.toFloat()
-            stroke(board, w * 0.38f, h * 0.38f, w * 0.46f, h * 0.44f) // centre board, centre cell
+            // A full X in the centre cell of the centre board (two strokes).
+            stroke(board, w * 0.38f, h * 0.38f, w * 0.46f, h * 0.46f)
+            frame(activity)
+            stroke(board, w * 0.46f, h * 0.38f, w * 0.38f, h * 0.46f)
             advance(450)
             frame(activity)
             shot("game-ultimate-framed", activity)
@@ -356,12 +360,22 @@ class ScreenshotTest {
             val layers = listOf(
                 io.github.wdaniel1993.inkduo.core.game.DrawnStroke(
                     io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID,
-                    io.github.wdaniel1993.inkduo.core.ink.Stroke(listOf(
-                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(120f, 520f, 1f),
-                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(240f, 320f, 1f),
-                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(360f, 440f, 1f),
-                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(500f, 300f, 1f),
-                    )),
+                    io.github.wdaniel1993.inkduo.core.ink.Stroke(
+                        if (id == 502L) listOf(
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint(200f, 200f, 1f),
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint(600f, 600f, 1f),
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint(600f, 200f, 1f),
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint(200f, 600f, 1f),
+                        ) else if (id == 503L) (0..14).map {
+                            val a = Math.PI * 2 * it / 14.0
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint((400 + 200 * kotlin.math.cos(a)).toFloat(), (380 + 220 * kotlin.math.sin(a)).toFloat(), 1f)
+                        } else listOf(
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint(120f, 520f, 1f),
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint(240f, 320f, 1f),
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint(360f, 440f, 1f),
+                            io.github.wdaniel1993.inkduo.core.ink.InkPoint(500f, 300f, 1f),
+                        ),
+                    ),
                 ),
                 io.github.wdaniel1993.inkduo.core.game.DrawnStroke(
                     if (dash) io.github.wdaniel1993.inkduo.core.game.InkStyle.DASHED else io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID,
@@ -373,15 +387,21 @@ class ScreenshotTest {
             )
             return io.github.wdaniel1993.inkduo.core.data.GalleryPicture(id, game, title, at, 800f, 800f, layers)
         }
-        Store(app).addPicture(drawn(501L, "twoHalves", "A cat asleep in a teacup", 500L, dash = true))
-        Store(app).addPicture(drawn(502L, "squiggle", "Folded Monster", 401L, dash = false))
-        Store(app).addPicture(drawn(503L, "blindPortrait", "Blind Portrait", 402L, dash = true))
+        Store(app).addPicture(drawn(501L, "twoHalves", "A cat asleep in a teacup", 1_766_700_000_000L, dash = true))
+        Store(app).addPicture(drawn(502L, "squiggle", "Folded Monster", 1_766_600_000_000L, dash = false))
+        Store(app).addPicture(drawn(503L, "blindPortrait", "Blind Portrait", 1_766_500_000_000L, dash = true))
         open(GalleryActivity::class.java).let { c ->
             shot("gallery", c.get())
             c.pause().stop().destroy()
         }
         open(PictureActivity::class.java, Intent().putExtra(PictureActivity.EXTRA_ID, 501L)).let { c ->
             shot("picture", c.get())
+            val bm = android.graphics.Bitmap.createBitmap(pageWidth, pageHeight, android.graphics.Bitmap.Config.ARGB_8888)
+            c.get().window.decorView.draw(Canvas(bm))
+            var ink = 0
+            for (y in 0 until pageHeight) for (x in 0 until pageWidth) if ((bm.getPixel(x, y) and 0xFFFFFF) != 0xFFFFFF) ink++
+            bm.recycle()
+            assertTrue("the picture shot is not empty: $ink ink pixels", ink > 50000)
             c.pause().stop().destroy()
         }
         Store(app).clearGallery()
