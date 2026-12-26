@@ -38,6 +38,8 @@ data class UltimateState(
     val next: Int,
     val turn: Int,
     val starter: Int = 0,
+    /** The cell claimed by the last move (0..80): more ink there belongs to the same mark (X / O). */
+    val open: Int? = null,
 ) {
     /** The pixel rectangle of small board [board]. */
     fun boardArea(board: Int): Area {
@@ -89,26 +91,34 @@ object Ultimate : Game<UltimateState, UltimateMove> {
     }
 
     override fun readMove(state: UltimateState, strokes: List<Stroke>): MoveResult<UltimateMove> {
-        if (outcome(state) != null) return MoveResult.Rejected("The game is over")
         val snap = Snap.cell(strokes, state.area, 9, 9, CELL_SHARE)
             ?: return MoveResult.Rejected("Draw your mark inside one cell")
         val board = (snap.row / 3) * 3 + snap.col / 3
         val cell = (snap.row % 3) * 3 + snap.col % 3
+        val index = board * 9 + cell
+        val owner = state.cells[index]
+        // More ink in the cell claimed last: the second stroke of the same X or O. It stays
+        // allowed until the other player claims a free cell, also after a won board or the win.
+        if (owner != null && state.open == index) return MoveResult.Accepted(UltimateMove(board, cell))
+        if (outcome(state) != null) return MoveResult.Rejected("The game is over")
         if (state.boards[board] != null) return MoveResult.Rejected("That board is finished")
         if (state.next != UltimateState.FREE && board != state.next) {
             return MoveResult.Rejected("Play in the framed board")
         }
-        if (state.cells[board * 9 + cell] != null) return MoveResult.Rejected("That cell is taken")
+        if (owner != null) return MoveResult.Rejected("That cell is taken")
         return MoveResult.Accepted(UltimateMove(board, cell))
     }
 
     override fun play(state: UltimateState, move: UltimateMove): UltimateState {
         require(move.board in 0..8 && move.cell in 0..8) { "cell off the board: $move" }
+        val index = move.board * 9 + move.cell
+        if (state.cells[index] != null) {
+            require(state.open == index) { "cell $index is taken" }
+            return state
+        }
         require(outcome(state) == null) { "the game is over" }
         require(state.boards[move.board] == null) { "board ${move.board} is finished" }
         require(state.next == UltimateState.FREE || move.board == state.next) { "board ${move.board} is not the framed board" }
-        val index = move.board * 9 + move.cell
-        require(state.cells[index] == null) { "cell $index is taken" }
         val cells = state.cells.toMutableList()
         cells[index] = state.turn
         val boards = state.boards.toMutableList()
@@ -119,7 +129,7 @@ object Ultimate : Game<UltimateState, UltimateMove> {
             boards[move.board] = UltimateState.DRAWN
         }
         val next = if (boards[move.cell] == null) move.cell else UltimateState.FREE
-        return state.copy(cells = cells, boards = boards, next = next, turn = 1 - state.turn)
+        return state.copy(cells = cells, boards = boards, next = next, turn = 1 - state.turn, open = index)
     }
 
     override fun outcome(state: UltimateState): Outcome? {
@@ -152,6 +162,7 @@ object UltimateCodec : StateCodec<UltimateState> {
         "next" to Json.Num(state.next.toDouble()),
         "turn" to Json.Num(state.turn.toDouble()),
         "starter" to Json.Num(state.starter.toDouble()),
+        "open" to (state.open?.let { Json.Num(it.toDouble()) } ?: Json.Null),
     )
 
     override fun decode(json: Json): UltimateState {
@@ -163,6 +174,7 @@ object UltimateCodec : StateCodec<UltimateState> {
             next = o.int("next"),
             turn = o.int("turn"),
             starter = (o.fields["starter"] as? Json.Num)?.value?.toInt() ?: 0,
+            open = (o.fields["open"] as? Json.Num)?.value?.toInt(),
         )
         require(state.cells.size == 81) { "an ultimate board needs 81 cells, got ${state.cells.size}" }
         require(state.cells.all { it == null || it == 0 || it == 1 }) { "a cell belongs to player 0 or 1" }
@@ -175,6 +187,9 @@ object UltimateCodec : StateCodec<UltimateState> {
         }
         require(state.turn in 0..1) { "turn out of range: ${state.turn}" }
         require(state.starter in 0..1) { "starter out of range: ${state.starter}" }
+        require(state.open == null || (state.open in 0..80 && state.cells[state.open] != null)) {
+            "open cell ${state.open} is not a claimed cell"
+        }
         return state
     }
 }

@@ -33,6 +33,7 @@ class TogetherScreen(
     val root = FrameLayout(activity)
     val board = InkBoardView(activity)
     val handover = HandoverView(activity)
+    val cards: List<PlayerCardView> = listOf(PlayerCardView(activity), PlayerCardView(activity))
     val pen: PenSession
     val done: Button?
     val undo: Button?
@@ -52,6 +53,10 @@ class TogetherScreen(
         column.addView(
             Design.header(activity, title, onBack = { activity.finish() }, onHelp = { RuleCard.show(activity, gameId) }),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        column.addView(
+            rowOf(activity, cards[0], cards[1]),
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 132)).apply { topMargin = Design.dp(activity, Design.GAP_DP) },
         )
         prompt = Design.text(activity, 27f, 600).apply { gravity = Gravity.CENTER }
         column.addView(prompt, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) })
@@ -79,7 +84,7 @@ class TogetherScreen(
         root.addView(revealBox, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         pen = PenSession(activity, board)
-        pen.chrome = listOfNotNull(status, timing)
+        pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
@@ -87,6 +92,19 @@ class TogetherScreen(
         activity.insetScreen(root)
         pen.setPaused(true)
         RuleCard.maybeShow(activity, gameId)
+    }
+
+    /** The same turn cards as the duels: the active one is black and says what to do. */
+    fun setTurn(player: Int?, instruction: String) {
+        for (p in 0..1) {
+            val active = player != null && p == player
+            cards[p].bind(
+                player = p,
+                active = active,
+                turnLine = if (active && instruction.isNotEmpty()) activity.getString(R.string.your_turn, instruction) else "",
+                badgeText = null,
+            )
+        }
     }
 
     fun setPrompt(text: String) {
@@ -100,6 +118,7 @@ class TogetherScreen(
 
     fun showHandover(title: String, line: String, player: Int, tag: String) {
         pen.setPaused(true)
+        setTurn(null, "")
         handover.show(title, line, player, tag)
     }
 
@@ -130,12 +149,12 @@ class TogetherScreen(
     }
 }
 
-/** The reveal page of a Together game: wash title, the picture and two buttons. */
+/** The reveal page: the picture's own title wrapped to two lines on a wash, the picture, captions, buttons. */
 class RevealView(
     activity: Activity,
-    title: String,
     picture: io.github.wdaniel1993.inkduo.core.data.GalleryPicture,
     private val caption: String,
+    private val captions: Pair<String, String>? = null,
     private val onAgain: () -> Unit,
 ) : LinearLayout(activity) {
 
@@ -146,11 +165,29 @@ class RevealView(
             Design.dp(activity, Design.MARGIN_DP), Design.dp(activity, 24),
             Design.dp(activity, Design.MARGIN_DP), Design.dp(activity, Design.MARGIN_DP),
         )
-        val heading = RevealTitleView(activity).apply { this.title = title }
-        addView(heading, LayoutParams(MATCH_PARENT, Design.dp(activity, 140)))
+        val heading = FrameLayout(activity)
+        heading.addView(WashBackdrop(activity), LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        heading.addView(
+            Design.text(activity, 40f, 700).apply {
+                text = picture.title
+                gravity = Gravity.CENTER
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(Design.dp(activity, 24), Design.dp(activity, 8), Design.dp(activity, 24), Design.dp(activity, 8))
+            },
+            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT),
+        )
+        addView(heading, LayoutParams(MATCH_PARENT, Design.dp(activity, 132)))
         val view = PictureView(activity).apply { this.picture = picture }
         addView(view, LayoutParams(MATCH_PARENT, 0, 1f))
-        if (caption.isNotEmpty()) {
+        if (captions != null) {
+            val row = rowOf(
+                activity,
+                Design.text(activity, 23f, 500).apply { text = captions.first; gravity = Gravity.CENTER },
+                Design.text(activity, 23f, 500).apply { text = captions.second; gravity = Gravity.CENTER },
+            )
+            addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 12) })
+        } else if (caption.isNotEmpty()) {
             addView(
                 Design.text(activity, 23f, 500).apply { gravity = Gravity.CENTER; text = caption },
                 LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) },
@@ -159,8 +196,8 @@ class RevealView(
         val again = Ui.primaryButton(activity, activity.getString(R.string.reveal_play_again), onAgain)
         val menu = Ui.button(activity, activity.getString(R.string.button_menu)) { activity.finish() }
         addView(
-            Ui.buttonRow(activity, again, menu),
-            LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 8) },
+            Ui.buttonRow(activity, 120, again, menu),
+            LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 12) },
         )
     }
 }

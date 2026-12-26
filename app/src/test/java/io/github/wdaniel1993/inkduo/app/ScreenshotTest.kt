@@ -370,23 +370,20 @@ class ScreenshotTest {
         shot("blindportrait-reveal", b)
         blind.pause().stop().destroy()
 
-        // One Line Each: handover, drawing, name dialog, reveal.
+        // One Line Each: no handover pages; the cards switch, then naming and reveal.
         val one = open(OneLineEachActivity::class.java)
         val o = one.get()
         val ob = findBoard(o.window.decorView)!!
-        shot("onelineeach-handover", o)
+        shot("onelineeach-start", o)
         for (i in 0 until OneLineEachActivity.TOTAL_LINES) {
-            clickText(o, "I'm ready")
-            frame(o)
-            if (i == 1) { frame(o); shot("onelineeach-drawing", o) }
             val x = ob.width * (0.14f + (i % 6) * 0.06f)
             stroke(ob, x, ob.height * (0.3f + (i / 6) * 0.2f), x + ob.width * 0.05f, ob.height * (0.42f + (i / 6) * 0.2f))
             frame(o)
+            if (i == 2) shot("onelineeach-drawing", o)
         }
         shadowOf(Looper.getMainLooper()).idle()
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         assertNotNull("the name dialog opens after twelve lines", dialog)
-        shot("onelineeach-drawing", o)
         dialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         frame(o)

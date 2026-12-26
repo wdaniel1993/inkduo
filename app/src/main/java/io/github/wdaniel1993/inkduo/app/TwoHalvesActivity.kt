@@ -90,7 +90,10 @@ class TwoHalvesActivity : TogetherActivity() {
     private fun onReady() {
         screen.hideHandover()
         if (phase == Phase.OWL_DRAW) beginOwlView()
-        showDrawingStatus()
+        val who = if (phase == Phase.FOX_DRAW) 0 else 1
+        val how = getString(if (phase == Phase.FOX_DRAW) R.string.how_twohalves_left else R.string.how_twohalves_right)
+        screen.setTurn(who, how)
+        screen.setStatus("")
         screen.pen.requestRedraw(full = false, region = null)
     }
 
@@ -99,12 +102,6 @@ class TwoHalvesActivity : TogetherActivity() {
         val strip = Design.dp(this, 18) + 0
         screen.board.revealStrip = android.graphics.Rect(screen.board.width / 2 - strip, 0, screen.board.width / 2, screen.board.height)
         screen.board.revealFrom = leftCount
-    }
-
-    private fun showDrawingStatus() {
-        val who = if (phase == Phase.FOX_DRAW) 0 else 1
-        val how = getString(if (phase == Phase.FOX_DRAW) R.string.how_twohalves_left else R.string.how_twohalves_right)
-        screen.setStatus(getString(R.string.twohalves_status, Ui.playerName(this, who), how, prompt))
     }
 
     private fun onStroke(stroke: Stroke) {
@@ -162,9 +159,7 @@ class TwoHalvesActivity : TogetherActivity() {
         )
         saver.post { store.addPicture(picture) }
         screen.board.revealStrip = null
-        screen.showReveal(
-            RevealView(this, getString(R.string.title_twohalves), picture, prompt) { restart() },
-        )
+        screen.showReveal(RevealView(this, picture, prompt) { restart() })
     }
 
     private fun restart() {

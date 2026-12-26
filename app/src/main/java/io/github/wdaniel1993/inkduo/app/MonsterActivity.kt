@@ -47,6 +47,7 @@ class MonsterActivity : Activity() {
     private lateinit var done: Button
     private lateinit var redraw: Button
     private lateinit var handover: HandoverView
+    private val cards = ArrayList<PlayerCardView>()
     private lateinit var finished: LinearLayout
     private lateinit var pairView: PicturePairView
     private lateinit var store: Store
@@ -91,7 +92,7 @@ class MonsterActivity : Activity() {
         insetScreen(root)
         RuleCard.maybeShow(this, FoldedMonsterCodec.gameId)
         pen = PenSession(this, board)
-        pen.chrome = listOfNotNull(status, timing)
+        pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
         pen.onRedrawn = { flushPendingSave() }
         pen.onTiming = { ms -> showTiming(ms) }
@@ -138,7 +139,12 @@ class MonsterActivity : Activity() {
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
-        status = Design.text(this, 13f, 500).apply { gravity = Gravity.CENTER }
+        for (i in 0..1) cards.add(PlayerCardView(this))
+        column.addView(
+            rowOf(this, cards[0], cards[1]),
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@MonsterActivity, 132)).apply { topMargin = Design.dp(this@MonsterActivity, Design.GAP_DP) },
+        )
+        status = Design.text(this, 23f, 500).apply { gravity = Gravity.CENTER }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -197,6 +203,19 @@ class MonsterActivity : Activity() {
         for (stroke in strokes) board.add(DrawnStroke(style, stroke))
     }
 
+    /** The duel turn cards: the active player's card is black and says what to draw. */
+    private fun turn(player: Int, instruction: String) {
+        for (p in 0..1) {
+            val active = p == player
+            cards[p].bind(
+                player = p,
+                active = active,
+                turnLine = if (active) getString(R.string.your_turn, instruction) else "",
+                badgeText = null,
+            )
+        }
+    }
+
     private fun applyPhase() {
         val s = state ?: return
         strokesSinceFull = 0
@@ -211,7 +230,8 @@ class MonsterActivity : Activity() {
                 // While masked, earlier ink is clipped to the strip; the part being drawn stays visible.
                 board.visibleFrom = if (strip != null) board.strokeCount else 0
                 board.liveStyle = styleFor(s.drawer)
-                status.text = getString(R.string.monster_status_draw, Ui.playerName(this, s.drawer), partLabel(s.part))
+                status.text = ""
+                turn(s.drawer, getString(R.string.how_monster, partLabel(s.part)))
                 done.text = getString(R.string.button_done)
                 done.visibility = View.VISIBLE
                 redraw.visibility = View.VISIBLE
@@ -266,7 +286,8 @@ class MonsterActivity : Activity() {
             is MoveResult.Accepted -> {
                 board.add(DrawnStroke(styleFor(s.drawer), stroke))
                 uncommitted++
-                status.text = getString(R.string.monster_status_draw, Ui.playerName(this, s.drawer), partLabel(s.part))
+                status.text = ""
+                turn(s.drawer, getString(R.string.how_monster, partLabel(s.part)))
                 strokesSinceFull++
                 val full = strokesSinceFull >= FULL_EVERY
                 if (full) strokesSinceFull = 0

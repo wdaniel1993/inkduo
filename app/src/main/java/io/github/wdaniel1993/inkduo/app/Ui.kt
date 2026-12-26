@@ -106,12 +106,17 @@ object Ui {
         setPadding(dp(context, 28), dp(context, 16), dp(context, 28), dp(context, 16))
     }
 
-    /** A row of equally wide buttons at the bottom of a screen. */
-    fun buttonRow(context: Context, vararg buttons: Button): LinearLayout =
+    /** A row of equally wide, equally tall buttons with the design gap between them. */
+    fun buttonRow(context: Context, heightDp: Int = CONTROL_DP, vararg buttons: Button): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            for (button in buttons) {
-                addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            buttons.forEachIndexed { index, button ->
+                val params = LinearLayout.LayoutParams(0, dp(context, heightDp), 1f)
+                if (index > 0) params.marginStart = dp(context, Design.GAP_DP)
+                addView(button, params)
             }
         }
+
+    /** The old call form: same height for every button. */
+    fun buttonRow(context: Context, vararg buttons: Button): LinearLayout = buttonRow(context, CONTROL_DP, *buttons)
 }

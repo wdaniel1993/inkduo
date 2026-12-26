@@ -12,8 +12,9 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import java.util.Random
 
 /**
- * One Line Each (Together): both see the same prompt and take turns adding one line each, without
- * talking. After twelve lines the picture is revealed, named and saved to the gallery.
+ * One Line Each (Together): both see the same prompt and take turns adding one line each,
+ * without talking. Nothing is secret — the page stays visible and only the active player's card
+ * changes. Undo takes back the last line. After twelve lines the picture is named and saved.
  */
 class OneLineEachActivity : TogetherActivity() {
 
@@ -21,9 +22,7 @@ class OneLineEachActivity : TogetherActivity() {
     private lateinit var prompt: String
     private val strokes = ArrayList<DrawnStroke>()
     private val random = Random()
-    private var drawing = false
     private var finished = false
-    private val total = TOTAL_LINES
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,20 +32,21 @@ class OneLineEachActivity : TogetherActivity() {
             this,
             getString(R.string.title_onelineeach),
             gameId = "oneLineEach",
-            onReady = { onReady() },
+            onReady = {},
             onStroke = { stroke -> onStroke(stroke) },
             onDone = {},
-            onUndo = null,
+            onUndo = { undo() },
             showDone = false,
         )
         screen.setPrompt(getString(R.string.prompt_line, prompt))
         screen.board.example = { canvas -> drawExample(canvas) }
-        showHandover()
+        turn()
+        screen.pen.setPaused(false)
     }
 
     /** Example: a short dotted line, only until the first line of the very first game. */
     private fun drawExample(canvas: android.graphics.Canvas) {
-        if (!drawing || strokes.isNotEmpty() || RuleCard.exampleDone(this, "oneLineEach")) return
+        if (strokes.isNotEmpty() || RuleCard.exampleDone(this, "oneLineEach")) return
         val w = canvas.width.toFloat()
         val h = canvas.height.toFloat()
         canvas.drawLine(w * 0.42f, h * 0.5f, w * 0.58f, h * 0.44f, Design.dotted(resources.displayMetrics.density))
@@ -54,39 +54,28 @@ class OneLineEachActivity : TogetherActivity() {
 
     private fun current(): Int = strokes.size % 2
 
-    private fun showHandover() {
-        drawing = false
-        val player = current()
-        screen.showHandover(
-            getString(R.string.handover_to, Ui.playerName(this, player)),
-            getString(R.string.oneline_handover_line),
-            player,
-            getString(R.string.title_onelineeach),
-        )
-    }
-
-    private fun onReady() {
-        drawing = true
-        screen.hideHandover()
-        showStatus()
-        screen.pen.requestRedraw(full = false, region = null)
-    }
-
-    private fun showStatus() {
-        screen.setStatus(
-            getString(R.string.oneline_status, Ui.playerName(this, current()), getString(R.string.how_oneline), prompt, strokes.size + 1),
-        )
+    /** The active player's card (black) carries the instruction; the status line counts lines. */
+    private fun turn() {
+        screen.setTurn(current(), getString(R.string.how_oneline))
+        screen.setStatus(if (finished) "" else getString(R.string.oneline_progress, strokes.size + 1, TOTAL_LINES))
     }
 
     private fun onStroke(stroke: Stroke) {
-        if (!drawing || finished) return
+        if (finished) return
         val drawn = DrawnStroke(InkStyle.SOLID, stroke)
         strokes.add(drawn)
         screen.board.add(drawn)
-        drawing = false
-        if (strokes.isNotEmpty() && !RuleCard.exampleDone(this, "oneLineEach")) RuleCard.markExampleDone(this, "oneLineEach")
+        if (!RuleCard.exampleDone(this, "oneLineEach")) RuleCard.markExampleDone(this, "oneLineEach")
         screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
-        if (strokes.size >= total) askName() else showHandover()
+        if (strokes.size >= TOTAL_LINES) askName() else turn()
+    }
+
+    private fun undo() {
+        if (finished || strokes.isEmpty()) return
+        strokes.removeAt(strokes.size - 1)
+        screen.board.truncate(strokes.size)
+        turn()
+        screen.pen.requestRedraw(full = false, region = null)
     }
 
     private fun askName() {
@@ -116,18 +105,19 @@ class OneLineEachActivity : TogetherActivity() {
             layers = strokes.toList(),
         )
         saver.post { store.addPicture(picture) }
-        screen.showReveal(RevealView(this, getString(R.string.oneline_reveal, title), picture, prompt) { restart() })
+        screen.showReveal(RevealView(this, picture, prompt) { restart() })
     }
 
     private fun restart() {
         strokes.clear()
         finished = false
-        drawing = false
         prompt = Prompts.next(random)
         screen.hideReveal()
         screen.board.clearStrokes()
         screen.setPrompt(getString(R.string.prompt_line, prompt))
-        showHandover()
+        turn()
+        screen.pen.setPaused(false)
+        screen.pen.requestRedraw(full = false, region = null)
     }
 
     override fun onStart() {

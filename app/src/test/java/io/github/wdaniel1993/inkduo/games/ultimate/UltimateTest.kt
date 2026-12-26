@@ -40,6 +40,19 @@ class UltimateTest {
     private fun play(state: UltimateState, board: Int, cell: Int): UltimateState =
         Ultimate.play(state, moveOf(state, board, cell))
 
+    /** The two strokes of an X in [cell] of [board]. */
+    private fun twoStrokes(state: UltimateState, board: Int, cell: Int): List<Stroke> {
+        val c = state.cellArea(board, cell)
+        val p = 0.2f
+        fun pt(x: Float, y: Float) = InkPoint(c.left + c.width * x, c.top + c.height * y, 1f)
+        return listOf(
+            stroke(pt(p, p), pt(1 - p, 1 - p)),
+            stroke(pt(1 - p, p), pt(p, 1 - p)),
+        )
+    }
+
+    private fun stroke(vararg points: InkPoint): Stroke = Stroke(points.toList())
+
     /** A state with the given cells owned (board/board-cell pairs) and the rest empty. */
     private fun withCells(turn: Int, next: Int, vararg owned: Triple<Int, Int, Int>, boards: List<Int?> = List(9) { null }): UltimateState {
         val cells = MutableList<Int?>(81) { null }
@@ -152,5 +165,41 @@ class UltimateTest {
         // next names a finished board.
         val badNext = s.copy(next = 4, boards = List(9) { if (it == 4) 0 else null })
         assertTrue("a finished next board must be refused", runCatching { UltimateCodec.decode(UltimateCodec.encode(badNext)) }.isFailure)
+    }
+
+    @Test
+    fun anXNeedsTwoStrokesAndTheSecondIsKeptAsTheSameMarksInk() {
+        val one = twoStrokes(start, board = 4, cell = 4)
+        val claim = Ultimate.readMove(start, listOf(one[0]))
+        assertTrue("the first stroke claims the cell", claim is MoveResult.Accepted)
+        val claimed = Ultimate.play(start, (claim as MoveResult.Accepted).move)
+        assertEquals(4 * 9 + 4, claimed.open)
+        // The second stroke of the X, by the next player whose turn it is, is accepted as more ink.
+        assertEquals(claim, Ultimate.readMove(claimed, listOf(one[1])))
+        assertEquals("the continuation changes nothing", claimed, Ultimate.play(claimed, (claim as MoveResult.Accepted).move))
+        assertEquals("the turn stays with the opponent", 1, claimed.turn)
+    }
+
+    @Test
+    fun theSecondStrokeOfTheWinningMarkStaysAllowedAfterTheBoardAndAfterTheGame() {
+        val before = withCells(0, next = 0, Triple(0, 0, 0), Triple(0, 1, 0))
+        val strokes = twoStrokes(before, board = 0, cell = 2)
+        val won = Ultimate.play(before, Ultimate.readMove(before, listOf(strokes[0])).let { (it as MoveResult.Accepted).move })
+        assertEquals("board 0 is won by the claiming stroke", 0, won.boards[0])
+        assertEquals("the open cell is the winning cell", 0 * 9 + 2, won.open)
+        // The finish of the X is accepted after the board win and after the game win.
+        assertTrue(Ultimate.readMove(won, listOf(strokes[1])) is MoveResult.Accepted)
+        assertEquals(won, Ultimate.play(won, UltimateMove(0, 2)))
+        val gameWon = withCells(
+            0, next = 2, Triple(2, 0, 0), Triple(2, 1, 0),
+            boards = List(9) { if (it == 0 || it == 1) 0 else null },
+        )
+        val winStrokes = twoStrokes(gameWon, board = 2, cell = 2)
+        val finished = Ultimate.play(gameWon, (Ultimate.readMove(gameWon, listOf(winStrokes[0])) as MoveResult.Accepted).move)
+        assertEquals(Outcome.Winner(0), Ultimate.outcome(finished))
+        assertTrue("the second stroke of the winning X is still accepted", Ultimate.readMove(finished, listOf(winStrokes[1])) is MoveResult.Accepted)
+        assertEquals(finished, Ultimate.play(finished, UltimateMove(2, 2)))
+        // A stroke in the now-open cell is not a free pass elsewhere.
+        assertEquals(MoveResult.Rejected("The game is over"), Ultimate.readMove(finished, inCell(finished, 5, 5)))
     }
 }

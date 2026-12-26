@@ -74,6 +74,10 @@ class GridFlow(
     var reason: String? = null
         private set
 
+    /** True when [reason] is an effect callout ("Box! Go again"): shown big and bold. */
+    var callout: Boolean = false
+        private set
+
     private var resultPending = false
     private var pendingFull = false
     private var pendingAll = false
@@ -100,6 +104,7 @@ class GridFlow(
         resultVisible = true
         resultPending = false
         reason = null
+        callout = false
         clearPending()
         movesSinceFull = 0
         return listOf(
@@ -120,11 +125,13 @@ class GridFlow(
             StrokeOutcome.Ignored -> waits()
             is StrokeOutcome.Refused -> {
                 reason = outcome.message
+                callout = false
                 addRegion(false, outcome.changed)
                 listOf(FlowEffect.ShowReason(outcome.message)) + waits()
             }
             is StrokeOutcome.Accepted -> {
                 reason = outcome.note
+                callout = outcome.note != null
                 if (outcome.moved) movesSinceFull++
                 if (outcome.finished) {
                     resultVisible = resultDelayMs <= 0
@@ -165,6 +172,7 @@ class GridFlow(
         resultVisible = true
         resultPending = false
         reason = null
+        callout = false
         clearPending()
         savePending = true
         return listOf(
@@ -181,6 +189,7 @@ class GridFlow(
         resultVisible = true
         resultPending = false
         reason = null
+        callout = false
         clearPending()
         movesSinceFull = 0
         savePending = true

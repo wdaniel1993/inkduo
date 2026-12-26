@@ -131,7 +131,10 @@ abstract class BoardGameActivity<S, M> : Activity() {
         pen.onCreate()
         board.underlay = { canvas -> history?.let { painter.draw(canvas, it.state, paints) } }
         // The dotted example of a move shows until the first valid move (guidance).
-        board.example = { canvas -> if (showExample()) painter.example(canvas, paints) }
+        board.example = { canvas ->
+            val h = history
+            if (h != null && showExample()) painter.example(canvas, h.state, paints)
+        }
         board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             if (history == null && r - l > 0 && b - t > 0) begin()
         }
@@ -293,8 +296,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
             else -> defaultStatus(s)
         }
         status.text = line
-        status.typeface = Design.typeface(this, if (over && flow.resultVisible) 700 else 500)
-        status.textSize = if (over && flow.resultVisible) 32f else 23f
+        val big = (over && flow.resultVisible) || (note != null && flow.callout)
+        status.typeface = Design.typeface(this, if (big) 700 else 500)
+        status.textSize = if (big) 32f else 23f
         val active = if (over) -1 else turn(s)
         for (player in 0..1) {
             val yours = player == active

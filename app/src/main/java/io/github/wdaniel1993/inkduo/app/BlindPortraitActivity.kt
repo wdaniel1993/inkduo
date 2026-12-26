@@ -58,14 +58,13 @@ class BlindPortraitActivity : TogetherActivity() {
 
     private fun onReady() {
         screen.hideHandover()
-        showStatus()
-        screen.pen.requestRedraw(full = false, region = null)
-    }
-
-    private fun showStatus() {
+        // Blind: pen input on, the live raw ink off; the page is wiped after every stroke.
+        screen.pen.setInkVisible(false)
         val who = if (phase == Phase.FOX_DRAW) 0 else 1
         val what = getString(if (phase == Phase.FOX_DRAW) R.string.how_portrait_owl else R.string.how_portrait_fox)
-        screen.setStatus(getString(R.string.portrait_status, Ui.playerName(this, who), what))
+        screen.setTurn(who, what)
+        screen.setStatus("")
+        screen.pen.requestRedraw(full = false, region = null)
     }
 
     private fun onStroke(stroke: Stroke) {
@@ -79,9 +78,13 @@ class BlindPortraitActivity : TogetherActivity() {
         when (phase) {
             Phase.FOX_DRAW -> {
                 phase = Phase.OWL_DRAW
+                screen.pen.setInkVisible(true)
                 handoverOwl()
             }
-            Phase.OWL_DRAW -> reveal()
+            Phase.OWL_DRAW -> {
+                screen.pen.setInkVisible(true)
+                reveal()
+            }
             Phase.REVEAL -> Unit
         }
     }
@@ -93,12 +96,14 @@ class BlindPortraitActivity : TogetherActivity() {
         screen.pen.requestRedraw(full = false, region = null)
     }
 
-    /** Both portraits side by side in one picture: Fox's on the left, Owl's on the right. */
+    /**
+     * Both portraits side by side in one picture: Fox's drawing of Owl on the left, Owl's drawing
+     * of Fox on the right. Each is scaled by half on both axes, so nothing is squeezed.
+     */
     private fun combined(): List<DrawnStroke> {
-        val w = screen.board.width.toFloat()
-        val half = w / 2f
+        val half = screen.board.width / 2f
         fun place(strokes: List<Stroke>, offset: Float): List<DrawnStroke> = strokes.map { stroke ->
-            DrawnStroke(InkStyle.SOLID, Stroke(stroke.points.map { p -> InkPoint(offset + p.x * 0.5f, p.y, p.pressure) }))
+            DrawnStroke(InkStyle.SOLID, Stroke(stroke.points.map { p -> InkPoint(offset + p.x * 0.5f, p.y * 0.5f, p.pressure) }))
         }
         val out = ArrayList<DrawnStroke>()
         out += place(foxStrokes, 0f)
@@ -115,12 +120,13 @@ class BlindPortraitActivity : TogetherActivity() {
             title = getString(R.string.portrait_reveal_title),
             createdAt = System.currentTimeMillis(),
             width = board.width.toFloat(),
-            height = board.height.toFloat(),
+            height = board.height / 2f,
             layers = combined(),
         )
         saver.post { store.addPicture(picture) }
-        val caption = getString(R.string.portrait_reveal_fox) + " · " + getString(R.string.portrait_reveal_owl)
-        screen.showReveal(RevealView(this, getString(R.string.portrait_reveal_title), picture, caption) { restart() })
+        // Left: Owl drawn by Fox. Right: Fox drawn by Owl.
+        val captions = Pair(getString(R.string.portrait_reveal_owl), getString(R.string.portrait_reveal_fox))
+        screen.showReveal(RevealView(this, picture, "", captions) { restart() })
     }
 
     private fun restart() {

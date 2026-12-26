@@ -98,6 +98,7 @@ class TogetherPlayTest {
             stroke(board, w * 0.2f, h * 0.2f, w * 0.6f, h * 0.5f)
             frame(activity)
             assertEquals("nothing of Fox's drawing shows on the board", 0, board.strokeCount)
+            assertEquals("nor any live ink: the board region is blank", 0, darkPixelsIn(activity, board))
             button(activity, "Done")!!.performClick()
             assertNotNull("Owl gets the handover", button(activity, "I'm ready"))
             button(activity, "I'm ready")!!.performClick()
@@ -122,21 +123,34 @@ class TogetherPlayTest {
     }
 
     @Test
-    fun oneLineEachTakesTwelveLinesThenNamesAndSaves() {
+    fun oneLineEachDrawsTwelveLinesInTurnWithoutHandoversAndUndo() {
         val controller = open(OneLineEachActivity::class.java)
         try {
             val activity = controller.get()
             val board = findBoard(activity.window.decorView)!!
             val w = board.width.toFloat()
             val h = board.height.toFloat()
-            for (i in 0 until OneLineEachActivity.TOTAL_LINES) {
-                val ready = button(activity, "I'm ready")
-                assertNotNull("turn ${i + 1} starts with a handover", ready)
-                ready!!.performClick()
-                frame(activity)
-                assertEquals("${i + 1} lines so far", i, board.strokeCount)
-                val x = w * (0.15f + i * 0.05f)
-                stroke(board, x, h * 0.3f, x + w * 0.04f, h * 0.42f)
+            assertTrue("nothing is secret: no handover page at the start", button(activity, "I'm ready") == null)
+            assertEquals("Line 1 of 12", statusText(activity))
+            stroke(board, w * 0.15f, h * 0.3f, w * 0.2f, h * 0.42f)
+            frame(activity)
+            assertEquals(1, board.strokeCount)
+            assertEquals("Line 2 of 12", statusText(activity))
+            assertEquals("the active card is Owl now", 1, cardViews(activity).first { it.active }.player)
+            stroke(board, w * 0.25f, h * 0.3f, w * 0.3f, h * 0.42f)
+            frame(activity)
+            assertEquals(2, board.strokeCount)
+            // Undo takes back the last line and gives the turn back to Owl.
+            button(activity, "Undo")!!.performClick()
+            frame(activity)
+            assertEquals(1, board.strokeCount)
+            assertEquals("Line 2 of 12", statusText(activity))
+            assertEquals(1, cardViews(activity).first { it.active }.player)
+            // Finish the twelve lines; no handover pages in between.
+            for (i in board.strokeCount until OneLineEachActivity.TOTAL_LINES) {
+                assertTrue("no handover between lines", button(activity, "Done") == null)
+                val x = w * (0.15f + (i % 6) * 0.06f)
+                stroke(board, x, h * 0.32f, x + w * 0.04f, h * 0.44f)
                 frame(activity)
             }
             assertEquals("twelve lines are kept", 12, board.strokeCount)
@@ -186,6 +200,32 @@ class TogetherPlayTest {
         if (view is InkBoardView) return view
         if (view is ViewGroup) for (i in 0 until view.childCount) findBoard(view.getChildAt(i))?.let { return it }
         return null
+    }
+
+    private fun cardViews(activity: Activity): List<PlayerCardView> {
+        val out = ArrayList<PlayerCardView>()
+        fun walk(v: View) {
+            if (v is PlayerCardView) out.add(v)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.window.decorView)
+        return out
+    }
+
+    /** Dark pixels inside the board's rectangle of the drawn frame (the underlay of a blank page is 0). */
+    private fun darkPixelsIn(activity: Activity, board: InkBoardView): Int {
+        val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
+        activity.window.decorView.draw(Canvas(bitmap))
+        val loc = IntArray(2)
+        board.getLocationInWindow(loc)
+        var dark = 0
+        for (y in loc[1] until minOf(loc[1] + board.height, pageHeight)) {
+            for (x in loc[0] until minOf(loc[0] + board.width, pageWidth)) {
+                if (bitmap.getPixel(x, y) and 0xFFFFFF != 0xFFFFFF) dark++
+            }
+        }
+        bitmap.recycle()
+        return dark
     }
 
     private fun findReveal(view: View): RevealView? {

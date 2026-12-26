@@ -4,6 +4,8 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.RectF
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesState
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.Edge
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer
@@ -46,17 +48,19 @@ object TicTacToePainter : BoardPainter<TicTacToeState, Cell> {
         }
     }
 
-    /** Example move: a dotted X in the centre cell, gone with the first real stroke. */
-    override fun example(canvas: Canvas, paints: BoardPaints) {
-        val size = canvas.width.toFloat()
-        val c = size / 3f
-        val pad = c * 0.22f
-        val x0 = c + pad
-        val x1 = 2 * c - pad
-        val y0 = c + pad
-        val y1 = 2 * c - pad
-        canvas.drawLine(x0, y0, x1, y1, paints.example)
-        canvas.drawLine(x1, y0, x0, y1, paints.example)
+    /** Example move: an X in the centre cell of the state's own grid. */
+    override fun exampleStrokes(state: TicTacToeState): List<Stroke> {
+        val a = state.area
+        val cw = a.width / 3f
+        val ch = a.height / 3f
+        val left = a.left + cw
+        val top = a.top + ch
+        val p = 0.22f
+        fun pt(x: Float, y: Float) = InkPoint(left + cw * x, top + ch * y, 1f)
+        return listOf(
+            Stroke(listOf(pt(p, p), pt(1 - p, 1 - p))),
+            Stroke(listOf(pt(1 - p, p), pt(p, 1 - p))),
+        )
     }
 
     /** A move lands in one cell: the whole cell is the changed area. */
@@ -102,15 +106,12 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
         }
     }
 
-    /** Example move: a dotted line between the first two dots of the top row. */
-    override fun example(canvas: Canvas, paints: BoardPaints) {
-        // Dots of a 6 x 6 board sit on a square grid inset inside the view; the first row is at
-        // the top-left of that square. Drawn without state: the view's own geometry.
-        val side = minOf(canvas.width, canvas.height).toFloat()
-        val step = side / 5f
-        val x0 = (canvas.width - side) / 2f + step * 0.15f
-        val y0 = (canvas.height - side) / 2f + step * 0.15f
-        canvas.drawLine(x0, y0, x0 + step * 0.7f, y0, paints.example)
+    /** Example move: a line along the first horizontal edge, dot to dot. */
+    override fun exampleStrokes(state: DotsAndBoxesState): List<Stroke> {
+        if (state.size < 2) return emptyList()
+        val from = state.dot(0, 0)
+        val to = state.dot(0, 1)
+        return listOf(Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
     }
 
     /** Only boxes this move closed changed besides the line itself. */
@@ -166,12 +167,12 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         }
     }
 
-    /** Example move: a dotted line from the ball towards one legal neighbour. */
-    override fun example(canvas: Canvas, paints: BoardPaints) {
-        val side = minOf(canvas.width / 8f, canvas.height / 10f)
-        val cx = canvas.width / 2f
-        val cy = canvas.height / 2f
-        canvas.drawLine(cx, cy, cx + side * 0.7f, cy - side * 0.7f, paints.example)
+    /** Example move: a line from the ball to its first legal neighbour. */
+    override fun exampleStrokes(state: PaperSoccerState): List<Stroke> {
+        val move = PaperSoccer.legalMoves(state).firstOrNull() ?: return emptyList()
+        val from = state.point(move.from)
+        val to = state.point(move.to)
+        return listOf(Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
     }
 
     /** The old and the new ball neighbourhood: ring plus ticks reach about 0.8 of a diagonal. */
@@ -228,17 +229,15 @@ object UltimatePainter : BoardPainter<UltimateState, UltimateMove> {
         }
     }
 
-    /** Example move: a dotted X in the centre cell of the centre board. */
-    override fun example(canvas: Canvas, paints: BoardPaints) {
-        val w = canvas.width.toFloat()
-        val h = canvas.height.toFloat()
-        val cw = w / 9f
-        val ch = h / 9f
-        val left = 4 * cw
-        val top = 4 * ch
-        val p = cw * 0.22f
-        canvas.drawLine(left + p, top + p, left + cw - p, top + ch - p, paints.example)
-        canvas.drawLine(left + cw - p, top + p, left + p, top + ch - p, paints.example)
+    /** Example move: an X in the centre cell of the centre board. */
+    override fun exampleStrokes(state: UltimateState): List<Stroke> {
+        val c = state.cellArea(4, 4)
+        val p = 0.22f
+        fun pt(x: Float, y: Float) = InkPoint(c.left + c.width * x, c.top + c.height * y, 1f)
+        return listOf(
+            Stroke(listOf(pt(p, p), pt(1 - p, 1 - p))),
+            Stroke(listOf(pt(1 - p, p), pt(p, 1 - p))),
+        )
     }
 
     override fun changedArea(state: UltimateState, move: UltimateMove, before: UltimateState): Rect? {
@@ -285,15 +284,11 @@ object SimPainter : BoardPainter<SimState, SimEdge> {
         for (p in points) canvas.drawCircle(p.x, p.y, paints.dotRadius * 1.6f, paints.fill)
     }
 
-    /** Example move: a dotted line between the top dot and the next one clockwise. */
-    override fun example(canvas: Canvas, paints: BoardPaints) {
-        val cx = canvas.width / 2f
-        val cy = canvas.height / 2f
-        val r = minOf(canvas.width, canvas.height) * 0.38f
-        val a0 = Math.toRadians(-90.0)
-        val a1 = Math.toRadians(-30.0)
-        canvas.drawLine(cx + r * kotlin.math.cos(a0).toFloat(), cy + r * kotlin.math.sin(a0).toFloat(),
-            cx + r * kotlin.math.cos(a1).toFloat(), cy + r * kotlin.math.sin(a1).toFloat(), paints.example)
+    /** Example move: a line between the top dot and the next one clockwise. */
+    override fun exampleStrokes(state: SimState): List<Stroke> {
+        val a = state.dot(0)
+        val b = state.dot(1)
+        return listOf(Stroke(listOf(InkPoint(a.x, a.y, 1f), InkPoint(b.x, b.y, 1f))))
     }
 
     override fun changedArea(state: SimState, move: SimEdge, before: SimState): Rect? {

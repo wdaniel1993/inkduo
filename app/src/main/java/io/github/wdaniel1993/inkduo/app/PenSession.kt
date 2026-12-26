@@ -143,6 +143,11 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         }
     }
 
+    /** Show or hide the live raw ink (Blind Portrait draws blind: input on, ink hidden). */
+    fun setInkVisible(visible: Boolean) {
+        surface?.setInkVisible(visible)
+    }
+
     /** Refresh one small view now (whole, fast); used for the test-build timing label. */
     fun refreshView(view: View) {
         if (!onOnyx) return

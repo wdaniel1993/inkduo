@@ -19,6 +19,15 @@ class PictureView(context: Context) : View(context) {
     }
 }
 
+/** A page-wide sun wash, used behind reveal titles. */
+class WashBackdrop(context: Context) : View(context) {
+    private val art = Design.Art(context)
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(Color.WHITE)
+        art.wash(canvas, art.sun(0), android.graphics.RectF(width * 0.04f, height * 0.05f, width * 0.96f, height * 0.95f))
+    }
+}
+
 /** A full-bleed white page with a sun wash behind a big centred title (reveal and win screens). */
 class RevealTitleView(context: Context) : View(context) {
 

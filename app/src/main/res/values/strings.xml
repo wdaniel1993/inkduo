@@ -72,6 +72,10 @@
     <string name="how_portrait_owl">Draw Owl</string>
     <string name="how_portrait_fox">Draw Fox</string>
     <string name="how_oneline">Add one line</string>
+    <string name="how_squiggle">Draw one squiggle</string>
+    <string name="how_squiggle_add">Add to the squiggle</string>
+    <string name="how_monster">Draw the %1$s</string>
+    <string name="oneline_progress">Line %1$d of %2$d</string>
 
     <string name="effect_box">Box! Go again</string>
     <string name="effect_two_boxes">Two boxes! Go again</string>

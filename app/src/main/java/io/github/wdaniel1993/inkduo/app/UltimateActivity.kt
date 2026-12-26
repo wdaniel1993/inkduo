@@ -30,6 +30,16 @@ class UltimateActivity : BoardGameActivity<UltimateState, UltimateMove>() {
 
     override fun turn(state: UltimateState): Int = state.turn
 
+    /** The second stroke of an X or O is the owner's ink (guidance: any mark still counts). */
+    override fun inkOwner(state: UltimateState, move: UltimateMove): Int =
+        state.cells[move.board * 9 + move.cell] ?: state.turn
+
+    /** Let the last mark land for a second before the result is shown. */
+    override val resultDelayMs: Long = 1000L
+
+    /** Keep the pen on while an X is being drawn: redraw once the pen has rested a moment. */
+    override val redrawDelayMs: Long = 400L
+
     /** Fox is X, Owl is O, whoever starts. */
     override fun badge(state: UltimateState, player: Int): String = if (player == 0) "X" else "O"
 

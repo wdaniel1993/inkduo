@@ -41,6 +41,7 @@ class SquiggleActivity : Activity() {
     private lateinit var done: Button
     private lateinit var redraw: Button
     private lateinit var handover: HandoverView
+    private val cards = ArrayList<PlayerCardView>()
     private lateinit var finished: LinearLayout
     private lateinit var pairView: PicturePairView
     private lateinit var store: Store
@@ -60,7 +61,7 @@ class SquiggleActivity : Activity() {
         insetScreen(root)
         RuleCard.maybeShow(this, SquiggleCodec.gameId)
         pen = PenSession(this, board)
-        pen.chrome = listOfNotNull(status, timing)
+        pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
         pen.onRedrawn = { flushPendingSave() }
         pen.onTiming = { ms -> showTiming(ms) }
@@ -106,7 +107,12 @@ class SquiggleActivity : Activity() {
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
-        status = Design.text(this, 13f, 500).apply { gravity = Gravity.CENTER }
+        for (i in 0..1) cards.add(PlayerCardView(this))
+        column.addView(
+            rowOf(this, cards[0], cards[1]),
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@SquiggleActivity, 132)).apply { topMargin = Design.dp(this@SquiggleActivity, Design.GAP_DP) },
+        )
+        status = Design.text(this, 23f, 500).apply { gravity = Gravity.CENTER }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -161,6 +167,19 @@ class SquiggleActivity : Activity() {
         }
     }
 
+    /** The duel turn cards: the active player's card is black and says what to do. */
+    private fun turn(player: Int, instruction: String) {
+        for (p in 0..1) {
+            val active = p == player
+            cards[p].bind(
+                player = p,
+                active = active,
+                turnLine = if (active) getString(R.string.your_turn, instruction) else "",
+                badgeText = null,
+            )
+        }
+    }
+
     private fun showPhase() {
         val s = state ?: return
         strokesSinceFull = 0
@@ -168,7 +187,8 @@ class SquiggleActivity : Activity() {
         finished.visibility = View.GONE
         when (s.phase) {
             SquigglePhase.SQUIGGLE -> {
-                status.text = getString(R.string.squiggle_status_squiggle, Ui.playerName(this, s.squigglePlayer))
+                status.text = ""
+                turn(s.squigglePlayer, getString(R.string.how_squiggle))
                 board.liveStyle = InkStyle.HEAVY
                 done.visibility = View.GONE
                 redraw.visibility = View.GONE
@@ -187,7 +207,8 @@ class SquiggleActivity : Activity() {
                 pen.setPaused(true)
             }
             SquigglePhase.ADD -> {
-                status.text = getString(R.string.squiggle_status_add, Ui.playerName(this, s.partner))
+                status.text = ""
+                turn(s.partner, getString(R.string.how_squiggle_add))
                 board.liveStyle = InkStyle.SOLID
                 done.visibility = View.VISIBLE
                 redraw.visibility = View.VISIBLE
