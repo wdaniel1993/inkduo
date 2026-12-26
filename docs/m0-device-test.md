@@ -87,10 +87,11 @@ and handover in **Folded Monster**, the board edges in **Paper Soccer**, the gal
     only the changed area (the mark or line, a box, the ball, the status line) and no full-screen
     flash or blink. A clean full refresh happens at game start, when a game ends, and roughly every
     15 moves; after a game ends there must be no grey ghosts of old ink or boxes.
-21. **Pen timing on screen (test build).** A small line under the buttons shows the last pen lift
-    to pen ready time: `pen lift → ready: N ms`. Draw ten moves and read it after each: every
-    value should be under 300 ms; note the typical and worst number. (With adb attached the same
-    value is logged at tag `inkduo`, with the refresh mode: `partial` or `GC`.)
+21. **Pen timing on screen (test build).** A small line under the buttons shows how long the pen
+    was off for the last frame: `pen lift → ready: N ms` (the resting wait before a redraw is not
+    counted). Draw ten moves and read it after each: every value should be under 300 ms; note the
+    typical and worst number. (With adb attached the same value is logged at tag `inkduo`, with the
+    refresh mode: `partial` or `GC`.)
 22. **Still controls.** Buttons show no ripple and no shadow, and opening a game or a rule card
     happens without a visible transition or flash.
 

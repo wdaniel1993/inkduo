@@ -80,12 +80,14 @@ class OnyxInkSurface(
         override fun onBeginRawDrawing(pressed: Boolean, point: TouchPoint?) {
             points = ArrayList()
             add(point)
+            listener?.onPenDown()
         }
 
         override fun onRawDrawingTouchPointMoveReceived(point: TouchPoint?) = add(point)
 
         override fun onEndRawDrawing(pressed: Boolean, point: TouchPoint?) {
             add(point)
+            listener?.onPenUp()
             if (points.isNotEmpty()) listener?.onStroke(Stroke(points))
             points = ArrayList()
         }

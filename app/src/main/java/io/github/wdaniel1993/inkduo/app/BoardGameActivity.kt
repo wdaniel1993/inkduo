@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -17,10 +18,16 @@ import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.data.UndoSnapshot
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.FlowEffect
+import io.github.wdaniel1993.inkduo.core.game.FlowEvent
+import io.github.wdaniel1993.inkduo.core.game.FlowTimer
 import io.github.wdaniel1993.inkduo.core.game.Game
+import io.github.wdaniel1993.inkduo.core.game.GridFlow
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.game.StrokeOutcome
 import io.github.wdaniel1993.inkduo.core.game.UndoHistory
 import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -28,17 +35,9 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
 /**
  * One screen for the grid games. Lifting the pen plays the stroke (design rule 5: lift to play,
  * undo if wrong): there is no Done button, one Undo button takes back the last move and New game
- * appears only when the game is over. A refused stroke is removed and the reason shows in the
- * status line, without a dialog. The rules live in a `Game`; this class only moves ink, refresh
- * and state around.
- *
- * Refresh budget: a clean GC refresh only on game start, game end and every [fullEveryMoves]
- * moves; every other move is a fast partial refresh of the changed area (the stroke plus what
- * the painter says the move changed: a claimed box, the moved ball). A game may ask for a short
- * pause before that redraw ([redrawDelayMs]) and for the result to wait ([resultDelayMs]) — the
- * pen then stays on and the wait starts again with each new stroke. The session (with its undo
- * history) is saved after the frame is on screen, off the UI thread, in order, and flushed in
- * onStop.
+ * appears only when the game is over. The rules live in a `Game`; the pen and redraw timing live
+ * in the pure [GridFlow] state machine. This class only forwards events to the flow and carries
+ * out the effects it returns — it keeps no timing state of its own.
  */
 abstract class BoardGameActivity<S, M> : Activity() {
 
@@ -75,10 +74,10 @@ abstract class BoardGameActivity<S, M> : Activity() {
     /** Wait before a final result is shown; the pen stays on meanwhile. */
     protected open val resultDelayMs: Long get() = 0L
 
-    /** Wait after the last accepted stroke before the screen is redrawn (0 = redraw at once). */
+    /** Wait after a lift before the screen is redrawn (0 = redraw at once). */
     protected open val redrawDelayMs: Long get() = 0L
 
-    /** A move still gets a full GC refresh every this many moves, to keep ghosting down. */
+    /** A move still gets a full refresh every this many moves, to keep ghosting down. */
     protected open val fullEveryMoves: Int get() = 15
 
     protected lateinit var board: InkBoardView
@@ -94,25 +93,22 @@ abstract class BoardGameActivity<S, M> : Activity() {
     private lateinit var saver: SessionSaver
     private val paints by lazy { BoardPaints(resources.displayMetrics.density) }
     private var history: UndoHistory<S>? = null
-    private var resultVisible = true
-    private var movesSinceFull = 0
-    private var saveOnFrame = false
-    private var pendingFull = false
-    private var pendingAll = false
-    private var pendingRegion: Rect? = null
+    private lateinit var flow: GridFlow
 
-    private val showResultLater = Runnable { showResult() }
-    private val redrawLater = Runnable { flushRedraw() }
+    private val redrawDue = Runnable { send(FlowEvent.RedrawDue(now())) }
+    private val resultDue = Runnable { send(FlowEvent.ResultDue(now())) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
         saver = SessionSaver(store)
         setContentView(buildUi())
+        flow = GridFlow(redrawDelayMs, resultDelayMs, fullEveryMoves) { stroke -> applyStroke(stroke) }
         pen = PenSession(this, board)
         pen.chrome = listOfNotNull(status, timing)
-        pen.onStroke = { stroke -> onStroke(stroke) }
-        pen.onRedrawn = { onFrameShown() }
+        pen.onPenDown = { send(FlowEvent.PenDown(now())) }
+        pen.onPenLift = { stroke -> send(FlowEvent.PenUp(now(), stroke)) }
+        pen.onRedrawn = { send(FlowEvent.FrameShown(now())) }
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         board.underlay = { canvas -> history?.let { painter.draw(canvas, it.state, paints) } }
@@ -125,20 +121,19 @@ abstract class BoardGameActivity<S, M> : Activity() {
     override fun onStart() {
         super.onStart()
         pen.onStart()
+        if (history != null) startEvent()
     }
 
     override fun onStop() {
-        // A move accepted but not yet on screen still has to be stored: the frame is cancelled below.
-        onFrameShown()
-        clearPendingRedraw()
+        send(FlowEvent.Stop(now()))
         pen.onStop()
         saver.flush()
         super.onStop()
     }
 
     override fun onDestroy() {
-        board.removeCallbacks(showResultLater)
-        board.removeCallbacks(redrawLater)
+        board.removeCallbacks(redrawDue)
+        board.removeCallbacks(resultDue)
         pen.onDestroy()
         saver.close()
         super.onDestroy()
@@ -177,167 +172,115 @@ abstract class BoardGameActivity<S, M> : Activity() {
         } else {
             history = UndoHistory(newState(area()), 0)
         }
-        resultVisible = true
-        movesSinceFull = 0
-        // Game start: a clean full refresh.
-        updateScreen(full = true)
+        startEvent()
     }
 
-    /** Redraw status, buttons and board now (immediate callers: start, undo, New game, toggles). */
-    protected fun updateScreen(full: Boolean = false, region: Rect? = null) {
-        clearPendingRedraw()
-        refreshUi()
-        pen.requestRedraw(full, region)
+    private fun startEvent() {
+        val s = state()
+        send(FlowEvent.Start(now(), s != null && resultText(s) != null))
     }
 
-    /** Texts, buttons, pen pause — everything except the redraw itself. */
-    private fun refreshUi() {
+    // ---------- events in ----------
+
+    private fun send(event: FlowEvent) {
+        for (effect in flow.on(event)) apply(effect)
+    }
+
+    private fun undo() {
+        val h = history ?: return
+        h.undo() ?: return
+        board.truncate(h.ink)
+        send(FlowEvent.Undo(now()))
+    }
+
+    private fun confirmNewGame() {
+        val h = history ?: return
+        val finished = h.state
+        send(FlowEvent.DialogOpened(now()))
+        AlertDialog.Builder(this)
+            .setMessage(R.string.new_game_confirm)
+            .setCancelable(true)
+            .setOnCancelListener { dialogClosed(restarted = false, previous = null) }
+            .setPositiveButton(R.string.button_new_game) { _, _ -> dialogClosed(restarted = true, previous = finished) }
+            .setNegativeButton(R.string.button_cancel) { _, _ -> dialogClosed(restarted = false, previous = null) }
+            .show()
+    }
+
+    private fun dialogClosed(restarted: Boolean, previous: S?) {
+        if (restarted && previous != null) {
+            board.clearStrokes()
+            history = UndoHistory(rematch(previous), 0)
+        }
+        send(FlowEvent.DialogClosed(now(), restarted))
+    }
+
+    // ---------- effects out ----------
+
+    private fun apply(effect: FlowEffect) {
+        when (effect) {
+            is FlowEffect.SetPen -> pen.setPaused(!effect.on)
+            is FlowEffect.Redraw -> {
+                syncUi()
+                pen.requestRedraw(effect.full, effect.region?.toRect())
+            }
+            is FlowEffect.StartTimer -> board.postDelayed(runnableFor(effect.timer), effect.afterMs)
+            is FlowEffect.CancelTimer -> board.removeCallbacks(runnableFor(effect.timer))
+            FlowEffect.Save -> saveNow()
+            is FlowEffect.ShowResult -> syncUi()
+            is FlowEffect.ShowReason -> {
+                syncUi()
+                status.text = effect.message
+            }
+        }
+    }
+
+    private fun runnableFor(timer: FlowTimer): Runnable = if (timer == FlowTimer.REDRAW) redrawDue else resultDue
+
+    /** Texts, buttons and live ink; the pen pause and the redraws are the flow's effects. */
+    private fun syncUi() {
         val h = history ?: return
         val s = h.state
         val final = resultText(s)
         val over = final != null
-        if (!over || resultVisible) status.text = final ?: defaultStatus(s)
-        newGameButton.visibility = if (over && resultVisible) View.VISIBLE else View.GONE
+        if (!over || flow.resultVisible) status.text = final ?: defaultStatus(s)
+        newGameButton.visibility = if (over && flow.resultVisible) View.VISIBLE else View.GONE
         undoButton.isEnabled = h.canUndo
         board.liveStyle = styleFor(turn(s))
-        // A finished game keeps the pen until its result is shown: Tic Tac Toe may still add ink
-        // to the mark claimed last while the result waits.
-        pen.setPaused(over && resultVisible)
     }
 
-    /** The pen lifted: the stroke is the move. Accepted ink stays; refused ink is gone with its reason. */
-    private fun onStroke(stroke: Stroke) {
-        val h = history ?: return
+    /** Played by the flow for every lift that drew ink: rules, ink, undo history, changed area. */
+    private fun applyStroke(stroke: Stroke): StrokeOutcome {
+        val h = history ?: return StrokeOutcome.Ignored
         val s = h.state
-        if (resultText(s) != null && resultVisible) return
+        if (resultText(s) != null && flow.resultVisible) return StrokeOutcome.Ignored
         val pad = STROKE_PAD_DP * resources.displayMetrics.density
-        val strokeRect = stroke.bounds(pad)
-        when (val result = game.readMove(s, listOf(stroke))) {
-            is MoveResult.Accepted -> onAccepted(h, s, result.move, stroke, strokeRect)
-            is MoveResult.Rejected -> {
-                // No dialog: the ink never entered the board, so the redraw removes it.
-                status.text = result.message
-                pen.requestRedraw(full = false, region = strokeRect)
+        val strokeArea = stroke.bounds(pad)?.toArea()
+        return when (val result = game.readMove(s, listOf(stroke))) {
+            is MoveResult.Accepted -> {
+                val inkBefore = board.strokeCount
+                board.add(DrawnStroke(styleFor(inkOwner(s, result.move)), stroke))
+                val next = game.play(s, result.move)
+                val moved = h.commit(next, inkBefore, board.strokeCount)
+                val extra = painter.changedArea(next, result.move, s)?.toArea()
+                val changed = when {
+                    strokeArea == null -> extra
+                    extra == null -> strokeArea
+                    else -> strokeArea.union(extra)
+                }
+                StrokeOutcome.Accepted(moved, resultText(next) != null, changed)
             }
+            is MoveResult.Rejected -> StrokeOutcome.Refused(result.message, strokeArea)
         }
     }
 
-    private fun onAccepted(h: UndoHistory<S>, s: S, move: M, stroke: Stroke, strokeRect: Rect?) {
-        val inkBefore = board.strokeCount
-        board.add(DrawnStroke(styleFor(inkOwner(s, move)), stroke))
-        val next = game.play(s, move)
-        val moved = h.commit(next, inkBefore, board.strokeCount)
-        if (moved) movesSinceFull++
-        val nowOver = resultText(next) != null
-        if (nowOver) {
-            if (resultDelayMs > 0) {
-                // The pen stays on: more ink on the mark claimed last restarts the wait.
-                resultVisible = false
-                board.removeCallbacks(showResultLater)
-                board.postDelayed(showResultLater, resultDelayMs)
-            } else {
-                resultVisible = true
-            }
-        }
-        val full = (nowOver && resultVisible) || movesSinceFull >= fullEveryMoves
-        if (full) movesSinceFull = 0
-        val changed = (strokeRect ?: boardRect()).unionWith(painter.changedArea(next, move, s))
-        saveOnFrame = true
-        refreshUi()
-        scheduleRedraw(full, if (full) null else changed, redrawDelayMs)
-    }
-
-    /** The result is shown: one clean full refresh for the game end. */
-    private fun showResult() {
-        resultVisible = true
-        clearPendingRedraw()
-        refreshUi()
-        pen.requestRedraw(full = true)
-    }
-
-    /** Collect the redraw of a move; a game with [redrawDelayMs] waits for the pen to rest. */
-    private fun scheduleRedraw(full: Boolean, region: Rect?, delayMs: Long) {
-        pendingFull = pendingFull || full
-        if (region == null) {
-            pendingAll = true
-        } else if (!pendingAll) {
-            pendingRegion = pendingRegion?.let { Rect(it).apply { union(region) } } ?: Rect(region)
-        }
-        if (delayMs <= 0) {
-            flushRedraw()
-            return
-        }
-        board.removeCallbacks(redrawLater)
-        board.postDelayed(redrawLater, delayMs)
-    }
-
-    private fun flushRedraw() {
-        val full = pendingFull
-        val region = if (pendingAll) null else pendingRegion
-        clearPendingRedraw()
-        pen.requestRedraw(full, region)
-    }
-
-    private fun clearPendingRedraw() {
-        board.removeCallbacks(redrawLater)
-        pendingFull = false
-        pendingAll = false
-        pendingRegion = null
-    }
-
-    /** One Undo button: takes back the last move (and the ink that belongs to it). */
-    private fun undo() {
-        val h = history ?: return
-        h.undo() ?: return
-        board.removeCallbacks(showResultLater)
-        resultVisible = true
-        board.truncate(h.ink)
-        saveOnFrame = true
-        updateScreen(full = false, region = null)
-    }
-
-    /** Ask before a finished result is cleared, so a stray tap cannot wipe it. */
-    private fun confirmNewGame() {
-        val h = history ?: return
-        val finished = h.state
-        pen.setPaused(true)
-        AlertDialog.Builder(this)
-            .setMessage(R.string.new_game_confirm)
-            .setCancelable(true)
-            .setOnCancelListener { dialogDismissed() }
-            .setPositiveButton(R.string.button_new_game) { _, _ -> startNew(finished) }
-            .setNegativeButton(R.string.button_cancel) { _, _ -> dialogDismissed() }
-            .show()
-    }
-
-    /** Cancel or Back keeps the finished result: the pen stays off, the board stays as it was. */
-    private fun dialogDismissed() {
-        refreshUi()
-        pen.requestRedraw(full = false)
-    }
-
-    private fun startNew(previous: S) {
-        board.removeCallbacks(showResultLater)
-        board.clearStrokes()
-        history = UndoHistory(rematch(previous), 0)
-        resultVisible = true
-        movesSinceFull = 0
-        saveOnFrame = true
-        // New game: a clean full refresh.
-        updateScreen(full = true)
-    }
-
-    /** After the frame is on screen: queue the session (and its undo steps) to be written off the UI thread. */
-    private fun onFrameShown() {
-        if (!saveOnFrame) return
-        saveOnFrame = false
+    private fun saveNow() {
         val h = history ?: return
         saver.save(
             Session(
                 sessionKey,
                 codec.encode(h.state),
                 board.strokes(),
-                h.snapshots.map { snapshot -> io.github.wdaniel1993.inkduo.core.data.UndoSnapshot(codec.encode(snapshot.state), snapshot.ink) },
+                h.snapshots.map { snapshot -> UndoSnapshot(codec.encode(snapshot.state), snapshot.ink) },
             ),
         )
     }
@@ -348,10 +291,18 @@ abstract class BoardGameActivity<S, M> : Activity() {
         pen.refreshView(label)
     }
 
+    private fun state(): S? = history?.state
+
+    private fun now(): Long = SystemClock.uptimeMillis()
+
+    /** Redraw status, buttons and board now (a toggle the game screen owns, e.g. ticks). */
+    protected fun updateScreen(full: Boolean = false, region: Rect? = null) {
+        syncUi()
+        pen.requestRedraw(full, region)
+    }
+
     /** The board view rectangle; a fresh game insets this, a restored one has to match it. */
     protected fun area(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
-
-    private fun boardRect(): Rect = Rect(0, 0, board.width, board.height)
 
     private companion object {
         /** Padding around a stroke's bounds so its own width is inside the refreshed region. */

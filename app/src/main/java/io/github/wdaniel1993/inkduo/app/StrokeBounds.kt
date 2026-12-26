@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.graphics.Rect
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -28,3 +29,9 @@ fun Stroke.bounds(pad: Float): Rect? {
 
 /** This rectangle unioned with [other]; a null [other] changes nothing. */
 fun Rect.unionWith(other: Rect?): Rect = if (other == null) this else Rect(this).apply { union(other) }
+
+/** The same rectangle as a layout-free [Area] (what the flow and its tests use). */
+fun Rect.toArea(): Area = Area(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+
+/** The view-pixel rect of an [Area]. */
+fun Area.toRect(): Rect = Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())

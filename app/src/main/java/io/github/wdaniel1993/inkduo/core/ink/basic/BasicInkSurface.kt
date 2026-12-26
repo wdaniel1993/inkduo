@@ -22,6 +22,7 @@ class BasicInkSurface(private val view: View) : InkSurface {
     private var listener: StrokeListener? = null
     private var enabled = false
     private val tracker = StrokeTracker()
+    private var downReported = false
 
     /** Points of the stroke in progress, for the view's live preview. */
     fun liveStroke(): List<InkPoint> = tracker.live
@@ -34,7 +35,10 @@ class BasicInkSurface(private val view: View) : InkSurface {
 
     override fun setInputEnabled(enabled: Boolean) {
         this.enabled = enabled
-        if (!enabled) tracker.cancel()
+        if (!enabled) {
+            if (downReported) reportUp() // a pause mid-stroke ends it: the caller loses nothing else
+            tracker.cancel()
+        }
     }
 
     override fun setInkVisible(visible: Boolean) = Unit // the app's own copy is the only thing drawn
@@ -55,6 +59,7 @@ class BasicInkSurface(private val view: View) : InkSurface {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 tracker.down(event.getPointerId(0), draws(event.getToolType(0)), event.getX(0), event.getY(0), event.getPressure(0))
+                if (tracker.active != null) reportDown()
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex
@@ -62,6 +67,7 @@ class BasicInkSurface(private val view: View) : InkSurface {
                     event.getPointerId(i), draws(event.getToolType(i)),
                     event.getX(i), event.getY(i), event.getPressure(i),
                 )
+                if (tracker.active != null) reportDown()
             }
             MotionEvent.ACTION_MOVE -> {
                 val id = tracker.active ?: return true // a finger-only gesture: consumed and ignored
@@ -86,16 +92,41 @@ class BasicInkSurface(private val view: View) : InkSurface {
                 val id = tracker.active
                 if (id != null) {
                     val index = event.findPointerIndex(id)
-                    if (index >= 0) emit(tracker.up(event.getX(index), event.getY(index), event.getPressure(index)))
-                    else tracker.cancel()
+                    if (index >= 0) {
+                        reportUp()
+                        emit(tracker.up(event.getX(index), event.getY(index), event.getPressure(index)))
+                    } else {
+                        reportUp()
+                        tracker.cancel()
+                    }
                 }
             }
-            MotionEvent.ACTION_POINTER_UP -> emit(tracker.pointerUp(event.getPointerId(event.actionIndex)))
-            MotionEvent.ACTION_CANCEL -> tracker.cancel()
+            MotionEvent.ACTION_POINTER_UP -> {
+                val id = tracker.active
+                val stroke = tracker.pointerUp(event.getPointerId(event.actionIndex))
+                if (id != null && tracker.active == null) reportUp()
+                emit(stroke)
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (downReported) reportUp()
+                tracker.cancel()
+            }
             else -> return false
         }
         view.invalidate()
         return true
+    }
+
+    private fun reportDown() {
+        if (downReported) return
+        downReported = true
+        listener?.onPenDown()
+    }
+
+    private fun reportUp() {
+        if (!downReported) return
+        downReported = false
+        listener?.onPenUp()
     }
 
     private fun emit(stroke: Stroke?) {

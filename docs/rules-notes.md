@@ -63,12 +63,18 @@ change them deliberately.
   A refused stroke is removed from the page and its reason shows in the status line — no dialog.
 - Squiggle and Folded Monster keep Done (and Redraw) because a turn there is several strokes.
 - Tic Tac Toe: the first valid stroke claims a cell; more strokes in that cell belong to the same
-  mark until the other player plays in a free cell (`TicTacToeState.open`). The pen stays on and
-  the redraw waits until the pen has rested 400 ms (`TicTacToeActivity.redrawDelayMs`), so an X
-  is drawn in one go. A win or draw shows after one second (`resultDelayMs`); meanwhile strokes in
-  the cell claimed last are still accepted (`TicTacToe.readMove`/`play` allow the open cell on a
-  finished board) and each restarts that second; then the pen pauses and one GC refresh shows the
-  result.
+  mark until the other player plays in a free cell (`TicTacToeState.open`). A win or draw shows
+  after one second (`resultDelayMs`); meanwhile strokes in the cell claimed last are still
+  accepted (`TicTacToe.readMove`/`play` allow the open cell on a finished board).
+- Pen and redraw timing is one pure state machine, `GridFlow` (core/game, no Android): events in
+  `Start`, `PenDown`, `PenUp(stroke)`, `RedrawDue`, `ResultDue`, `FrameShown`, `Undo`,
+  `DialogOpened`, `DialogClosed`, `Stop`; effects out `SetPen`, `Redraw(full, region)`,
+  `StartTimer`, `CancelTimer`, `Save`, `ShowResult`, `ShowReason`. The screen forwards events and
+  carries out effects; it keeps no timing state. One rule in every state: while the pen is down,
+  the pen is never switched off, nothing is redrawn and a result is never shown. Pen-down cancels
+  both timers; pen-up starts them again (also after a refused stroke). Tic Tac Toe's 400 ms
+  resting wait (`redrawDelayMs`) and 1 s result wait live in the flow, so a second stroke that
+  begins inside a wait never loses the pen. `GridFlowTest` runs event sequences on a fake clock.
 - Undo is `UndoHistory` (core/game): the state and committed ink count before every move, so a
   continuation stroke is undone with the move that claimed the cell, and a closed box or a bounce
   is undone whole.
@@ -86,8 +92,9 @@ change them deliberately.
   waiting for its frame is written in `onStop` before `flush()`. Grid-game sessions carry their
   undo steps so Undo works across a restart.
 - Test (debug) builds log `pen lift to ready: N ms (GC|partial)` at tag `inkduo` and show the last
-  value as a small line under the buttons (`Ui.debugLabel`, `PenSession.onTiming`); target under
-  300 ms.
+  value as a small line under the buttons (`Ui.debugLabel`, `PenSession.onTiming`). The number is
+  the time the pen was off (from the pause for the frame to pen ready) — a deliberate wait before
+  the redraw is left out. Target under 300 ms.
 - Still buttons (no ripple, no shadow, no screen or dialog transitions) in `Ui.button` and the
   `InkduoTheme` style.
 

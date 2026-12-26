@@ -24,10 +24,14 @@ import io.github.wdaniel1993.inkduo.core.ink.onyx.OnyxRefresh
  * 15 moves), every other frame a fast partial refresh of the board's changed [Rect] plus the
  * [chrome] views (the status line).
  *
+ * The pen is never switched off while it is down: a redraw or pause that is asked for between
+ * pen-down and pen-up waits until the pen is up again. Both surfaces report pen-down and pen-up
+ * (the game screens stop their wait timers while the pen is down).
+ *
  * Every state change follows the same rule: pause raw input, let the app draw its own copy, and
  * only then refresh — a refresh issued before the draw would publish the stale frame. In a
- * debuggable (test) build the time from pen lift to pen ready again is logged as
- * `pen lift to ready: N ms`.
+ * debuggable (test) build the time the pen was off (from the pause for the frame to being ready
+ * again, without any deliberate wait before it) is logged as `pen lift to ready: N ms`.
  */
 class PenSession(private val activity: Activity, private val board: InkBoardView) {
 
@@ -37,8 +41,17 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     /** Called after every presented frame (e.g. to update a redraw counter). */
     var onRedrawn: (() -> Unit)? = null
 
-    /** Called with the pen-off time of a stroke's frame (milliseconds), debug builds only. */
+    /** Called with the pen-off time of a frame (milliseconds), debug builds only. */
     var onTiming: ((Long) -> Unit)? = null
+
+    /** The pen touched the surface; a game screen holds its wait timers while the pen is down. */
+    var onPenDown: (() -> Unit)? = null
+
+    /**
+     * One event per lift: the finished [stroke], or null when the pen drew nothing. Set by the
+     * lift-to-play screens (the grid games); Squiggle and Folded Monster keep using [onStroke].
+     */
+    var onPenLift: ((io.github.wdaniel1993.inkduo.core.ink.Stroke?) -> Unit)? = null
 
     /** Small views outside the board refreshed whole (fast) with every partial redraw. */
     var chrome: List<View> = emptyList()
@@ -57,8 +70,19 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     private var openedWidth = 0
     private var openedHeight = 0
 
-    /** Uptime of the pen lift waiting for its frame, 0 when nothing is being measured. */
-    private var liftAt = 0L
+    /** True between the pen touching the surface and leaving it. */
+    private var penDown = false
+    private var liftOpen = false
+    private var liftResolved = false
+
+    /** A redraw asked for while the pen was down: it runs once the pen is up again. */
+    private var deferredPending = false
+    private var deferredFull = false
+    private var deferredAll = false
+    private var deferredRegion: Rect? = null
+
+    /** Uptime of the pen being switched off for the frame being prepared, 0 when not measuring. */
+    private var penOffAt = 0L
     private val logTiming = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     fun onCreate() {
@@ -77,7 +101,9 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
 
     fun onStop() {
         started = false
-        liftAt = 0L
+        penOffAt = 0L
+        penDown = false
+        clearDeferred()
         board.cancelPending()
         surface?.setInputEnabled(false)
     }
@@ -85,7 +111,8 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     fun onDestroy() {
         surface?.close()
         surface = null
-        liftAt = 0L
+        penOffAt = 0L
+        penDown = false
     }
 
     /** True when raw pen input comes from the BOOX SDK, false on the MotionEvent fallback. */
@@ -103,14 +130,15 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
 
     /**
      * Pause or resume pen input (a sheet or dialog covers the board, or a game is over). It only
-     * switches input; the caller asks for the redraw that shows what is under the sheet.
+     * switches input; the caller asks for the redraw that shows what is under the sheet. A pause
+     * that arrives while the pen is down takes effect when the pen lifts.
      */
     fun setPaused(on: Boolean) {
         if (paused == on) return
         paused = on
         if (on) {
-            surface?.setInputEnabled(false)
-        } else if (started) {
+            if (!penDown) surface?.setInputEnabled(false)
+        } else if (started && !penDown) {
             surface?.setInputEnabled(true)
         }
     }
@@ -126,16 +154,93 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     /**
      * Pause the pen and ask for a redraw; the refresh happens in [onFrameDrawn]. [full] asks for a
      * clean GC refresh; otherwise only [region] (board view pixels) is refreshed, or the whole
-     * board when [region] is null.
+     * board when [region] is null. While the pen is down the request waits for the pen to lift.
      */
     fun requestRedraw(full: Boolean, region: Rect? = null) {
+        if (penDown) {
+            defer(full, region)
+            return
+        }
+        var f = full
+        var all = region == null
+        var r = region
+        if (deferredPending) {
+            f = f || deferredFull
+            if (deferredAll) {
+                all = true
+            } else {
+                val d = deferredRegion
+                r = if (d == null) r else if (r == null) d else Rect(r).apply { union(d) }
+            }
+            clearDeferred()
+        }
+        issue(f, if (all) null else r)
+    }
+
+    private fun issue(full: Boolean, region: Rect?) {
         surface?.setInputEnabled(false)
+        if (penOffAt == 0L && !paused) penOffAt = SystemClock.uptimeMillis()
         board.requestRedraw(full, region)
+    }
+
+    private fun defer(full: Boolean, region: Rect?) {
+        deferredPending = true
+        deferredFull = deferredFull || full
+        if (region == null) {
+            deferredAll = true
+        } else if (!deferredAll) {
+            deferredRegion = deferredRegion?.let { Rect(it).apply { union(region) } } ?: Rect(region)
+        }
+    }
+
+    private fun clearDeferred() {
+        deferredPending = false
+        deferredFull = false
+        deferredAll = false
+        deferredRegion = null
+    }
+
+    private fun onPenDownEvent() {
+        penDown = true
+        liftOpen = false
+        liftResolved = false
+        onPenDown?.invoke()
+    }
+
+    private fun onPenUpEvent() {
+        penDown = false
+        liftOpen = true
+        liftResolved = false
+        if (paused) surface?.setInputEnabled(false)
+        // Posted: a stroke of this lift resolves the lift first; only an ink-less lift reaches here.
+        board.post {
+            resolveLift(null)
+            flushDeferred()
+        }
+    }
+
+    /** Delivers the lift once, with its stroke when it drew one; true when it was delivered. */
+    private fun resolveLift(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke?): Boolean {
+        if (!liftOpen || liftResolved) return false
+        liftResolved = true
+        liftOpen = false
+        val lift = onPenLift ?: return false
+        lift.invoke(stroke)
+        return true
+    }
+
+    private fun flushDeferred() {
+        if (penDown || !deferredPending) return
+        val f = deferredFull
+        val r = if (deferredAll) null else deferredRegion
+        clearDeferred()
+        issue(f, r)
     }
 
     private fun onFrameDrawn(full: Boolean, region: Rect?) {
         val s = surface ?: return
         if (!started) {
+            penOffAt = 0L
             s.setInputEnabled(false)
             return
         }
@@ -143,22 +248,20 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
             s.refresh(full = true, region = null)
         } else {
             s.refresh(full = false, region = region)
-            if (onOnyx) {
-                for (view in chrome) refreshView(view)
-            }
+            if (onOnyx) for (view in chrome) refreshView(view)
         }
         s.setInputEnabled(!paused)
-        logLiftToReady(full, region)
+        reportPenOff(full, region)
         onRedrawn?.invoke()
     }
 
-    /** In a debuggable build: the time the pen was off between the lift and being ready again. */
-    private fun logLiftToReady(full: Boolean, region: Rect?) {
-        val lift = liftAt
-        if (lift == 0L) return
-        liftAt = 0L
+    /** Debug/test builds: how long the pen was off for this frame (the deliberate wait excluded). */
+    private fun reportPenOff(full: Boolean, region: Rect?) {
+        val at = penOffAt
+        if (at == 0L) return
+        penOffAt = 0L
         if (paused) return
-        val ms = SystemClock.uptimeMillis() - lift
+        val ms = SystemClock.uptimeMillis() - at
         if (logTiming) {
             val mode = if (full) "GC" else if (region != null) "partial" else "partial all"
             Log.i(TAG, "pen lift to ready: $ms ms ($mode)")
@@ -173,9 +276,13 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         openedHeight = board.height
         surface?.close()
         val area = Rect(0, 0, board.width, board.height)
-        val listener = StrokeListener { stroke ->
-            if (liftAt == 0L) liftAt = SystemClock.uptimeMillis()
-            onStroke?.invoke(stroke)
+        val listener = object : StrokeListener {
+            override fun onPenDown() = onPenDownEvent()
+            override fun onPenUp() = onPenUpEvent()
+            override fun onStroke(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke) {
+                if (resolveLift(stroke)) return
+                onStroke?.invoke(stroke)
+            }
         }
         surface = if (onOnyx) {
             OnyxInkSurface(board, 4f * activity.resources.displayMetrics.density).also {

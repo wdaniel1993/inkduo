@@ -37,6 +37,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
+import java.time.Duration
 
 /**
  * Drives the real Tic Tac Toe screen on the JVM: strokes come in through the board view's touch
@@ -65,7 +66,7 @@ class GridPlayTest {
             val w = board.width.toFloat()
             val h = board.height.toFloat()
             // One leg of an X in cell (0, 0): well over 60% of the stroke is inside that cell.
-            stroke(board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f)
+            playStroke(activity, board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f)
             assertEquals("B to play — draw in a free cell and lift the pen", statusText(activity))
             assertTrue("Undo is offered after a move", button(activity, "Undo")!!.isEnabled)
 
@@ -134,7 +135,6 @@ class GridPlayTest {
             val h = board.height.toFloat()
             stroke(board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f)
             // No frame is drawn after the stroke: the screen goes away first.
-            assertEquals("B to play — draw in a free cell and lift the pen", statusText(activity))
             controller.pause().stop()
         } finally {
             runCatching { controller.destroy() }
@@ -177,7 +177,99 @@ class GridPlayTest {
         }
     }
 
+    @Test
+    fun aSecondStrokeAt300MsAnd700MsIsKeptForANormalMark() {
+        val controller = open(TicTacToeActivity::class.java)
+        try {
+            val activity = controller.get()
+            val board = findBoard(activity.window.decorView)!!
+            val w = board.width.toFloat()
+            val h = board.height.toFloat()
+            // Stroke 1 at t = 0: A claims cell (0, 0).
+            stroke(board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f)
+            // B's stroke begins 300 ms later and is still down at 700 ms; the 400 ms redraw falls inside it.
+            advance(300)
+            down(board, w * 0.40f, h * 0.05f)
+            advance(400)
+            move(board, w * 0.45f, h * 0.10f)
+            up(board, w * 0.58f, h * 0.25f)
+            advance(450)
+            settle(activity)
+            assertEquals("A to play — draw in a free cell and lift the pen", statusText(activity))
+            controller.pause().stop()
+        } finally {
+            runCatching { controller.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val state = TicTacToeCodec.decode(Store(app).loadSession("ticTacToe")!!.state)
+        assertEquals("A's mark is kept", 0, state.cells[0])
+        assertEquals("B's mark is kept", 1, state.cells[1])
+    }
+
+    @Test
+    fun aSecondStrokeAt300MsAnd700MsIsKeptForAWinningMark() {
+        seedPreWinGame()
+        val controller = open(TicTacToeActivity::class.java)
+        try {
+            val activity = controller.get()
+            val board = findBoard(activity.window.decorView)!!
+            val w = board.width.toFloat()
+            val h = board.height.toFloat()
+            // Stroke 1 at t = 0: A's first leg in cell (0, 2) wins the top row; the result waits 1 s.
+            stroke(board, w * 0.70f, h * 0.05f, w * 0.92f, h * 0.25f)
+            // Stroke 2 (the second leg of the same X) begins 300 ms later, still down at 700 ms.
+            advance(300)
+            down(board, w * 0.72f, h * 0.24f)
+            advance(400)
+            move(board, w * 0.80f, h * 0.16f)
+            up(board, w * 0.90f, h * 0.06f)
+            assertEquals("the pen is still on while the result waits", "A to play — draw in a free cell and lift the pen", statusText(activity))
+            assertNull("the result is not shown yet", button(activity, "New game"))
+            // 720 + 400: the partial redraw of both legs.
+            advance(400)
+            settle(activity)
+            // 1120 -> 1720: the result timer restarted with the second leg.
+            assertNull("still waiting for the restarted result", button(activity, "New game"))
+            advance(650)
+            assertEquals("A wins", statusText(activity))
+            assertNotNull("the result offers New game", button(activity, "New game"))
+            controller.pause().stop()
+        } finally {
+            runCatching { controller.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val session = Store(app).loadSession("ticTacToe")!!
+        assertEquals("both legs of the winning mark are kept", 2, session.ink.size)
+        val state = TicTacToeCodec.decode(session.state)
+        assertEquals("the win stands", 0, state.cells[2])
+    }
+
     // ---------- helpers ----------
+
+    private fun seedPreWinGame() {
+        val area = boardArea()
+        var s = TicTacToe.start(io.github.wdaniel1993.inkduo.core.game.GameOptions(area))
+        for ((row, col) in listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1)) s = TicTacToe.play(s, Cell(row, col))
+        Store(app).saveSession(Session("ticTacToe", TicTacToeCodec.encode(s)))
+    }
+
+    private fun down(board: InkBoardView, x: Float, y: Float) {
+        val e = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x, y, 0)
+        board.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
+    private fun move(board: InkBoardView, x: Float, y: Float) {
+        val e = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, x, y, 0)
+        board.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
+    private fun up(board: InkBoardView, x: Float, y: Float) {
+        val e = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, x, y, 0)
+        board.dispatchTouchEvent(e)
+        e.recycle()
+    }
 
     private fun seedWonGame() {
         val area = boardArea()
@@ -201,6 +293,18 @@ class GridPlayTest {
         shadowOf(Looper.getMainLooper()).idle()
         settle(controller.get())
         return controller
+    }
+
+    /** Let the fake clock run: timers that fall due fire and their effects happen. */
+    private fun advance(ms: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    }
+
+    /** A whole lift-to-play move: pen down, move, up, then the resting wait and its redraw. */
+    private fun playStroke(activity: Activity, board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
+        stroke(board, x0, y0, x1, y1)
+        advance(450)
+        settle(activity)
     }
 
     /** Lay the page out, draw a frame and let any pending delivery run. */
