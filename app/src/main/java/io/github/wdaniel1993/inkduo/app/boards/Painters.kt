@@ -13,6 +13,8 @@ import io.github.wdaniel1993.inkduo.core.game.Outcome
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
+import io.github.wdaniel1993.inkduo.games.sim.SimEdge
+import io.github.wdaniel1993.inkduo.games.sim.SimState
 import io.github.wdaniel1993.inkduo.games.ultimate.UltimateMove
 import io.github.wdaniel1993.inkduo.games.ultimate.UltimateState
 
@@ -250,5 +252,57 @@ object UltimatePainter : BoardPainter<UltimateState, UltimateMove> {
         if (before.next != UltimateState.FREE) add(state.boardArea(before.next))
         if (state.next != UltimateState.FREE) add(state.boardArea(state.next))
         return changed
+    }
+}
+
+/** Sim: the six dots on their circle; the losing triangle gets the loser's wash and pattern. */
+object SimPainter : BoardPainter<SimState, SimEdge> {
+    override fun draw(canvas: Canvas, state: SimState, paints: BoardPaints) {
+        val points = (0 until 6).map { state.dot(it) }
+        canvas.drawCircle(
+            (state.area.left + state.area.right) / 2f, (state.area.top + state.area.bottom) / 2f,
+            state.area.minSide * 0.38f, paints.faint,
+        )
+        val triangle = state.triangle
+        val loser = state.loser
+        if (triangle != null && loser != null) {
+            val path = android.graphics.Path().apply {
+                moveTo(points[triangle[0]].x, points[triangle[0]].y)
+                lineTo(points[triangle[1]].x, points[triangle[1]].y)
+                lineTo(points[triangle[2]].x, points[triangle[2]].y)
+                close()
+            }
+            val bounds = android.graphics.RectF()
+            path.computeBounds(bounds, true)
+            paints.art?.let { art -> paints.wash(canvas, art.playerWash(loser, 0), Area(bounds.left, bounds.top, bounds.right, bounds.bottom)) }
+            canvas.save()
+            canvas.clipPath(path)
+            if (loser == 0) paints.hatch(canvas, bounds) else paints.stipple(canvas, bounds)
+            canvas.restore()
+            val thick = android.graphics.Paint(paints.heavy).apply { strokeWidth = 7f * paints.density }
+            canvas.drawPath(path, thick)
+        }
+        for (p in points) canvas.drawCircle(p.x, p.y, paints.dotRadius * 1.6f, paints.fill)
+    }
+
+    /** Example move: a dotted line between the top dot and the next one clockwise. */
+    override fun example(canvas: Canvas, paints: BoardPaints) {
+        val cx = canvas.width / 2f
+        val cy = canvas.height / 2f
+        val r = minOf(canvas.width, canvas.height) * 0.38f
+        val a0 = Math.toRadians(-90.0)
+        val a1 = Math.toRadians(-30.0)
+        canvas.drawLine(cx + r * kotlin.math.cos(a0).toFloat(), cy + r * kotlin.math.sin(a0).toFloat(),
+            cx + r * kotlin.math.cos(a1).toFloat(), cy + r * kotlin.math.sin(a1).toFloat(), paints.example)
+    }
+
+    override fun changedArea(state: SimState, move: SimEdge, before: SimState): Rect? {
+        val triangle = state.triangle ?: return null
+        val points = triangle.map { state.dot(it) }
+        val left = points.minOf { it.x } - state.area.minSide * 0.05f
+        val top = points.minOf { it.y } - state.area.minSide * 0.05f
+        val right = points.maxOf { it.x } + state.area.minSide * 0.05f
+        val bottom = points.maxOf { it.y } + state.area.minSide * 0.05f
+        return Rect(left.toInt() - 2, top.toInt() - 2, right.toInt() + 3, bottom.toInt() + 3)
     }
 }
