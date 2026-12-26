@@ -114,7 +114,8 @@ class PictureActivity : Activity() {
         }
         column.addView(Design.header(this, picture.title, onBack = { finish() }, onHelp = null))
 
-        val view = PictureView(this).apply { this.picture = picture }
+        // `found` (a local) — inside apply, a bare `picture` would be the view's own null property.
+        val view = PictureView(this).apply { this.picture = found }
         column.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         val share = Ui.button(this, getString(R.string.button_share)) {

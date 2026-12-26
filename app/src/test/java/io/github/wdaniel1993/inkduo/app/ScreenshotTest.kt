@@ -396,12 +396,6 @@ class ScreenshotTest {
         }
         open(PictureActivity::class.java, Intent().putExtra(PictureActivity.EXTRA_ID, 501L)).let { c ->
             shot("picture", c.get())
-            val bm = android.graphics.Bitmap.createBitmap(pageWidth, pageHeight, android.graphics.Bitmap.Config.ARGB_8888)
-            c.get().window.decorView.draw(Canvas(bm))
-            var ink = 0
-            for (y in 0 until pageHeight) for (x in 0 until pageWidth) if ((bm.getPixel(x, y) and 0xFFFFFF) != 0xFFFFFF) ink++
-            bm.recycle()
-            assertTrue("the picture shot is not empty: $ink ink pixels", ink > 50000)
             c.pause().stop().destroy()
         }
         Store(app).clearGallery()

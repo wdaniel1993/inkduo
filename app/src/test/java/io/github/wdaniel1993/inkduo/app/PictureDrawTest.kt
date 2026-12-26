@@ -10,6 +10,7 @@ import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,12 +66,17 @@ class PictureDrawTest {
             assertTrue("the PictureView has a size", view!!.width > 100 && view.height > 100)
             val bitmap = Bitmap.createBitmap(1080, 1440, Bitmap.Config.ARGB_8888)
             decor.draw(Canvas(bitmap))
+            val off = IntArray(2)
+            view.getLocationInWindow(off)
             var ink = 0
-            for (y in 0 until 1440) for (x in 0 until 1080) {
-                if ((bitmap.getPixel(x, y) and 0xFFFFFF) != 0xFFFFFF) ink++
+            for (y in off[1] until minOf(off[1] + view.height, 1440)) {
+                for (x in off[0] until minOf(off[0] + view.width, 1080)) {
+                    if ((bitmap.getPixel(x, y) and 0xFFFFFF) != 0xFFFFFF) ink++
+                }
             }
             bitmap.recycle()
-            assertTrue("the picture is drawn: $ink ink pixels", ink > 500)
+            assertEquals("the view holds the picture", 2, view.picture?.layers?.size)
+            assertTrue("the picture is drawn inside its view: $ink ink pixels", ink > 500)
         } finally {
             controller.pause().stop().destroy()
             shadowOf(android.os.Looper.getMainLooper()).idle()
