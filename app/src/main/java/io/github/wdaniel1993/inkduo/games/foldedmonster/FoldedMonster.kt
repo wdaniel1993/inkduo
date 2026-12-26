@@ -98,6 +98,17 @@ object FoldedMonster {
         return state.copy(phase = MonsterPhase.DRAWING)
     }
 
+    /**
+     * "Back to drawing" on the handover page: the part just committed is taken back so its drawer
+     * carries on. Only possible when a part was drawn before the handover (not the first pass of
+     * a new monster, where there is nothing to go back to).
+     */
+    fun back(state: MonsterState): MonsterState {
+        require(state.phase == MonsterPhase.HANDOVER) { "nothing to go back to" }
+        if (state.parts.isEmpty()) return state
+        return state.copy(parts = state.parts.dropLast(1), phase = MonsterPhase.DRAWING)
+    }
+
     /** After the full reveal the monster gets a name; a first round is followed by a second, B first. */
     fun name(state: MonsterState, name: String): MonsterState {
         require(state.phase == MonsterPhase.REVEAL) { "nothing to name" }

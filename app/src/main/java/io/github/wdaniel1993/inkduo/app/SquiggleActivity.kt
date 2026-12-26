@@ -137,15 +137,12 @@ class SquiggleActivity : Activity() {
         finished = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         pairView = PicturePairView(this)
         finished.addView(pairView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        val doneRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        doneRow.addView(
-            Ui.button(this, getString(R.string.button_back)) {
-                store.clearSession(SquiggleCodec.gameId)
-                finish()
-            },
-            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
-        )
-        finished.addView(doneRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val again = Ui.primaryButton(this, getString(R.string.reveal_play_again)) { restartSquiggle() }
+        val menu = Ui.button(this, getString(R.string.button_menu)) {
+            store.clearSession(SquiggleCodec.gameId)
+            finish()
+        }
+        finished.addView(Ui.buttonRow(this, 120, again, menu), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         finished.visibility = View.GONE
         root.addView(finished, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         return root
@@ -238,6 +235,16 @@ class SquiggleActivity : Activity() {
         val phaseChanged = shownPhase != s.phase
         shownPhase = s.phase
         pen.requestRedraw(full = phaseChanged)
+    }
+
+    /** Play again from the finished pictures: a new game, Fox starts. */
+    private fun restartSquiggle() {
+        val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        state = Squiggle.start(area)
+        shownPhase = null
+        store.clearSession(SquiggleCodec.gameId)
+        rebuildInk()
+        showPhase()
     }
 
     private fun toGallery(id: Long, picture: SquigglePicture): GalleryPicture {

@@ -167,15 +167,12 @@ class MonsterActivity : Activity() {
         finished = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         pairView = PicturePairView(this)
         finished.addView(pairView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        val doneRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        doneRow.addView(
-            Ui.button(this, getString(R.string.button_back)) {
-                store.clearSession(FoldedMonsterCodec.gameId)
-                finish()
-            },
-            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
-        )
-        finished.addView(doneRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val again = Ui.primaryButton(this, getString(R.string.reveal_play_again)) { restartMonster() }
+        val menu = Ui.button(this, getString(R.string.button_menu)) {
+            store.clearSession(FoldedMonsterCodec.gameId)
+            finish()
+        }
+        finished.addView(Ui.buttonRow(this, 120, again, menu), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         finished.visibility = View.GONE
         root.addView(finished, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         return root
@@ -252,11 +249,14 @@ class MonsterActivity : Activity() {
                 status.text = ""
                 done.visibility = View.GONE
                 redraw.visibility = View.GONE
+                val canGoBack = s.parts.isNotEmpty()
+                handover.onBack = if (canGoBack) ({ backToDrawing() }) else null
                 handover.show(
                     getString(R.string.handover_to, Ui.playerName(this, s.drawer)),
                     getString(R.string.handover_part_line, partLabel(s.part)),
                     s.drawer,
                     getString(R.string.title_monster),
+                    back = canGoBack,
                 )
                 pen.setPaused(true)
             }
@@ -339,6 +339,29 @@ class MonsterActivity : Activity() {
             canvas.drawRect(1f, zone.top + 1f, w - 1f, zone.bottom - 1f, zonePaint)
             canvas.drawText(partLabel(s.part), labelPaint.textSize, zone.top + labelPaint.textSize, labelPaint)
         }
+    }
+
+    /** Play again from the finished monster: a new monster, Fox starts. */
+    private fun restartMonster() {
+        state = FoldedMonster.start(boardArea())
+        uncommitted = 0
+        lastRestored = false
+        store.clearSession(FoldedMonsterCodec.gameId)
+        rebuildInk()
+        applyPhase()
+    }
+
+    /** "Back to drawing": the part just committed becomes the current turn again. */
+    private fun backToDrawing() {
+        val s = state ?: return
+        if (s.phase != MonsterPhase.HANDOVER || s.parts.isEmpty()) return
+        val last = s.parts.last()
+        state = FoldedMonster.back(s)
+        rebuildInk()
+        for (stroke in last) board.add(DrawnStroke(InkStyle.SOLID, stroke))
+        uncommitted = last.size
+        save()
+        applyPhase()
     }
 
     private fun redrawLast() {

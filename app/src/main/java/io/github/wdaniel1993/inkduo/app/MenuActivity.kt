@@ -43,13 +43,8 @@ class MenuActivity : Activity() {
         }
         root.addView(brandRow(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        val saved = savedGame()
-        if (saved != null) {
-            root.addView(
-                keepPlaying(saved),
-                LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 120)).apply { topMargin = Design.dp(this@MenuActivity, Design.GAP_DP) },
-            )
-        }
+        this.root = root
+        refreshKeepPlaying()
 
         // The two tabs are the groups themselves: the active one is black, the other outlined.
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -96,14 +91,55 @@ class MenuActivity : Activity() {
         return row
     }
 
-    /** The first saved session of a game, or null when nothing is waiting to be continued. */
+    private lateinit var root: LinearLayout
+    private var keepView: View? = null
+
+    override fun onResume() {
+        super.onResume()
+        // Returning to the menu (e.g. from a game just started): the banner is rebuilt fresh.
+        if (::root.isInitialized) refreshKeepPlaying()
+    }
+
+    /** Rebuilds the "Keep playing" banner: shown only when a game with a real position is saved. */
+    private fun refreshKeepPlaying() {
+        keepView?.let { root.removeView(it) }
+        keepView = null
+        val saved = savedGame() ?: return
+        val view = keepPlaying(saved)
+        val params = LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 120)).apply { topMargin = Design.dp(this@MenuActivity, Design.GAP_DP) }
+        root.addView(view, 1, params)
+        keepView = view
+    }
+
+    /** The most recently played game whose saved position is unfinished and not empty. */
     private fun savedGame(): GameInfo? {
         val store = Store(this)
-        for (game in all) {
+        val last = store.lastPlayed()
+        val ordered = all.sortedByDescending { if (it.id == last) 1 else 0 }
+        for (game in ordered) {
             val keys = if (game.id == DotsAndBoxesActivity.GAME_ID) listOf("dotsAndBoxes-6", "dotsAndBoxes-4") else listOf(game.id)
-            if (keys.any { store.loadSession(it) != null }) return game
+            val session = keys.firstNotNullOfOrNull { key -> store.loadSession(key)?.takeIf { it.game == key } } ?: continue
+            if (isContinuable(game.id, session)) return game
         }
         return null
+    }
+
+    /** False for a finished or empty position: such a game is not offered as "Keep playing". */
+    private fun isContinuable(gameId: String, session: io.github.wdaniel1993.inkduo.core.data.Session): Boolean {
+        return when (gameId) {
+            "twoHalves" -> runCatching { io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec.decode(session.state) }
+                .getOrNull()?.let { it.groups.isNotEmpty() || it.phase == 1 } ?: false
+            "blindPortrait" -> runCatching { io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(session.state) }
+                .getOrNull()?.let { it.fox.isNotEmpty() || it.owl.isNotEmpty() } ?: false
+            "oneLineEach" -> runCatching { io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state) }
+                .getOrNull()?.let { it.lines.isNotEmpty() } ?: false
+            "squiggle" -> runCatching { io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(session.state) }
+                .getOrNull()?.let { it.squiggle != null || it.additions.isNotEmpty() } ?: false
+            "foldedMonster" -> session.ink.isNotEmpty() || runCatching {
+                io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonsterCodec.decode(session.state)
+            }.getOrNull()?.let { it.parts.isNotEmpty() } ?: false
+            else -> session.ink.isNotEmpty() || session.undo.isNotEmpty()
+        }
     }
 
     private fun keepPlaying(game: GameInfo): View {
@@ -198,6 +234,7 @@ class MenuActivity : Activity() {
     }
 
     private fun open(game: GameInfo) {
+        Store(this).recordPlayed(game.id)
         startActivity(Intent(this, game.activity))
     }
 

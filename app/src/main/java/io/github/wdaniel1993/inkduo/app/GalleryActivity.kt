@@ -112,7 +112,8 @@ class PictureActivity : Activity() {
                 Design.dp(this@PictureActivity, Design.MARGIN_DP), Design.dp(this@PictureActivity, Design.MARGIN_DP),
             )
         }
-        column.addView(Design.header(this, picture.title, onBack = { finish() }, onHelp = null))
+        val header = Design.header(this, picture.title, onBack = { finish() }, onHelp = null)
+        column.addView(header)
 
         // `found` (a local) — inside apply, a bare `picture` would be the view's own null property.
         val view = PictureView(this).apply { this.picture = found }
@@ -123,7 +124,37 @@ class PictureActivity : Activity() {
             if (uri != null) PngExport.share(this, uri)
             else Toast.makeText(this, R.string.share_failed, Toast.LENGTH_SHORT).show()
         }
-        column.addView(share, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val rename = Ui.button(this, getString(R.string.button_rename)) {
+            val input = android.widget.EditText(this).apply {
+                setText(picture.title)
+                setSelection(text.length)
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.picture_rename_prompt)
+                .setView(input)
+                .setPositiveButton(R.string.button_rename) { _, _ ->
+                    val title = input.text.toString().trim().ifBlank { picture.title }
+                    Store(this).renamePicture(picture.id, title)
+                    picture = picture.copy(title = title)
+                    (header.getChildAt(1) as? android.widget.TextView)?.text = title
+                }
+                .setNegativeButton(R.string.button_cancel, null)
+                .show()
+        }
+        val delete = Ui.button(this, getString(R.string.button_delete)) {
+            android.app.AlertDialog.Builder(this)
+                .setMessage(R.string.picture_delete_confirm)
+                .setPositiveButton(R.string.button_delete) { _, _ ->
+                    Store(this).deletePicture(picture.id)
+                    finish()
+                }
+                .setNegativeButton(R.string.button_cancel, null)
+                .show()
+        }
+        column.addView(
+            Ui.buttonRow(this, 120, share, rename, delete),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@PictureActivity, Design.GAP_DP) },
+        )
         setContentView(column)
         insetScreen(column)
     }

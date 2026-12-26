@@ -35,6 +35,24 @@ class Store(context: Context) {
         write("gallery.json", encodeGallery(loadGallery() + picture).stringify())
     }
 
+    /** Renames one picture in the gallery. */
+    fun renamePicture(id: Long, title: String) {
+        val renamed = loadGallery().map { if (it.id == id) it.copy(title = title) else it }
+        write("gallery.json", encodeGallery(renamed).stringify())
+    }
+
+    /** Deletes one picture from the gallery. */
+    fun deletePicture(id: Long) {
+        write("gallery.json", encodeGallery(loadGallery().filter { it.id != id }).stringify())
+    }
+
+    /** Records which game was played last (for "Keep playing"). */
+    fun recordPlayed(game: String) {
+        appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().putString("lastPlayed", game).apply()
+    }
+
+    fun lastPlayed(): String? = appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).getString("lastPlayed", null)
+
     /** Drops the whole gallery (the tests' reset; the app never calls this). */
     fun clearGallery() {
         runCatching { file("gallery.json").delete() }

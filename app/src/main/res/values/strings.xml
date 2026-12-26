@@ -53,6 +53,10 @@
     <string name="button_ready">I\'m ready</string>
     <string name="button_back">Back to games</string>
     <string name="button_share">Share PNG</string>
+    <string name="button_rename">Rename</string>
+    <string name="button_delete">Delete</string>
+    <string name="picture_rename_prompt">Rename the picture</string>
+    <string name="picture_delete_confirm">Delete this picture?</string>
     <string name="button_another_prompt">Another prompt</string>
     <string name="button_skip">Skip</string>
     <string name="button_name_picture">Name</string>
