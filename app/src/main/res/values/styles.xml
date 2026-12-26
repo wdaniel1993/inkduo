@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Screens and dialogs appear at once: no activity, window or dialog transitions. -->
+    <style name="InkduoTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowActivityTransitions">false</item>
+        <item name="android:windowContentTransitions">false</item>
+        <item name="android:alertDialogTheme">@style/InkduoDialog</item>
+        <item name="android:colorControlHighlight">@android:color/transparent</item>
+    </style>
+
+    <style name="InkduoDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorAccent">@android:color/black</item>
+        <item name="android:colorControlHighlight">@android:color/transparent</item>
+    </style>
+</resources>

@@ -18,7 +18,7 @@ class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
     override val gameId = TicTacToeCodec.gameId
     override val game: Game<TicTacToeState, Cell> = TicTacToe
     override val codec: StateCodec<TicTacToeState> = TicTacToeCodec
-    override val painter: BoardPainter<TicTacToeState> = TicTacToePainter
+    override val painter: BoardPainter<TicTacToeState, Cell> = TicTacToePainter
 
     override fun newState(area: Area): TicTacToeState = TicTacToe.start(GameOptions(area))
 
@@ -28,6 +28,15 @@ class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
     override fun rematch(state: TicTacToeState): TicTacToeState = TicTacToe.rematch(state)
 
     override fun turn(state: TicTacToeState): Int = state.turn
+
+    /** More strokes in the cell claimed last are that mark's ink (spec 4.2). */
+    override fun inkOwner(state: TicTacToeState, move: Cell): Int = TicTacToe.inkOwner(state, move)
+
+    /** Let the last mark land for a second before the result is shown. */
+    override val resultDelayMs: Long = 1000L
+
+    /** Keep the pen on while a mark is being drawn: redraw once the pen has rested a moment. */
+    override val redrawDelayMs: Long = 400L
 
     override fun defaultStatus(state: TicTacToeState): String =
         getString(R.string.ttt_status, Ui.playerName(this, state.turn))

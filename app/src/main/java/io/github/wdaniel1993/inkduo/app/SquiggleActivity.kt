@@ -14,6 +14,7 @@ import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
@@ -42,14 +43,23 @@ class SquiggleActivity : Activity() {
     private lateinit var finished: LinearLayout
     private lateinit var pairView: PicturePairView
     private lateinit var store: Store
+    private lateinit var saver: SessionSaver
+    private var timing: TextView? = null
+    private var savePending = false
+    private var pendingSession: Session? = null
+    private var strokesSinceFull = 0
     private var state: SquiggleState? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
+        saver = SessionSaver(store)
         setContentView(buildUi())
         pen = PenSession(this, board)
+        pen.chrome = listOfNotNull(status, timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
+        pen.onRedrawn = { flushPendingSave() }
+        pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             if (state == null && r - l > 0 && b - t > 0) begin()
@@ -63,12 +73,16 @@ class SquiggleActivity : Activity() {
     }
 
     override fun onStop() {
+        // A save waiting for its frame still has to be written: the frame is cancelled below.
+        flushPendingSave()
         pen.onStop()
+        saver.flush()
         super.onStop()
     }
 
     override fun onDestroy() {
         pen.onDestroy()
+        saver.close()
         super.onDestroy()
     }
 
@@ -83,6 +97,9 @@ class SquiggleActivity : Activity() {
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
         redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
         column.addView(Ui.buttonRow(this, done, redraw), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        timing = Ui.debugLabel(this)?.also { label ->
+            column.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         handover = HandoverView(this)
@@ -130,6 +147,7 @@ class SquiggleActivity : Activity() {
 
     private fun showPhase() {
         val s = state ?: return
+        strokesSinceFull = 0
         handover.hide()
         finished.visibility = View.GONE
         when (s.phase) {
@@ -183,15 +201,18 @@ class SquiggleActivity : Activity() {
                     }
                     is MoveResult.Rejected -> {
                         status.text = result.message
-                        pen.requestRedraw(full = true)
+                        pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
                     }
                 }
             }
             SquigglePhase.ADD -> {
                 state = Squiggle.add(s, stroke)
                 board.add(DrawnStroke(InkStyle.SOLID, stroke))
+                strokesSinceFull++
+                val full = strokesSinceFull >= FULL_EVERY
+                if (full) strokesSinceFull = 0
                 save()
-                pen.requestRedraw(full = false)
+                pen.requestRedraw(full, if (full) null else stroke.bounds(strokePad()))
             }
             SquigglePhase.HANDOVER, SquigglePhase.DONE -> pen.requestRedraw(full = false)
         }
@@ -219,7 +240,10 @@ class SquiggleActivity : Activity() {
             .setPositiveButton(R.string.button_ok) { _, _ ->
                 finishPicture(input.text.toString().ifBlank { getString(R.string.squiggle_untitled) })
             }
-            .setNegativeButton(R.string.button_cancel) { _, _ -> pen.setPaused(false) }
+            .setNegativeButton(R.string.button_cancel) { _, _ ->
+                pen.setPaused(false)
+                pen.requestRedraw(full = false)
+            }
             .show()
     }
 
@@ -227,7 +251,8 @@ class SquiggleActivity : Activity() {
         val s = state ?: return
         val next = Squiggle.finish(s, title)
         val picture = next.pictures.last()
-        store.addPicture(toGallery(store.nextPictureId(), picture))
+        val entry = toGallery(store.nextPictureId(), picture)
+        saver.post { store.addPicture(entry) }
         state = next
         save()
         rebuildInk()
@@ -241,11 +266,33 @@ class SquiggleActivity : Activity() {
         state = s.copy(additions = s.additions.dropLast(1))
         rebuildInk()
         save()
-        pen.requestRedraw(full = true)
+        pen.requestRedraw(full = false)
     }
 
+    private fun strokePad(): Float = 24f * resources.displayMetrics.density
+
+    /** Queue the session; it is written once the frame showing it is on screen. */
     private fun save() {
         val s = state ?: return
-        store.saveSession(Session(SquiggleCodec.gameId, SquiggleCodec.encode(s)))
+        pendingSession = Session(SquiggleCodec.gameId, SquiggleCodec.encode(s))
+        savePending = true
+    }
+
+    private fun flushPendingSave() {
+        if (!savePending) return
+        savePending = false
+        pendingSession?.let { saver.save(it) }
+        pendingSession = null
+    }
+
+    private fun showTiming(ms: Long) {
+        val label = timing ?: return
+        label.text = getString(R.string.pen_lift_ms, ms)
+        pen.refreshView(label)
+    }
+
+    private companion object {
+        /** A full GC refresh every this many strokes, to keep ghosting down. */
+        const val FULL_EVERY = 15
     }
 }

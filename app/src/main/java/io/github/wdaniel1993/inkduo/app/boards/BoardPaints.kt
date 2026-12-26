@@ -3,6 +3,7 @@ package io.github.wdaniel1993.inkduo.app.boards
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 
 /** Paints for the board artwork drawn under the ink; one density-scaled set per Activity. */
@@ -69,6 +70,13 @@ class BoardPaints(val density: Float) {
 }
 
 /** Draws a game's board and state overlays; the hand-drawn ink goes on top of this. */
-interface BoardPainter<S> {
+interface BoardPainter<S, M> {
     fun draw(canvas: Canvas, state: S, paints: BoardPaints)
+
+    /**
+     * The part of the board, besides the stroke itself, that a move to [state] can have changed:
+     * the cells or boxes it claimed, the ball it moved (with its ring and ticks). View pixels;
+     * null when only the stroke's own bounds changed.
+     */
+    fun changedArea(state: S, move: M, before: S): Rect? = null
 }

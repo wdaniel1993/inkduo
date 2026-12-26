@@ -18,7 +18,7 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
     override val gameId = DotsAndBoxesCodec.gameId
     override val game: Game<DotsAndBoxesState, Edge> = DotsAndBoxes
     override val codec: StateCodec<DotsAndBoxesState> = DotsAndBoxesCodec
-    override val painter: BoardPainter<DotsAndBoxesState> = DotsAndBoxesPainter
+    override val painter: BoardPainter<DotsAndBoxesState, Edge> = DotsAndBoxesPainter
 
     private val dots: Int
         get() = if (intent.getBooleanExtra(EXTRA_QUICK, false)) DotsAndBoxes.QUICK_DOTS else DotsAndBoxes.DOTS

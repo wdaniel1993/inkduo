@@ -4,8 +4,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.util.Log
 import android.view.View
-import com.onyx.android.sdk.api.device.epd.EpdController
-import com.onyx.android.sdk.api.device.epd.UpdateMode
 import com.onyx.android.sdk.data.note.TouchPoint
 import com.onyx.android.sdk.pen.RawInputCallback
 import com.onyx.android.sdk.pen.TouchHelper
@@ -60,21 +58,14 @@ class OnyxInkSurface(
         helper?.setRawDrawingRenderEnabled(visible)
     }
 
-    /**
+        /**
      * Called after the app's own copy has been drawn (the caller invalidates while raw input is
-     * paused). A partial refresh is that draw; a full refresh asks the panel for a clean GC
-     * update, which is what clears ghosting. A failure is logged, never cached: one transient
-     * error must not disable GC for the rest of the session.
+     * paused). A full refresh asks the panel for a clean GC update; otherwise only [region] is
+     * refreshed, fast (GU). A failure is logged, never cached: one transient error must not
+     * disable GC for the rest of the session.
      */
-    override fun refresh(full: Boolean) {
-        if (!full) return
-        try {
-            EpdController.refreshScreen(view, UpdateMode.GC)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "GC refresh failed", e)
-        } catch (e: LinkageError) {
-            Log.w(TAG, "GC refresh failed", e)
-        }
+    override fun refresh(full: Boolean, region: Rect?) {
+        if (full) OnyxRefresh.full(view) else OnyxRefresh.partial(view, region)
     }
 
     override fun close() {
@@ -89,12 +80,14 @@ class OnyxInkSurface(
         override fun onBeginRawDrawing(pressed: Boolean, point: TouchPoint?) {
             points = ArrayList()
             add(point)
+            listener?.onPenDown()
         }
 
         override fun onRawDrawingTouchPointMoveReceived(point: TouchPoint?) = add(point)
 
         override fun onEndRawDrawing(pressed: Boolean, point: TouchPoint?) {
             add(point)
+            listener?.onPenUp()
             if (points.isNotEmpty()) listener?.onStroke(Stroke(points))
             points = ArrayList()
         }
