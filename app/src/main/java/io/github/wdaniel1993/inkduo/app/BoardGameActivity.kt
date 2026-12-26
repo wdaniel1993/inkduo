@@ -102,7 +102,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
         super.onCreate(savedInstanceState)
         store = Store(this)
         saver = SessionSaver(store)
-        setContentView(buildUi())
+        val root = buildUi()
+        setContentView(root)
+        insetScreen(root)
         flow = GridFlow(redrawDelayMs, resultDelayMs, fullEveryMoves) { stroke -> applyStroke(stroke) }
         pen = PenSession(this, board)
         pen.chrome = listOfNotNull(status, timing)

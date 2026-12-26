@@ -54,7 +54,9 @@ class SquiggleActivity : Activity() {
         super.onCreate(savedInstanceState)
         store = Store(this)
         saver = SessionSaver(store)
-        setContentView(buildUi())
+        val root = buildUi()
+        setContentView(root)
+        insetScreen(root)
         pen = PenSession(this, board)
         pen.chrome = listOfNotNull(status, timing)
         pen.onStroke = { stroke -> onStroke(stroke) }

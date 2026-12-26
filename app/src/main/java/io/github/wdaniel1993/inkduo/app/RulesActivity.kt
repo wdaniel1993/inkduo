@@ -60,6 +60,7 @@ class RulesActivity : Activity() {
         }
 
         setContentView(column)
+        insetScreen(column)
     }
 
     companion object {

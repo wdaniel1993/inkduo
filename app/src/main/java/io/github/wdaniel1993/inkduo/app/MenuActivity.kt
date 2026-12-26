@@ -46,6 +46,7 @@ class MenuActivity : Activity() {
 
         val scroll = ScrollView(this).apply { addView(column, MATCH_PARENT, WRAP_CONTENT) }
         setContentView(scroll)
+        insetScreen(scroll)
     }
 
     /** One entry per game: title, rules text and the activity that plays it. */
