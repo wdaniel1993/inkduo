@@ -1,41 +1,46 @@
 package io.github.wdaniel1993.inkduo.app
 
+import android.content.Intent
 import android.graphics.Insets
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.Store
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
  * The system bar is drawn by the system, over our status line, because an app targeting SDK 35 is
  * edge to edge. These tests drive the padding with faked insets: what the app must reserve for a
- * status bar, a navigation bar and a cutout, and that the reservation reaches a screen's root when
- * the window dispatches insets.
+ * status bar, a navigation bar and a cutout, and that the reservation reaches every screen's root
+ * when the window dispatches insets.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w1080dp-h1440dp-mdpi")
 class ScreenInsetsTest {
 
-    /** A status bar 72 px tall and a navigation bar 48 px, as a window with both bars shown. */
+    /** Asymmetric on purpose: a status bar 72 px, a navigation bar 48 px, a cutout 24 px on the left. */
+    private val fake = Insets.of(24, 72, 0, 48)
+
     private fun fakedInsets(): WindowInsets {
         @Suppress("DEPRECATION")
         return WindowInsets.Builder()
-            .setSystemWindowInsets(Insets.of(0, 72, 0, 48))
+            .setSystemWindowInsets(fake)
             .build()
     }
 
     @Test
-    fun `the status and navigation bars are reserved`() {
-        // API 29 has no typed cutout term, and needs none: a shown status bar already spans the
-        // cutout, so the legacy insets carry it. The 35 case below is where the cutout is read.
-        assertEquals(ScreenPadding(left = 0, top = 72, right = 0, bottom = 48), screenPadding(fakedInsets()))
+    fun `the status and navigation bars are reserved on every side`() {
+        assertEquals(ScreenPadding(left = 24, top = 72, right = 0, bottom = 48), screenPadding(fakedInsets()))
     }
 
     @Test
@@ -43,6 +48,17 @@ class ScreenInsetsTest {
         @Suppress("DEPRECATION")
         val none = WindowInsets.Builder().setSystemWindowInsets(Insets.NONE).build()
         assertEquals(ScreenPadding.NONE, screenPadding(none))
+    }
+
+    @Test
+    fun `the typed API 30 path unions bars and cutout, the deeper one winning per edge`() {
+        // The Robolectric SDK jar here is API 29, so the typed WindowInsets path cannot run; the
+        // pure combination that path feeds is driven directly instead.
+        val bars = Insets.of(0, 72, 0, 48)
+        val cutout = Insets.of(24, 120, 0, 0)
+        assertEquals(ScreenPadding(left = 24, top = 120, right = 0, bottom = 48), typedScreenPadding(bars, cutout))
+        assertEquals(ScreenPadding(0, 72, 0, 48), typedScreenPadding(bars, Insets.NONE))
+        assertEquals(ScreenPadding(24, 120, 0, 0), typedScreenPadding(Insets.NONE, cutout))
     }
 
     @Test
@@ -56,44 +72,59 @@ class ScreenInsetsTest {
     }
 
     @Test
-    fun `every screen pads its root when the window dispatches insets`() {
-        val screens = listOf(
-            MenuActivity::class.java,
-            RulesActivity::class.java,
-            SquiggleActivity::class.java,
-            MonsterActivity::class.java,
-            GalleryActivity::class.java,
-            TicTacToeActivity::class.java,
-            DotsAndBoxesActivity::class.java,
-            PaperSoccerActivity::class.java,
+    fun `every screen pads its root and darkens the system bar icons`() {
+        // Seed a picture so PictureActivity has something to show.
+        Store(RuntimeEnvironment.getApplication()).addPicture(
+            GalleryPicture(77L, "squiggle", "a picture", 7L, 300f, 300f, emptyList()),
         )
-        for (screen in screens) {
-            val controller = Robolectric.buildActivity(screen).create()
+        val screens: List<Pair<String, Intent?>> = listOf(
+            "Menu" to null,
+            "Rules" to null,
+            "Squiggle" to null,
+            "Folded Monster" to null,
+            "Gallery" to null,
+            "Picture" to Intent().putExtra(PictureActivity.EXTRA_ID, 77L),
+            "Tic Tac Toe" to null,
+            "Dots and Boxes" to null,
+            "Paper Soccer" to null,
+        )
+        for ((name, intent) in screens) {
+            val cls = when (name) {
+                "Menu" -> MenuActivity::class.java
+                "Rules" -> RulesActivity::class.java
+                "Squiggle" -> SquiggleActivity::class.java
+                "Folded Monster" -> MonsterActivity::class.java
+                "Gallery" -> GalleryActivity::class.java
+                "Picture" -> PictureActivity::class.java
+                "Tic Tac Toe" -> TicTacToeActivity::class.java
+                "Dots and Boxes" -> DotsAndBoxesActivity::class.java
+                else -> PaperSoccerActivity::class.java
+            }
+            val controller = Robolectric.buildActivity(cls, intent ?: Intent()).create()
             try {
-                val window = controller.get().window
-                val content = window.decorView.findViewById<ViewGroup>(android.R.id.content)
+                val activity = controller.get()
+                val content = activity.window.decorView.findViewById<ViewGroup>(android.R.id.content)
                 val root = content.getChildAt(0)
-                assertTrue("${screen.simpleName} has no content root", root != null)
-                root.dispatchApplyWindowInsets(fakedInsets())
+                assertNotNull("$name has no content root", root)
                 assertEquals(
-                    "${screen.simpleName} did not reserve the status bar",
-                    72,
-                    root.paddingTop,
+                    "$name starts with padding on its root: absolute padding would erase it",
+                    listOf(0, 0, 0, 0),
+                    listOf(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom),
                 )
+                content.dispatchApplyWindowInsets(fakedInsets())
+                assertEquals(
+                    "$name did not reserve the system bars",
+                    listOf(24, 72, 0, 48),
+                    listOf(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom),
+                )
+                @Suppress("DEPRECATION")
+                val flags = activity.window.decorView.systemUiVisibility
+                assertTrue("$name did not ask for a light status bar", flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR != 0)
+                assertTrue("$name did not ask for a light navigation bar", flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR != 0)
             } finally {
                 controller.destroy()
             }
         }
-    }
-
-    @Test
-    fun `bars and a cutout are unioned per edge, the deeper one winning`() {
-        // The typed API-35 path needs a Robolectric SDK jar this project does not carry, so the
-        // union that path feeds is tested directly instead of through a faked window.
-        val bars = ScreenPadding(left = 0, top = 72, right = 0, bottom = 48)
-        val cutout = ScreenPadding(left = 24, top = 120, right = 0, bottom = 0)
-        assertEquals(ScreenPadding(left = 24, top = 120, right = 0, bottom = 48), bars.union(cutout))
-        assertEquals(bars, bars.union(ScreenPadding.NONE))
     }
 
     @Test

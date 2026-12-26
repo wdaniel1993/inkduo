@@ -23,6 +23,11 @@ internal data class ScreenPadding(val left: Int, val top: Int, val right: Int, v
     }
 }
 
+/** The typed sides (API 30+) of [bars] and [cutout], the deeper one winning per edge. */
+internal fun typedScreenPadding(bars: Insets, cutout: Insets): ScreenPadding =
+    ScreenPadding(bars.left, bars.top, bars.right, bars.bottom)
+        .union(ScreenPadding(cutout.left, cutout.top, cutout.right, cutout.bottom))
+
 /**
  * The system insets of [insets]: the status and navigation bars plus any display cutout.
  *
@@ -33,17 +38,27 @@ internal data class ScreenPadding(val left: Int, val top: Int, val right: Int, v
  */
 internal fun screenPadding(insets: WindowInsets): ScreenPadding {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val bars = insets.getInsets(WindowInsets.Type.systemBars())
-        val cutout = insets.getInsets(WindowInsets.Type.displayCutout())
-        return ScreenPadding(bars.left, bars.top, bars.right, bars.bottom)
-            .union(ScreenPadding(cutout.left, cutout.top, cutout.right, cutout.bottom))
+        return typedScreenPadding(
+            insets.getInsets(WindowInsets.Type.systemBars()),
+            insets.getInsets(WindowInsets.Type.displayCutout()),
+        )
     }
-    // Below API 30 there is no cutout term to read: `DisplayCutout.getSafeInsets()` and its per-edge
-    // getters are gone by API 35, so referencing them does not compile. None is needed — with the
-    // status bar shown, the legacy system-window insets already include the cutout's area.
+    // Below API 30 the bars come from the legacy getters; the cutout is a separate term there
+    // (the legacy window insets cover the bars only), so its per-edge safe insets are unioned in.
     @Suppress("DEPRECATION")
-    val bars: Insets = insets.systemWindowInsets ?: Insets.NONE
-    return ScreenPadding(bars.left, bars.top, bars.right, bars.bottom)
+    val bars = insets.systemWindowInsets ?: Insets.NONE
+    val padded = ScreenPadding(bars.left, bars.top, bars.right, bars.bottom)
+    @Suppress("DEPRECATION")
+    val cutout = insets.displayCutout ?: return padded
+    @Suppress("DEPRECATION")
+    return padded.union(
+        ScreenPadding(
+            cutout.safeInsetLeft,
+            cutout.safeInsetTop,
+            cutout.safeInsetRight,
+            cutout.safeInsetBottom,
+        ),
+    )
 }
 
 /**
@@ -59,7 +74,7 @@ internal fun applyScreenPadding(view: View, padding: ScreenPadding) {
 
 /**
  * Keeps this screen clear of the system bars and any cutout, and darkens the system bar's icons so
- * the clock stays readable on our white background.
+ * the clock and the navigation glyphs stay readable on our white background.
  */
 internal fun Activity.insetScreen(root: View) {
     root.setOnApplyWindowInsetsListener { view, insets ->
@@ -71,14 +86,15 @@ internal fun Activity.insetScreen(root: View) {
     darkSystemBarIcons()
 }
 
+/** Dark icons on light bars: the status bar (clock) and the navigation bar or gesture handle. */
 private fun Activity.darkSystemBarIcons() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        window.insetsController?.setSystemBarsAppearance(
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-        )
+        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(light, light)
     } else {
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
 }
