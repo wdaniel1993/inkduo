@@ -35,6 +35,11 @@ class Store(context: Context) {
         write("gallery.json", encodeGallery(loadGallery() + picture).stringify())
     }
 
+    /** Drops the whole gallery (the tests' reset; the app never calls this). */
+    fun clearGallery() {
+        runCatching { file("gallery.json").delete() }
+    }
+
     /** A fresh picture id, never a repeat even when two pictures are saved in the same millisecond. */
     fun nextPictureId(): Long = maxOf(System.currentTimeMillis(), (loadGallery().maxOfOrNull { it.id } ?: 0L) + 1L)
 

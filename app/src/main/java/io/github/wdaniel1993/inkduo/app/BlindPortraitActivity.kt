@@ -132,6 +132,16 @@ class BlindPortraitActivity : TogetherActivity() {
         handoverFox()
     }
 
+    override fun onStart() {
+        super.onStart()
+        screen.pen.onStart()
+    }
+
+    override fun onStop() {
+        screen.pen.onStop()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         screen.pen.onDestroy()
         super.onDestroy()

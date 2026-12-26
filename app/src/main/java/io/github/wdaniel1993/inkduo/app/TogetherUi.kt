@@ -27,13 +27,14 @@ class TogetherScreen(
     private val onStroke: (Stroke) -> Unit,
     private val onDone: () -> Unit,
     private val onUndo: (() -> Unit)?,
+    showDone: Boolean = true,
 ) {
 
     val root = FrameLayout(activity)
     val board = InkBoardView(activity)
     val handover = HandoverView(activity)
     val pen: PenSession
-    val done: Button
+    val done: Button?
     val undo: Button?
     private val status: TextView
     private val prompt: TextView
@@ -54,13 +55,18 @@ class TogetherScreen(
         )
         prompt = Design.text(activity, 27f, 600).apply { gravity = Gravity.CENTER }
         column.addView(prompt, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) })
-        status = Design.text(activity, 23f, 500).apply { gravity = Gravity.CENTER }
+        status = Design.text(activity, 23f, 500).apply {
+            gravity = Gravity.CENTER
+            tag = BoardGameActivity.STATUS_TAG
+        }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 56)))
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        done = Ui.button(activity, activity.getString(R.string.button_done)) { onDone() }
+        done = if (showDone) Ui.button(activity, activity.getString(R.string.button_done)) { onDone() } else null
         undo = if (onUndo != null) Ui.button(activity, activity.getString(R.string.button_undo)) { onUndo() } else null
-        val row = if (undo != null) Ui.buttonRow(activity, done, undo) else Ui.buttonRow(activity, done)
-        column.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val buttons = listOfNotNull(done, undo)
+        if (buttons.isNotEmpty()) {
+            column.addView(Ui.buttonRow(activity, *buttons.toTypedArray()), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
         timing = Ui.debugLabel(activity)?.also { label ->
             column.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
