@@ -56,13 +56,18 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
         else getString(R.string.soccer_stuck, winner)
     }
 
-    /** The ticks that show legal moves can be turned off (spec 4.5). */
+    /** The ticks that show legal moves can be turned off and on (spec 4.5). */
     override fun extraButtons(row: LinearLayout) {
-        val ticks = Ui.button(this, getString(R.string.button_ticks)) {
+        lateinit var toggle: android.widget.Button
+        toggle = Ui.button(this, getString(if (soccerPainter.ticks) R.string.button_hide_moves else R.string.button_show_moves)) {
             soccerPainter.ticks = !soccerPainter.ticks
+            toggle.text = getString(if (soccerPainter.ticks) R.string.button_hide_moves else R.string.button_show_moves)
             updateScreen()
         }
-        row.addView(ticks, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        row.addView(
+            toggle,
+            LinearLayout.LayoutParams(0, Design.dp(this, Ui.CONTROL_DP), 1f).apply { marginStart = Design.dp(this@PaperSoccerActivity, Design.GAP_DP) },
+        )
     }
 
     companion object {

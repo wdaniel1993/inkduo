@@ -46,21 +46,21 @@ class TwoHalvesActivity : TogetherActivity() {
     }
 
     private fun drawSeam(canvas: android.graphics.Canvas) {
-        val x = canvas.width / 2f
+        val x = screen.board.width / 2f
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.GRAY
             style = android.graphics.Paint.Style.STROKE
             strokeWidth = 2f * resources.displayMetrics.density
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 8f), 0f)
         }
-        canvas.drawLine(x, 0f, x, canvas.height.toFloat(), paint)
+        canvas.drawLine(x, 0f, x, screen.board.height.toFloat(), paint)
     }
 
     /** Example: a dotted line inside the half of the player who is about to draw. */
     private fun drawExample(canvas: android.graphics.Canvas) {
         if (strokes.isNotEmpty()) return
-        val w = canvas.width.toFloat()
-        val h = canvas.height.toFloat()
+        val w = screen.board.width.toFloat()
+        val h = screen.board.height.toFloat()
         val paint = Design.dotted(resources.displayMetrics.density)
         if (phase == Phase.FOX_DRAW) {
             canvas.drawLine(w * 0.12f, h * 0.5f, w * 0.36f, h * 0.32f, paint)
@@ -99,7 +99,7 @@ class TwoHalvesActivity : TogetherActivity() {
 
     private fun beginOwlView() {
         // Owl sees only a strip of Fox's half at the seam; his own strokes show in full.
-        val strip = Design.dp(this, 18) + 0
+        val strip = Design.dp(this, 40)
         screen.board.revealStrip = android.graphics.Rect(screen.board.width / 2 - strip, 0, screen.board.width / 2, screen.board.height)
         screen.board.revealFrom = leftCount
     }
@@ -108,18 +108,22 @@ class TwoHalvesActivity : TogetherActivity() {
         if (phase == Phase.REVEAL) return
         val board = screen.board
         val seam = board.width / 2f
-        val ownHalf = if (phase == Phase.FOX_DRAW) {
-            stroke.points.all { it.x <= seam }
-        } else {
-            stroke.points.all { it.x >= seam }
-        }
-        if (!ownHalf) {
+        val fox = phase == Phase.FOX_DRAW
+        val start = stroke.points.first()
+        // A stroke has to start in the player's own half; it may run over the seam and is cut
+        // there, so a line drawn on both halves can connect at the fold.
+        val startsOwn = if (fox) start.x <= seam else start.x >= seam
+        if (!startsOwn) {
             screen.setStatus(getString(R.string.twohalves_wrong_half))
             screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
             return
         }
-        strokes.add(DrawnStroke(InkStyle.SOLID, stroke))
-        board.add(DrawnStroke(InkStyle.SOLID, stroke))
+        val clipped = Stroke(
+            stroke.points.map { p -> if (fox) p.copy(x = minOf(p.x, seam)) else p.copy(x = maxOf(p.x, seam)) },
+        )
+        val drawn = DrawnStroke(InkStyle.SOLID, clipped)
+        strokes.add(drawn)
+        board.add(drawn)
         screen.setStatus("")
         screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
     }

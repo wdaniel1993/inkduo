@@ -177,7 +177,7 @@ class RevealView(
             },
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT),
         )
-        addView(heading, LayoutParams(MATCH_PARENT, Design.dp(activity, 132)))
+        addView(heading, LayoutParams(MATCH_PARENT, Design.dp(activity, 120)))
         val view = PictureView(activity).apply { this.picture = picture }
         addView(view, LayoutParams(MATCH_PARENT, 0, 1f))
         if (captions != null) {
@@ -187,7 +187,7 @@ class RevealView(
                 Design.text(activity, 23f, 500).apply { text = captions.second; gravity = Gravity.CENTER },
             )
             addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 12) })
-        } else if (caption.isNotEmpty()) {
+        } else if (caption.isNotEmpty() && caption != picture.title) {
             addView(
                 Design.text(activity, 23f, 500).apply { gravity = Gravity.CENTER; text = caption },
                 LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) },

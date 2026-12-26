@@ -47,8 +47,8 @@ class OneLineEachActivity : TogetherActivity() {
     /** Example: a short dotted line, only until the first line of the very first game. */
     private fun drawExample(canvas: android.graphics.Canvas) {
         if (strokes.isNotEmpty() || RuleCard.exampleDone(this, "oneLineEach")) return
-        val w = canvas.width.toFloat()
-        val h = canvas.height.toFloat()
+        val w = screen.board.width.toFloat()
+        val h = screen.board.height.toFloat()
         canvas.drawLine(w * 0.42f, h * 0.5f, w * 0.58f, h * 0.44f, Design.dotted(resources.displayMetrics.density))
     }
 

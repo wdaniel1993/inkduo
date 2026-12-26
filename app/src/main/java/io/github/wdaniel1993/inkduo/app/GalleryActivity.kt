@@ -71,6 +71,18 @@ class GalleryActivity : Activity() {
                 params.height = 0
                 grid.addView(card, params)
             }
+            // Always two columns: an empty cell keeps a single picture at half width.
+            if (pictures.size % 2 == 1) {
+                val filler = android.view.View(this)
+                val params = android.widget.GridLayout.LayoutParams(
+                    android.widget.GridLayout.spec(pictures.size / 2, 1f),
+                    android.widget.GridLayout.spec(1, 1f),
+                )
+                params.setMargins(gap, gap, gap, gap)
+                params.width = 0
+                params.height = 0
+                grid.addView(filler, params)
+            }
             root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@GalleryActivity, Design.GAP_DP / 2) })
         }
         setContentView(root)

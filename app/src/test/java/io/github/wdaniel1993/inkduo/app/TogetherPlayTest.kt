@@ -56,20 +56,25 @@ class TogetherPlayTest {
             stroke(board, w * 0.1f, h * 0.3f, w * 0.3f, h * 0.5f)
             frame(activity)
             assertEquals("Fox's stroke is kept", 1, board.strokeCount)
-            // A stroke across the seam is refused: it belongs to neither half.
-            stroke(board, w * 0.45f, h * 0.4f, w * 0.55f, h * 0.6f)
-            assertEquals("Draw in your half", statusText(activity))
+            // A stroke that STARTS in Fox's half may run over the seam: it is cut off at the seam.
+            stroke(board, w * 0.45f, h * 0.4f, w * 0.7f, h * 0.6f)
             frame(activity)
-            assertEquals("the cross-seam stroke never entered the board", 1, board.strokeCount)
+            assertEquals("the crossing stroke is accepted and cut at the seam", 2, board.strokeCount)
+            assertEquals("no refusal for a stroke that starts in the own half", "", statusText(activity))
             // Done passes the tablet to Owl.
             button(activity, "Done")!!.performClick()
             assertNotNull("Owl gets the handover", button(activity, "I'm ready"))
             button(activity, "I'm ready")!!.performClick()
             frame(activity)
             assertNotNull("Owl sees only a strip of Fox's half", board.revealStrip)
-            stroke(board, w * 0.7f, h * 0.3f, w * 0.9f, h * 0.5f)
+            stroke(board, w * 0.7f, h * 0.3f, w * 0.5f, h * 0.5f)
             frame(activity)
-            assertEquals(2, board.strokeCount)
+            assertEquals("Owl's stroke starts in her half and is cut at the seam", 3, board.strokeCount)
+            // A stroke that starts in Fox's half is Owl's wrong half.
+            stroke(board, w * 0.2f, h * 0.6f, w * 0.4f, h * 0.7f)
+            assertEquals("Draw in your half", statusText(activity))
+            frame(activity)
+            assertEquals("the wrong-half stroke never entered the board", 3, board.strokeCount)
             button(activity, "Done")!!.performClick()
             frame(activity)
             assertNotNull("the reveal page shows", findReveal(activity.window.decorView))
@@ -81,7 +86,7 @@ class TogetherPlayTest {
         val gallery = Store(app).loadGallery()
         assertEquals("the picture is in the gallery", 1, gallery.size)
         assertEquals("twoHalves", gallery[0].game)
-        assertEquals("both halves are in the picture", 2, gallery[0].layers.size)
+        assertEquals("both halves and the crossing strokes are in the picture", 3, gallery[0].layers.size)
     }
 
     @Test

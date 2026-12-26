@@ -53,7 +53,8 @@
     <string name="button_ready">I\'m ready</string>
     <string name="button_back">Back to games</string>
     <string name="button_share">Share PNG</string>
-    <string name="button_ticks">Ticks</string>
+    <string name="button_show_moves">Show moves</string>
+    <string name="button_hide_moves">Hide moves</string>
     <string name="new_game_confirm">Start a new game? The finished one is cleared.</string>
 
     <string name="source_onyx">BOOX pen</string>

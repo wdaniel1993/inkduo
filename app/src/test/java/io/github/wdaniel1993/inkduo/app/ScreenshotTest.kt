@@ -351,25 +351,36 @@ class ScreenshotTest {
             c.pause().stop().destroy()
         }
 
-        Store(app).addPicture(io.github.wdaniel1993.inkduo.core.data.GalleryPicture(
-            501L, "twoHalves", "A cat asleep in a teacup", 500L, 800f, 800f,
-            listOf(
+        // Several saved pictures for the gallery grid, and one of them full screen.
+        fun drawn(id: Long, game: String, title: String, at: Long, dash: Boolean): io.github.wdaniel1993.inkduo.core.data.GalleryPicture {
+            val layers = listOf(
                 io.github.wdaniel1993.inkduo.core.game.DrawnStroke(
                     io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID,
                     io.github.wdaniel1993.inkduo.core.ink.Stroke(listOf(
-                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(120f, 500f, 1f),
-                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(260f, 360f, 1f),
-                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(340f, 460f, 1f),
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(120f, 520f, 1f),
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(240f, 320f, 1f),
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(360f, 440f, 1f),
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(500f, 300f, 1f),
                     )),
                 ),
-            ),
-        ))
-        val id = Store(app).loadGallery().first().id
+                io.github.wdaniel1993.inkduo.core.game.DrawnStroke(
+                    if (dash) io.github.wdaniel1993.inkduo.core.game.InkStyle.DASHED else io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID,
+                    io.github.wdaniel1993.inkduo.core.ink.Stroke(listOf(
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(180f, 560f, 1f),
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(420f, 620f, 1f),
+                    )),
+                ),
+            )
+            return io.github.wdaniel1993.inkduo.core.data.GalleryPicture(id, game, title, at, 800f, 800f, layers)
+        }
+        Store(app).addPicture(drawn(501L, "twoHalves", "A cat asleep in a teacup", 500L, dash = true))
+        Store(app).addPicture(drawn(502L, "squiggle", "Folded Monster", 401L, dash = false))
+        Store(app).addPicture(drawn(503L, "blindPortrait", "Blind Portrait", 402L, dash = true))
         open(GalleryActivity::class.java).let { c ->
             shot("gallery", c.get())
             c.pause().stop().destroy()
         }
-        open(PictureActivity::class.java, Intent().putExtra(PictureActivity.EXTRA_ID, id)).let { c ->
+        open(PictureActivity::class.java, Intent().putExtra(PictureActivity.EXTRA_ID, 501L)).let { c ->
             shot("picture", c.get())
             c.pause().stop().destroy()
         }

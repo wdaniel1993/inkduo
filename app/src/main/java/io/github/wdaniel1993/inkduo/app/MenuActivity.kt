@@ -306,8 +306,8 @@ class MenuArtView(context: Context) : View(context) {
     }
 
     private fun dTicTacToe(canvas: Canvas) {
-        wash(canvas, art.sun(1), 56f, 12f, 180f, 88f)
-        wash(canvas, art.sun(2), 160f, 66f, 284f, 142f)
+        wash(canvas, art.playerWash(0, 1), 56f, 12f, 180f, 88f)
+        wash(canvas, art.playerWash(1, 2), 160f, 66f, 284f, 142f)
         canvas.drawLine(144f, 8f, 142f, 148f, dLine)
         canvas.drawLine(197f, 9f, 199f, 147f, dLine)
         canvas.drawLine(98f, 53f, 243f, 51f, dLine)
@@ -374,8 +374,8 @@ class MenuArtView(context: Context) : View(context) {
     }
 
     private fun dDotsAndBoxes(canvas: Canvas) {
-        wash(canvas, art.sun(1), 103f, 16f, 165f, 76f)
-        wash(canvas, art.sun(2), 168f, 78f, 230f, 138f)
+        wash(canvas, art.playerWash(0, 1), 103f, 16f, 165f, 76f)
+        wash(canvas, art.playerWash(1, 2), 168f, 78f, 230f, 138f)
         val frame = android.graphics.Path().apply {
             moveTo(104f, 16f); lineTo(167f, 17f); lineTo(166f, 78f); lineTo(104f, 77f); close()
             moveTo(167f, 78f); lineTo(230f, 77f); lineTo(231f, 139f); lineTo(168f, 138f); close()
