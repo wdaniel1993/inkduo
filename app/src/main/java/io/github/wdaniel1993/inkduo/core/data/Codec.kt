@@ -53,21 +53,38 @@ fun List<DrawnStroke>.toJson(): Json = arr(map { it.toJson() })
 
 fun Json.toDrawnStrokes(): List<DrawnStroke> = (this as Json.Arr).items.map { it.toDrawnStroke() }
 
-/** What survives a restart: the game in progress, its logical state and the committed ink. */
-data class Session(val game: String, val state: Json, val ink: List<DrawnStroke> = emptyList())
+/** One undo step as stored: the game state before a move and the committed stroke count then. */
+data class UndoSnapshot(val state: Json, val ink: Int)
+
+/**
+ * What survives a restart: the game in progress, its logical state, the committed ink, and for
+ * the lift-to-play games the undo history (absent in sessions saved before undo was stored).
+ */
+data class Session(
+    val game: String,
+    val state: Json,
+    val ink: List<DrawnStroke> = emptyList(),
+    val undo: List<UndoSnapshot> = emptyList(),
+)
 
 fun Session.toJson(): Json = obj(
     "version" to Json.Num(SESSION_VERSION.toDouble()),
     "game" to Json.Str(game),
     "state" to state,
     "ink" to ink.toJson(),
+    "undo" to arr(undo.map { obj("state" to it.state, "ink" to Json.Num(it.ink.toDouble())) }),
 )
 
 fun Json.toSession(): Session {
     val o = this as Json.Obj
     val version = o.int("version")
     require(version == SESSION_VERSION) { "unsupported session version $version" }
-    return Session(o.str("game"), o.obj("state"), o.arr("ink").toDrawnStrokes())
+    // A snapshot that does not decode is dropped, not fatal: the session itself is still good.
+    val undo = (o.fields["undo"] as? Json.Arr)?.items?.mapNotNull { item ->
+        val entry = item as? Json.Obj ?: return@mapNotNull null
+        runCatching { UndoSnapshot(entry.obj("state"), entry.int("ink")) }.getOrNull()
+    } ?: emptyList()
+    return Session(o.str("game"), o.obj("state"), o.arr("ink").toDrawnStrokes(), undo)
 }
 
 /**

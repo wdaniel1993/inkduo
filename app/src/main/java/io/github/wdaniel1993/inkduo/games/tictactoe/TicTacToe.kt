@@ -20,12 +20,17 @@ data class Cell(val row: Int, val col: Int) {
     val index: Int get() = row * 3 + col
 }
 
-/** [cells] is row-major: the player who owns the cell, or null when it is free. */
+/**
+ * [cells] is row-major: the player who owns the cell, or null when it is free. [open] is the cell
+ * claimed by the move just played: more ink drawn in it belongs to that mark, until the other
+ * player plays in a free cell.
+ */
 data class TicTacToeState(
     val area: Area,
     val cells: List<Int?>,
     val turn: Int,
     val starter: Int = 0,
+    val open: Int? = null,
 )
 
 /** Spec 4.2: three in a row. Any mark inside a cell counts; the app knows whose turn it is. */
@@ -46,21 +51,38 @@ object TicTacToe : Game<TicTacToeState, Cell> {
     }
 
     override fun readMove(state: TicTacToeState, strokes: List<Stroke>): MoveResult<Cell> {
-        if (outcome(state) != null) return MoveResult.Rejected("The game is over")
         val snap = Snap.cell(strokes, state.area, 3, 3, CELL_SHARE)
             ?: return MoveResult.Rejected("Draw your mark inside one cell")
-        if (state.cells[snap.row * 3 + snap.col] != null) return MoveResult.Rejected("That cell is taken")
+        val index = snap.row * 3 + snap.col
+        val owner = state.cells[index]
+        if (outcome(state) != null) {
+            // After a win the mark claimed last may still be finished while the result waits its
+            // second; every other stroke on a finished board is refused.
+            return if (owner != null && state.open == index) MoveResult.Accepted(Cell(snap.row, snap.col))
+            else MoveResult.Rejected("The game is over")
+        }
+        // A stroke in the cell claimed last is more ink on that mark; any other taken cell is refused.
+        if (owner != null && state.open != index) return MoveResult.Rejected("That cell is taken")
         return MoveResult.Accepted(Cell(snap.row, snap.col))
     }
 
     override fun play(state: TicTacToeState, move: Cell): TicTacToeState {
-        require(outcome(state) == null) { "the game is over" }
         require(move.row in 0..2 && move.col in 0..2) { "cell ${move.row},${move.col} is off the board" }
-        require(state.cells[move.index] == null) { "cell ${move.index} is taken" }
+        val index = move.index
+        if (state.cells[index] != null) {
+            // More ink on the mark claimed last: it belongs to that mark and the turn stays as it
+            // is; also allowed after a win, until the result is shown.
+            require(state.open == index) { "cell $index is taken" }
+            return state
+        }
+        require(outcome(state) == null) { "the game is over" }
         val cells = state.cells.toMutableList()
-        cells[move.index] = state.turn
-        return state.copy(cells = cells, turn = 1 - state.turn)
+        cells[index] = state.turn
+        return state.copy(cells = cells, turn = 1 - state.turn, open = index)
     }
+
+    /** Whose mark ink drawn in [cell] belongs to: the cell's owner, or the player to move in a free cell. */
+    fun inkOwner(state: TicTacToeState, cell: Cell): Int = state.cells[cell.index] ?: state.turn
 
     override fun outcome(state: TicTacToeState): Outcome? {
         for (line in LINES) {
@@ -84,6 +106,7 @@ object TicTacToeCodec : StateCodec<TicTacToeState> {
         "cells" to arr(state.cells.map { cell -> if (cell == null) Json.Null else Json.Num(cell.toDouble()) }),
         "turn" to Json.Num(state.turn.toDouble()),
         "starter" to Json.Num(state.starter.toDouble()),
+        "open" to (state.open?.let { Json.Num(it.toDouble()) } ?: Json.Null),
     )
 
     override fun decode(json: Json): TicTacToeState {
@@ -93,11 +116,16 @@ object TicTacToeCodec : StateCodec<TicTacToeState> {
             cells = o.arr("cells").items.map { cell -> (cell as? Json.Num)?.value?.toInt() },
             turn = o.int("turn"),
             starter = o.int("starter"),
+            // Absent in a session saved before lift to play: nothing is open then.
+            open = (o.fields["open"] as? Json.Num)?.value?.toInt(),
         )
         require(state.cells.size == 9) { "a 3 x 3 board needs 9 cells, got ${state.cells.size}" }
         require(state.cells.all { it == null || it == 0 || it == 1 }) { "a cell belongs to player 0 or 1" }
         require(state.turn in 0..1) { "turn out of range: ${state.turn}" }
         require(state.starter in 0..1) { "starter out of range: ${state.starter}" }
+        require(state.open == null || (state.open in 0..8 && state.cells[state.open] != null)) {
+            "open cell ${state.open} is not a claimed cell"
+        }
         return state
     }
 }

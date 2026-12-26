@@ -63,4 +63,23 @@ class StoreTest {
         File(directory, "gallery.json").writeText("[]")
         assertTrue(store.loadGallery().isEmpty())
     }
+
+    @Test
+    fun theSaverWritesTheLatestSessionAndFlushesBeforeOnStopReturns() {
+        val saver = SessionSaver(store)
+        saver.save(Session("dotsAndBoxes-6", obj("size" to Json.Num(6.0))))
+        saver.save(Session("dotsAndBoxes-6", obj("size" to Json.Num(7.0))))
+        saver.flush()
+        assertEquals(7, (store.loadSession("dotsAndBoxes-6")!!.state as Json.Obj).int("size"))
+        saver.close()
+    }
+
+    @Test
+    fun aSaveAfterCloseStillWritesInsteadOfThrowing() {
+        val saver = SessionSaver(store)
+        saver.save(Session("dotsAndBoxes-6", obj("size" to Json.Num(6.0))))
+        saver.close()
+        saver.save(Session("dotsAndBoxes-6", obj("size" to Json.Num(9.0))))
+        assertEquals(9, (store.loadSession("dotsAndBoxes-6")!!.state as Json.Obj).int("size"))
+    }
 }

@@ -56,6 +56,51 @@ change them deliberately.
   `commitPart` enforces the same rule. The zone being drawn is outlined and labelled. Round two
   starts with B.
 
+## Lift to play (design rule 5)
+
+- Tic Tac Toe, Dots and Boxes and Paper Soccer have no Done button: the pen lifting plays the
+  stroke. One Undo button takes back the last move; New game is shown only when the game is over.
+  A refused stroke is removed from the page and its reason shows in the status line — no dialog.
+- Squiggle and Folded Monster keep Done (and Redraw) because a turn there is several strokes.
+- Tic Tac Toe: the first valid stroke claims a cell; more strokes in that cell belong to the same
+  mark until the other player plays in a free cell (`TicTacToeState.open`). A win or draw shows
+  after one second (`resultDelayMs`); meanwhile strokes in the cell claimed last are still
+  accepted (`TicTacToe.readMove`/`play` allow the open cell on a finished board).
+- Pen and redraw timing is one pure state machine, `GridFlow` (core/game, no Android): events in
+  `Start`, `PenDown`, `PenUp(stroke)`, `RedrawDue`, `ResultDue`, `FrameShown`, `Undo`,
+  `DialogOpened`, `DialogClosed`, `Stop`; effects out `SetPen`, `Redraw(full, region)`,
+  `StartTimer`, `CancelTimer`, `Save`, `ShowResult`, `ShowReason`. The screen forwards events and
+  carries out effects; it keeps no timing state. One rule in every state: while the pen is down,
+  the pen is never switched off, nothing is redrawn and a result is never shown. Pen-down cancels
+  both timers; pen-up starts them again (also after a refused stroke). A refused stroke's reason
+  stays in the flow's state (`reason`) until the next accepted stroke, Undo, a new game or a
+  restart, and the UI refresh reads it, so the reason is still in the status line after the
+  redraw has been shown. Tic Tac Toe's 400 ms
+  resting wait (`redrawDelayMs`) and 1 s result wait live in the flow, so a second stroke that
+  begins inside a wait never loses the pen. `GridFlowTest` runs event sequences on a fake clock.
+- Undo is `UndoHistory` (core/game): the state and committed ink count before every move, so a
+  continuation stroke is undone with the move that claimed the cell, and a closed box or a bounce
+  is undone whole.
+
+## Refresh and saving
+
+- Full GC refresh only on game start, game end, handover, reveal and every 15 strokes
+  (`BoardGameActivity.fullEveryMoves`, `FULL_EVERY` in Squiggle/Monster); every other frame is a
+  GU partial refresh of the changed region (`OnyxRefresh.partial`, view pixels), the region being
+  the stroke bounds plus the painter's `changedArea` (a cell, claimed boxes, the old and new
+  ball), plus the small chrome views (`PenSession.chrome`: the status line, the timing label).
+  A region clamped to nothing refreshes nothing; an explicit null means the whole view.
+- Sessions are saved after the frame is on screen by `SessionSaver` (one worker thread, in order,
+  coalescing to the newest snapshot; `post` queues gallery writes in the same order); a save still
+  waiting for its frame is written in `onStop` before `flush()`. Grid-game sessions carry their
+  undo steps so Undo works across a restart.
+- Test (debug) builds log `pen lift to ready: N ms (GC|partial)` at tag `inkduo` and show the last
+  value as a small line under the buttons (`Ui.debugLabel`, `PenSession.onTiming`). The number is
+  the time the pen was off (from the pause for the frame to pen ready) — a deliberate wait before
+  the redraw is left out. Target under 300 ms.
+- Still buttons (no ripple, no shadow, no screen or dialog transitions) in `Ui.button` and the
+  `InkduoTheme` style.
+
 ## Turns and handovers (UI)
 
 - Tic Tac Toe, Dots and Boxes and Paper Soccer alternate turns on one screen with both players

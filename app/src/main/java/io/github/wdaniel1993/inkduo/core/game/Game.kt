@@ -14,6 +14,9 @@ data class Area(val left: Float, val top: Float, val right: Float, val bottom: F
     /** This rectangle with [by] taken off every side. */
     fun inset(by: Float): Area = Area(left + by, top + by, right - by, bottom - by)
 
+    /** The smallest rectangle covering both this and [other]. */
+    fun union(other: Area): Area = Area(minOf(left, other.left), minOf(top, other.top), maxOf(right, other.right), maxOf(bottom, other.bottom))
+
     /** Whether every side matches [other] within [tolerance] px (a restored board's saved area). */
     fun isCloseTo(other: Area, tolerance: Float = 2f): Boolean =
         kotlin.math.abs(left - other.left) <= tolerance && kotlin.math.abs(top - other.top) <= tolerance &&

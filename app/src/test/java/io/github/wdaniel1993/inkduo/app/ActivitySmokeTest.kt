@@ -14,6 +14,7 @@ import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -22,6 +23,9 @@ import io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonsterCodec
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterPhase
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterState
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
+import android.widget.Button
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
  * initialiser or a broken restore path then fails CI before an APK reaches a tablet.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29])
+@Config(sdk = [29], qualifiers = "w1080dp-h1440dp-mdpi") // the display matches the page the test lays out
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // real pixels on the bitmap, so the frame can be checked
 class ActivitySmokeTest {
 
@@ -90,6 +94,94 @@ class ActivitySmokeTest {
         }
     }
 
+    @Test
+    fun gridScreensPlayWithLiftAndUndoOnly() {
+        val store = Store(app)
+        store.clearSession("ticTacToe")
+        store.clearSession("dotsAndBoxes-6")
+        store.clearSession("paperSoccer")
+        for (activityClass in listOf(TicTacToeActivity::class.java, DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java)) {
+            withLaidOutActivity(activityClass, Intent()) { activity ->
+                val labels = visibleButtonLabels(activity.window.decorView)
+                assertTrue("${activityClass.simpleName} offers Undo: $labels", "Undo" in labels)
+                assertFalse("${activityClass.simpleName} has no Done button: $labels", "Done" in labels)
+                assertFalse("${activityClass.simpleName} hides New game while playing: $labels", "New game" in labels)
+            }
+        }
+    }
+
+    @Test
+    fun aFinishedGameOffersNewGame() {
+        val store = Store(app)
+        // The saved game has to sit on the board the screen really lays out, or it is refused.
+        var boardArea: Area? = null
+        withLaidOutActivity(TicTacToeActivity::class.java, Intent()) { activity ->
+            val board = findBoard(activity.window.decorView) ?: error("no InkBoardView on the Tic Tac Toe screen")
+            boardArea = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        }
+        val start = TicTacToe.start(GameOptions(boardArea!!))
+        var s = start
+        // A wins the top row: A (0,0), B (1,0), A (0,1), B (1,1), A (0,2).
+        for ((row, col) in listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1, 0 to 2)) {
+            s = TicTacToe.play(s, io.github.wdaniel1993.inkduo.games.tictactoe.Cell(row, col))
+        }
+        store.saveSession(Session("ticTacToe", TicTacToeCodec.encode(s)))
+        try {
+            withLaidOutActivity(TicTacToeActivity::class.java, Intent()) { activity ->
+                val labels = visibleButtonLabels(activity.window.decorView)
+                assertTrue("a finished game offers New game: $labels", "New game" in labels)
+            }
+        } finally {
+            store.clearSession("ticTacToe")
+        }
+    }
+
+    private fun <T : Activity> withLaidOutActivity(activityClass: Class<T>, intent: Intent, action: (Activity) -> Unit) {
+        intent.setClass(app, activityClass)
+        val controller = Robolectric.buildActivity(activityClass, intent).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            val decor = controller.get().window.decorView
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, pageWidth, pageHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+            action(controller.get())
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun layoutZeroSizedOverlays(view: View) {
+        if (view !is ViewGroup) return
+        for (i in 0 until view.childCount) {
+            val child = view.getChildAt(i)
+            if (child is ViewGroup && child.childCount > 0 && child.width == 0 && child.height == 0 && child.visibility == View.VISIBLE) {
+                child.measure(
+                    View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
+                )
+                child.layout(0, 0, pageWidth, pageHeight)
+            } else {
+                layoutZeroSizedOverlays(child)
+            }
+        }
+    }
+
+    private fun visibleButtonLabels(view: View): List<String> {
+        val out = ArrayList<String>()
+        fun walk(v: View) {
+            if (v.visibility != View.VISIBLE) return
+            if (v is Button) out.add(v.text.toString())
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(view)
+        return out
+    }
+
     private fun <T : Activity> openAndDraw(activityClass: Class<T>, intent: Intent, what: String) {
         intent.setClass(app, activityClass)
         val controller = Robolectric.buildActivity(activityClass, intent).setup()
@@ -97,12 +189,19 @@ class ActivitySmokeTest {
             val activity = controller.get()
             shadowOf(Looper.getMainLooper()).idle()
             val decor = activity.window.decorView
-            decor.measure(
-                View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
-            )
-            decor.layout(0, 0, pageWidth, pageHeight)
-            shadowOf(Looper.getMainLooper()).idle()
+            // A few passes: a phase change in one layout can show a sheet that needs its own layout.
+            repeat(4) {
+                decor.requestLayout()
+                decor.measure(
+                    View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
+                )
+                decor.layout(0, 0, pageWidth, pageHeight)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            // Robolectric does not lay out a full-page overlay that became visible during a layout
+            // pass; do what the next frame would do so the sheet is really on screen.
+            layoutZeroSizedOverlays(decor)
             val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
             decor.draw(Canvas(bitmap))
             shadowOf(Looper.getMainLooper()).idle()

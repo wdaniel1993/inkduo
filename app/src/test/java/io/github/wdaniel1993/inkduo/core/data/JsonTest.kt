@@ -125,4 +125,18 @@ class JsonTest {
         val json = encodeGallery(listOf(GalleryPicture(1L, "squiggle", "x", 1L, 0f, 10f, emptyList())))
         decodeGallery(parseJson(json.stringify()))
     }
+
+    @Test
+    fun aSessionCarriesItsUndoStepsAndAnOldSessionHasNone() {
+        val state = obj("size" to Json.Num(6.0))
+        val before = obj("size" to Json.Num(5.0))
+        val session = Session("dotsAndBoxes-6", state, emptyList(), listOf(UndoSnapshot(before, 3)))
+        val decoded = parseJson(session.toJson().stringify()).toSession()
+        assertEquals(1, decoded.undo.size)
+        assertEquals(before, decoded.undo[0].state)
+        assertEquals(3, decoded.undo[0].ink)
+        // A session saved before undo was stored has no "undo" and decodes with none.
+        val old = parseJson("{\"version\":2,\"game\":\"x\",\"state\":{},\"ink\":[]}").toSession()
+        assertTrue(old.undo.isEmpty())
+    }
 }

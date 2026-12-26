@@ -40,7 +40,9 @@ class GalleryActivity : Activity() {
                 setMargins(Ui.dp(this@GalleryActivity, 14), Ui.dp(this@GalleryActivity, 4), Ui.dp(this@GalleryActivity, 14), Ui.dp(this@GalleryActivity, 4))
             })
         }
-        setContentView(ScrollView(this).apply { addView(column) })
+        val scroll = ScrollView(this).apply { addView(column) }
+        setContentView(scroll)
+        insetScreen(scroll)
     }
 }
 
@@ -72,6 +74,7 @@ class PictureActivity : Activity() {
         }
         column.addView(share, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         setContentView(column)
+        insetScreen(column)
     }
 
     companion object {
