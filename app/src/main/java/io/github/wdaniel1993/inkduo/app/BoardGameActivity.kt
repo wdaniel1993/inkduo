@@ -174,6 +174,15 @@ abstract class BoardGameActivity<S, M> : Activity() {
             onHelp = null,
             onRestart = { restartFromMenu() },
             onRules = { RuleCard.show(this, gameId) },
+            onMenu = {
+                Design.gameMenu(
+                    this,
+                    pen,
+                    onRestart = { restartFromMenu() },
+                    onRules = { RuleCard.show(this, gameId) },
+                    onBack = { finish() },
+                )
+            },
         )
         root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -264,13 +273,15 @@ abstract class BoardGameActivity<S, M> : Activity() {
             return
         }
         send(FlowEvent.DialogOpened(now()))
-        AlertDialog.Builder(this)
-            .setMessage(R.string.restart_confirm)
-            .setCancelable(true)
-            .setOnCancelListener { send(FlowEvent.DialogClosed(now(), false)) }
-            .setPositiveButton(R.string.menu_restart) { _, _ -> startFresh() }
-            .setNegativeButton(R.string.button_cancel) { _, _ -> send(FlowEvent.DialogClosed(now(), false)) }
-            .show()
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.restart_confirm).setCancelable(true),
+            positive = R.string.menu_restart,
+            onPositive = { startFresh() },
+            negative = R.string.button_cancel,
+            onNegative = { send(FlowEvent.DialogClosed(now(), false)) },
+            onCancel = { send(FlowEvent.DialogClosed(now(), false)) },
+        )
     }
 
     /** A new game at once: the board is cleared and the old game cannot come back. */

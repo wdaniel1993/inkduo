@@ -282,11 +282,13 @@ class TwoHalvesActivity : TogetherActivity() {
             restart()
             return
         }
-        android.app.AlertDialog.Builder(this)
-            .setMessage(R.string.restart_confirm)
-            .setPositiveButton(R.string.menu_restart) { _, _ -> restart() }
-            .setNegativeButton(R.string.button_cancel, null)
-            .show()
+        GameDialogs.alert(
+            screen.pen,
+            android.app.AlertDialog.Builder(this).setMessage(R.string.restart_confirm),
+            positive = R.string.menu_restart,
+            onPositive = { restart() },
+            negative = R.string.button_cancel,
+        )
     }
 
     /** Another prompt before the first line: nothing is drawn yet, so nothing to save. */

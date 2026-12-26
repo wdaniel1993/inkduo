@@ -54,6 +54,7 @@ class OneLineEachActivity : TogetherActivity() {
         if (!restore()) {
             turn()
             screen.setAnotherVisible(true)
+            screen.setTools(false, false)
         }
         // With the name dialog up (reopened at twelve lines) the pen stays off behind it.
         if (!asking) screen.pen.setPaused(false)
@@ -98,11 +99,13 @@ class OneLineEachActivity : TogetherActivity() {
             restart()
             return
         }
-        android.app.AlertDialog.Builder(this)
-            .setMessage(R.string.restart_confirm)
-            .setPositiveButton(R.string.menu_restart) { _, _ -> restart() }
-            .setNegativeButton(R.string.button_cancel, null)
-            .show()
+        GameDialogs.alert(
+            screen.pen,
+            android.app.AlertDialog.Builder(this).setMessage(R.string.restart_confirm),
+            positive = R.string.menu_restart,
+            onPositive = { restart() },
+            negative = R.string.button_cancel,
+        )
     }
 
     /** Another prompt before the first line: nothing is drawn yet. */
@@ -195,26 +198,27 @@ class OneLineEachActivity : TogetherActivity() {
     }
 
     private fun askName() {
-        // Nothing may reach the board behind the dialog: the pen is off until the reveal/restart.
+        // Nothing may reach the board behind the dialog: GameDialogs switches the pen off while
+        // the dialog is up and restores it on Cancel; naming or Skip reveal the picture (pen off).
         asking = true
-        screen.pen.setPaused(true)
         val input = EditText(this).apply {
             setText(prompt)
             setSelection(text.length)
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.oneline_name_prompt)
-            .setView(input)
-            .setCancelable(false)
-            .setPositiveButton(R.string.button_name) { _, _ -> reveal(input.text.toString().ifBlank { prompt }) }
-            // Skip keeps the pre-filled title; Cancel returns to the picture without saving it.
-            .setNeutralButton(R.string.button_skip) { _, _ -> reveal(prompt) }
-            .setNegativeButton(R.string.button_cancel) { _, _ ->
+        GameDialogs.alert(
+            screen.pen,
+            AlertDialog.Builder(this).setTitle(R.string.oneline_name_prompt).setView(input).setCancelable(false),
+            positive = R.string.button_name,
+            onPositive = { reveal(input.text.toString().ifBlank { prompt }) },
+            neutral = R.string.button_skip,
+            onNeutral = { reveal(prompt) },
+            negative = R.string.button_cancel,
+            onNegative = {
                 asking = false
                 screen.setStatus(getString(R.string.oneline_name_prompt))
                 screen.done?.visibility = android.view.View.VISIBLE
-            }
-            .show()
+            },
+        )
     }
 
     private fun reveal(title: String) {
@@ -238,11 +242,16 @@ class OneLineEachActivity : TogetherActivity() {
 
     private fun restart() {
         strokes.clear()
+        undone.clear()
+        asking = false
         finished = false
         prompt = Prompts.next(random)
         screen.hideReveal()
         screen.board.clearStrokes()
         screen.setPrompt(getString(R.string.prompt_line, prompt))
+        screen.done?.visibility = android.view.View.GONE
+        screen.setAnotherVisible(true)
+        screen.setTools(false, false)
         turn()
         saver.post { store.clearSession(GAME_ID) }
         screen.pen.setPaused(false)

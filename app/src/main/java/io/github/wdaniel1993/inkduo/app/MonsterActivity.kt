@@ -139,6 +139,15 @@ class MonsterActivity : Activity() {
                 onHelp = null,
                 onRestart = { restartFromMenu() },
                 onRules = { RuleCard.show(this, FoldedMonsterCodec.gameId) },
+                onMenu = {
+                    Design.gameMenu(
+                        this,
+                        pen,
+                        onRestart = { restartFromMenu() },
+                        onRules = { RuleCard.show(this, FoldedMonsterCodec.gameId) },
+                        onBack = { finish() },
+                    )
+                },
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
@@ -164,6 +173,15 @@ class MonsterActivity : Activity() {
 
         handover = HandoverView(this)
         handover.onReady = { onReady() }
+        handover.onMenu = {
+            Design.gameMenu(
+                this,
+                pen,
+                onRestart = { restartFromMenu() },
+                onRules = { RuleCard.show(this, FoldedMonsterCodec.gameId) },
+                onBack = { finish() },
+            )
+        }
         root.addView(handover, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         finished = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -351,11 +369,13 @@ class MonsterActivity : Activity() {
             restartMonster()
             return
         }
-        AlertDialog.Builder(this)
-            .setMessage(R.string.restart_confirm)
-            .setPositiveButton(R.string.menu_restart) { _, _ -> restartMonster() }
-            .setNegativeButton(R.string.button_cancel, null)
-            .show()
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.restart_confirm),
+            positive = R.string.menu_restart,
+            onPositive = { restartMonster() },
+            negative = R.string.button_cancel,
+        )
     }
 
     /** Play again from the finished monster: a new monster, Fox starts. */
@@ -429,14 +449,16 @@ class MonsterActivity : Activity() {
             // A second monster comes back as HANDOVER (B starts), the end as DONE.
             applyPhase()
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.monster_name_prompt)
-            .setView(input)
-            .setCancelable(false)
-            .setPositiveButton(R.string.button_ok) { _, _ -> name(input.text.toString()) }
-            .setNeutralButton(R.string.button_skip) { _, _ -> name(suggested) }
-            .setNegativeButton(R.string.button_cancel) { _, _ -> pen.requestRedraw(full = false) }
-            .show()
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setTitle(R.string.monster_name_prompt).setView(input).setCancelable(false),
+            positive = R.string.button_ok,
+            onPositive = { name(input.text.toString()) },
+            neutral = R.string.button_skip,
+            onNeutral = { name(suggested) },
+            negative = R.string.button_cancel,
+            onNegative = { pen.requestRedraw(full = false) },
+        )
     }
 
     private fun onReady() {

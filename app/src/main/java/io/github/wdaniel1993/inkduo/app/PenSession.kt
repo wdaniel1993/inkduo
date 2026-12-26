@@ -35,6 +35,10 @@ import io.github.wdaniel1993.inkduo.core.ink.onyx.OnyxRefresh
  */
 class PenSession(private val activity: Activity, private val board: InkBoardView) {
 
+    init {
+        last = this
+    }
+
     /** A finished stroke, in view pixels. */
     var onStroke: ((io.github.wdaniel1993.inkduo.core.ink.Stroke) -> Unit)? = null
 
@@ -313,7 +317,11 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         return runCatching { EpdController.getMaxTouchPressure() > 0 }.getOrDefault(false)
     }
 
-    private companion object {
+    companion object {
         const val TAG = "inkduo"
+
+        /** The session created last; the tests read its paused and ink state. */
+        @Volatile
+        var last: PenSession? = null
     }
 }

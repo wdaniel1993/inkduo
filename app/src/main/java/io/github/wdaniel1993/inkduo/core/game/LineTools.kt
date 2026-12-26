@@ -20,7 +20,9 @@ class LineTools {
 
     private sealed class Op {
         data class Added(val line: InkLine) : Op()
-        data class Erased(val line: InkLine, val index: Int) : Op()
+
+        /** One eraser swipe may take several lines; one Undo brings all of them back. */
+        data class Erased(val lines: List<InkLine>, val indices: List<Int>) : Op()
     }
 
     private val list = ArrayList<InkLine>()
@@ -103,7 +105,7 @@ class LineTools {
         val op = done.removeLastOrNull() ?: return false
         when (op) {
             is Op.Added -> if (list.isNotEmpty()) list.removeAt(list.size - 1)
-            is Op.Erased -> list.add(minOf(op.index, list.size), op.line)
+            is Op.Erased -> for (i in op.lines.indices) list.add(minOf(op.indices[i], list.size), op.lines[i])
         }
         undone.add(op)
         return true
@@ -114,35 +116,51 @@ class LineTools {
         val op = undone.removeLastOrNull() ?: return false
         when (op) {
             is Op.Added -> list.add(op.line)
-            is Op.Erased -> if (op.index in list.indices) list.removeAt(op.index) else list.remove(op.line)
+            is Op.Erased -> for (i in op.lines.indices.reversed()) {
+                val index = op.indices[i]
+                if (index in list.indices && list[index] == op.lines[i]) list.removeAt(index) else list.remove(op.lines[i])
+            }
         }
         done.add(op)
         return true
     }
 
-    /** The current player's line of this turn hit by an erase gesture, or null. */
+    /** The current player's lines of this turn hit by an erase gesture, in drawing order. */
+    fun hits(hitStroke: Stroke, threshold: Float): List<InkLine> =
+        list.withIndex()
+            .filter { (index, line) -> index >= turnStart && line.owner == owner && StrokeHit.hits(hitStroke, line.pieces, threshold) }
+            .map { it.value }
+
+    /** The topmost line hit by the gesture, or null. */
     fun hit(hitStroke: Stroke, threshold: Float): InkLine? =
         list.withIndex()
             .filter { (index, line) -> index >= turnStart && line.owner == owner && StrokeHit.hits(hitStroke, line.pieces, threshold) }
             .maxByOrNull { it.index }
             ?.value
 
-    /** Removes a whole line of this turn (Undo brings it back); false when nothing is hit. */
+    /**
+     * One eraser swipe removes every line of the current player of this turn that it touches;
+     * one Undo brings all of them back. False when nothing is hit.
+     */
     fun erase(hitStroke: Stroke, threshold: Float): Boolean {
-        val line = hit(hitStroke, threshold) ?: return false
-        val index = list.indexOf(line)
-        list.removeAt(index)
-        done.add(Op.Erased(line, index))
+        val taken = list.withIndex()
+            .filter { (index, line) -> index >= turnStart && line.owner == owner && StrokeHit.hits(hitStroke, line.pieces, threshold) }
+        if (taken.isEmpty()) return false
+        val indices = taken.map { it.index }.sorted()
+        val lines = indices.map { list.removeAt(it - shift(indices, it)) }
+        done.add(Op.Erased(lines, indices))
         undone.clear()
         return true
     }
+
+    private fun shift(indices: List<Int>, at: Int): Int = indices.count { it < at }
 
     /** Erases exactly this line (the pen's own eraser may report the line itself). */
     fun eraseLine(line: InkLine): Boolean {
         val index = list.indexOf(line)
         if (index < turnStart || line.owner != owner) return false
         list.removeAt(index)
-        done.add(Op.Erased(line, index))
+        done.add(Op.Erased(listOf(line), listOf(index)))
         undone.clear()
         return true
     }

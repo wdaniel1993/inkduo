@@ -26,6 +26,9 @@ class HandoverView(context: Context) : LinearLayout(context) {
     /** "Done by mistake": back to the previous player's drawing (until the next one is ready). */
     var onBack: (() -> Unit)? = null
 
+    /** The game menu (Restart, Rules, Back to games) on the handover page too. */
+    var onMenu: (() -> Unit)? = null
+
     private val tag: TextView = Design.text(context, 27f, 600, Design.PAPER).apply {
         background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 32)
         setPadding(Design.dp(context, 32), Design.dp(context, 14), Design.dp(context, 32), Design.dp(context, 14))
@@ -43,13 +46,24 @@ class HandoverView(context: Context) : LinearLayout(context) {
     private val back: Button = Ui.button(context, context.getString(R.string.button_back_to_drawing)) {
         onBack?.invoke()
     }
+    private val menuButton: Button = Design.circleButton(context, "≡") { onMenu?.invoke() }
 
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setBackgroundColor(Color.WHITE)
         setPadding(Design.dp(context, Design.MARGIN_DP), Design.dp(context, 24), Design.dp(context, Design.MARGIN_DP), Design.dp(context, Design.MARGIN_DP))
-        addView(tag, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        // The tag sits left, the menu button right: the handover covers the header, so the menu
+        // has to be reachable here too.
+        val topRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+        }
+        topRow.addView(tag, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        topRow.addView(View(context), LayoutParams(0, 1, 1f))
+        topRow.addView(menuButton, LayoutParams(Design.dp(context, 84), Design.dp(context, 84)))
+        addView(topRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(art, LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(context, 12) })
         addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -78,6 +92,7 @@ class HandoverView(context: Context) : LinearLayout(context) {
         art.player = player
         art.invalidate()
         this.back.visibility = if (back) VISIBLE else GONE
+        menuButton.visibility = if (onMenu != null) VISIBLE else GONE
         if (!back) onBack = null
         visibility = VISIBLE
     }

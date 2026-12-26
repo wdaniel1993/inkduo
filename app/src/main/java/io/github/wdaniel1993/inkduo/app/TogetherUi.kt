@@ -55,6 +55,9 @@ class TogetherScreen(
     private val timing: TextView?
     private val revealBox = FrameLayout(activity)
 
+    /** Set right after the pen exists; the header and handover menus read it at click time. */
+    private var penForMenu: PenSession? = null
+
     init {
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -71,6 +74,15 @@ class TogetherScreen(
                 onHelp = null,
                 onRestart = onRestart,
                 onRules = { RuleCard.show(activity, gameId) },
+                onMenu = {
+                    Design.gameMenu(
+                        activity,
+                        penForMenu,
+                        onRestart = onRestart,
+                        onRules = { RuleCard.show(activity, gameId) },
+                        onBack = { activity.finish() },
+                    )
+                },
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
@@ -113,12 +125,22 @@ class TogetherScreen(
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         handover.onReady = { onReady() }
+        handover.onMenu = {
+            Design.gameMenu(
+                activity,
+                penForMenu,
+                onRestart = onRestart,
+                onRules = { RuleCard.show(activity, gameId) },
+                onBack = { activity.finish() },
+            )
+        }
         root.addView(handover, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         revealBox.visibility = View.GONE
         root.addView(revealBox, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         pen = PenSession(activity, board)
+        penForMenu = pen
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onStroke = { stroke ->
             if (erasing && onEraseStroke != null) onEraseStroke.invoke(stroke) else onStroke(stroke)
@@ -150,6 +172,8 @@ class TogetherScreen(
         e.text = activity.getString(if (on) R.string.button_eraser_on else R.string.button_eraser)
         e.setBackground(Design.rounded(activity, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
         e.setTextColor(if (on) Design.PAPER else Design.INK)
+        // While the eraser is on the live ink is hidden: an erasing stroke never shows as ink.
+        pen.setInkVisible(!on)
     }
 
     /** The same turn cards as the duels: the active one is black and says what to do. */

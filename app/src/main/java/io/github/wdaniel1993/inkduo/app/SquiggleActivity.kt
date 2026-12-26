@@ -109,6 +109,15 @@ class SquiggleActivity : Activity() {
                 onHelp = null,
                 onRestart = { restartFromMenu() },
                 onRules = { RuleCard.show(this, SquiggleCodec.gameId) },
+                onMenu = {
+                    Design.gameMenu(
+                        this,
+                        pen,
+                        onRestart = { restartFromMenu() },
+                        onRules = { RuleCard.show(this, SquiggleCodec.gameId) },
+                        onBack = { finish() },
+                    )
+                },
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
@@ -134,6 +143,15 @@ class SquiggleActivity : Activity() {
 
         handover = HandoverView(this)
         handover.onReady = { onReady() }
+        handover.onMenu = {
+            Design.gameMenu(
+                this,
+                pen,
+                onRestart = { restartFromMenu() },
+                onRules = { RuleCard.show(this, SquiggleCodec.gameId) },
+                onBack = { finish() },
+            )
+        }
         root.addView(handover, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         finished = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -247,11 +265,13 @@ class SquiggleActivity : Activity() {
             restartSquiggle()
             return
         }
-        AlertDialog.Builder(this)
-            .setMessage(R.string.restart_confirm)
-            .setPositiveButton(R.string.menu_restart) { _, _ -> restartSquiggle() }
-            .setNegativeButton(R.string.button_cancel, null)
-            .show()
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.restart_confirm),
+            positive = R.string.menu_restart,
+            onPositive = { restartSquiggle() },
+            negative = R.string.button_cancel,
+        )
     }
 
     /** Play again from the finished pictures: a new game, Fox starts. */
@@ -328,21 +348,16 @@ class SquiggleActivity : Activity() {
             return
         }
         if (s.phase != SquigglePhase.ADD) return
-        // The dialog covers the board: the pen must not draw behind it.
-        pen.setPaused(true)
+        // The dialog covers the board: GameDialogs switches the pen off while it is up.
         val input = EditText(this)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.squiggle_title_prompt)
-            .setView(input)
-            .setCancelable(false)
-            .setPositiveButton(R.string.button_ok) { _, _ ->
-                finishPicture(input.text.toString().ifBlank { getString(R.string.squiggle_untitled) })
-            }
-            .setNegativeButton(R.string.button_cancel) { _, _ ->
-                pen.setPaused(false)
-                pen.requestRedraw(full = false)
-            }
-            .show()
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setTitle(R.string.squiggle_title_prompt).setView(input).setCancelable(false),
+            positive = R.string.button_ok,
+            onPositive = { finishPicture(input.text.toString().ifBlank { getString(R.string.squiggle_untitled) }) },
+            negative = R.string.button_cancel,
+            onNegative = { pen.requestRedraw(full = false) },
+        )
     }
 
     private fun finishPicture(title: String) {

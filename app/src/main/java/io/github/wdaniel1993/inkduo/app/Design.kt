@@ -93,8 +93,8 @@ object Design {
         setOnClickListener { onClick() }
     }
 
-    /** The game menu in the header: Restart, Rules, Back to games. */
-    fun gameMenu(context: Context, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?) {
+    /** The game menu in the header: Restart, Rules, Back to games; the pen is off while it is open. */
+    fun gameMenu(context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?) {
         val items = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
         if (onRestart != null) {
@@ -107,9 +107,7 @@ object Design {
         }
         items.add(context.getString(R.string.menu_back_to_games))
         actions.add({ onBack?.invoke() ?: (context as? Activity)?.finish() })
-        AlertDialog.Builder(context)
-            .setItems(items.toTypedArray()) { _, which -> actions[which].invoke() }
-            .show()
+        GameDialogs.items(pen, context, items.toTypedArray()) { which -> actions[which].invoke() }
     }
 
     /** "←  Title  ?" — the header of every game and card screen. */
@@ -124,6 +122,7 @@ object Design {
         onHelp: (() -> Unit)?,
         onRestart: (() -> Unit)? = null,
         onRules: (() -> Unit)? = null,
+        onMenu: (() -> Unit)? = null,
     ): LinearLayout {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -142,8 +141,10 @@ object Design {
             maxLines = 1
         }
         row.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (onRestart != null || onRules != null) {
-            row.addView(circleButton(context, "≡", { gameMenu(context, onRestart, onRules, onBack) }), LinearLayout.LayoutParams(size, size))
+        if (onMenu != null) {
+            row.addView(circleButton(context, "≡", onMenu), LinearLayout.LayoutParams(size, size))
+        } else if (onRestart != null || onRules != null) {
+            row.addView(circleButton(context, "≡", { gameMenu(context, null, onRestart, onRules, onBack) }), LinearLayout.LayoutParams(size, size))
         } else if (onHelp != null) {
             row.addView(circleButton(context, "?", onHelp), LinearLayout.LayoutParams(size, size))
         } else {
