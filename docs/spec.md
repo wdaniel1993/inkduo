@@ -71,9 +71,9 @@ Ranked by fun for two, build effort, reuse of shared parts, and fit with a share
 
 - **Goal:** three in a row on a 3 x 3 grid.
 - **Input:** any mark inside a cell counts. The app knows whose turn it is, so it does not need to recognise X or O.
-- **Lift to play:** the first valid stroke claims the cell. More strokes in that cell belong to the same mark (for an X) until the other player plays in a free cell; a stroke in any other taken cell is refused and removed with its reason.
+- **Lift to play:** the first valid stroke claims the cell. More strokes in that cell belong to the same mark (for an X) until the other player plays in a free cell; a stroke in any other taken cell is refused and removed with its reason. The pen stays on: the screen redraws once the pen has rested a moment (about 0.4 s), so a multi-stroke mark is drawn in one go.
 - **Snapping:** the cell holding most of the stroke length wins. If no cell holds at least 60%, the stroke is refused and removed with its reason.
-- **End:** win line or draw, shown after about one second so the last mark can land. Offer a rematch with the other player starting; New game appears only when the game is over, and Undo takes back even a winning move.
+- **End:** win line or draw, shown after about one second so the last mark can land; the pen stays on and more ink on the mark claimed last is accepted meanwhile, restarting that second. Then the pen pauses and a full GC refresh shows the result. Offer a rematch with the other player starting; New game appears only when the game is over, and Undo takes back even a winning move.
 - **Done when:** marks in taken cells are refused (except more ink on the mark claimed last), multi-stroke marks such as an X count as one move, and undo after a win leaves the game running.
 
 ### 4.3 Folded Monster
@@ -204,7 +204,7 @@ touchHelper.setRawDrawingEnabled(true)
 
 - **The screen freezes during raw drawing.** While it is enabled the screen does not refresh [3]. Every move must therefore pause, redraw the app's own copy of the ink, refresh, and resume — keep that pause as short as can be.
 - **Refresh budget.** A full GC refresh only on game start, game end, handover, reveal and about every 15 moves; every other update is a partial (GU) refresh of the changed area only (the stroke plus whatever the move changed: a claimed box, the moved ball) and the status line. Session saves happen after the frame is on screen, off the UI thread, in order, and are flushed in onStop.
-- **Feel.** Buttons are still: no ripples, shadows or screen transitions. Test builds log the time from pen lift to pen ready; the target is under 300 ms.
+- **Feel.** Buttons are still: no ripples, shadows or screen transitions. Test (debug) builds show the last pen lift to pen ready time as a small line on the screen and log it too; the target is under 300 ms.
 - **Hidden API block.** On newer Android versions the pen can draw nothing unless the app exempts the hidden APIs the SDK uses [5]. Existing projects use `hiddenapibypass` 4.3 [6].
 - **Awkward Maven repository.** Onyx publishes through `http://repo.boox.com` [6], and another project reports weak encryption on the secure address [7]. Limit that repository to the Onyx packages and verify checksums, or keep pinned AAR files in the repo.
 - **Unstable brushes.** A comparable app disables three Onyx brushes because they can crash [8]. Use only the basic fountain or pencil style.

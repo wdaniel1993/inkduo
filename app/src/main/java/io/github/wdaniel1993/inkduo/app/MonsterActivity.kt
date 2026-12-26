@@ -50,6 +50,10 @@ class MonsterActivity : Activity() {
     private lateinit var pairView: PicturePairView
     private lateinit var store: Store
     private lateinit var saver: SessionSaver
+    private var timing: TextView? = null
+    private var savePending = false
+    private var pendingSession: Session? = null
+    private var strokesSinceFull = 0
     private var state: MonsterState? = null
     private var uncommitted = 0
 
@@ -83,7 +87,10 @@ class MonsterActivity : Activity() {
         saver = SessionSaver(store)
         setContentView(buildUi())
         pen = PenSession(this, board)
+        pen.chrome = listOfNotNull(status, timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
+        pen.onRedrawn = { flushPendingSave() }
+        pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         board.underlay = { canvas -> drawZones(canvas) }
         board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
@@ -98,6 +105,8 @@ class MonsterActivity : Activity() {
     }
 
     override fun onStop() {
+        // A save waiting for its frame still has to be written: the frame is cancelled below.
+        flushPendingSave()
         pen.onStop()
         saver.flush()
         super.onStop()
@@ -120,6 +129,9 @@ class MonsterActivity : Activity() {
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
         redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
         column.addView(Ui.buttonRow(this, done, redraw), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        timing = Ui.debugLabel(this)?.also { label ->
+            column.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         handover = HandoverView(this)
@@ -171,6 +183,7 @@ class MonsterActivity : Activity() {
 
     private fun applyPhase() {
         val s = state ?: return
+        strokesSinceFull = 0
         // One source of truth for masking: the fold above the part being drawn (null = everything visible).
         // The saved area is the geometry of the strokes (validated on restore), so the mask uses it too.
         val strip = FoldedMonster.visibleStrip(s, s.area.height.toInt())
@@ -233,7 +246,10 @@ class MonsterActivity : Activity() {
                 board.add(DrawnStroke(styleFor(s.drawer), stroke))
                 uncommitted++
                 status.text = getString(R.string.monster_status_draw, Ui.playerName(this, s.drawer), partLabel(s.part))
-                pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
+                strokesSinceFull++
+                val full = strokesSinceFull >= FULL_EVERY
+                if (full) strokesSinceFull = 0
+                pen.requestRedraw(full, if (full) null else stroke.bounds(strokePad()))
             }
             is MoveResult.Rejected -> {
                 // Ink outside the zone is refused: the app's own copy never had it, the redraw clears it.
@@ -298,14 +314,15 @@ class MonsterActivity : Activity() {
             .setCancelable(false)
             .setPositiveButton(R.string.button_ok) { _, _ ->
                 val named = FoldedMonster.name(s, input.text.toString().ifBlank { getString(R.string.monster_unnamed) })
-                store.addPicture(toGallery(store.nextPictureId(), named.creatures.last()))
+                val entry = toGallery(store.nextPictureId(), named.creatures.last())
+                saver.post { store.addPicture(entry) }
                 state = named
                 save()
                 rebuildInk()
                 // A second monster comes back as HANDOVER (B starts), the end as DONE.
                 applyPhase()
             }
-            .setNegativeButton(R.string.button_cancel, null)
+            .setNegativeButton(R.string.button_cancel) { _, _ -> pen.requestRedraw(full = false) }
             .show()
     }
 
@@ -319,8 +336,28 @@ class MonsterActivity : Activity() {
         applyPhase()
     }
 
+    /** Queue the session; it is written once the frame showing it is on screen. */
     private fun save() {
         val s = state ?: return
-        saver.save(Session(FoldedMonsterCodec.gameId, FoldedMonsterCodec.encode(s)))
+        pendingSession = Session(FoldedMonsterCodec.gameId, FoldedMonsterCodec.encode(s))
+        savePending = true
+    }
+
+    private fun flushPendingSave() {
+        if (!savePending) return
+        savePending = false
+        pendingSession?.let { saver.save(it) }
+        pendingSession = null
+    }
+
+    private fun showTiming(ms: Long) {
+        val label = timing ?: return
+        label.text = getString(R.string.pen_lift_ms, ms)
+        pen.refreshView(label)
+    }
+
+    private companion object {
+        /** A full GC refresh every this many strokes, to keep ghosting down. */
+        const val FULL_EVERY = 15
     }
 }

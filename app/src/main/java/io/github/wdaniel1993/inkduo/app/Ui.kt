@@ -1,8 +1,11 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -41,15 +44,41 @@ object Ui {
         minHeight = dp(context, CONTROL_DP)
         minWidth = dp(context, CONTROL_DP)
         setPadding(dp(context, 8), 0, dp(context, 8), 0)
-        background = GradientDrawable().apply {
+        fun outline(stroke: Int) = GradientDrawable().apply {
             setColor(Color.WHITE)
-            setStroke(dp(context, 2), Color.BLACK)
+            setStroke(dp(context, 2), stroke)
             cornerRadius = dp(context, 12).toFloat()
         }
+        background = StateListDrawable().apply {
+            addState(intArrayOf(-android.R.attr.state_enabled), outline(Color.GRAY))
+            addState(intArrayOf(), outline(Color.BLACK))
+        }
+        setTextColor(
+            ColorStateList(
+                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(Color.GRAY, Color.BLACK),
+            ),
+        )
         stateListAnimator = null
         elevation = 0f
         setOnClickListener { onClick() }
     }
+
+    /**
+     * The small pen-timing line the test builds show on screen (null in a release build), so the
+     * last pen lift to pen ready time can be read without adb.
+     */
+    fun debugLabel(context: Context): TextView? {
+        if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return null
+        return TextView(context).apply {
+            textSize = 11f
+            setTextColor(Color.DKGRAY)
+            setPadding(dp(context, 14), dp(context, 2), dp(context, 14), dp(context, 4))
+        }
+    }
+
+    /** Test builds only: the text of the pen-timing label after a stroke's frame. */
+    fun timingText(context: Context, ms: Long): String = context.getString(R.string.pen_lift_ms, ms)
 
     fun textView(context: Context, sizeSp: Float): TextView = TextView(context).apply {
         textSize = sizeSp

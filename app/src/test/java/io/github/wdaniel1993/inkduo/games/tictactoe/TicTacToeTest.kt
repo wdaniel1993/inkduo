@@ -148,4 +148,32 @@ class TicTacToeTest {
         val broken = start.copy(cells = List(8) { null })
         TicTacToeCodec.decode(parseJson(TicTacToeCodec.encode(broken).stringify()))
     }
+
+    @Test
+    fun moreInkOnTheWinningMarkIsAllowedUntilTheResultIsShown() {
+        var s = play(start, 0, 0) // A
+        s = play(s, 1, 0) // B
+        s = play(s, 0, 1) // A
+        s = play(s, 1, 1) // B
+        s = play(s, 0, 2) // A wins the top row
+        assertEquals(Outcome.Winner(0), TicTacToe.outcome(s))
+        // The winning cell is still open: the second leg of A's X is that mark's ink.
+        assertEquals(MoveResult.Accepted(Cell(0, 2)), TicTacToe.readMove(s, xIn(0, 2)))
+        assertEquals(s, TicTacToe.play(s, Cell(0, 2)))
+        assertEquals(0, TicTacToe.inkOwner(s, Cell(0, 2)))
+        // Any other stroke on the finished board is refused.
+        assertEquals(MoveResult.Rejected("The game is over"), TicTacToe.readMove(s, xIn(2, 2)))
+        assertEquals(MoveResult.Rejected("The game is over"), TicTacToe.readMove(s, xIn(0, 0)))
+    }
+
+    @Test
+    fun moreInkOnTheLastCellIsAllowedAfterADrawToo() {
+        var s = start
+        for ((r, c) in listOf(0 to 0, 0 to 1, 0 to 2, 1 to 1, 1 to 0, 1 to 2, 2 to 1, 2 to 0, 2 to 2)) {
+            s = play(s, r, c)
+        }
+        assertEquals(Outcome.Draw, TicTacToe.outcome(s))
+        assertEquals(MoveResult.Accepted(Cell(2, 2)), TicTacToe.readMove(s, xIn(2, 2)))
+        assertEquals(MoveResult.Rejected("The game is over"), TicTacToe.readMove(s, xIn(0, 0)))
+    }
 }

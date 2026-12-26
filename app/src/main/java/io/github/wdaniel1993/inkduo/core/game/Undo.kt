@@ -4,13 +4,15 @@ package io.github.wdaniel1993.inkduo.core.game
  * Undo for the lift-to-play games (spec design rule 5): the game state and the committed ink
  * count before every move. Ink that does not change the state (the second leg of a Tic Tac Toe
  * mark) belongs to the move that claimed the cell, so undoing that move takes the extra ink with
- * it. Keeping this pure lets the undo paths of every game be tested in plain JVM tests.
+ * it. Keeping this pure lets the undo paths of every game be tested in plain JVM tests, and
+ * [snapshots] lets a session carry its undo history across a restart.
  */
-class UndoHistory<S>(initial: S, initialInk: Int) {
+class UndoHistory<S>(initial: S, initialInk: Int, past: List<Snapshot<S>> = emptyList()) {
 
-    private data class Snapshot<S>(val state: S, val ink: Int)
+    /** The state before a move and the committed stroke count at that point. */
+    data class Snapshot<S>(val state: S, val ink: Int)
 
-    private val past = ArrayList<Snapshot<S>>()
+    private val entries = ArrayList<Snapshot<S>>(past)
     private var current: S = initial
 
     /** The state after the last committed stroke. */
@@ -21,7 +23,10 @@ class UndoHistory<S>(initial: S, initialInk: Int) {
     var ink: Int = initialInk
         private set
 
-    val canUndo: Boolean get() = past.isNotEmpty()
+    val canUndo: Boolean get() = entries.isNotEmpty()
+
+    /** The undo steps, oldest first, e.g. to store them with the session. */
+    val snapshots: List<Snapshot<S>> get() = entries.toList()
 
     /**
      * Records one committed stroke: [next] is the state after it, [inkBefore] and [inkAfter] the
@@ -33,7 +38,7 @@ class UndoHistory<S>(initial: S, initialInk: Int) {
             ink = inkAfter
             return false
         }
-        past.add(Snapshot(current, inkBefore))
+        entries.add(Snapshot(current, inkBefore))
         current = next
         state = next
         ink = inkAfter
@@ -42,7 +47,7 @@ class UndoHistory<S>(initial: S, initialInk: Int) {
 
     /** Takes back the last move: returns the state before it, or null when there is nothing to undo. */
     fun undo(): S? {
-        val snapshot = past.removeLastOrNull() ?: return null
+        val snapshot = entries.removeLastOrNull() ?: return null
         current = snapshot.state
         state = snapshot.state
         ink = snapshot.ink

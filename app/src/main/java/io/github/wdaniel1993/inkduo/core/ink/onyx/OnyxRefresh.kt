@@ -19,20 +19,21 @@ object OnyxRefresh {
         call("GC") { EpdController.refreshScreen(view, UpdateMode.GC) }
     }
 
-    /** Fast partial refresh; [region] in view pixels, null refreshes the whole view. */
+    /**
+     * Fast partial refresh; [region] in view pixels. An explicit null means the whole view; a
+     * region that lies outside the view refreshes nothing rather than widening to the full view.
+     */
     fun partial(view: View, region: Rect?) {
-        val r = region?.let { clamp(view, it) }
-        call(if (r == null) "GU" else "GU region") {
-            if (r == null) {
-                EpdController.refreshScreen(view, UpdateMode.GU)
-            } else {
-                EpdController.refreshScreenRegion(view, r.left, r.top, r.right, r.bottom, UpdateMode.GU)
-            }
+        if (region == null) {
+            call("GU") { EpdController.refreshScreen(view, UpdateMode.GU) }
+            return
         }
+        val r = clamp(view, region) ?: return
+        call("GU region") { EpdController.refreshScreenRegion(view, r.left, r.top, r.right, r.bottom, UpdateMode.GU) }
     }
 
-    /** The part of [region] inside the view; null when nothing of it is on screen. */
-    private fun clamp(view: View, region: Rect): Rect? {
+    /** The part of [region] inside the view, or null when nothing of it is on screen. */
+    fun clamp(view: View, region: Rect): Rect? {
         val left = region.left.coerceIn(0, view.width)
         val top = region.top.coerceIn(0, view.height)
         val right = region.right.coerceIn(0, view.width)

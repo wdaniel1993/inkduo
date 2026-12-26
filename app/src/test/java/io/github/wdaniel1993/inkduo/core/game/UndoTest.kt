@@ -161,4 +161,20 @@ class UndoTest {
         assertTrue(further.horizontal[0])
         assertFalse(further.horizontal[1])
     }
+
+    @Test
+    fun aRestoredHistoryCanStillUndo() {
+        val start = TicTacToe.start(GameOptions(board))
+        val before = tttState(Cell(0, 0) to 0, Cell(1, 0) to 1, Cell(0, 1) to 0, Cell(1, 1) to 1, turn = 0)
+        val won = TicTacToe.play(before, Cell(0, 2))
+        // What a session stores: the snapshots oldest first, then the state to restore.
+        val past = listOf(UndoHistory.Snapshot(start, 0), UndoHistory.Snapshot(before, 4))
+        val h = UndoHistory(won, 5, past)
+        assertEquals("the stored undo steps come back", past, h.snapshots)
+        assertTrue(h.canUndo)
+        assertEquals(before, h.undo())
+        assertEquals(4, h.ink)
+        assertEquals(start, h.undo())
+        assertFalse(h.canUndo)
+    }
 }

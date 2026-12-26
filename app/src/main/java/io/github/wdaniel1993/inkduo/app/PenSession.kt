@@ -37,6 +37,9 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     /** Called after every presented frame (e.g. to update a redraw counter). */
     var onRedrawn: (() -> Unit)? = null
 
+    /** Called with the pen-off time of a stroke's frame (milliseconds), debug builds only. */
+    var onTiming: ((Long) -> Unit)? = null
+
     /** Small views outside the board refreshed whole (fast) with every partial redraw. */
     var chrome: List<View> = emptyList()
 
@@ -74,6 +77,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
 
     fun onStop() {
         started = false
+        liftAt = 0L
         board.cancelPending()
         surface?.setInputEnabled(false)
     }
@@ -81,6 +85,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     fun onDestroy() {
         surface?.close()
         surface = null
+        liftAt = 0L
     }
 
     /** True when raw pen input comes from the BOOX SDK, false on the MotionEvent fallback. */
@@ -96,14 +101,25 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         requestRedraw(full = true)
     }
 
-    /** Pause the pen while a sheet covers the board (handover). The mask alone never pauses it. */
+    /**
+     * Pause or resume pen input (a sheet or dialog covers the board, or a game is over). It only
+     * switches input; the caller asks for the redraw that shows what is under the sheet.
+     */
     fun setPaused(on: Boolean) {
         if (paused == on) return
         paused = on
         if (on) {
             surface?.setInputEnabled(false)
-        } else {
-            requestRedraw(full = false)
+        } else if (started) {
+            surface?.setInputEnabled(true)
+        }
+    }
+
+    /** Refresh one small view now (whole, fast); used for the test-build timing label. */
+    fun refreshView(view: View) {
+        if (!onOnyx) return
+        if (view.isAttachedToWindow && view.width > 0 && view.height > 0) {
+            OnyxRefresh.partial(view, Rect(0, 0, view.width, view.height))
         }
     }
 
@@ -128,9 +144,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         } else {
             s.refresh(full = false, region = region)
             if (onOnyx) {
-                for (view in chrome) {
-                    if (view.isAttachedToWindow && view.width > 0 && view.height > 0) OnyxRefresh.partial(view, null)
-                }
+                for (view in chrome) refreshView(view)
             }
         }
         s.setInputEnabled(!paused)
@@ -143,10 +157,13 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         val lift = liftAt
         if (lift == 0L) return
         liftAt = 0L
-        if (!logTiming || paused) return
+        if (paused) return
         val ms = SystemClock.uptimeMillis() - lift
-        val mode = if (full) "GC" else if (region != null) "partial" else "partial all"
-        Log.i(TAG, "pen lift to ready: $ms ms ($mode)")
+        if (logTiming) {
+            val mode = if (full) "GC" else if (region != null) "partial" else "partial all"
+            Log.i(TAG, "pen lift to ready: $ms ms ($mode)")
+        }
+        onTiming?.invoke(ms)
     }
 
     private fun openSurface() {

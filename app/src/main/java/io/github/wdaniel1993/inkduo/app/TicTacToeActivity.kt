@@ -35,6 +35,9 @@ class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
     /** Let the last mark land for a second before the result is shown. */
     override val resultDelayMs: Long = 1000L
 
+    /** Keep the pen on while a mark is being drawn: redraw once the pen has rested a moment. */
+    override val redrawDelayMs: Long = 400L
+
     override fun defaultStatus(state: TicTacToeState): String =
         getString(R.string.ttt_status, Ui.playerName(this, state.turn))
 

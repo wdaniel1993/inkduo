@@ -48,11 +48,14 @@ class InkBoardView(context: Context) : View(context) {
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * resources.displayMetrics.density
     }
+    private var generation = 0
     private var pending = false
     private var pendingFull = false
     private var pendingRegion: Rect? = null
     private var pendingAll = false
+    private var drawn = false
     private var scheduled = false
+    private var retries = 0
 
     val strokeCount: Int get() = strokes.size
 
@@ -72,12 +75,16 @@ class InkBoardView(context: Context) : View(context) {
     }
 
     /**
-     * Ask for a redraw; [onFrameDrawn] fires once the new frame has been presented. [region]
-     * (view pixels) is the changed area when [full] is false; null there means the whole board.
-     * Overlapping requests union their regions and a full refresh wins over a partial one.
+     * Ask for a redraw; [onFrameDrawn] fires once the new frame has been drawn and committed.
+     * [region] (view pixels) is the changed area when [full] is false; null there means the whole
+     * board. Overlapping requests union their regions and a full refresh wins over a partial one.
      */
     fun requestRedraw(full: Boolean, region: Rect? = null) {
+        generation++
+        retries = 0
+        scheduled = false
         pending = true
+        drawn = false
         pendingFull = pendingFull || full
         if (region == null) {
             pendingAll = true
@@ -87,18 +94,22 @@ class InkBoardView(context: Context) : View(context) {
         }
         if (width == 0 || height == 0 || !isAttachedToWindow) {
             // Nothing will be drawn: deliver now rather than leaving the pen paused.
-            deliver()
+            deliver(generation, force = true)
             return
         }
         invalidate()
     }
 
-    /** Drop a pending delivery, e.g. when the Activity stops. */
+    /** Drop a pending delivery, e.g. when the Activity stops; stale callbacks are ignored. */
     fun cancelPending() {
+        generation++
         pending = false
         pendingFull = false
         pendingRegion = null
         pendingAll = false
+        drawn = false
+        scheduled = false
+        retries = 0
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -127,30 +138,48 @@ class InkBoardView(context: Context) : View(context) {
         for (i in split until strokes.size) palette.draw(canvas, strokes[i])
         val live = fallback?.liveStroke()
         if (live != null && live.isNotEmpty()) palette.drawPath(canvas, live, liveStyle)
+        drawn = true
         if (pending) scheduleDelivery()
     }
 
     /**
      * Deliver after the frame has been committed (API 29+), with a posted fallback in case no
-     * frame commit arrives. Both paths call [deliver], which is idempotent.
+     * commit callback arrives. Both paths call [deliver], which only fires for the current
+     * generation and only after the view has really drawn the new frame.
      */
     private fun scheduleDelivery() {
         if (scheduled) return
         scheduled = true
+        val gen = generation
         val observer = viewTreeObserver
-        if (observer.isAlive) observer.registerFrameCommitCallback { deliver() }
-        post { deliver() }
+        if (observer.isAlive) observer.registerFrameCommitCallback { deliver(gen) }
+        post { deliver(gen) }
     }
 
-    private fun deliver() {
+    private fun deliver(gen: Int, force: Boolean = false) {
+        if (gen != generation) return // cancelled or superseded by a newer request
         scheduled = false
         if (!pending) return
+        if (!drawn && !force) {
+            // The posted fallback can run before the draw; wait for it to land (bounded).
+            if (retries < MAX_RETRIES) {
+                retries++
+                scheduled = true
+                post { deliver(gen) }
+                return
+            }
+        }
         val full = pendingFull
         val region = if (pendingAll) null else pendingRegion
         pending = false
         pendingFull = false
         pendingRegion = null
         pendingAll = false
+        drawn = false
         onFrameDrawn?.invoke(full, region)
+    }
+
+    private companion object {
+        const val MAX_RETRIES = 5
     }
 }

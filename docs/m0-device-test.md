@@ -71,10 +71,13 @@ and handover in **Folded Monster**, the board edges in **Paper Soccer**, the gal
 
 ## Snappiness
 
-18. **Tic Tac Toe marks.** Draw the first leg of an X in a free cell: it claims the cell and the
-    line says B to play. Draw the second leg inside that same cell: it stays as the same mark and
-    B is still to play. Now let B draw in a free cell: a stroke in the old cell is refused. The
-    result of a win or a draw appears after about one second, not before.
+18. **Tic Tac Toe marks.** Draw the first leg of an X in a free cell and keep the pen moving: the
+    pen does not switch off between strokes and the mark redraws once the pen rests (about half a
+    second). The line then says B to play. Draw the second leg inside that same cell: it stays as
+    the same mark and B is still to play. Now let B draw in a free cell: a stroke in the old cell
+    is refused. Win the game: the pen stays on for about a second; drawing the last leg of the
+    winning mark in that second is accepted and the wait starts again; then the result appears
+    with a clean full refresh.
 19. **Undo in all three games.** *Dots and Boxes* — draw a line that closes a box: the box gets
     its pattern and the same player plays again; tap **Undo**: the box and its pattern are gone and
     the turn is back. *Paper Soccer* — draw a move that bounces: tap **Undo**: the ball is back at
@@ -84,9 +87,10 @@ and handover in **Folded Monster**, the board edges in **Paper Soccer**, the gal
     only the changed area (the mark or line, a box, the ball, the status line) and no full-screen
     flash or blink. A clean full refresh happens at game start, when a game ends, and roughly every
     15 moves; after a game ends there must be no grey ghosts of old ink or boxes.
-21. **Pen timing log (test build).** With `adb logcat -s inkduo` attached, draw ten moves: each
-    lift must log `pen lift to ready: N ms (partial)` (a full update says `GC`). Every value should
-    be under 300 ms; note the typical and worst number.
+21. **Pen timing on screen (test build).** A small line under the buttons shows the last pen lift
+    to pen ready time: `pen lift → ready: N ms`. Draw ten moves and read it after each: every
+    value should be under 300 ms; note the typical and worst number. (With adb attached the same
+    value is logged at tag `inkduo`, with the refresh mode: `partial` or `GC`.)
 22. **Still controls.** Buttons show no ripple and no shadow, and opening a game or a rule card
     happens without a visible transition or flash.
 

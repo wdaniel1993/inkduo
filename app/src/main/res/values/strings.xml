@@ -35,6 +35,7 @@
 
     <string name="source_onyx">BOOX pen</string>
     <string name="source_fallback">Android fallback</string>
+    <string name="pen_lift_ms">pen lift → ready: %1$d ms</string>
 
     <string name="ttt_status">%1$s to play — draw in a free cell and lift the pen</string>
     <string name="result_win">%1$s wins</string>

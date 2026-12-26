@@ -51,24 +51,31 @@ object TicTacToe : Game<TicTacToeState, Cell> {
     }
 
     override fun readMove(state: TicTacToeState, strokes: List<Stroke>): MoveResult<Cell> {
-        if (outcome(state) != null) return MoveResult.Rejected("The game is over")
         val snap = Snap.cell(strokes, state.area, 3, 3, CELL_SHARE)
             ?: return MoveResult.Rejected("Draw your mark inside one cell")
         val index = snap.row * 3 + snap.col
+        val owner = state.cells[index]
+        if (outcome(state) != null) {
+            // After a win the mark claimed last may still be finished while the result waits its
+            // second; every other stroke on a finished board is refused.
+            return if (owner != null && state.open == index) MoveResult.Accepted(Cell(snap.row, snap.col))
+            else MoveResult.Rejected("The game is over")
+        }
         // A stroke in the cell claimed last is more ink on that mark; any other taken cell is refused.
-        if (state.cells[index] != null && state.open != index) return MoveResult.Rejected("That cell is taken")
+        if (owner != null && state.open != index) return MoveResult.Rejected("That cell is taken")
         return MoveResult.Accepted(Cell(snap.row, snap.col))
     }
 
     override fun play(state: TicTacToeState, move: Cell): TicTacToeState {
-        require(outcome(state) == null) { "the game is over" }
         require(move.row in 0..2 && move.col in 0..2) { "cell ${move.row},${move.col} is off the board" }
         val index = move.index
         if (state.cells[index] != null) {
-            // More ink on the mark claimed last: it belongs to that mark and the turn stays as it is.
+            // More ink on the mark claimed last: it belongs to that mark and the turn stays as it
+            // is; also allowed after a win, until the result is shown.
             require(state.open == index) { "cell $index is taken" }
             return state
         }
+        require(outcome(state) == null) { "the game is over" }
         val cells = state.cells.toMutableList()
         cells[index] = state.turn
         return state.copy(cells = cells, turn = 1 - state.turn, open = index)
