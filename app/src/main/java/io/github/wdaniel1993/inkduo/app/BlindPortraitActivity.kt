@@ -57,7 +57,11 @@ class BlindPortraitActivity : TogetherActivity() {
 
     private fun save() {
         if (phase == Phase.REVEAL) return
-        if (foxStrokes.isEmpty() && owlStrokes.isEmpty()) return // an empty game is not saved
+        if (foxStrokes.isEmpty() && owlStrokes.isEmpty()) {
+            // Nothing is drawn any more: drop the old session instead of leaving it on disk.
+            saver.post { store.clearSession(GAME_ID) }
+            return
+        }
         saver.save(
             Session(
                 GAME_ID,

@@ -145,7 +145,10 @@ class MonsterActivity : Activity() {
             rowOf(this, cards[0], cards[1]),
             LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@MonsterActivity, 132)).apply { topMargin = Design.dp(this@MonsterActivity, Design.GAP_DP) },
         )
-        status = Design.text(this, 23f, 500).apply { gravity = Gravity.CENTER }
+        status = Design.text(this, 23f, 500).apply {
+            gravity = Gravity.CENTER
+            tag = BoardGameActivity.STATUS_TAG
+        }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@MonsterActivity, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -234,7 +237,8 @@ class MonsterActivity : Activity() {
         when (s.phase) {
             MonsterPhase.DRAWING -> {
                 // While masked, earlier ink is clipped to the strip; the part being drawn stays visible.
-                board.visibleFrom = if (strip != null) board.strokeCount else 0
+                // The restored lines of this turn stay visible: they are the last uncommitted strokes.
+                board.visibleFrom = if (strip != null) board.strokeCount - uncommitted else 0
                 board.liveStyle = InkStyle.SOLID
                 status.text = ""
                 turn(s.drawer, getString(R.string.how_monster, partLabel(s.part)))
@@ -342,7 +346,14 @@ class MonsterActivity : Activity() {
         if (s.phase != MonsterPhase.DRAWING || uncommitted == 0) return
         board.truncate(board.strokeCount - 1)
         uncommitted--
-        pen.requestRedraw(full = false)
+        // Undo is saved too: the session keeps exactly the lines that are still on the board.
+        pendingSession = Session(
+            FoldedMonsterCodec.gameId,
+            FoldedMonsterCodec.encode(s),
+            board.strokes().map { DrawnStroke(InkStyle.SOLID, it.stroke) },
+        )
+        savePending = true
+        pen.requestRedraw(full = false, region = null)
     }
 
     private fun strokePad(): Float = 24f * resources.displayMetrics.density

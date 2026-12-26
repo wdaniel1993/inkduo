@@ -76,6 +76,7 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.board.clearStrokes()
         for (drawn in strokes) screen.board.add(drawn)
         screen.setPrompt(getString(R.string.prompt_line, prompt))
+        screen.setAnotherVisible(false)
         if (phase == Phase.FOX_DRAW) handoverFox() else handoverOwl()
         return true
     }
@@ -90,7 +91,11 @@ class TwoHalvesActivity : TogetherActivity() {
     private fun save() {
         val board = screen.board
         if (board.width == 0 || phase == Phase.REVEAL) return
-        if (groups.isEmpty()) return // an empty game is not saved
+        if (groups.isEmpty()) {
+            // Nothing is drawn any more (e.g. the last line was undone): drop the old session.
+            saver.post { store.clearSession(GAME_ID) }
+            return
+        }
         saver.save(
             Session(
                 GAME_ID,
@@ -264,6 +269,7 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.board.clearStrokes()
         screen.board.revealStrip = null
         screen.setPrompt(getString(R.string.prompt_line, prompt))
+        screen.setAnotherVisible(true)
         saver.post { store.clearSession(GAME_ID) }
         handoverFox()
     }

@@ -52,6 +52,9 @@ class SquiggleActivity : Activity() {
     private var strokesSinceFull = 0
     private var state: SquiggleState? = null
 
+    /** The phase currently on screen: only a change of phase asks for a full GC refresh. */
+    private var shownPhase: SquigglePhase? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
@@ -112,7 +115,10 @@ class SquiggleActivity : Activity() {
             rowOf(this, cards[0], cards[1]),
             LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@SquiggleActivity, 132)).apply { topMargin = Design.dp(this@SquiggleActivity, Design.GAP_DP) },
         )
-        status = Design.text(this, 23f, 500).apply { gravity = Gravity.CENTER }
+        status = Design.text(this, 23f, 500).apply {
+            gravity = Gravity.CENTER
+            tag = BoardGameActivity.STATUS_TAG
+        }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@SquiggleActivity, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -161,8 +167,9 @@ class SquiggleActivity : Activity() {
         val s = state ?: return
         board.clearStrokes()
         val squiggle = s.squiggle
-        if (squiggle != null && (s.phase == SquigglePhase.HANDOVER || s.phase == SquigglePhase.ADD)) {
-            board.add(DrawnStroke(InkStyle.HEAVY, squiggle))
+        // The squiggle shows in its own phase too (reopened after the line, before Done).
+        if (squiggle != null) board.add(DrawnStroke(InkStyle.HEAVY, squiggle))
+        if (s.phase == SquigglePhase.HANDOVER || s.phase == SquigglePhase.ADD) {
             for (addition in s.additions) board.add(DrawnStroke(InkStyle.SOLID, addition))
         }
     }
@@ -228,7 +235,9 @@ class SquiggleActivity : Activity() {
                 pen.setPaused(true)
             }
         }
-        pen.requestRedraw(full = true)
+        val phaseChanged = shownPhase != s.phase
+        shownPhase = s.phase
+        pen.requestRedraw(full = phaseChanged)
     }
 
     private fun toGallery(id: Long, picture: SquigglePicture): GalleryPicture {
@@ -349,6 +358,14 @@ class SquiggleActivity : Activity() {
     /** Queue the session; it is written once the frame showing it is on screen. */
     private fun save() {
         val s = state ?: return
+        if (s.phase == SquigglePhase.SQUIGGLE && s.squiggle == null && s.pictures.isEmpty()) {
+            // Nothing is drawn (e.g. after Undo): no session is kept for an empty board.
+            pendingSession = null
+            savePending = false
+            // Through the saver queue, so a save still in flight cannot recreate the file.
+            saver.post { store.clearSession(SquiggleCodec.gameId) }
+            return
+        }
         pendingSession = Session(SquiggleCodec.gameId, SquiggleCodec.encode(s))
         savePending = true
     }

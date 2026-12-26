@@ -71,7 +71,7 @@ class TogetherScreen(
                 another,
                 LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(activity, 76)).apply { marginStart = Design.dp(activity, Design.GAP_DP / 2) },
             )
-            column.addView(promptRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) })
+            column.addView(promptRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, Design.GAP_DP) })
         } else {
             another = null
             column.addView(prompt, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) })

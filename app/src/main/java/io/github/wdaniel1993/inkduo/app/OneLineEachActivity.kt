@@ -38,7 +38,7 @@ class OneLineEachActivity : TogetherActivity() {
             gameId = "oneLineEach",
             onReady = {},
             onStroke = { stroke -> onStroke(stroke) },
-            onDone = {},
+            onDone = { onDone() },
             onUndo = { undo() },
             showDone = true,
             doneLabel = getString(R.string.button_name_picture),
@@ -52,7 +52,14 @@ class OneLineEachActivity : TogetherActivity() {
             turn()
             screen.setAnotherVisible(true)
         }
-        screen.pen.setPaused(false)
+        // With the name dialog up (reopened at twelve lines) the pen stays off behind it.
+        if (!asking) screen.pen.setPaused(false)
+    }
+
+    /** "Name picture": opens the name dialog (e.g. after Cancel, or after reopening at twelve). */
+    private fun onDone() {
+        if (finished || asking || strokes.size < TOTAL_LINES) return
+        askName()
     }
 
     /** Restores a half-finished picture; false when there is nothing to continue. */
@@ -89,7 +96,11 @@ class OneLineEachActivity : TogetherActivity() {
 
     private fun save() {
         if (finished) return
-        if (strokes.isEmpty()) return // an empty game is not saved
+        if (strokes.isEmpty()) {
+            // The last line was undone: drop the old session so the line does not come back.
+            saver.post { store.clearSession(GAME_ID) }
+            return
+        }
         saver.save(Session(GAME_ID, OneLineEachCodec.encode(OneLineSnapshot(prompt, strokes.map { it.stroke }))))
     }
 
@@ -106,7 +117,9 @@ class OneLineEachActivity : TogetherActivity() {
     /** The active player's card (black) carries the instruction; the status line counts lines. */
     private fun turn() {
         screen.setTurn(current(), getString(R.string.how_oneline))
-        screen.setStatus(if (finished) "" else getString(R.string.oneline_progress, strokes.size + 1, TOTAL_LINES))
+        screen.setStatus(
+            if (finished || strokes.size >= TOTAL_LINES) "" else getString(R.string.oneline_progress, strokes.size + 1, TOTAL_LINES),
+        )
     }
 
     private fun onStroke(stroke: Stroke) {
