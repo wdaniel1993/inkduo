@@ -30,16 +30,16 @@
     <string name="title_onelineeach">One Line Each</string>
     <string name="title_gallery">Gallery</string>
 
-    <string name="rules_squiggle">Fox draws one continuous squiggle and lifts the pen. Owl adds to it until it looks like something, then gives the picture a title. Play a second picture with the roles swapped, then both are shown side by side.</string>
-    <string name="rules_tictactoe">Lift the pen to claim a free cell with your mark; more strokes in that cell finish the mark. Fox is X, Owl is O, whoever starts. Three in a row wins, a full board is a draw — Undo takes back the last move.</string>
-    <string name="rules_monster">Fox draws the head, Owl the body and Fox the legs, each in one of three equal zones on the page. While you draw, the page shows only a thin strip at the fold above your zone, and ink outside your zone is refused. At the end the whole monster is revealed and named, then a second one starts with Owl.</string>
-    <string name="rules_dotsandboxes">Join two neighbouring dots with a line; lifting the pen plays it. Whoever closes a box claims it and gets another turn, and one line can close two boxes. The player with the most boxes wins — Undo takes back the last line.</string>
-    <string name="rules_papersoccer">Draw from the ball to one of its eight neighbours and lift the pen; a line can be used once and never along an outer edge. Landing on a border point, or on a point that already has a line, bounces the ball and you move again; no legal move loses. Fox attacks the bottom goal, Owl the top one — Undo takes back the last move.</string>
-    <string name="rules_ultimate">Nine small boards in one big one. Your cell decides which board the other player uses next; if that board is finished they choose freely. Three won boards in a row win the game.</string>
+    <string name="rules_squiggle">Fox draws one continuous squiggle and lifts the pen. Owl adds to it, then gives the picture a title.</string>
+    <string name="rules_tictactoe">Lift the pen to claim a cell with your mark; more strokes finish the mark. Fox is X, Owl is O. Three in a row wins.</string>
+    <string name="rules_monster">Fox draws the head, Owl the body, Fox the legs. You only see a thin strip at the fold above your zone. Then the monster is named.</string>
+    <string name="rules_dotsandboxes">Join two neighbouring dots with one line. Closing a box claims it and gives another turn. The most boxes wins.</string>
+    <string name="rules_papersoccer">Draw from the ball to a neighbour and lift the pen. A border or taken point bounces the ball back to you. No legal move loses.</string>
+    <string name="rules_ultimate">Your cell decides which board comes next. If that board is finished, they choose freely. Three won boards in a row win.</string>
     <string name="rules_sim">Six dots in a circle. Take turns joining any two dots that are not joined yet. Whoever completes a triangle with their own lines loses — the losing triangle is shown.</string>
     <string name="rules_twohalves">Both get the same prompt. Fox draws the left half, Owl the right half, seeing only a strip at the seam. Then the two halves are revealed as one picture.</string>
-    <string name="rules_blindportrait">Draw each other while the ink stays hidden: the page is wiped after every stroke. Then both portraits are revealed side by side.</string>
-    <string name="rules_onelineeach">Both get the same prompt and take turns adding one line each, without talking. After twelve lines the picture is revealed, named and saved to the gallery.</string>
+    <string name="rules_blindportrait">Draw each other while the ink stays hidden: nothing shows until the end. Then both portraits are revealed side by side.</string>
+    <string name="rules_onelineeach">Both get the same prompt and take turns adding one line, without talking. After twelve lines it is revealed, named and saved.</string>
 
     <string name="button_start">Start</string>
     <string name="button_quick">Quick game (4 × 4 dots)</string>

@@ -97,6 +97,7 @@ object Design {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
         }
         val size = dp(context, 84)
         if (onBack != null) {

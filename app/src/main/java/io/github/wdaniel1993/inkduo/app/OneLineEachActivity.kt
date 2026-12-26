@@ -5,7 +5,10 @@ import android.os.Bundle
 import android.widget.EditText
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec
+import io.github.wdaniel1993.inkduo.core.data.OneLineSnapshot
 import io.github.wdaniel1993.inkduo.core.data.Prompts
+import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -42,8 +45,32 @@ class OneLineEachActivity : TogetherActivity() {
         )
         screen.setPrompt(getString(R.string.prompt_line, prompt))
         screen.board.example = { canvas -> drawExample(canvas) }
-        turn()
+        if (!restore()) {
+            turn()
+        }
         screen.pen.setPaused(false)
+    }
+
+    /** Restores a half-finished picture; false when there is nothing to continue. */
+    private fun restore(): Boolean {
+        val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID }
+        val snapshot = session?.let { runCatching { OneLineEachCodec.decode(it.state) }.getOrNull() } ?: return false
+        if (snapshot.lines.isEmpty()) return false
+        prompt = snapshot.prompt
+        strokes.clear()
+        snapshot.lines.forEachIndexed { index, line ->
+            val drawn = DrawnStroke(styleFor(index % 2), line)
+            strokes.add(drawn)
+            screen.board.add(drawn)
+        }
+        screen.setPrompt(getString(R.string.prompt_line, prompt))
+        turn()
+        return true
+    }
+
+    private fun save() {
+        if (finished) return
+        saver.save(Session(GAME_ID, OneLineEachCodec.encode(OneLineSnapshot(prompt, strokes.map { it.stroke }))))
     }
 
     /** Example: a short dotted line, only until the first line of the very first game. */
@@ -76,6 +103,7 @@ class OneLineEachActivity : TogetherActivity() {
         } else {
             if (exampleShown) RuleCard.markExampleDone(this, "oneLineEach")
             screen.pen.requestRedraw(full = false, region = if (exampleShown) null else stroke.bounds(24f * resources.displayMetrics.density))
+            save()
             turn()
         }
     }
@@ -84,6 +112,7 @@ class OneLineEachActivity : TogetherActivity() {
         if (finished || strokes.isEmpty()) return
         strokes.removeAt(strokes.size - 1)
         screen.board.truncate(strokes.size)
+        save()
         turn()
         screen.pen.requestRedraw(full = false, region = null)
     }
@@ -120,6 +149,7 @@ class OneLineEachActivity : TogetherActivity() {
             layers = strokes.toList(),
         )
         saver.post { store.addPicture(picture) }
+        saver.post { store.clearSession(GAME_ID) }
         screen.showReveal(RevealView(this, picture, prompt) { restart() })
     }
 
@@ -131,6 +161,7 @@ class OneLineEachActivity : TogetherActivity() {
         screen.board.clearStrokes()
         screen.setPrompt(getString(R.string.prompt_line, prompt))
         turn()
+        saver.post { store.clearSession(GAME_ID) }
         screen.pen.setPaused(false)
         screen.pen.requestRedraw(full = false, region = null)
     }
@@ -142,6 +173,8 @@ class OneLineEachActivity : TogetherActivity() {
 
     override fun onStop() {
         screen.pen.onStop()
+        save()
+        saver.flush()
         super.onStop()
     }
 
@@ -152,5 +185,6 @@ class OneLineEachActivity : TogetherActivity() {
 
     companion object {
         const val TOTAL_LINES = 12
+        const val GAME_ID = "oneLineEach"
     }
 }

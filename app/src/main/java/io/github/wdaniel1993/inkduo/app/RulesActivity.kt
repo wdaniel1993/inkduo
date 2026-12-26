@@ -170,24 +170,39 @@ class RulesView : View {
         canvas.drawOval(o, dash)
     }
 
-    /** Folded Monster: the whole creature across its three zones, on a leaf wash. */
+    /** Folded Monster: the menu card's monster (340 x 156 design units), on its leaf wash. */
     private fun drawMonster(canvas: Canvas, w: Float, h: Float) {
-        val left = w * 0.2f
-        val right = w * 0.8f
-        val top = h * 0.04f
-        val bottom = h * 0.96f
-        val cx = (left + right) / 2f
-        wash(canvas, art.leafFill(1), left - w * 0.04f, top + (bottom - top) * 0.02f, right + w * 0.04f, bottom - (bottom - top) * 0.04f)
-        canvas.drawCircle(cx, top + (bottom - top) * 0.17f, (right - left) * 0.16f, heavy)
-        canvas.drawLine(left + (right - left) * 0.3f, top + (bottom - top) * 0.45f, left + (right - left) * 0.7f, top + (bottom - top) * 0.45f, heavy)
-        canvas.drawLine(left + (right - left) * 0.35f, top + (bottom - top) * 0.6f, left + (right - left) * 0.3f, bottom, heavy)
-        canvas.drawLine(left + (right - left) * 0.65f, top + (bottom - top) * 0.6f, left + (right - left) * 0.7f, bottom, heavy)
-        for (fold in 1 until io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry.ZONES) {
-            val y = io.github.wdaniel1993.inkduo.core.ink.MaskGeometry.foldRow(h.toInt(), fold).toFloat()
-            canvas.drawLine(left, y, right, y, faint)
-        }
-        val zone = io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry.zone(2, h)
-        canvas.drawRect(2f * density, zone.top + 2f, w - 2f * density, zone.bottom - 2f, line)
+        val k = minOf(w / 340f, h / 156f)
+        val tx = (w - 340f * k) / 2f
+        val ty = (h - 156f * k) / 2f
+        fun X(x: Float) = tx + x * k
+        fun Y(y: Float) = ty + y * k
+        wash(canvas, art.leafFill(1), X(86f), Y(16f), X(254f), Y(148f))
+        fun path(build: android.graphics.Path.() -> Unit): android.graphics.Path =
+            android.graphics.Path().apply { build() }
+        fun line(x0: Float, y0: Float, x1: Float, y1: Float, paint: Paint) = canvas.drawLine(X(x0), Y(y0), X(x1), Y(y1), paint)
+        canvas.drawPath(path { moveTo(X(142f), Y(50f)); cubicTo(X(138f), Y(12f), X(202f), Y(12f), X(198f), Y(50f)) }, heavy)
+        line(150f, 19f, 136f, 5f, heavy)
+        line(190f, 19f, 204f, 5f, heavy)
+        canvas.drawCircle(X(170f), Y(32f), 10f * k, fill)
+        canvas.drawPath(
+            path {
+                moveTo(X(142f), Y(50f))
+                cubicTo(X(116f), Y(66f), X(120f), Y(96f), X(140f), Y(104f))
+                lineTo(X(200f), Y(104f))
+                cubicTo(X(220f), Y(96f), X(224f), Y(66f), X(198f), Y(50f))
+                moveTo(X(126f), Y(72f)); lineTo(X(94f), Y(58f))
+                moveTo(X(214f), Y(72f)); lineTo(X(246f), Y(58f))
+                moveTo(X(150f), Y(74f)); quadTo(X(170f), Y(92f), X(190f), Y(74f))
+            },
+            heavy,
+        )
+        line(148f, 104f, 148f, 138f, heavy); line(148f, 138f, 132f, 138f, heavy)
+        line(170f, 104f, 170f, 138f, heavy); line(170f, 138f, 156f, 138f, heavy)
+        line(192f, 104f, 192f, 138f, heavy); line(192f, 138f, 208f, 138f, heavy)
+        val fold = Paint(faint).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density, 5f * density), 0f) }
+        line(56f, 52f, 284f, 52f, fold)
+        line(56f, 104f, 284f, 104f, fold)
     }
 
     /** Dots and Boxes: dots, one box claimed by Fox (wash + hatch) and one by Owl (wash + dots). */

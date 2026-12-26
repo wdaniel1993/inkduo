@@ -110,6 +110,9 @@ object Ui {
     fun buttonRow(context: Context, heightDp: Int = CONTROL_DP, vararg buttons: Button): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
+            // Buttons of different text sizes must share the row height exactly, not their baselines.
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
             buttons.forEachIndexed { index, button ->
                 val params = LinearLayout.LayoutParams(0, dp(context, heightDp), 1f)
                 if (index > 0) params.marginStart = dp(context, Design.GAP_DP)

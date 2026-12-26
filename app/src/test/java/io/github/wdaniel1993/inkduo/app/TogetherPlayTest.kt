@@ -38,6 +38,9 @@ class TogetherPlayTest {
     @Before
     fun setUp() {
         Store(app).clearGallery()
+        Store(app).clearSession(TwoHalvesActivity.GAME_ID)
+        Store(app).clearSession(BlindPortraitActivity.GAME_ID)
+        Store(app).clearSession(OneLineEachActivity.GAME_ID)
     }
 
     @Test
@@ -61,6 +64,16 @@ class TogetherPlayTest {
             frame(activity)
             assertEquals("the crossing stroke is accepted and cut at the seam", 2, board.strokeCount)
             assertEquals("no refusal for a stroke that starts in the own half", "", statusText(activity))
+            // A stroke that leaves the half and comes back becomes two pieces; Undo takes both.
+            polyline(board, Pair(w * 0.45f, h * 0.7f), Pair(w * 0.7f, h * 0.78f), Pair(w * 0.4f, h * 0.85f))
+            frame(activity)
+            assertEquals("a stroke that returns is two pieces, cut at the crossing points", 4, board.strokeCount)
+            button(activity, "Undo")!!.performClick()
+            frame(activity)
+            assertEquals("Undo removes all pieces of that one stroke", 2, board.strokeCount)
+            polyline(board, Pair(w * 0.45f, h * 0.7f), Pair(w * 0.7f, h * 0.78f), Pair(w * 0.4f, h * 0.85f))
+            frame(activity)
+            assertEquals(4, board.strokeCount)
             // Done passes the tablet to Owl.
             button(activity, "Done")!!.performClick()
             assertNotNull("Owl gets the handover", button(activity, "I'm ready"))
@@ -69,12 +82,12 @@ class TogetherPlayTest {
             assertNotNull("Owl sees only a strip of Fox's half", board.revealStrip)
             stroke(board, w * 0.7f, h * 0.3f, w * 0.5f, h * 0.5f)
             frame(activity)
-            assertEquals("Owl's stroke starts in her half and is cut at the seam", 3, board.strokeCount)
+            assertEquals("Owl's stroke starts in her half and is cut at the seam", 5, board.strokeCount)
             // A stroke that starts in Fox's half is Owl's wrong half.
             stroke(board, w * 0.2f, h * 0.6f, w * 0.4f, h * 0.7f)
             assertEquals("Draw in your half", statusText(activity))
             frame(activity)
-            assertEquals("the wrong-half stroke never entered the board", 3, board.strokeCount)
+            assertEquals("the wrong-half stroke never entered the board", 5, board.strokeCount)
             button(activity, "Done")!!.performClick()
             frame(activity)
             assertNotNull("the reveal page shows", findReveal(activity.window.decorView))
@@ -86,15 +99,24 @@ class TogetherPlayTest {
         val gallery = Store(app).loadGallery()
         assertEquals("the picture is in the gallery", 1, gallery.size)
         assertEquals("twoHalves", gallery[0].game)
-        assertEquals("both halves and the crossing strokes are in the picture", 3, gallery[0].layers.size)
-        // The seam cut is real: Fox's layers end at the seam, Owl's start there.
+        assertEquals("four Fox pieces and one Owl piece are in the picture", 5, gallery[0].layers.size)
+        // The seam cut is real: Fox's pieces end at the crossing point, Owl's start there.
         val seam = gallery[0].width / 2f
-        val firstLayers = gallery[0].layers
-        assertTrue("Fox's two strokes are on the left half only", firstLayers[0].stroke.points.all { it.x <= seam + 0.5f } && firstLayers[1].stroke.points.all { it.x <= seam + 0.5f })
-        assertTrue("the crossing stroke was cut at the seam", firstLayers[1].stroke.points.any { it.x > seam - 1f })
-        assertTrue("Owl's stroke is on the right half only", firstLayers[2].stroke.points.all { it.x >= seam - 0.5f })
-        assertEquals("Fox's strokes are solid, Owl's dashed", io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID, firstLayers[0].style)
-        assertEquals("Owl's stroke is dashed", io.github.wdaniel1993.inkduo.core.game.InkStyle.DASHED, firstLayers[2].style)
+        val layers = gallery[0].layers
+        assertTrue("Fox's pieces are on the left half only", layers.take(4).all { l -> l.stroke.points.all { it.x <= seam + 0.5f } })
+        assertTrue("the crossing stroke was cut at the seam", layers[1].stroke.points.last().x > seam - 1f)
+        assertTrue("the returning stroke gave a second piece", layers[2].stroke.points.last().x > seam - 1f && layers[3].stroke.points.first().x > seam - 1f)
+        assertTrue(
+            "no piece runs along the seam",
+            layers.all { l ->
+                l.stroke.points.zipWithNext().none { (a, b) ->
+                    Math.abs(a.x - seam) < 0.01f && Math.abs(b.x - seam) < 0.01f && Math.abs(a.y - b.y) > 1f
+                }
+            },
+        )
+        assertTrue("Owl's piece is on the right half only", layers[4].stroke.points.all { it.x >= seam - 0.5f })
+        assertEquals("Fox's strokes are solid", io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID, layers[0].style)
+        assertEquals("Owl's stroke is dashed", io.github.wdaniel1993.inkduo.core.game.InkStyle.DASHED, layers[4].style)
     }
 
     @Test
@@ -113,6 +135,12 @@ class TogetherPlayTest {
             assertEquals("nothing of Fox's drawing shows on the board", 0, board.strokeCount)
             assertTrue("the live ink flag is off while drawing blind", board.hideInk)
             assertTrue("the raw surface was told to hide ink", !activity.inkVisibleNow())
+            // Sleep and wake in the middle of drawing: the raw ink must stay hidden.
+            controller.pause().stop()
+            controller.start().resume()
+            frame(activity)
+            assertEquals("no ink after wake", 0, board.strokeCount)
+            assertTrue("the raw surface is still told to hide ink after wake", !activity.inkVisibleNow())
             button(activity, "Done")!!.performClick()
             assertNotNull("Owl gets the handover", button(activity, "I'm ready"))
             button(activity, "I'm ready")!!.performClick()
@@ -172,6 +200,10 @@ class TogetherPlayTest {
             shadowOf(Looper.getMainLooper()).idle()
             val dialog = ShadowAlertDialog.getLatestAlertDialog()
             assertNotNull("after twelve lines the picture is named", dialog)
+            // Nothing reaches the board behind the dialog.
+            stroke(board, w * 0.6f, h * 0.6f, w * 0.7f, h * 0.7f)
+            frame(activity)
+            assertEquals("no thirteenth line behind the dialog", 12, board.strokeCount)
             dialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             frame(activity)
@@ -186,6 +218,141 @@ class TogetherPlayTest {
         assertEquals("oneLineEach", gallery[0].game)
         assertEquals("all twelve lines are in the picture", 12, gallery[0].layers.size)
         assertTrue("the picture has a title", gallery[0].title.isNotBlank())
+    }
+
+    @Test
+    fun twoHalvesHalfFinishedPictureSurvivesClosingTheApp() {
+        val first = open(TwoHalvesActivity::class.java)
+        val w: Float
+        val h: Float
+        try {
+            val activity = first.get()
+            val board = findBoard(activity.window.decorView)!!
+            w = board.width.toFloat()
+            h = board.height.toFloat()
+            button(activity, "I'm ready")!!.performClick()
+            frame(activity)
+            stroke(board, w * 0.1f, h * 0.3f, w * 0.3f, h * 0.5f)
+            frame(activity)
+            button(activity, "Done")!!.performClick()
+            frame(activity)
+            first.pause().stop()
+            first.destroy()
+        } finally {
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals("nothing is in the gallery yet", 0, Store(app).loadGallery().size)
+        val second = open(TwoHalvesActivity::class.java)
+        try {
+            val activity = second.get()
+            val board = findBoard(activity.window.decorView)!!
+            assertNotNull("reopened in the middle: Owl's handover is back", button(activity, "I'm ready"))
+            assertEquals("Fox's stroke came back", 1, board.strokeCount)
+            button(activity, "I'm ready")!!.performClick()
+            frame(activity)
+            stroke(board, w * 0.7f, h * 0.3f, w * 0.9f, h * 0.5f)
+            frame(activity)
+            button(activity, "Done")!!.performClick()
+            frame(activity)
+            assertNotNull("the reveal page shows", findReveal(activity.window.decorView))
+            second.pause().stop()
+        } finally {
+            runCatching { second.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val gallery = Store(app).loadGallery()
+        assertEquals("both halves are in the saved picture", 2, gallery.single().layers.size)
+    }
+
+    @Test
+    fun oneLineEachHalfFinishedPictureSurvivesClosingTheApp() {
+        val first = open(OneLineEachActivity::class.java)
+        val w: Float
+        val h: Float
+        try {
+            val activity = first.get()
+            val board = findBoard(activity.window.decorView)!!
+            w = board.width.toFloat()
+            h = board.height.toFloat()
+            for (i in 0 until 3) {
+                stroke(board, w * (0.15f + i * 0.06f), h * 0.32f, w * (0.2f + i * 0.06f), h * 0.44f)
+                frame(activity)
+            }
+            assertEquals(3, board.strokeCount)
+            first.pause().stop()
+            first.destroy()
+        } finally {
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val second = open(OneLineEachActivity::class.java)
+        try {
+            val activity = second.get()
+            val board = findBoard(activity.window.decorView)!!
+            assertEquals("the three lines came back", 3, board.strokeCount)
+            assertEquals("the next line is line 4", "Line 4 of 12", statusText(activity))
+            assertEquals("Owl's turn after three lines", 1, cardViews(activity).first { it.active }.player)
+            // Finish the picture: nine more lines, then name it.
+            for (i in board.strokeCount until OneLineEachActivity.TOTAL_LINES) {
+                val x = w * (0.15f + (i % 6) * 0.06f)
+                stroke(board, x, h * 0.32f, x + w * 0.04f, h * 0.44f)
+                frame(activity)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotNull("the name dialog opens after the twelfth line", dialog)
+            dialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            frame(activity)
+            second.pause().stop()
+        } finally {
+            runCatching { second.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals("all twelve lines are saved", 12, Store(app).loadGallery().single().layers.size)
+    }
+
+    @Test
+    fun blindPortraitHalfFinishedPictureSurvivesClosingTheApp() {
+        val first = open(BlindPortraitActivity::class.java)
+        val w: Float
+        val h: Float
+        try {
+            val activity = first.get()
+            val board = findBoard(activity.window.decorView)!!
+            w = board.width.toFloat()
+            h = board.height.toFloat()
+            button(activity, "I'm ready")!!.performClick()
+            frame(activity)
+            stroke(board, w * 0.2f, h * 0.2f, w * 0.6f, h * 0.5f)
+            frame(activity)
+            button(activity, "Done")!!.performClick()
+            frame(activity)
+            first.pause().stop()
+            first.destroy()
+        } finally {
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val second = open(BlindPortraitActivity::class.java)
+        try {
+            val activity = second.get()
+            val board = findBoard(activity.window.decorView)!!
+            assertNotNull("reopened: Owl's handover is back", button(activity, "I'm ready"))
+            button(activity, "I'm ready")!!.performClick()
+            frame(activity)
+            assertTrue("blind after restore too", board.hideInk && !activity.inkVisibleNow())
+            stroke(board, w * 0.3f, h * 0.7f, w * 0.8f, h * 0.4f)
+            frame(activity)
+            assertEquals("still nothing visible", 0, board.strokeCount)
+            button(activity, "Done")!!.performClick()
+            frame(activity)
+            assertNotNull("the reveal page shows", findReveal(activity.window.decorView))
+            second.pause().stop()
+        } finally {
+            runCatching { second.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val picture = Store(app).loadGallery().single()
+        assertEquals("Fox's saved portrait and Owl's are both in the picture", 2, picture.layers.size)
     }
 
     // ---------- helpers ----------
@@ -259,6 +426,25 @@ class TogetherPlayTest {
             return null
         }
         return (walk(activity.window.decorView) as? TextView)?.text?.toString() ?: ""
+    }
+
+    /** One pen-down..pen-up polyline through [pts]. */
+    private fun polyline(board: InkBoardView, vararg pts: Pair<Float, Float>) {
+        var time = 1000L
+        val down = MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, pts.first().first, pts.first().second, 0)
+        board.dispatchTouchEvent(down)
+        down.recycle()
+        for (i in 1 until pts.size) {
+            time += 10
+            val move = MotionEvent.obtain(1000L, time, MotionEvent.ACTION_MOVE, pts[i].first, pts[i].second, 0)
+            board.dispatchTouchEvent(move)
+            move.recycle()
+        }
+        time += 10
+        val up = MotionEvent.obtain(1000L, time, MotionEvent.ACTION_UP, pts.last().first, pts.last().second, 0)
+        board.dispatchTouchEvent(up)
+        up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun stroke(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {

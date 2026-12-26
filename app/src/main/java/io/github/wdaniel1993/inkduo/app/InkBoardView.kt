@@ -147,8 +147,9 @@ class InkBoardView(context: Context) : View(context) {
             canvas.clipRect(inner)
             for (i in 0 until seamSplit) palette.draw(canvas, strokes[i])
             canvas.restore()
+            // One faint guide at the outer edge of the revealed strip; the seam itself is the
+            // underlay's dashed line, so no second line sits on the middle of the board.
             canvas.drawLine(inner.left.toFloat(), 0f, inner.left.toFloat(), height.toFloat(), guidePaint)
-            canvas.drawLine(inner.right.toFloat(), 0f, inner.right.toFloat(), height.toFloat(), guidePaint)
             for (i in seamSplit until strokes.size) palette.draw(canvas, strokes[i])
             val seamLive = fallback?.liveStroke()
             if (seamLive != null && seamLive.isNotEmpty()) palette.drawPath(canvas, seamLive, liveStyle)
