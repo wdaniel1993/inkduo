@@ -1,110 +1,56 @@
-# M0 device test (Boox Note Air6 C)
+# inkduo v0.2.0 — tablet checklist
 
-The checklist runs on the normal game build: install the APK, open **Inkduo**, and answer each
-check pass or fail in a comment (what was seen: timing, doubled ink, ghosts, missed samples).
-Every check names the screen it is done on. Pen and snapping are done in **Tic Tac Toe**, masking
-and handover in **Folded Monster**, the board edges in **Paper Soccer**, the gallery in **Squiggle**.
+After installing the v0.2.0 Test build on the Note Air6 C (Inkduo Test, installs next to v0.1.0).
 
-## Pen and ink
+## Look (design zip applied everywhere)
+1. **Menu.** Two large tabs, Duel and Together. Each shows six cards in three rows of two (five games plus
+   the Gallery card) with no scrolling. The active tab is black. The Gallery card is tagged "Your drawings".
+   "Keep playing" appears only when a game is saved, and says whose turn it is ("Dots and Boxes, Fox to move").
+2. **Cards and type sizes.** Compare the screen with `docs/design/targets/menu.png`: margin, card radius,
+   gaps, the 72 sp wordmark, the 92 tokens, the 84 header buttons (back "←" and "?") and the 132-high player
+   cards are the design's own units (1 unit ≈ 1 dp on this tablet). Text is not smaller than 21 sp.
+3. **Font.** All text is Outfit (500/600/700).
+4. **Watercolour.** Colour appears on claimed boxes, the winning Tic Tac Toe line, a won Ultimate board,
+   the Sim losing triangle, the Paper Soccer pitch, the handover page, the win result and every reveal.
+   In black and white (Developer options → simulate colour space: monochrome) every screen still reads:
+   Fox is solid/hatched, Owl is dashed/dotted, marks are X/O.
+5. **Still controls.** No ripples, shadows or transitions on buttons, tabs or cards.
 
-1. **Live ink is as fast as Boox Notes.** *Tic Tac Toe* — draw fast circles and slow diagonals in a
-   cell. Ink should keep up with the stylus, no visible lag or dropped tails.
-2. **Stroke fidelity.** An X in a cell looks like what was drawn: shape, joins, no gaps, no offset,
-   no doubled strokes. After each pen-up the app redraws its own copy; a committed move should
-   appear within about half a second.
-3. **Finger and palm do nothing.** Rest the hand on the board while drawing an X; a finger tap on
-   the board must not draw. Buttons and the **Undo** row must still respond to a finger.
-4. **Lift to play, undo if wrong.** *Tic Tac Toe* — draw one leg of an X in a free cell and lift
-   the pen: the stroke stays at once and the line says B to play (there is no Done button). Draw
-   a stroke in a cell that is already taken (not the one just claimed): it vanishes and the line
-   says "That cell is taken" — no dialog. Tap **Undo**: the last move is gone, including the
-   winning mark of a finished game.
-5. **Controls are 12 mm or more.** Every button (*Undo*, *New game* once the game is over, *Ticks
-   on / off*, menu, rule card, **Start**) is easy to hit with a finger.
+## Guidance
+6. **Turn cards.** The active player's card is always black and says what to do ("Your turn: draw an X").
+7. **Tic Tac Toe symbols.** Fox's card shows X, Owl's card shows O, whoever starts. Any mark in a cell
+   still counts.
+8. **One instruction per turn.** Tic Tac Toe "draw an X / draw an O"; Dots and Boxes "Join two neighbouring
+   dots"; Paper Soccer "Draw from the ball"; Ultimate "Play in the framed board" / "Choose any board";
+   Sim "Join two dots"; the Together games say what to draw in the handover and prompt line.
+9. **First open.** The first time a game is opened its rule card shows, then a small dotted example move
+   sits on the board until the first valid move (it disappears with that move, with no ghost left).
+   The "?" button brings the rules back. A second game (or New game) shows no example.
+10. **Effect callouts.** Closing a box says "Box! Go again" (two boxes: "Two boxes! Go again"); a bounce in
+    Paper Soccer says "Bounce! Go again"; the turn stays with the same player.
+11. **Stable board.** The status line keeps its height: showing a refusal ("That cell is taken"), a callout
+    or a result never resizes the board, moves the ink or reopens the pen.
 
-## Masking and handover (Folded Monster)
+## New games
+12. **Ultimate Tic Tac Toe (Duel).** Your cell decides which board the opponent plays in next — that board
+    is framed thick. A finished next board gives a free choice ("Choose any board"). Three won boards in a
+    row win; a won board is washed and patterned. Undo takes back the last move.
+13. **Sim (Duel).** Six dots in a circle; join two unjoined dots per move. Completing a triangle with your
+    own lines loses at once: the triangle is washed, patterned and outlined, the result says who lost.
+14. **Two Halves (Together).** Both get the same prompt. Fox draws the left half; Owl then draws the right
+    half and sees only an 18 dp strip of Fox's half at the seam. A stroke across the seam is refused
+    ("Draw in your half"). Done → handover → reveal of the complete picture; saved to the gallery.
+15. **Blind Portrait (Together).** Fox draws Owl, Owl draws Fox; the ink stays hidden (each stroke wipes
+    the page) and is redrawn hidden. Reveal shows both portraits side by side, saved to the gallery.
+16. **One Line Each (Together).** Same prompt; twelve alternate single-line turns behind handover pages;
+    then a name dialog, the reveal, and the picture in the gallery.
+17. **Prompts.** The three Together games ask one of ~60 stored prompts; no network.
+18. **Gallery.** Finished pictures from Squiggle, Folded Monster, Two Halves, Blind Portrait and One Line
+    Each appear with title and time; tap to view and Share PNG.
 
-6. **Three zones and the fold strip.** *Folded Monster* — the page shows two faint fold lines at
-   1/3 and 2/3 of the board, the head zone is outlined and labelled **head**, and the pen draws in
-   it. **Done** shows the white "Pass the tablet to B. Draw the body." sheet; after **Ready** only a
-   strip about 5% of the page height at the **first** fold (between head and body) shows any head
-   ink — nothing above or below it, and no ghosting of the hidden part.
-7. **Ink outside the zone is refused.** While drawing the body, draw a stroke in the middle of the
-   head zone: the app says "Stay inside your part of the page" and the ink is gone. A stroke in the
-   strip (the overlap at the fold) that stays in the zone is kept.
-8. **Legs see the second fold.** After the body, the sheet passes to A for the legs: only the strip
-   at the second fold (2/3) is visible, and the legs zone is outlined and labelled **legs**.
-9. **Reveal is clean.** After the legs the whole monster is shown at once, no grey ghosts of the
-   fold strips or the hidden zones; the pen does not draw while the name dialog is open.
-10. **Handover survives a restart.** Put the tablet to sleep or close the app while a
-    "Pass the tablet to …" sheet is up; reopening the game shows the same sheet, not the board.
-
-## Paper Soccer and the gallery
-
-11. **The board is reachable.** *Paper Soccer* — every outer point, including the four corners, is
-    inside the page with a margin and can be drawn to without fighting the bezel; the squares are
-    square; the ball ring and the legal-move ticks show; **Ticks on / off** hides the ticks and the
-    board redraws correctly.
-12. **Gallery and PNG.** *Squiggle* — finish two pictures; both are shown side by side, and both
-    are in **Gallery**. Open one, tap **Share PNG**: the share sheet opens with the picture, and the
-    PNG appears in `Pictures/Inkduo` and looks like the page (heavy squiggle, light additions).
-
-## Lifecycle
-
-13. **Survives what it should.** Press Home and return; lock and unlock; the game is where it was,
-    the ink is redrawn, the pen still draws.
-14. **Restart.** Force-close the app and reopen the game: the board, the score line and every
-    committed stroke are back (and a pending handover sheet is up, see 10).
-15. **Rotation.** The games are portrait only (locked in the manifest); rotating the tablet keeps
-    the screen upright and the pen still draws over the whole board.
-
-## New game and the two Dots boards
-
-16. **New game appears at the end.** While a game runs there is no **New game** button, only
-    **Undo**. Finish a game of *Tic Tac Toe* (the result shows after about a second) and **New
-    game** appears: tap it, a dialog asks; Cancel (or Back) keeps the result, OK starts a fresh
-    game with the other player starting, and the pen draws again afterwards.
-17. **Dots and Boxes keeps two saves.** Start the 6 x 6 *Dots and Boxes*, close a box, go Back and
-    open the quick 4 x 4 game from the menu: it is its own fresh board, not the 6 x 6 save. Play a
-    line there, force-close the app, reopen both modes: the 6 x 6 has its box and the 4 x 4 has its
-    line.
-
-## Snappiness
-
-18. **Tic Tac Toe marks.** Draw the first leg of an X in a free cell and keep the pen moving: the
-    pen does not switch off between strokes and the mark redraws once the pen rests (about half a
-    second). The line then says B to play. Draw the second leg inside that same cell: it stays as
-    the same mark and B is still to play. Now let B draw in a free cell: a stroke in the old cell
-    is refused. Win the game: the pen stays on for about a second; drawing the last leg of the
-    winning mark in that second is accepted and the wait starts again; then the result appears
-    with a clean full refresh.
-19. **Undo in all three games.** *Dots and Boxes* — draw a line that closes a box: the box gets
-    its pattern and the same player plays again; tap **Undo**: the box and its pattern are gone and
-    the turn is back. *Paper Soccer* — draw a move that bounces: tap **Undo**: the ball is back at
-    the start point, the line is gone, the turn is back. *Paper Soccer* goal: **Undo** brings the
-    ball back. After every undo the pen draws again.
-20. **Refresh budget.** Play ten or so moves: each move appears quickly with a partial update of
-    only the changed area (the mark or line, a box, the ball, the status line) and no full-screen
-    flash or blink. A clean full refresh happens at game start, when a game ends, and roughly every
-    15 moves; after a game ends there must be no grey ghosts of old ink or boxes.
-21. **Pen timing on screen (test build).** A small line under the buttons shows how long the pen
-    was off for the last frame: `pen lift → ready: N ms` (the resting wait before a redraw is not
-    counted). Draw ten moves and read it after each: every value should be under 300 ms; note the
-    typical and worst number. (With adb attached the same value is logged at tag `inkduo`, with the
-    refresh mode: `partial` or `GC`.)
-22. **Still controls.** Buttons show no ripple and no shadow, and opening a game or a rule card
-    happens without a visible transition or flash.
-
-## Questions to answer
-
-- Does the pen-up redraw feel instant, or is the refresh flash annoying? What does the log say
-  (`pen lift to ready`)?
-- Do any of the fold-strip checks leave a visible ghost of hidden ink?
-- Do palm touches ever register as ink?
-- Is any outer dot or point (Dots and Boxes, Paper Soccer) still awkward to reach?
-
-## On the pen-test build (main before the games)
-
-The same checks run on the single M0 screen: 1–3 on the canvas, 3 also on **Clear** / **Refresh**,
-6–9 with **Hide** (strip + pen paused) and **Reveal**, 13–15 as written. The pen-test build also
-prints the pen source in the status line: it must say `BOOX pen`, not `Android fallback`.
+## Speed (must not be slower than v0.1.0)
+19. **Pen timing on screen (test build).** Draw ten moves in a Duel game: the small line under the buttons
+    shows the time the pen was off (`pen lift → ready: N ms`). v0.1.0 measured 31–100 ms; every value
+    should stay in that range.
+20. **No new ghosting.** Partial refreshes still cover stroke + changed cells/boxes/ball and the status and
+    player cards (turn changes show on the panel with the frame).

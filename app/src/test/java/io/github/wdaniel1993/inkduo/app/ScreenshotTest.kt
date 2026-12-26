@@ -1,0 +1,398 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.app.Activity
+import android.content.DialogInterface
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import io.github.wdaniel1993.inkduo.core.data.Prompts
+import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.GameOptions
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxes
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec
+import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer
+import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerCodec
+import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerState
+import io.github.wdaniel1993.inkduo.games.sim.Sim
+import io.github.wdaniel1993.inkduo.games.sim.SimCodec
+import io.github.wdaniel1993.inkduo.games.sim.SimEdge
+import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAlertDialog
+import java.io.File
+import java.io.FileOutputStream
+import java.time.Duration
+
+/**
+ * Renders every screen to a PNG under `app/build/screens` (the tablet's 1860 x 2480 px at its
+ * ~1.875 density) so the look can be compared with docs/design/targets and reviewed in the PR.
+ * The shots are copied to docs/design/screens.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w992dp-h1323dp-300dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenshotTest {
+
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val outDir = File("build/screens").apply { mkdirs() }
+    private val pageWidth get() = app.resources.displayMetrics.widthPixels
+    private val pageHeight get() = app.resources.displayMetrics.heightPixels
+
+    private fun shot(name: String, activity: Activity) {
+        frame(activity)
+        val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
+        activity.window.decorView.draw(Canvas(bitmap))
+        FileOutputStream(File(outDir, "$name.png")).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        bitmap.recycle()
+    }
+
+    private fun <T : Activity> open(cls: Class<T>, intent: Intent = Intent()): ActivityController<T> {
+        intent.setClass(app, cls)
+        val controller = Robolectric.buildActivity(cls, intent).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(controller.get())
+        return controller
+    }
+
+    private val frameBitmap by lazy { Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888) }
+
+    /** Lays the page out, draws a frame (so the pen comes back on) and runs pending work. */
+    private fun frame(activity: Activity) {
+        val decor = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
+        )
+        decor.layout(0, 0, pageWidth, pageHeight)
+        decor.draw(Canvas(frameBitmap))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun findBoard(view: View): InkBoardView? {
+        if (view is InkBoardView) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findBoard(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun clickText(activity: Activity, label: String) {
+        fun walk(v: View): View? {
+            if (v.visibility != View.VISIBLE) return null
+            if (v is Button && v.text.toString() == label) return v
+            if (v is TextView && v.text.toString() == label) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        walk(activity.window.decorView)?.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun statusOf(activity: Activity): String {
+        fun walk(v: View): View? {
+            if (v.tag == BoardGameActivity.STATUS_TAG) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return (walk(activity.window.decorView) as? TextView)?.text?.toString() ?: ""
+    }
+
+    private fun stroke(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y0, 0)
+        board.dispatchTouchEvent(down)
+        down.recycle()
+        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, x1, y1, 0)
+        board.dispatchTouchEvent(up)
+        up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun menuScreens() {
+        val store = Store(app)
+        store.clearSession("ticTacToe")
+        open(MenuActivity::class.java).let { c ->
+            shot("menu-duel", c.get())
+            clickText(c.get(), "Together")
+            shot("menu-together", c.get())
+            c.pause().stop().destroy()
+        }
+        store.saveSession(Session("ticTacToe", TicTacToeCodec.encode(TicTacToe.start(GameOptions(Area(0f, 0f, 300f, 300f))))))
+        open(MenuActivity::class.java).let { c ->
+            shot("menu-keep-playing", c.get())
+            c.pause().stop().destroy()
+        }
+        store.clearSession("ticTacToe")
+    }
+
+    @Test
+    fun ruleCards() {
+        for (id in MenuActivity.all.map { it.id }) {
+            open(RulesActivity::class.java, Intent().putExtra(RulesActivity.EXTRA_GAME, id)).let { c ->
+                shot("rule-$id", c.get())
+                c.pause().stop().destroy()
+            }
+        }
+    }
+
+    @Test
+    fun ticTacToeScreens() {
+        Store(app).clearSession("ticTacToe")
+        val c = open(TicTacToeActivity::class.java)
+        val activity = c.get()
+        val board = findBoard(activity.window.decorView)!!
+        val w = board.width.toFloat()
+        val h = board.height.toFloat()
+        shot("game-tictactoe-start", activity)
+        stroke(board, w * 0.07f, h * 0.07f, w * 0.26f, h * 0.26f)
+        advance(450)
+        frame(activity)
+        stroke(board, w * 0.40f, h * 0.07f, w * 0.58f, h * 0.26f)
+        advance(450)
+        frame(activity)
+        stroke(board, w * 0.07f, h * 0.40f, w * 0.26f, h * 0.58f)
+        advance(450)
+        frame(activity)
+        shot("game-tictactoe-drawing", activity)
+        stroke(board, w * 0.40f, h * 0.40f, w * 0.58f, h * 0.58f)
+        advance(450)
+        frame(activity)
+        stroke(board, w * 0.07f, h * 0.72f, w * 0.26f, h * 0.92f)
+        advance(450)
+        frame(activity)
+        advance(700)
+        frame(activity)
+        shot("game-tictactoe-win", activity)
+        c.pause().stop().destroy()
+        Store(app).clearSession("ticTacToe")
+    }
+
+    @Test
+    fun dotsAndSoccerScreens() {
+        Store(app).clearSession("dotsAndBoxes-6")
+        val c = open(DotsAndBoxesActivity::class.java)
+        val activity = c.get()
+        val board = findBoard(activity.window.decorView)!!
+        shot("game-dots-start", activity)
+        val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 48f * activity.resources.displayMetrics.density)
+        val step = pitch.width / 5f
+        fun dot(row: Int, col: Int) = Pair(pitch.left + col * step, pitch.top + row * step)
+        stroke(board, dot(0, 0).first, dot(0, 0).second, dot(0, 1).first, dot(0, 1).second)
+        frame(activity)
+        stroke(board, dot(0, 0).first, dot(0, 0).second, dot(1, 0).first, dot(1, 0).second)
+        frame(activity)
+        stroke(board, dot(0, 1).first, dot(0, 1).second, dot(1, 1).first, dot(1, 1).second)
+        frame(activity)
+        stroke(board, dot(1, 0).first, dot(1, 0).second, dot(1, 1).first, dot(1, 1).second)
+        frame(activity)
+        shot("game-dots-box", activity)
+        c.pause().stop().destroy()
+        Store(app).clearSession("dotsAndBoxes-6")
+
+        Store(app).clearSession("paperSoccer")
+        val c2 = open(PaperSoccerActivity::class.java)
+        val a2 = c2.get()
+        val b2 = findBoard(a2.window.decorView)!!
+        shot("game-soccer-start", a2)
+        // Seed a bounce: ball at (1, 1), line to the border point (0, 1).
+        c2.pause().stop().destroy()
+        val pitch2 = Ui.boardArea(Area(0f, 0f, b2.width.toFloat(), b2.height.toFloat()), 8f / 10f, 48f * a2.resources.displayMetrics.density)
+        Store(app).saveSession(Session("paperSoccer", PaperSoccerCodec.encode(
+            PaperSoccerState(pitch2, PaperSoccer.COLS, PaperSoccer.ROWS, ball = 1 * 9 + 1, used = emptyList(), turn = 0, starter = 0),
+        )))
+        val c3 = open(PaperSoccerActivity::class.java)
+        val a3 = c3.get()
+        val b3 = findBoard(a3.window.decorView)!!
+        val real = Ui.boardArea(Area(0f, 0f, b3.width.toFloat(), b3.height.toFloat()), 8f / 10f, 48f * a3.resources.displayMetrics.density)
+        stroke(b3, real.left + real.width / 8f, real.top + real.height / 10f, real.left, real.top + real.height / 10f)
+        frame(a3)
+        shot("game-soccer-bounce", a3)
+        c3.pause().stop().destroy()
+        Store(app).clearSession("paperSoccer")
+    }
+
+    @Test
+    fun ultimateAndSimScreens() {
+        Store(app).clearSession("ultimate")
+        open(UltimateActivity::class.java).let { c ->
+            val activity = c.get()
+            val board = findBoard(activity.window.decorView)!!
+            shot("game-ultimate-start", activity)
+            val w = board.width.toFloat()
+            val h = board.height.toFloat()
+            stroke(board, w * 0.38f, h * 0.38f, w * 0.46f, h * 0.44f) // centre board, centre cell
+            advance(450)
+            frame(activity)
+            shot("game-ultimate-framed", activity)
+            c.pause().stop().destroy()
+        }
+        Store(app).clearSession("ultimate")
+
+        Store(app).clearSession("sim")
+        open(SimActivity::class.java).let { c ->
+            val activity = c.get()
+            val board = findBoard(activity.window.decorView)!!
+            shot("game-sim-start", activity)
+            val area = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 48f * activity.resources.displayMetrics.density)
+            val state = Sim.start(GameOptions(area))
+            fun dot(i: Int): Pair<Float, Float> {
+                val pt = state.dot(i)
+                return Pair(pt.x, pt.y)
+            }
+            stroke(board, dot(0).first, dot(0).second, dot(1).first, dot(1).second)
+            frame(activity)
+            stroke(board, dot(0).first, dot(0).second, dot(3).first, dot(3).second)
+            frame(activity)
+            stroke(board, dot(1).first, dot(1).second, dot(2).first, dot(2).second)
+            frame(activity)
+            stroke(board, dot(3).first, dot(3).second, dot(4).first, dot(4).second)
+            frame(activity)
+            stroke(board, dot(0).first, dot(0).second, dot(2).first, dot(2).second)
+            frame(activity)
+            advance(450)
+            frame(activity)
+            shot("game-sim-triangle", activity)
+            c.pause().stop().destroy()
+        }
+        Store(app).clearSession("sim")
+    }
+
+    @Test
+    fun squiggleMonsterAndGalleryScreens() {
+        Store(app).clearSession("squiggle")
+        open(SquiggleActivity::class.java).let { c ->
+            val activity = c.get()
+            val board = findBoard(activity.window.decorView)!!
+            shot("squiggle-start", activity)
+            stroke(board, board.width * 0.2f, board.height * 0.4f, board.width * 0.6f, board.height * 0.55f)
+            advance(450)
+            frame(activity)
+            shot("squiggle-drawing", activity)
+            c.pause().stop().destroy()
+        }
+        Store(app).clearSession("squiggle")
+
+        open(MonsterActivity::class.java).let { c ->
+            val activity = c.get()
+            shot("monster-handover", activity)
+            c.pause().stop().destroy()
+        }
+
+        Store(app).addPicture(io.github.wdaniel1993.inkduo.core.data.GalleryPicture(
+            501L, "twoHalves", "A cat asleep in a teacup", 500L, 800f, 800f,
+            listOf(
+                io.github.wdaniel1993.inkduo.core.game.DrawnStroke(
+                    io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID,
+                    io.github.wdaniel1993.inkduo.core.ink.Stroke(listOf(
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(120f, 500f, 1f),
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(260f, 360f, 1f),
+                        io.github.wdaniel1993.inkduo.core.ink.InkPoint(340f, 460f, 1f),
+                    )),
+                ),
+            ),
+        ))
+        val id = Store(app).loadGallery().first().id
+        open(GalleryActivity::class.java).let { c ->
+            shot("gallery", c.get())
+            c.pause().stop().destroy()
+        }
+        open(PictureActivity::class.java, Intent().putExtra(PictureActivity.EXTRA_ID, id)).let { c ->
+            shot("picture", c.get())
+            c.pause().stop().destroy()
+        }
+        Store(app).clearGallery()
+    }
+
+    @Test
+    fun togetherScreens() {
+        Store(app).clearGallery()
+        // Two Halves: handover, Owl's seam view, reveal.
+        val two = open(TwoHalvesActivity::class.java)
+        val a = two.get()
+        val board = findBoard(a.window.decorView)!!
+        val w = board.width.toFloat()
+        val h = board.height.toFloat()
+        shot("twohalves-handover", a)
+        clickText(a, "I'm ready")
+        frame(a)
+        shot("twohalves-fox-drawing", a)
+        stroke(board, w * 0.12f, h * 0.45f, w * 0.4f, h * 0.3f)
+        frame(a)
+        stroke(board, w * 0.2f, h * 0.5f, w * 0.42f, h * 0.55f)
+        frame(a)
+        clickText(a, "Done")
+        clickText(a, "I'm ready")
+        frame(a)
+        stroke(board, w * 0.72f, h * 0.3f, w * 0.88f, h * 0.5f)
+        frame(a)
+        shot("twohalves-seam", a)
+        clickText(a, "Done")
+        frame(a)
+        shot("twohalves-reveal", a)
+        two.pause().stop().destroy()
+
+        // Blind Portrait: handover, hidden drawing, reveal.
+        val blind = open(BlindPortraitActivity::class.java)
+        val b = blind.get()
+        val bb = findBoard(b.window.decorView)!!
+        shot("blindportrait-handover", b)
+        clickText(b, "I'm ready")
+        frame(b)
+        stroke(bb, bb.width * 0.2f, bb.height * 0.25f, bb.width * 0.62f, bb.height * 0.5f)
+        frame(b)
+        shot("blindportrait-drawing", b)
+        clickText(b, "Done")
+        clickText(b, "I'm ready")
+        frame(b)
+        stroke(bb, bb.width * 0.3f, bb.height * 0.7f, bb.width * 0.8f, bb.height * 0.42f)
+        frame(b)
+        clickText(b, "Done")
+        frame(b)
+        shot("blindportrait-reveal", b)
+        blind.pause().stop().destroy()
+
+        // One Line Each: handover, drawing, name dialog, reveal.
+        val one = open(OneLineEachActivity::class.java)
+        val o = one.get()
+        val ob = findBoard(o.window.decorView)!!
+        shot("onelineeach-handover", o)
+        for (i in 0 until OneLineEachActivity.TOTAL_LINES) {
+            clickText(o, "I'm ready")
+            frame(o)
+            if (i == 1) { frame(o); shot("onelineeach-drawing", o) }
+            val x = ob.width * (0.14f + (i % 6) * 0.06f)
+            stroke(ob, x, ob.height * (0.3f + (i / 6) * 0.2f), x + ob.width * 0.05f, ob.height * (0.42f + (i / 6) * 0.2f))
+            frame(o)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("the name dialog opens after twelve lines", dialog)
+        shot("onelineeach-drawing", o)
+        dialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(o)
+        shot("onelineeach-reveal", o)
+        one.pause().stop().destroy()
+        // The prompt of the seeded round is a stored prompt; keep the list honest in the log.
+        assertNotNull(Prompts.all.firstOrNull())
+    }
+}
