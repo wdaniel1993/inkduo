@@ -23,15 +23,15 @@ class HandoverView(context: Context) : LinearLayout(context) {
 
     var onReady: (() -> Unit)? = null
 
-    private val tag: TextView = Design.text(context, 13f, 600, Design.PAPER).apply {
-        background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 14)
-        setPadding(Design.dp(context, 16), Design.dp(context, 6), Design.dp(context, 16), Design.dp(context, 6))
+    private val tag: TextView = Design.text(context, 27f, 600, Design.PAPER).apply {
+        background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 32)
+        setPadding(Design.dp(context, 32), Design.dp(context, 14), Design.dp(context, 32), Design.dp(context, 14))
     }
     private val art = HandoverArtView(context)
-    private val title: TextView = Design.text(context, 32f, 700).apply { gravity = Gravity.CENTER }
-    private val line: TextView = Design.text(context, 16f, 500).apply {
+    private val title: TextView = Design.text(context, 80f, 700).apply { gravity = Gravity.CENTER }
+    private val line: TextView = Design.text(context, 34f, 500).apply {
         gravity = Gravity.CENTER
-        setPadding(Design.dp(context, 12), Design.dp(context, 6), Design.dp(context, 12), Design.dp(context, 10))
+        setPadding(Design.dp(context, 24), Design.dp(context, 14), Design.dp(context, 24), Design.dp(context, 24))
     }
     private val ready: Button = Ui.primaryButton(context, context.getString(R.string.button_ready)) {
         onReady?.invoke()
@@ -41,12 +41,12 @@ class HandoverView(context: Context) : LinearLayout(context) {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setBackgroundColor(Color.WHITE)
-        setPadding(Design.dp(context, Design.MARGIN_DP), Design.dp(context, 8), Design.dp(context, Design.MARGIN_DP), Design.dp(context, Design.MARGIN_DP))
+        setPadding(Design.dp(context, Design.MARGIN_DP), Design.dp(context, 24), Design.dp(context, Design.MARGIN_DP), Design.dp(context, Design.MARGIN_DP))
         addView(tag, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(art, LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(context, 6) })
+        addView(art, LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(context, 12) })
         addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(ready, LayoutParams(MATCH_PARENT, Design.dp(context, 56)).apply { topMargin = Design.dp(context, 8) })
+        addView(ready, LayoutParams(MATCH_PARENT, Design.dp(context, 120)).apply { topMargin = Design.dp(context, 16) })
         visibility = GONE
     }
 

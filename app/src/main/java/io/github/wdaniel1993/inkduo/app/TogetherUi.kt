@@ -44,21 +44,18 @@ class TogetherScreen(
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
-                Design.dp(activity, Design.MARGIN_DP), 0,
-                Design.dp(activity, Design.MARGIN_DP), Design.dp(activity, 8),
+                Design.dp(activity, Design.MARGIN_DP), Design.dp(activity, 24),
+                Design.dp(activity, Design.MARGIN_DP), Design.dp(activity, Design.GAP_DP),
             )
         }
         column.addView(
             Design.header(activity, title, onBack = { activity.finish() }, onHelp = { RuleCard.show(activity, gameId) }),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
-        prompt = Design.text(activity, 16f, 600).apply { gravity = Gravity.CENTER }
+        prompt = Design.text(activity, 27f, 600).apply { gravity = Gravity.CENTER }
         column.addView(prompt, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) })
-        status = Design.text(activity, 12.5f, 500).apply {
-            gravity = Gravity.CENTER
-            visibility = View.GONE
-        }
-        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        status = Design.text(activity, 23f, 500).apply { gravity = Gravity.CENTER }
+        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 56)))
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = Ui.button(activity, activity.getString(R.string.button_done)) { onDone() }
         undo = if (onUndo != null) Ui.button(activity, activity.getString(R.string.button_undo)) { onUndo() } else null
@@ -93,7 +90,6 @@ class TogetherScreen(
 
     fun setStatus(text: String) {
         status.text = text
-        status.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     fun showHandover(title: String, line: String, player: Int, tag: String) {
@@ -141,16 +137,16 @@ class RevealView(
         orientation = VERTICAL
         setBackgroundColor(android.graphics.Color.WHITE)
         setPadding(
-            Design.dp(activity, Design.MARGIN_DP), Design.dp(activity, 12),
+            Design.dp(activity, Design.MARGIN_DP), Design.dp(activity, 24),
             Design.dp(activity, Design.MARGIN_DP), Design.dp(activity, Design.MARGIN_DP),
         )
         val heading = RevealTitleView(activity).apply { this.title = title }
-        addView(heading, LayoutParams(MATCH_PARENT, Design.dp(activity, 76)))
+        addView(heading, LayoutParams(MATCH_PARENT, Design.dp(activity, 140)))
         val view = PictureView(activity).apply { this.picture = picture }
         addView(view, LayoutParams(MATCH_PARENT, 0, 1f))
         if (caption.isNotEmpty()) {
             addView(
-                Design.text(activity, 13f, 500).apply { gravity = Gravity.CENTER; text = caption },
+                Design.text(activity, 23f, 500).apply { gravity = Gravity.CENTER; text = caption },
                 LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, 4) },
             )
         }

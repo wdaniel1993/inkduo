@@ -30,7 +30,7 @@ class RulesActivity : Activity() {
         val returning = intent.getBooleanExtra(EXTRA_RETURN, false)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@RulesActivity, Design.MARGIN_DP), 0, Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, 8))
+            setPadding(Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, 24), Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, Design.MARGIN_DP))
         }
         column.addView(
             Design.header(this, getString(info.title), onBack = { finish() }, onHelp = null),
@@ -40,10 +40,10 @@ class RulesActivity : Activity() {
         val picture = RulesView(this, info.id)
         column.addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
-        val rules = Design.text(this, 15f, 500).apply {
+        val rules = Design.text(this, 27f, 500).apply {
             text = getString(info.rules)
             gravity = Gravity.START
-            setPadding(Design.dp(this@RulesActivity, 6), Design.dp(this@RulesActivity, 10), Design.dp(this@RulesActivity, 6), Design.dp(this@RulesActivity, 12))
+            setPadding(Design.dp(this@RulesActivity, 12), Design.dp(this@RulesActivity, 20), Design.dp(this@RulesActivity, 12), Design.dp(this@RulesActivity, 24))
         }
         column.addView(rules, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 

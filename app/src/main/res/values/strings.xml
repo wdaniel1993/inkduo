@@ -10,7 +10,13 @@
     <string name="tag_together">Together</string>
     <string name="your_turn">Your turn: %1$s</string>
     <string name="keep_playing">Keep playing</string>
+    <string name="keep_playing_turn">%1$s, %2$s to move</string>
+    <string name="tag_gallery">Your drawings</string>
+    <string name="handover_prompt">%1$s — “%2$s”</string>
+    <string name="prompt_line">“%1$s”</string>
+    <string name="twohalves_wrong_half">Draw in your half</string>
     <string name="button_play_again">Play again</string>
+    <string name="button_menu">Menu</string>
 
     <string name="title_squiggle">Squiggle</string>
     <string name="title_tictactoe">Tic Tac Toe</string>

@@ -71,6 +71,6 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
     companion object {
         const val GAME_ID = "dotsAndBoxes"
         const val EXTRA_QUICK = "quick"
-        const val BOARD_INSET_DP = 32
+        const val BOARD_INSET_DP = 48
     }
 }

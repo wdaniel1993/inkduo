@@ -66,6 +66,6 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
     }
 
     companion object {
-        const val BOARD_INSET_DP = 32
+        const val BOARD_INSET_DP = 48
     }
 }

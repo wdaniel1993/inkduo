@@ -36,11 +36,11 @@ object Design {
     val SUN = Color.parseColor("#F4B63F")
     val LEAF = Color.parseColor("#4FA66A")
 
-    /** Screen margin and the gap between cards, in dp (design units / 2). */
-    const val MARGIN_DP = 20
-    const val GAP_DP = 12
-    const val RADIUS_DP = 16
-    const val BORDER_DP = 2
+    /** Design units are dp on the tablet (density ~1.875, ~992 dp wide): 48, 24, 32, 3. */
+    const val MARGIN_DP = 48
+    const val GAP_DP = 24
+    const val RADIUS_DP = 32
+    const val BORDER_DP = 3
 
     fun dp(context: Context, value: Int): Int = Ui.dp(context, value)
 
@@ -74,7 +74,7 @@ object Design {
     /** A round still button for the header: back arrow or "?". */
     fun circleButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label
-        textSize = 18f
+        textSize = 34f
         isAllCaps = false
         gravity = Gravity.CENTER
         typeface = typeface(context, 700)
@@ -98,13 +98,13 @@ object Design {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val size = dp(context, 44)
+        val size = dp(context, 84)
         if (onBack != null) {
             row.addView(circleButton(context, "←", onBack), LinearLayout.LayoutParams(size, size))
         } else {
             row.addView(View(context), LinearLayout.LayoutParams(size, size))
         }
-        val label = text(context, 20f, 700).apply {
+        val label = text(context, 40f, 700).apply {
             text = title
             gravity = Gravity.CENTER
             maxLines = 1
@@ -175,15 +175,15 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         private set
 
     private val token = ImageView(context)
-    private val name = Design.text(context, 16f, 600)
-    private val line = Design.text(context, 11.5f, 500)
-    private val badge = Design.text(context, 30f, 700)
+    private val name = Design.text(context, 32f, 600)
+    private val line = Design.text(context, 23f, 500)
+    private val badge = Design.text(context, 68f, 700)
 
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(Design.dp(context, 8), 0, Design.dp(context, 12), 0)
-        addView(token, LayoutParams(Design.dp(context, 44), Design.dp(context, 44)))
+        setPadding(Design.dp(context, 18), 0, Design.dp(context, 28), 0)
+        addView(token, LayoutParams(Design.dp(context, 92), Design.dp(context, 92)))
         val column = LinearLayout(context).apply { orientation = VERTICAL }
         column.addView(name)
         column.addView(line)
@@ -259,6 +259,16 @@ object RuleCard {
                 .putExtra(RulesActivity.EXTRA_RETURN, true),
         )
         return true
+    }
+
+    private const val EXAMPLE_KEY = "example_done_"
+
+    /** True once the dotted example move of [gameId] has been used (the first move of its first game). */
+    fun exampleDone(context: Context, gameId: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(EXAMPLE_KEY + gameId, false)
+
+    fun markExampleDone(context: Context, gameId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(EXAMPLE_KEY + gameId, true).apply()
     }
 
     /** The rule card again, from the "?" button. */

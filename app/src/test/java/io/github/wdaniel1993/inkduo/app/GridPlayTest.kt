@@ -275,7 +275,7 @@ class GridPlayTest {
         try {
             val activity = controller.get()
             val board = findBoard(activity.window.decorView)!!
-            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 32f * activity.resources.displayMetrics.density)
+            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 48f * activity.resources.displayMetrics.density)
             val step = pitch.width / 5f // 6 x 6 dots: 5 boxes per side
             val cx = pitch.left + step * 0.5f
             val cy = pitch.top + step * 0.5f
@@ -300,7 +300,7 @@ class GridPlayTest {
             val pitch = Ui.boardArea(
                 Area(0f, 0f, board.width.toFloat(), board.height.toFloat()),
                 8f / 10f,
-                32f * activity.resources.displayMetrics.density,
+                48f * activity.resources.displayMetrics.density,
             )
             val x = pitch.left + pitch.width * 0.1f
             val y = pitch.top + pitch.height * 0.15f

@@ -25,7 +25,7 @@ class GalleryActivity : Activity() {
 
         val pictures = store.loadGallery().sortedByDescending { it.createdAt }
         if (pictures.isEmpty()) {
-            column.addView(Design.text(this, 14f, 500).apply { text = getString(R.string.gallery_empty); setPadding(Design.dp(this@GalleryActivity, 6), Design.dp(this@GalleryActivity, 12), 0, 0) })
+            column.addView(Design.text(this, 27f, 500).apply { text = getString(R.string.gallery_empty); setPadding(Design.dp(this@GalleryActivity, 12), Design.dp(this@GalleryActivity, 24), 0, 0) })
         }
         val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         for (picture in pictures) {

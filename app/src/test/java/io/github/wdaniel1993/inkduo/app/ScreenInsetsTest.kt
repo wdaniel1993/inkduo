@@ -138,10 +138,10 @@ class ScreenInsetsTest {
             val root = content.getChildAt(0)
             val margin = Design.dp(controller.get(), Design.MARGIN_DP)
             assertEquals("Menu opens with the design margin", margin, root.paddingLeft)
+            val base = listOf(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom)
             content.dispatchApplyWindowInsets(fakedInsets())
-            assertEquals(margin + 24, root.paddingLeft)
-            assertEquals(0 + 72, root.paddingTop)
-            assertEquals(Design.dp(controller.get(), 12) + 48, root.paddingBottom)
+            assertEquals(base.mapIndexed { i, v -> v + listOf(24, 72, 0, 48)[i] },
+                listOf(root.paddingLeft, root.paddingTop, root.paddingRight, root.paddingBottom))
         } finally {
             controller.destroy()
         }

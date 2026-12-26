@@ -27,7 +27,7 @@ class RevealTitleView(context: Context) : View(context) {
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = Design.INK
         textAlign = android.graphics.Paint.Align.CENTER
-        textSize = 28f * resources.displayMetrics.density
+        textSize = 56f * resources.displayMetrics.density
         typeface = Design.typeface(context, 700)
     }
 

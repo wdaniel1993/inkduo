@@ -16,8 +16,8 @@ import io.github.wdaniel1993.inkduo.core.game.Area
 /** Shared view helpers: one look across the app, and controls above the 12 mm touch floor. */
 object Ui {
 
-    /** 12 mm at a 320 dpi panel is about 76 dp; used as minimum for every button. */
-    const val CONTROL_DP = 76
+    /** 12 mm at a 320 dpi panel is about 76 dp; the design buttons are 92 units tall. */
+    const val CONTROL_DP = 92
 
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
@@ -37,18 +37,18 @@ object Ui {
      */
     fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label
-        textSize = 15f
+        textSize = 26f
         isAllCaps = false
         gravity = Gravity.CENTER
         typeface = Design.typeface(context, 600)
         setTextColor(Design.INK)
         minHeight = dp(context, CONTROL_DP)
         minWidth = dp(context, CONTROL_DP)
-        setPadding(dp(context, 8), 0, dp(context, 8), 0)
+        setPadding(dp(context, 23), 0, dp(context, 23), 0)
         fun outline(stroke: Int) = GradientDrawable().apply {
             setColor(Design.PAPER)
             setStroke(dp(context, Design.BORDER_DP), stroke)
-            cornerRadius = dp(context, 22).toFloat()
+            cornerRadius = dp(context, 46).toFloat()
         }
         background = StateListDrawable().apply {
             addState(intArrayOf(-android.R.attr.state_enabled), outline(Color.GRAY))
@@ -71,13 +71,13 @@ object Ui {
      */
     fun primaryButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label
-        textSize = 17f
+        textSize = 38f
         isAllCaps = false
         gravity = Gravity.CENTER
         typeface = Design.typeface(context, 600)
         setTextColor(Design.PAPER)
-        background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 22)
-        minHeight = dp(context, 56)
+        background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 36)
+        minHeight = dp(context, 120)
         stateListAnimator = null
         elevation = 0f
         setOnClickListener { onClick() }
@@ -90,9 +90,9 @@ object Ui {
     fun debugLabel(context: Context): TextView? {
         if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return null
         return TextView(context).apply {
-            textSize = 11f
+            textSize = 16f
             setTextColor(Color.DKGRAY)
-            setPadding(dp(context, 14), dp(context, 2), dp(context, 14), dp(context, 4))
+            setPadding(dp(context, 28), dp(context, 4), dp(context, 28), dp(context, 6))
         }
     }
 
@@ -103,7 +103,7 @@ object Ui {
         textSize = sizeSp
         typeface = Design.typeface(context, 500)
         setTextColor(Design.INK)
-        setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+        setPadding(dp(context, 28), dp(context, 16), dp(context, 28), dp(context, 16))
     }
 
     /** A row of equally wide buttons at the bottom of a screen. */

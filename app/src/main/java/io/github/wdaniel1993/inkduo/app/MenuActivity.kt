@@ -18,6 +18,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec
+import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerCodec
+import io.github.wdaniel1993.inkduo.games.sim.SimCodec
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
+import io.github.wdaniel1993.inkduo.games.ultimate.UltimateCodec
 
 /**
  * The start screen (docs/design): no scrolling. Two large tabs, "Duel" and "Together", each with
@@ -34,7 +39,7 @@ class MenuActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@MenuActivity, Design.MARGIN_DP), 0, Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, 12))
+            setPadding(Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, 24), Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, Design.GAP_DP))
         }
         root.addView(brandRow(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -42,7 +47,7 @@ class MenuActivity : Activity() {
         if (saved != null) {
             root.addView(
                 keepPlaying(saved),
-                LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 68)).apply { topMargin = Design.dp(this@MenuActivity, Design.GAP_DP) },
+                LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 120)).apply { topMargin = Design.dp(this@MenuActivity, Design.GAP_DP) },
             )
         }
 
@@ -50,13 +55,13 @@ class MenuActivity : Activity() {
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for (g in Group.entries) {
             val label = getString(if (g == Group.DUEL) R.string.tag_duel else R.string.tag_together)
-            val tab = Design.text(this, 19f, 700).apply {
+            val tab = Design.text(this, 27f, 600).apply {
                 text = label
                 gravity = Gravity.CENTER
                 setOnClickListener { selectTab(g) }
             }
             tabViews.add(tab)
-            val params = LinearLayout.LayoutParams(0, Design.dp(this, 52), 1f)
+            val params = LinearLayout.LayoutParams(0, Design.dp(this, 76), 1f)
             if (tabViews.size > 1) params.marginStart = Design.dp(this, Design.GAP_DP)
             tabRow.addView(tab, params)
         }
@@ -78,12 +83,15 @@ class MenuActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val title = Design.text(this, 34f, 700).apply { text = getString(R.string.app_name_lower) }
+        val title = Design.text(this, 72f, 700).apply {
+            text = getString(R.string.app_name_lower)
+            letterSpacing = -0.02f
+        }
         row.addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         for (player in 0..1) {
             val token = ImageView(this)
             token.setImageResource(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)
-            row.addView(token, LinearLayout.LayoutParams(Design.dp(this, 46), Design.dp(this, 46)))
+            row.addView(token, LinearLayout.LayoutParams(Design.dp(this, 92), Design.dp(this, 92)))
         }
         return row
     }
@@ -103,25 +111,25 @@ class MenuActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Design.rounded(this@MenuActivity, fill = Design.INK, stroke = Design.INK)
-            setPadding(Design.dp(this@MenuActivity, 14), 0, Design.dp(this@MenuActivity, 16), 0)
+            setPadding(Design.dp(this@MenuActivity, 24), 0, Design.dp(this@MenuActivity, 32), 0)
             setOnClickListener { open(game) }
         }
         val token = ImageView(this).apply { setImageResource(R.drawable.token_fox) }
-        card.addView(token, LinearLayout.LayoutParams(Design.dp(this, 44), Design.dp(this, 44)))
+        card.addView(token, LinearLayout.LayoutParams(Design.dp(this, 80), Design.dp(this, 80)))
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(Design.text(this, 17f, 600, Design.PAPER).apply { text = getString(R.string.keep_playing) })
-        column.addView(Design.text(this, 11.5f, 500, Design.PAPER).apply { text = getString(game.title) })
+        column.addView(Design.text(this, 32f, 600, Design.PAPER).apply { text = getString(R.string.keep_playing) })
+        column.addView(Design.text(this, 23f, 500, Design.PAPER).apply { text = keepPlayingLine(game) })
         val columnParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
-        columnParams.marginStart = Design.dp(this, 10)
+        columnParams.marginStart = Design.dp(this, 24)
         card.addView(column, columnParams)
-        card.addView(Design.text(this, 22f, 700, Design.PAPER).apply { text = "→" })
+        card.addView(Design.text(this, 38f, 600, Design.PAPER).apply { text = "→" })
         return card
     }
 
     private fun selectTab(g: Group) {
         for ((index, tab) in tabViews.withIndex()) {
             val active = Group.entries[index] == g
-            tab.background = Design.rounded(this, fill = if (active) Design.INK else Design.PAPER, radiusDp = 22)
+            tab.background = Design.rounded(this, fill = if (active) Design.INK else Design.PAPER, radiusDp = 32)
             tab.setTextColor(if (active) Design.PAPER else Design.INK)
         }
         fillGrid(g)
@@ -148,9 +156,26 @@ class MenuActivity : Activity() {
         card(getString(game.title), getString(tagOf(game.group)), game.title) { open(game) }
 
     private fun galleryCard(): View =
-        card(getString(R.string.title_gallery), getString(R.string.tag_together), R.string.title_gallery, dashed = true) {
+        card(getString(R.string.title_gallery), getString(R.string.tag_gallery), R.string.title_gallery, dashed = true) {
             startActivity(Intent(this, GalleryActivity::class.java))
         }
+
+    /** "Dots and Boxes, Fox to move" when the saved state knows whose turn it is; else the title. */
+    private fun keepPlayingLine(game: GameInfo): String {
+        val title = getString(game.title)
+        val store = Store(this)
+        val turn: Int? = when (game.id) {
+            "ticTacToe" -> store.loadSession("ticTacToe")?.let { s -> runCatching { TicTacToeCodec.decode(s.state).turn }.getOrNull() }
+            "ultimate" -> store.loadSession("ultimate")?.let { s -> runCatching { UltimateCodec.decode(s.state).turn }.getOrNull() }
+            "sim" -> store.loadSession("sim")?.let { s -> runCatching { SimCodec.decode(s.state).turn }.getOrNull() }
+            "paperSoccer" -> store.loadSession("paperSoccer")?.let { s -> runCatching { PaperSoccerCodec.decode(s.state).turn }.getOrNull() }
+            "dotsAndBoxes" -> listOf("dotsAndBoxes-6", "dotsAndBoxes-4").firstNotNullOfOrNull { key ->
+                store.loadSession(key)?.let { s -> runCatching { DotsAndBoxesCodec.decode(s.state).turn }.getOrNull() }
+            }
+            else -> null
+        }
+        return if (turn != null) getString(R.string.keep_playing_turn, title, Ui.playerName(this, turn)) else title
+    }
 
     private fun tagOf(group: Group): Int = if (group == Group.DUEL) R.string.tag_duel else R.string.tag_together
 
@@ -158,7 +183,7 @@ class MenuActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Design.rounded(this@MenuActivity, dashed = dashed)
-            setPadding(Design.dp(this@MenuActivity, 12), Design.dp(this@MenuActivity, 6), Design.dp(this@MenuActivity, 12), Design.dp(this@MenuActivity, 10))
+            setPadding(Design.dp(this@MenuActivity, 28), Design.dp(this@MenuActivity, 16), Design.dp(this@MenuActivity, 28), Design.dp(this@MenuActivity, 22))
             isClickable = true
             setOnClickListener { onClick() }
         }
@@ -166,8 +191,8 @@ class MenuActivity : Activity() {
         art.tag = artTag
         card.addView(art, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-        footer.addView(Design.text(this, 16f, 600).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        footer.addView(Design.text(this, 10.5f, 500).apply { text = tag })
+        footer.addView(Design.text(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        footer.addView(Design.text(this, 21f, 500).apply { text = tag })
         card.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         return card
     }

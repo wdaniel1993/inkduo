@@ -81,7 +81,7 @@ class GuidanceTest {
         try {
             val activity = controller.get()
             val board = findBoard(activity.window.decorView)!!
-            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 32f * activity.resources.displayMetrics.density)
+            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 48f * activity.resources.displayMetrics.density)
             val step = pitch.width / 5f
             fun dot(row: Int, col: Int): Pair<Float, Float> = Pair(pitch.left + col * step, pitch.top + row * step)
             // Three sides of the top-left box, then the fourth; each redraw switches the pen back on.
@@ -116,7 +116,7 @@ class GuidanceTest {
         try {
             val activity = controller.get()
             val board = findBoard(activity.window.decorView)!!
-            val real = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 8f / 10f, 32f * activity.resources.displayMetrics.density)
+            val real = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 8f / 10f, 48f * activity.resources.displayMetrics.density)
             val sx = real.width / 8f
             val sy = real.height / 10f
             val from = Pair(real.left + 1 * sx, real.top + 1 * sy)
@@ -154,7 +154,7 @@ class GuidanceTest {
     private fun paperSoccerArea(): Area {
         val controller = open(PaperSoccerActivity::class.java)
         val board = findBoard(controller.get().window.decorView)!!
-        val area = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 8f / 10f, 32f * controller.get().resources.displayMetrics.density)
+        val area = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 8f / 10f, 48f * controller.get().resources.displayMetrics.density)
         controller.pause().stop().destroy()
         shadowOf(Looper.getMainLooper()).idle()
         return area

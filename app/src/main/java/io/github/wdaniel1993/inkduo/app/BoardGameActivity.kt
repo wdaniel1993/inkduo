@@ -106,6 +106,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
     private lateinit var saver: SessionSaver
     private val paints by lazy { BoardPaints(resources.displayMetrics.density, Design.Art(this)) }
     private var history: UndoHistory<S>? = null
+    private var exampleActive = false
     private lateinit var flow: GridFlow
 
     private val redrawDue = Runnable { send(FlowEvent.RedrawDue(now())) }
@@ -119,9 +120,10 @@ abstract class BoardGameActivity<S, M> : Activity() {
         setContentView(root)
         insetScreen(root)
         flow = GridFlow(redrawDelayMs, resultDelayMs, fullEveryMoves) { stroke -> applyStroke(stroke) }
+        exampleActive = !RuleCard.exampleDone(this, gameId)
         RuleCard.maybeShow(this, gameId)
         pen = PenSession(this, board)
-        pen.chrome = listOfNotNull(status, timing)
+        pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onPenDown = { send(FlowEvent.PenDown(now())) }
         pen.onPenLift = { stroke -> send(FlowEvent.PenUp(now(), stroke)) }
         pen.onRedrawn = { send(FlowEvent.FrameShown(now())) }
@@ -160,25 +162,25 @@ abstract class BoardGameActivity<S, M> : Activity() {
     private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), 0, Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, 8))
+            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), 0, Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.GAP_DP))
         }
         val header = Design.header(this, getString(titleRes), onBack = { finish() }, onHelp = { RuleCard.show(this, gameId) })
         root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        val cardHeight = Design.dp(this, 60)
+        val cardHeight = Design.dp(this, 132)
         for (player in 0..1) {
             cards.add(PlayerCardView(this))
         }
         val playerRow = rowOf(this, cards[0], cards[1])
         root.addView(playerRow, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
 
-        status = Design.text(this, 13f, 500).apply {
+        // The status line always keeps its height: showing a reason or a result must not resize
+        // the board (that would move the ink and reopen the pen).
+        status = Design.text(this, 23f, 500).apply {
             gravity = Gravity.CENTER
-            setPadding(0, Design.dp(this@BoardGameActivity, 6), 0, 0)
-            visibility = View.GONE
             tag = STATUS_TAG
         }
-        root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
 
         board = InkBoardView(this)
         root.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -291,9 +293,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
             else -> defaultStatus(s)
         }
         status.text = line
-        status.visibility = if (line.isEmpty()) View.GONE else View.VISIBLE
         status.typeface = Design.typeface(this, if (over && flow.resultVisible) 700 else 500)
-        status.textSize = if (over && flow.resultVisible) 18f else 13f
+        status.textSize = if (over && flow.resultVisible) 32f else 23f
         val active = if (over) -1 else turn(s)
         for (player in 0..1) {
             val yours = player == active
@@ -312,8 +313,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
     /** True while the dotted example move is on the board (no move played yet). */
     val showingExample: Boolean get() = showExample()
 
-    /** The dotted example move shows while no move has been played yet. */
+    /** The dotted example move shows on the first open of a game until its first valid move. */
     private fun showExample(): Boolean {
+        if (!exampleActive) return false
         val h = history ?: return false
         return h.snapshots.isEmpty() && resultText(h.state) == null
     }
@@ -337,7 +339,16 @@ abstract class BoardGameActivity<S, M> : Activity() {
                     extra == null -> strokeArea
                     else -> strokeArea.union(extra)
                 }
-                StrokeOutcome.Accepted(moved, resultText(next) != null, changed, effectText(s, next, result.move))
+                // The first valid move clears the dotted example: refresh the whole board once so
+                // the example cannot stay behind as a ghost.
+                var shown = changed
+                if (exampleActive) {
+                    exampleActive = false
+                    RuleCard.markExampleDone(this, gameId)
+                    // Whole-board partial refresh once, so the cleared example leaves no ghost.
+                    shown = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+                }
+                StrokeOutcome.Accepted(moved, resultText(next) != null, shown, effectText(s, next, result.move))
             }
             is MoveResult.Rejected -> StrokeOutcome.Refused(result.message, strokeArea)
         }

@@ -39,7 +39,7 @@ class TwoHalvesActivity : TogetherActivity() {
             onDone = { onDone() },
             onUndo = { undo() },
         )
-        screen.setPrompt(getString(R.string.handover_prompt, prompt))
+        screen.setPrompt(getString(R.string.prompt_line, prompt))
         screen.board.underlay = { canvas -> drawSeam(canvas) }
         screen.board.example = { canvas -> drawExample(canvas) }
         handoverFox()
@@ -175,7 +175,7 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.hideReveal()
         screen.board.clearStrokes()
         screen.board.revealStrip = null
-        screen.setPrompt(getString(R.string.handover_prompt, prompt))
+        screen.setPrompt(getString(R.string.prompt_line, prompt))
         handoverFox()
     }
 

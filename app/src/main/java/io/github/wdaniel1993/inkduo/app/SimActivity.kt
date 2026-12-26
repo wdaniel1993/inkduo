@@ -43,6 +43,6 @@ class SimActivity : BoardGameActivity<SimState, SimEdge>() {
     }
 
     companion object {
-        const val BOARD_INSET_DP = 32
+        const val BOARD_INSET_DP = 48
     }
 }
