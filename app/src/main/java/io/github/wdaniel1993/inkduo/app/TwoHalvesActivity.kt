@@ -7,8 +7,9 @@ import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesSnapshot
-import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.LineTools
 import io.github.wdaniel1993.inkduo.core.game.SeamCut
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import java.util.Random
@@ -16,9 +17,9 @@ import java.util.Random
 /**
  * Two Halves (Together): both get the same prompt. Fox draws the left half, Owl the right half,
  * seeing only a strip at the seam of Fox's half. A stroke that starts in the own half may run over
- * the seam and is really cut there (the crossing point ends the piece; coming back starts another).
- * Then the two halves are revealed as one picture and saved to the gallery. A half-finished
- * picture survives closing the app.
+ * the seam and is really cut there. Undo and Redo walk through the lines of the current turn, the
+ * eraser removes whole lines of the current player of this turn (Undo brings them back). A
+ * half-finished picture survives closing the app and "Back to drawing".
  */
 class TwoHalvesActivity : TogetherActivity() {
 
@@ -27,11 +28,7 @@ class TwoHalvesActivity : TogetherActivity() {
     private lateinit var screen: TogetherScreen
     private lateinit var prompt: String
     private var phase = Phase.FOX_DRAW
-    private val strokes = ArrayList<DrawnStroke>()
-
-    /** One pen stroke may become several pieces at the seam; Undo takes the whole group back. */
-    private val groups = ArrayList<List<Stroke>>()
-    private var foxGroups = 0
+    private var tools = LineTools().apply { startTurn(0, 1) }
     private var leftCount = 0
     private val random = Random()
 
@@ -47,8 +44,11 @@ class TwoHalvesActivity : TogetherActivity() {
             onStroke = { stroke -> onStroke(stroke) },
             onDone = { onDone() },
             onUndo = { undo() },
+            onRedo = { redo() },
             showAnother = true,
             onRestart = { restartFromMenu() },
+            showEraser = true,
+            onEraseStroke = { stroke -> eraseStroke(stroke) },
         )
         screen.onAnother = { anotherPrompt() }
         screen.setPrompt(getString(R.string.prompt_line, prompt))
@@ -56,6 +56,7 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.board.underlay = { canvas -> drawSeam(canvas) }
         screen.board.example = { canvas -> drawExample(canvas) }
         if (!restore()) handoverFox()
+        screen.setTools(tools.canUndo(), tools.canRedo())
     }
 
     /** Restores a half-finished picture; false when there is nothing to continue. */
@@ -65,48 +66,31 @@ class TwoHalvesActivity : TogetherActivity() {
         if (snapshot.groups.isEmpty() && snapshot.phase == 0) return false
         prompt = snapshot.prompt
         phase = if (snapshot.phase == 1) Phase.OWL_DRAW else Phase.FOX_DRAW
-        groups.clear()
-        groups.addAll(snapshot.groups)
-        foxGroups = snapshot.foxGroups
-        leftCount = snapshot.leftLayers
-        strokes.clear()
-        groups.forEachIndexed { index, pieces ->
-            val style = InkStyle.SOLID
-            for (piece in pieces) strokes.add(DrawnStroke(style, piece))
+        val lines = snapshot.groups.mapIndexed { index, pieces ->
+            val fox = index < snapshot.foxGroups
+            InkLine(pieces, owner = if (fox) 0 else 1, turn = if (fox) 1 else 2)
         }
-        screen.board.clearStrokes()
-        for (drawn in strokes) screen.board.add(drawn)
+        tools = LineTools()
+        tools.restore(lines, owner = if (phase == Phase.FOX_DRAW) 0 else 1, turn = if (phase == Phase.FOX_DRAW) 1 else 2)
+        leftCount = snapshot.leftLayers
+        rebuildBoard()
         screen.setPrompt(getString(R.string.prompt_line, prompt))
         screen.setAnotherVisible(false)
         if (phase == Phase.FOX_DRAW) handoverFox() else handoverOwl()
         return true
     }
 
-    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
-    private fun restartFromMenu() {
-        if (groups.isEmpty()) {
-            restart()
-            return
-        }
-        android.app.AlertDialog.Builder(this)
-            .setMessage(R.string.restart_confirm)
-            .setPositiveButton(R.string.menu_restart) { _, _ -> restart() }
-            .setNegativeButton(R.string.button_cancel, null)
-            .show()
-    }
-
-    /** Another prompt before the first line: nothing is drawn yet, so nothing to save. */
-    private fun anotherPrompt() {
-        if (groups.isNotEmpty() || phase == Phase.REVEAL) return
-        prompt = Prompts.next(random)
-        screen.setPrompt(getString(R.string.prompt_line, prompt))
+    private fun rebuildBoard() {
+        val board = screen.board
+        board.clearStrokes()
+        for (drawn in tools.strokes()) board.add(drawn)
+        if (phase == Phase.OWL_DRAW && board.revealStrip != null) board.revealFrom = tools.firstLayerOf(1)
     }
 
     private fun save() {
         val board = screen.board
         if (board.width == 0 || phase == Phase.REVEAL) return
-        if (groups.isEmpty()) {
-            // Nothing is drawn any more (e.g. the last line was undone): drop the old session.
+        if (tools.lines.isEmpty()) {
             saver.post { store.clearSession(GAME_ID) }
             return
         }
@@ -117,9 +101,9 @@ class TwoHalvesActivity : TogetherActivity() {
                     TwoHalvesSnapshot(
                         prompt = prompt,
                         phase = if (phase == Phase.OWL_DRAW) 1 else 0,
-                        groups = groups.map { it.toList() },
-                        foxGroups = foxGroups,
-                        leftLayers = leftCount,
+                        groups = tools.lines.map { it.pieces },
+                        foxGroups = tools.lines.count { it.owner == 0 },
+                        leftLayers = tools.firstLayerOf(1),
                     ),
                 ),
             ),
@@ -139,7 +123,7 @@ class TwoHalvesActivity : TogetherActivity() {
 
     /** Example: a dotted line inside the half of the player who is about to draw. */
     private fun drawExample(canvas: android.graphics.Canvas) {
-        if (strokes.isNotEmpty() || RuleCard.exampleDone(this, GAME_ID)) return
+        if (tools.lines.isNotEmpty() || RuleCard.exampleDone(this, GAME_ID)) return
         val w = screen.board.width.toFloat()
         val h = screen.board.height.toFloat()
         val paint = Design.dotted(resources.displayMetrics.density)
@@ -169,10 +153,11 @@ class TwoHalvesActivity : TogetherActivity() {
         )
     }
 
-    /** "Back to drawing" on Owl's handover: Fox carries on with the same half. */
+    /** "Back to drawing" on Owl's handover: Fox carries on with the same half; his turn's lines stay editable. */
     private fun backToFox() {
         if (phase != Phase.OWL_DRAW) return
         phase = Phase.FOX_DRAW
+        tools.resume(0, 1)
         screen.board.revealStrip = null
         screen.board.revealFrom = 0
         onReady()
@@ -186,6 +171,7 @@ class TwoHalvesActivity : TogetherActivity() {
         val how = getString(if (phase == Phase.FOX_DRAW) R.string.how_twohalves_left else R.string.how_twohalves_right)
         screen.setTurn(who, how)
         screen.setStatus("")
+        screen.setTools(tools.canUndo(), tools.canRedo())
         screen.pen.requestRedraw(full = false, region = null)
     }
 
@@ -193,7 +179,7 @@ class TwoHalvesActivity : TogetherActivity() {
         // Owl sees only a strip of Fox's half at the seam; her own strokes show in full.
         val strip = Design.dp(this, 40)
         screen.board.revealStrip = android.graphics.Rect(screen.board.width / 2 - strip, 0, screen.board.width / 2, screen.board.height)
-        screen.board.revealFrom = leftCount
+        screen.board.revealFrom = tools.firstLayerOf(1)
     }
 
     private fun onStroke(stroke: Stroke) {
@@ -212,15 +198,11 @@ class TwoHalvesActivity : TogetherActivity() {
             return
         }
         val exampleShown = !RuleCard.exampleDone(this, GAME_ID)
-        val style = InkStyle.SOLID
-        for (piece in pieces) {
-            val drawn = DrawnStroke(style, piece)
-            strokes.add(drawn)
-            board.add(drawn)
-        }
-        groups.add(pieces)
+        tools.add(InkLine(pieces, owner = if (fox) 0 else 1, turn = tools.turn))
+        rebuildBoard()
         screen.setAnotherVisible(false)
         screen.setStatus("")
+        screen.setTools(tools.canUndo(), tools.canRedo())
         save()
         if (exampleShown) {
             RuleCard.markExampleDone(this, GAME_ID)
@@ -230,28 +212,50 @@ class TwoHalvesActivity : TogetherActivity() {
         }
     }
 
+    /** The eraser: a stroke over the current player's lines of this turn removes whole lines. */
+    private fun eraseStroke(stroke: Stroke) {
+        if (phase == Phase.REVEAL) return
+        val hit = tools.erase(stroke, 24f * resources.displayMetrics.density)
+        if (hit) {
+            rebuildBoard()
+            save()
+            screen.setTools(tools.canUndo(), tools.canRedo())
+        }
+        // The eraser stroke itself is never ink on the page: the whole board is refreshed without it.
+        screen.pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun undo() {
+        if (phase == Phase.REVEAL || !tools.canUndo()) return
+        tools.undo()
+        rebuildBoard()
+        save()
+        screen.setTools(tools.canUndo(), tools.canRedo())
+        screen.pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun redo() {
+        if (phase == Phase.REVEAL || !tools.canRedo()) return
+        tools.redo()
+        rebuildBoard()
+        save()
+        screen.setTools(tools.canUndo(), tools.canRedo())
+        screen.pen.requestRedraw(full = false, region = null)
+    }
+
     private fun onDone() {
         when (phase) {
             Phase.FOX_DRAW -> {
-                foxGroups = groups.size
-                leftCount = strokes.size
+                if (tools.lines.none { it.owner == 0 }) return
+                leftCount = tools.firstLayerOf(1)
                 phase = Phase.OWL_DRAW
+                tools.startTurn(1, 2)
                 save()
                 handoverOwl(back = true)
             }
             Phase.OWL_DRAW -> reveal()
             Phase.REVEAL -> Unit
         }
-    }
-
-    private fun undo() {
-        if (phase == Phase.REVEAL || groups.isEmpty()) return
-        if (phase == Phase.OWL_DRAW && groups.size <= foxGroups) return
-        val removed = groups.removeAt(groups.size - 1)
-        repeat(removed.size) { if (strokes.isNotEmpty()) strokes.removeAt(strokes.size - 1) }
-        screen.board.truncate(strokes.size)
-        save()
-        screen.pen.requestRedraw(full = false, region = null)
     }
 
     private fun reveal() {
@@ -264,7 +268,7 @@ class TwoHalvesActivity : TogetherActivity() {
             createdAt = System.currentTimeMillis(),
             width = board.width.toFloat(),
             height = board.height.toFloat(),
-            layers = strokes.toList(),
+            layers = tools.strokes(),
         )
         saver.post { store.addPicture(picture) }
         saver.post { store.clearSession(GAME_ID) }
@@ -272,10 +276,28 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.showReveal(RevealView(this, picture, prompt) { restart() })
     }
 
+    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
+    private fun restartFromMenu() {
+        if (tools.lines.isEmpty()) {
+            restart()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setMessage(R.string.restart_confirm)
+            .setPositiveButton(R.string.menu_restart) { _, _ -> restart() }
+            .setNegativeButton(R.string.button_cancel, null)
+            .show()
+    }
+
+    /** Another prompt before the first line: nothing is drawn yet, so nothing to save. */
+    private fun anotherPrompt() {
+        if (tools.lines.isNotEmpty() || phase == Phase.REVEAL) return
+        prompt = Prompts.next(random)
+        screen.setPrompt(getString(R.string.prompt_line, prompt))
+    }
+
     private fun restart() {
-        strokes.clear()
-        groups.clear()
-        foxGroups = 0
+        tools = LineTools().apply { startTurn(0, 1) }
         leftCount = 0
         phase = Phase.FOX_DRAW
         prompt = Prompts.next(random)
@@ -284,6 +306,7 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.board.revealStrip = null
         screen.setPrompt(getString(R.string.prompt_line, prompt))
         screen.setAnotherVisible(true)
+        screen.setTools(tools.canUndo(), tools.canRedo())
         saver.post { store.clearSession(GAME_ID) }
         handoverFox()
     }

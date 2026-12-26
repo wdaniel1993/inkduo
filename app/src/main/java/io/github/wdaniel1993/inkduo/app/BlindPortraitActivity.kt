@@ -7,6 +7,8 @@ import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.PortraitSnapshot
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkLine
+import io.github.wdaniel1993.inkduo.core.game.LineTools
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -23,8 +25,9 @@ class BlindPortraitActivity : TogetherActivity() {
 
     private lateinit var screen: TogetherScreen
     private var phase = Phase.FOX_DRAW
-    private val foxStrokes = ArrayList<Stroke>()
-    private val owlStrokes = ArrayList<Stroke>()
+    private var tools = LineTools().apply { startTurn(0, 1) }
+    private val foxStrokes: List<Stroke> get() = tools.lines.filter { it.owner == 0 }.flatMap { it.pieces }
+    private val owlStrokes: List<Stroke> get() = tools.lines.filter { it.owner == 1 }.flatMap { it.pieces }
     private var drawing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,6 +41,7 @@ class BlindPortraitActivity : TogetherActivity() {
             onStroke = { stroke -> onStroke(stroke) },
             onDone = { onDone() },
             onUndo = { undo() },
+            onRedo = { redo() },
             onRestart = { restartFromMenu() },
         )
         screen.board.hideInk = true
@@ -49,16 +53,19 @@ class BlindPortraitActivity : TogetherActivity() {
         val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID }
         val snapshot = session?.let { runCatching { BlindPortraitCodec.decode(it.state) }.getOrNull() } ?: return false
         if (snapshot.fox.isEmpty() && snapshot.owl.isEmpty() && snapshot.phase == 0) return false
+        if (snapshot.fox.isEmpty() && snapshot.owl.isEmpty()) return false
         phase = if (snapshot.phase == 1) Phase.OWL_DRAW else Phase.FOX_DRAW
-        foxStrokes.clear(); foxStrokes.addAll(snapshot.fox)
-        owlStrokes.clear(); owlStrokes.addAll(snapshot.owl)
+        val lines = snapshot.fox.map { InkLine(listOf(it), owner = 0, turn = 1) } +
+            snapshot.owl.map { InkLine(listOf(it), owner = 1, turn = 2) }
+        tools = LineTools()
+        tools.restore(lines, owner = if (phase == Phase.FOX_DRAW) 0 else 1, turn = if (phase == Phase.FOX_DRAW) 1 else 2)
         if (phase == Phase.FOX_DRAW) handoverFox() else handoverOwl()
         return true
     }
 
     private fun save() {
         if (phase == Phase.REVEAL) return
-        if (foxStrokes.isEmpty() && owlStrokes.isEmpty()) {
+        if (tools.lines.isEmpty()) {
             // Nothing is drawn any more: drop the old session instead of leaving it on disk.
             saver.post { store.clearSession(GAME_ID) }
             return
@@ -67,7 +74,7 @@ class BlindPortraitActivity : TogetherActivity() {
             Session(
                 GAME_ID,
                 BlindPortraitCodec.encode(
-                    PortraitSnapshot(if (phase == Phase.OWL_DRAW) 1 else 0, foxStrokes.toList(), owlStrokes.toList()),
+                    PortraitSnapshot(if (phase == Phase.OWL_DRAW) 1 else 0, foxStrokes, owlStrokes),
                 ),
             ),
         )
@@ -96,12 +103,14 @@ class BlindPortraitActivity : TogetherActivity() {
     private fun backToFox() {
         if (phase != Phase.OWL_DRAW) return
         phase = Phase.FOX_DRAW
+        tools.resume(0, 1)
         onReady()
         save()
     }
 
     private fun onReady() {
         screen.hideHandover()
+        screen.setTools(tools.canUndo(), tools.canRedo())
         // Blind: pen input on, the raw surface told to draw nothing: no live ink, no redrawn ink.
         drawing = true
         screen.pen.setInkVisible(false)
@@ -114,8 +123,9 @@ class BlindPortraitActivity : TogetherActivity() {
 
     private fun onStroke(stroke: Stroke) {
         if (phase == Phase.REVEAL) return
-        if (phase == Phase.FOX_DRAW) foxStrokes.add(stroke) else owlStrokes.add(stroke)
+        tools.add(InkLine(listOf(stroke), owner = if (phase == Phase.FOX_DRAW) 0 else 1, turn = tools.turn))
         save()
+        screen.setTools(tools.canUndo(), tools.canRedo())
         // The page refreshes where the stroke landed and stays blank: the ink is invisible.
         screen.pen.requestRedraw(full = false, region = stroke.bounds(24f * resources.displayMetrics.density))
     }
@@ -123,9 +133,12 @@ class BlindPortraitActivity : TogetherActivity() {
     private fun onDone() {
         when (phase) {
             Phase.FOX_DRAW -> {
+                if (tools.lines.none { it.owner == 0 }) return
                 phase = Phase.OWL_DRAW
                 drawing = false
+                tools.startTurn(1, 2)
                 save()
+                screen.setTools(tools.canUndo(), tools.canRedo())
                 screen.pen.setInkVisible(true)
                 handoverOwl(back = true)
             }
@@ -138,11 +151,18 @@ class BlindPortraitActivity : TogetherActivity() {
     }
 
     private fun undo() {
-        if (phase == Phase.REVEAL) return
-        val list = if (phase == Phase.FOX_DRAW) foxStrokes else owlStrokes
-        if (list.isEmpty()) return
-        list.removeAt(list.size - 1)
+        if (phase == Phase.REVEAL || !tools.canUndo()) return
+        tools.undo()
         save()
+        screen.setTools(tools.canUndo(), tools.canRedo())
+        screen.pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun redo() {
+        if (phase == Phase.REVEAL || !tools.canRedo()) return
+        tools.redo()
+        save()
+        screen.setTools(tools.canUndo(), tools.canRedo())
         screen.pen.requestRedraw(full = false, region = null)
     }
 
@@ -152,12 +172,12 @@ class BlindPortraitActivity : TogetherActivity() {
      */
     private fun combined(): List<DrawnStroke> {
         val half = screen.board.width / 2f
-        fun place(strokes: List<Stroke>, offset: Float, player: Int): List<DrawnStroke> = strokes.map { stroke ->
+        fun place(strokes: List<Stroke>, offset: Float): List<DrawnStroke> = strokes.map { stroke ->
             DrawnStroke(InkStyle.SOLID, Stroke(stroke.points.map { p -> InkPoint(offset + p.x * 0.5f, p.y * 0.5f, p.pressure) }))
         }
         val out = ArrayList<DrawnStroke>()
-        out += place(foxStrokes, 0f, 0)
-        out += place(owlStrokes, half, 1)
+        out += place(foxStrokes, 0f)
+        out += place(owlStrokes, half)
         return out
     }
 
@@ -166,7 +186,7 @@ class BlindPortraitActivity : TogetherActivity() {
 
     /** Restart from the header menu: at any moment; asks only when something has been drawn. */
     private fun restartFromMenu() {
-        if (foxStrokes.isEmpty() && owlStrokes.isEmpty()) {
+        if (tools.lines.isEmpty()) {
             restart()
             return
         }
@@ -197,12 +217,12 @@ class BlindPortraitActivity : TogetherActivity() {
     }
 
     private fun restart() {
-        foxStrokes.clear()
-        owlStrokes.clear()
+        tools = LineTools().apply { startTurn(0, 1) }
         phase = Phase.FOX_DRAW
         drawing = false
         screen.hideReveal()
         screen.setStatus("")
+        screen.setTools(false, false)
         saver.post { store.clearSession(GAME_ID) }
         handoverFox()
     }

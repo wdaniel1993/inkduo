@@ -24,6 +24,7 @@ class OneLineEachActivity : TogetherActivity() {
     private lateinit var screen: TogetherScreen
     private lateinit var prompt: String
     private val strokes = ArrayList<DrawnStroke>()
+    private val undone = ArrayList<Stroke>()
     private var asking = false
     private val random = Random()
     private var finished = false
@@ -40,6 +41,7 @@ class OneLineEachActivity : TogetherActivity() {
             onStroke = { stroke -> onStroke(stroke) },
             onDone = { onDone() },
             onUndo = { undo() },
+            onRedo = { redo() },
             showDone = true,
             doneLabel = getString(R.string.button_name_picture),
             showAnother = true,
@@ -75,8 +77,10 @@ class OneLineEachActivity : TogetherActivity() {
             strokes.add(drawn)
             screen.board.add(drawn)
         }
+        undone.clear()
         screen.setPrompt(getString(R.string.prompt_line, prompt))
         screen.setAnotherVisible(false)
+        screen.setTools(strokes.isNotEmpty(), false)
         turn()
         if (strokes.size >= TOTAL_LINES) {
             // Closed while the name dialog was up: ask for the name again on reopening.
@@ -142,7 +146,9 @@ class OneLineEachActivity : TogetherActivity() {
         // Fox's lines are solid, Owl's dashed — the cards and the saved picture say whose is whose.
         val drawn = DrawnStroke(InkStyle.SOLID, stroke)
         strokes.add(drawn)
+        undone.clear()
         screen.board.add(drawn)
+        screen.setTools(true, false)
         if (strokes.size >= TOTAL_LINES) {
             // A full refresh clears the dotted example even if the line was drawn away from it.
             screen.pen.requestRedraw(full = false, region = null)
@@ -161,12 +167,30 @@ class OneLineEachActivity : TogetherActivity() {
 
     private fun undo() {
         if (finished || strokes.isEmpty()) return
-        strokes.removeAt(strokes.size - 1)
+        undone.add(strokes.removeAt(strokes.size - 1).stroke)
         screen.board.truncate(strokes.size)
         save()
         turn()
         screen.done?.visibility = android.view.View.GONE
+        screen.setTools(strokes.isNotEmpty(), undone.isNotEmpty())
         screen.pen.setPaused(false)
+        screen.pen.requestRedraw(full = false, region = null)
+    }
+
+    /** Redo the last line taken back by Undo. */
+    private fun redo() {
+        if (finished || asking || undone.isEmpty() || strokes.size >= TOTAL_LINES) return
+        val line = undone.removeAt(undone.size - 1)
+        val drawn = DrawnStroke(InkStyle.SOLID, line)
+        strokes.add(drawn)
+        screen.board.add(drawn)
+        save()
+        turn()
+        screen.setTools(true, undone.isNotEmpty())
+        if (strokes.size >= TOTAL_LINES) {
+            screen.done?.visibility = android.view.View.VISIBLE
+            askName()
+        }
         screen.pen.requestRedraw(full = false, region = null)
     }
 

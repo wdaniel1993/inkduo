@@ -27,10 +27,13 @@ class TogetherScreen(
     private val onStroke: (Stroke) -> Unit,
     private val onDone: () -> Unit,
     private val onUndo: (() -> Unit)?,
+    private val onRedo: (() -> Unit)? = null,
     showDone: Boolean = true,
     doneLabel: String? = null,
     showAnother: Boolean = false,
     onRestart: (() -> Unit)? = null,
+    showEraser: Boolean = false,
+    private val onEraseStroke: ((io.github.wdaniel1993.inkduo.core.ink.Stroke) -> Unit)? = null,
 ) {
 
     val root = FrameLayout(activity)
@@ -41,6 +44,12 @@ class TogetherScreen(
     val done: Button?
     val undo: Button?
     val another: Button?
+    val redo: Button?
+    val eraser: Button?
+
+    /** True while the eraser is on: a pen stroke erases whole lines instead of drawing ink. */
+    var erasing: Boolean = false
+        private set
     private val status: TextView
     private val prompt: TextView
     private val timing: TextView?
@@ -92,7 +101,9 @@ class TogetherScreen(
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = if (showDone) Ui.button(activity, doneLabel ?: activity.getString(R.string.button_done)) { onDone() } else null
         undo = if (onUndo != null) Ui.button(activity, activity.getString(R.string.button_undo)) { onUndo() } else null
-        val buttons = listOfNotNull(done, undo)
+        redo = if (onRedo != null) Ui.button(activity, activity.getString(R.string.button_redo)) { onRedo() } else null
+        eraser = if (showEraser) Ui.button(activity, activity.getString(R.string.button_eraser)) { setErasing(!erasing) } else null
+        val buttons = listOfNotNull(undo, redo, eraser, done)
         if (buttons.isNotEmpty()) {
             column.addView(Ui.buttonRow(activity, *buttons.toTypedArray()), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -109,13 +120,36 @@ class TogetherScreen(
 
         pen = PenSession(activity, board)
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
-        pen.onStroke = { stroke -> onStroke(stroke) }
+        pen.onStroke = { stroke ->
+            if (erasing && onEraseStroke != null) onEraseStroke.invoke(stroke) else onStroke(stroke)
+        }
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         activity.setContentView(root)
         activity.insetScreen(root)
         pen.setPaused(true)
         RuleCard.maybeShow(activity, gameId)
+    }
+
+    /** Undo/Redo enabled state after every change. */
+    fun setTools(canUndo: Boolean, canRedo: Boolean) {
+        undo?.let {
+            it.isEnabled = canUndo
+            it.alpha = if (canUndo) 1f else 0.35f
+        }
+        redo?.let {
+            it.isEnabled = canRedo
+            it.alpha = if (canRedo) 1f else 0.35f
+        }
+    }
+
+    /** Turns the eraser on or off; it is clearly shown while it is on. */
+    fun setErasing(on: Boolean) {
+        erasing = on
+        val e = eraser ?: return
+        e.text = activity.getString(if (on) R.string.button_eraser_on else R.string.button_eraser)
+        e.setBackground(Design.rounded(activity, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
+        e.setTextColor(if (on) Design.PAPER else Design.INK)
     }
 
     /** The same turn cards as the duels: the active one is black and says what to do. */
@@ -148,6 +182,7 @@ class TogetherScreen(
     }
 
     fun showHandover(title: String, line: String, player: Int, tag: String, onBack: (() -> Unit)? = null) {
+        setErasing(false)
         pen.setPaused(true)
         setTurn(null, "")
         handover.onBack = onBack
@@ -162,6 +197,7 @@ class TogetherScreen(
 
     /** Shows the reveal page over the finished drawing; the pen stays off. */
     fun showReveal(view: View) {
+        setErasing(false)
         pen.setPaused(true)
         handover.hide()
         revealBox.removeAllViews()

@@ -67,7 +67,10 @@ class LineTools {
         undone.clear()
     }
 
-    /** Restores a saved line list at the start of a turn (no Undo history). */
+    /**
+     * Restores a saved line list. The lines of the current [turn] are NOT frozen: Undo walks back
+     * through them (and the eraser / Back to drawing keep working), earlier turns stay frozen.
+     */
     fun restore(lines: List<InkLine>, owner: Int, turn: Int) {
         list.clear()
         list.addAll(lines)
@@ -75,7 +78,20 @@ class LineTools {
         undone.clear()
         this.owner = owner
         this.turn = turn
-        turnStart = list.size
+        val first = list.indexOfFirst { it.turn == turn }
+        turnStart = if (first < 0) list.size else first
+        for (i in turnStart until list.size) done.add(Op.Added(list[i]))
+    }
+
+    /** Resumes an earlier turn (e.g. "Back to drawing"): its lines can be undone and erased again. */
+    fun resume(owner: Int, turn: Int) {
+        this.owner = owner
+        this.turn = turn
+        val first = list.indexOfFirst { it.turn == turn }
+        turnStart = if (first < 0) list.size else first
+        done.clear()
+        undone.clear()
+        for (i in turnStart until list.size) done.add(Op.Added(list[i]))
     }
 
     fun canUndo(): Boolean = done.isNotEmpty()
@@ -137,16 +153,23 @@ object StrokeHit {
 
     fun hits(hit: Stroke, pieces: List<Stroke>, threshold: Float): Boolean {
         if (hit.points.isEmpty()) return false
+        val hitSegments = segments(hit)
         for (piece in pieces) {
             val pts = piece.points
             if (pts.isEmpty()) continue
             if (pts.size == 1) {
-                if (hit.points.any { distance(it, pts[0]) <= threshold * 2f }) return true
+                val p = pts[0]
+                if (hit.points.any { distance(it, p) <= threshold * 2f }) return true
+                if (hitSegments.any { distancePointSegment(p, it.first, it.second) <= threshold }) return true
                 continue
             }
             for (i in 1 until pts.size) {
                 val a = pts[i - 1]
                 val b = pts[i]
+                // Segment against segment: a quick swipe from one side to the other still counts.
+                for (h in hitSegments) {
+                    if (segmentsTouch(a, b, h.first, h.second, threshold)) return true
+                }
                 for (p in hit.points) {
                     if (distanceToSegment(p, a, b) <= threshold) return true
                 }
@@ -155,11 +178,40 @@ object StrokeHit {
         return false
     }
 
+    private fun segments(stroke: Stroke): List<Pair<InkPoint, InkPoint>> {
+        val pts = stroke.points
+        if (pts.size < 2) return emptyList()
+        return (1 until pts.size).map { i -> Pair(pts[i - 1], pts[i]) }
+    }
+
+    /** Distance between two segments (0 when they cross or touch). */
+    private fun segmentDistance(a: InkPoint, b: InkPoint, c: InkPoint, d: InkPoint): Float {
+        if (crosses(a, b, c, d)) return 0f
+        return minOf(
+            distanceToSegment(a, c, d), distanceToSegment(b, c, d),
+            distanceToSegment(c, a, b), distanceToSegment(d, a, b),
+        )
+    }
+
+    private fun segmentsTouch(a: InkPoint, b: InkPoint, c: InkPoint, d: InkPoint, threshold: Float): Boolean =
+        segmentDistance(a, b, c, d) <= threshold
+
+    private fun crosses(a: InkPoint, b: InkPoint, c: InkPoint, d: InkPoint): Boolean {
+        fun orient(p: InkPoint, q: InkPoint, r: InkPoint): Float = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+        val o1 = orient(a, b, c)
+        val o2 = orient(a, b, d)
+        val o3 = orient(c, d, a)
+        val o4 = orient(c, d, b)
+        return (o1 > 0f != o2 > 0f) && (o3 > 0f != o4 > 0f)
+    }
+
     private fun distance(p: InkPoint, q: InkPoint): Float {
         val dx = p.x - q.x
         val dy = p.y - q.y
         return kotlin.math.sqrt(dx * dx + dy * dy)
     }
+
+    private fun distancePointSegment(p: InkPoint, a: InkPoint, b: InkPoint): Float = distanceToSegment(p, a, b)
 
     private fun distanceToSegment(p: InkPoint, a: InkPoint, b: InkPoint): Float {
         val vx = b.x - a.x

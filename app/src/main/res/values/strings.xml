@@ -61,6 +61,9 @@
     <string name="button_delete">Delete</string>
     <string name="picture_rename_prompt">Rename the picture</string>
     <string name="picture_delete_confirm">Delete this picture?</string>
+    <string name="button_eraser">Eraser</string>
+    <string name="button_eraser_on">Eraser on</string>
+    <string name="button_redo">Redo</string>
     <string name="button_another_prompt">Another prompt</string>
     <string name="button_skip">Skip</string>
     <string name="button_name_picture">Name</string>
