@@ -170,6 +170,10 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
     var lineText: String = ""
         private set
 
+    /** The badge currently shown (Tic Tac Toe's X / O, or a score); for tests. */
+    var badgeText: String = ""
+        private set
+
     private val token = ImageView(context)
     private val name = Design.text(context, 16f, 600)
     private val line = Design.text(context, 11.5f, 500)
@@ -191,6 +195,7 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         this.player = player
         this.active = active
         this.lineText = turnLine
+        this.badgeText = badgeText ?: ""
         val ink = if (active) Design.PAPER else Design.INK
         background = Design.rounded(context, fill = if (active) Design.INK else Design.PAPER)
         token.setImageResource(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)

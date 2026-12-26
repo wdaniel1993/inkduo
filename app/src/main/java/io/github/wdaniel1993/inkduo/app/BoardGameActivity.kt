@@ -309,6 +309,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
         board.liveStyle = styleFor(turn(s))
     }
 
+    /** True while the dotted example move is on the board (no move played yet). */
+    val showingExample: Boolean get() = showExample()
+
     /** The dotted example move shows while no move has been played yet. */
     private fun showExample(): Boolean {
         val h = history ?: return false

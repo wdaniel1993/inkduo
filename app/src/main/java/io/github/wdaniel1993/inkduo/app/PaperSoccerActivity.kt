@@ -47,7 +47,7 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
 
     /** A bounce leaves the turn with the same player: say so. */
     override fun effectText(before: PaperSoccerState, after: PaperSoccerState, move: SoccerMove): String? =
-        if (PaperSoccer.outcome(after) == null && after.turn == before.turn) getString(R.string.effect_bounce) else null
+        if (PaperSoccer.bounced(before, after)) getString(R.string.effect_bounce) else null
 
     override fun resultText(state: PaperSoccerState): String? {
         val outcome = PaperSoccer.outcome(state) as? Outcome.Winner ?: return null

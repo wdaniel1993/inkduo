@@ -193,4 +193,22 @@ class DotsAndBoxesTest {
         assertEquals(4, second.size)
         assertEquals(0, DotsAndBoxes.rematch(second, board).starter)
     }
+
+    @Test
+    fun aClosingLineReportsTheBoxesItClaims() {
+        var s = DotsAndBoxes.play(start, Edge(true, 0, 0))
+        s = DotsAndBoxes.play(s, Edge(false, 0, 0))
+        s = DotsAndBoxes.play(s, Edge(false, 0, 1))
+        val before = s
+        assertEquals(0, DotsAndBoxes.newBoxes(before, DotsAndBoxes.play(before, Edge(true, 2, 0))))
+        assertEquals(1, DotsAndBoxes.newBoxes(before, DotsAndBoxes.play(before, Edge(true, 1, 0))))
+        // Both boxes around the shared edge: the left column is closed on both sides.
+        // Both boxes of the top row share the vertical edge (0, 1): drawing it closes both.
+        var both = start
+        for (edge in listOf(
+            Edge(true, 0, 0), Edge(true, 1, 0), Edge(false, 0, 0),
+            Edge(true, 0, 1), Edge(true, 1, 1), Edge(false, 0, 2),
+        )) both = DotsAndBoxes.play(both, edge)
+        assertEquals(2, DotsAndBoxes.newBoxes(both, DotsAndBoxes.play(both, Edge(false, 0, 1))))
+    }
 }

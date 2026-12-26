@@ -53,8 +53,7 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
 
     /** A closed box says so: "Box! Go again" (or two at once). */
     override fun effectText(before: DotsAndBoxesState, after: DotsAndBoxesState, move: Edge): String? {
-        val claimed = after.owners.count { it != null } - before.owners.count { it != null }
-        return when (claimed) {
+        return when (DotsAndBoxes.newBoxes(before, after)) {
             1 -> getString(R.string.effect_box)
             2 -> getString(R.string.effect_two_boxes)
             else -> null
