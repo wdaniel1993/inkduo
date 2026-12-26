@@ -17,6 +17,7 @@ import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
@@ -48,6 +49,7 @@ class MonsterActivity : Activity() {
     private lateinit var finished: LinearLayout
     private lateinit var pairView: PicturePairView
     private lateinit var store: Store
+    private lateinit var saver: SessionSaver
     private var state: MonsterState? = null
     private var uncommitted = 0
 
@@ -78,6 +80,7 @@ class MonsterActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
+        saver = SessionSaver(store)
         setContentView(buildUi())
         pen = PenSession(this, board)
         pen.onStroke = { stroke -> onStroke(stroke) }
@@ -96,11 +99,13 @@ class MonsterActivity : Activity() {
 
     override fun onStop() {
         pen.onStop()
+        saver.flush()
         super.onStop()
     }
 
     override fun onDestroy() {
         pen.onDestroy()
+        saver.close()
         super.onDestroy()
     }
 
@@ -228,12 +233,12 @@ class MonsterActivity : Activity() {
                 board.add(DrawnStroke(styleFor(s.drawer), stroke))
                 uncommitted++
                 status.text = getString(R.string.monster_status_draw, Ui.playerName(this, s.drawer), partLabel(s.part))
-                pen.requestRedraw(full = false)
+                pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
             }
             is MoveResult.Rejected -> {
                 // Ink outside the zone is refused: the app's own copy never had it, the redraw clears it.
                 status.text = result.message
-                pen.requestRedraw(full = true)
+                pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
             }
         }
     }
@@ -264,8 +269,10 @@ class MonsterActivity : Activity() {
         if (s.phase != MonsterPhase.DRAWING || uncommitted == 0) return
         board.truncate(board.strokeCount - 1)
         uncommitted--
-        pen.requestRedraw(full = true)
+        pen.requestRedraw(full = false)
     }
+
+    private fun strokePad(): Float = 24f * resources.displayMetrics.density
 
     private fun onDone() {
         val s = state ?: return
@@ -314,6 +321,6 @@ class MonsterActivity : Activity() {
 
     private fun save() {
         val s = state ?: return
-        store.saveSession(Session(FoldedMonsterCodec.gameId, FoldedMonsterCodec.encode(s)))
+        saver.save(Session(FoldedMonsterCodec.gameId, FoldedMonsterCodec.encode(s)))
     }
 }

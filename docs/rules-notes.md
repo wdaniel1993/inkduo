@@ -56,6 +56,31 @@ change them deliberately.
   `commitPart` enforces the same rule. The zone being drawn is outlined and labelled. Round two
   starts with B.
 
+## Lift to play (design rule 5)
+
+- Tic Tac Toe, Dots and Boxes and Paper Soccer have no Done button: the pen lifting plays the
+  stroke. One Undo button takes back the last move; New game is shown only when the game is over.
+  A refused stroke is removed from the page and its reason shows in the status line — no dialog.
+- Squiggle and Folded Monster keep Done (and Redraw) because a turn there is several strokes.
+- Tic Tac Toe: the first valid stroke claims a cell; more strokes in that cell belong to the same
+  mark until the other player plays in a free cell (`TicTacToeState.open`). A final result shows
+  after about one second (`TicTacToeActivity.resultDelayMs`).
+- Undo is `UndoHistory` (core/game): the state and committed ink count before every move, so a
+  continuation stroke is undone with the move that claimed the cell, and a closed box or a bounce
+  is undone whole.
+
+## Refresh and saving
+
+- Full GC refresh only on game start, game end, handover, reveal and every 15 moves
+  (`BoardGameActivity.fullEveryMoves`); every other frame is a GU partial refresh of the changed
+  region (`OnyxRefresh.partial`), the region being the stroke bounds plus the painter's
+  `changedArea` (claimed boxes, the moved ball), plus the status line (`PenSession.chrome`).
+- Sessions are saved after the frame is on screen by `SessionSaver` (one worker thread, in order,
+  coalescing to the newest snapshot) and flushed in `onStop`.
+- Test builds log `pen lift to ready: N ms (GC|partial)` at tag `inkduo`; target under 300 ms.
+- Still buttons (no ripple, no shadow, no screen or dialog transitions) in `Ui.button` and the
+  `InkduoTheme` style.
+
 ## Turns and handovers (UI)
 
 - Tic Tac Toe, Dots and Boxes and Paper Soccer alternate turns on one screen with both players

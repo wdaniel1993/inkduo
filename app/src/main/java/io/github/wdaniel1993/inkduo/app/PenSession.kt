@@ -1,8 +1,12 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.app.Activity
+import android.content.pm.ApplicationInfo
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import android.view.View
 import com.onyx.android.sdk.api.device.epd.EpdController
 import io.github.wdaniel1993.inkduo.InkduoApp
 import io.github.wdaniel1993.inkduo.R
@@ -11,13 +15,19 @@ import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.core.ink.StrokeListener
 import io.github.wdaniel1993.inkduo.core.ink.basic.BasicInkSurface
 import io.github.wdaniel1993.inkduo.core.ink.onyx.OnyxInkSurface
+import io.github.wdaniel1993.inkduo.core.ink.onyx.OnyxRefresh
 
 /**
  * Owns the pen surface for one Activity: open/close, pause → redraw → refresh → resume
- * (spec section 7), fold-strip masking and the "screen is covered" pause.
+ * (spec section 7), fold-strip masking, the "screen is covered" pause and the refresh budget:
+ * a clean GC refresh only when the caller asks (game start, game end, handover, reveal, every
+ * 15 moves), every other frame a fast partial refresh of the board's changed [Rect] plus the
+ * [chrome] views (the status line).
  *
  * Every state change follows the same rule: pause raw input, let the app draw its own copy, and
- * only then refresh — a refresh issued before the draw would publish the stale frame.
+ * only then refresh — a refresh issued before the draw would publish the stale frame. In a
+ * debuggable (test) build the time from pen lift to pen ready again is logged as
+ * `pen lift to ready: N ms`.
  */
 class PenSession(private val activity: Activity, private val board: InkBoardView) {
 
@@ -26,6 +36,9 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
 
     /** Called after every presented frame (e.g. to update a redraw counter). */
     var onRedrawn: (() -> Unit)? = null
+
+    /** Small views outside the board refreshed whole (fast) with every partial redraw. */
+    var chrome: List<View> = emptyList()
 
     /** The fold strip the view may show while masking (spec 4.3), or null when nothing is hidden. */
     var maskStrip: MaskGeometry.Strip? = null
@@ -41,9 +54,13 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     private var openedWidth = 0
     private var openedHeight = 0
 
+    /** Uptime of the pen lift waiting for its frame, 0 when nothing is being measured. */
+    private var liftAt = 0L
+    private val logTiming = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     fun onCreate() {
         onOnyx = InkduoApp.sdkReady && isOnyxTablet()
-        board.onFrameDrawn = { full -> onFrameDrawn(full) }
+        board.onFrameDrawn = { full, region -> onFrameDrawn(full, region) }
         board.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) openSurface()
         }
@@ -90,21 +107,46 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         }
     }
 
-    /** Pause the pen and ask for a redraw; the refresh happens in [onFrameDrawn]. */
-    fun requestRedraw(full: Boolean) {
+    /**
+     * Pause the pen and ask for a redraw; the refresh happens in [onFrameDrawn]. [full] asks for a
+     * clean GC refresh; otherwise only [region] (board view pixels) is refreshed, or the whole
+     * board when [region] is null.
+     */
+    fun requestRedraw(full: Boolean, region: Rect? = null) {
         surface?.setInputEnabled(false)
-        board.requestRedraw(full)
+        board.requestRedraw(full, region)
     }
 
-    private fun onFrameDrawn(full: Boolean) {
+    private fun onFrameDrawn(full: Boolean, region: Rect?) {
         val s = surface ?: return
         if (!started) {
             s.setInputEnabled(false)
             return
         }
-        s.refresh(full)
+        if (full) {
+            s.refresh(full = true, region = null)
+        } else {
+            s.refresh(full = false, region = region)
+            if (onOnyx) {
+                for (view in chrome) {
+                    if (view.isAttachedToWindow && view.width > 0 && view.height > 0) OnyxRefresh.partial(view, null)
+                }
+            }
+        }
         s.setInputEnabled(!paused)
+        logLiftToReady(full, region)
         onRedrawn?.invoke()
+    }
+
+    /** In a debuggable build: the time the pen was off between the lift and being ready again. */
+    private fun logLiftToReady(full: Boolean, region: Rect?) {
+        val lift = liftAt
+        if (lift == 0L) return
+        liftAt = 0L
+        if (!logTiming || paused) return
+        val ms = SystemClock.uptimeMillis() - lift
+        val mode = if (full) "GC" else if (region != null) "partial" else "partial all"
+        Log.i(TAG, "pen lift to ready: $ms ms ($mode)")
     }
 
     private fun openSurface() {
@@ -114,7 +156,10 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         openedHeight = board.height
         surface?.close()
         val area = Rect(0, 0, board.width, board.height)
-        val listener = StrokeListener { stroke -> onStroke?.invoke(stroke) }
+        val listener = StrokeListener { stroke ->
+            if (liftAt == 0L) liftAt = SystemClock.uptimeMillis()
+            onStroke?.invoke(stroke)
+        }
         surface = if (onOnyx) {
             OnyxInkSurface(board, 4f * activity.resources.displayMetrics.density).also {
                 it.open(area, emptyList(), listener)
@@ -132,5 +177,9 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         val id = "${Build.MANUFACTURER} ${Build.BRAND} ${Build.MODEL}".lowercase()
         if ("onyx" in id || "boox" in id) return true
         return runCatching { EpdController.getMaxTouchPressure() > 0 }.getOrDefault(false)
+    }
+
+    private companion object {
+        const val TAG = "inkduo"
     }
 }

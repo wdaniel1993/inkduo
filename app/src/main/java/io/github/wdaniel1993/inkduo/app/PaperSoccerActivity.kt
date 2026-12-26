@@ -22,7 +22,7 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
     override val codec: StateCodec<PaperSoccerState> = PaperSoccerCodec
 
     private val soccerPainter = PaperSoccerPainter()
-    override val painter: BoardPainter<PaperSoccerState> get() = soccerPainter
+    override val painter: BoardPainter<PaperSoccerState, SoccerMove> get() = soccerPainter
 
     /**
      * A pitch of 8 : 10 squares, inset from the view edges so every outer point is fully visible

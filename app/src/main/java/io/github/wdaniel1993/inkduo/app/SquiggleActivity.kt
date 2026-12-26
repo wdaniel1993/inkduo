@@ -14,6 +14,7 @@ import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
@@ -42,11 +43,13 @@ class SquiggleActivity : Activity() {
     private lateinit var finished: LinearLayout
     private lateinit var pairView: PicturePairView
     private lateinit var store: Store
+    private lateinit var saver: SessionSaver
     private var state: SquiggleState? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
+        saver = SessionSaver(store)
         setContentView(buildUi())
         pen = PenSession(this, board)
         pen.onStroke = { stroke -> onStroke(stroke) }
@@ -64,11 +67,13 @@ class SquiggleActivity : Activity() {
 
     override fun onStop() {
         pen.onStop()
+        saver.flush()
         super.onStop()
     }
 
     override fun onDestroy() {
         pen.onDestroy()
+        saver.close()
         super.onDestroy()
     }
 
@@ -183,7 +188,7 @@ class SquiggleActivity : Activity() {
                     }
                     is MoveResult.Rejected -> {
                         status.text = result.message
-                        pen.requestRedraw(full = true)
+                        pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
                     }
                 }
             }
@@ -191,7 +196,7 @@ class SquiggleActivity : Activity() {
                 state = Squiggle.add(s, stroke)
                 board.add(DrawnStroke(InkStyle.SOLID, stroke))
                 save()
-                pen.requestRedraw(full = false)
+                pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
             }
             SquigglePhase.HANDOVER, SquigglePhase.DONE -> pen.requestRedraw(full = false)
         }
@@ -241,11 +246,13 @@ class SquiggleActivity : Activity() {
         state = s.copy(additions = s.additions.dropLast(1))
         rebuildInk()
         save()
-        pen.requestRedraw(full = true)
+        pen.requestRedraw(full = false)
     }
+
+    private fun strokePad(): Float = 24f * resources.displayMetrics.density
 
     private fun save() {
         val s = state ?: return
-        store.saveSession(Session(SquiggleCodec.gameId, SquiggleCodec.encode(s)))
+        saver.save(Session(SquiggleCodec.gameId, SquiggleCodec.encode(s)))
     }
 }

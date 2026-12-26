@@ -40,7 +40,7 @@ class BasicInkSurface(private val view: View) : InkSurface {
     override fun setInkVisible(visible: Boolean) = Unit // the app's own copy is the only thing drawn
 
     /** The caller has already redrawn its own copy; a full refresh is that draw again. */
-    override fun refresh(full: Boolean) {
+    override fun refresh(full: Boolean, region: Rect?) {
         if (full) view.invalidate()
     }
 

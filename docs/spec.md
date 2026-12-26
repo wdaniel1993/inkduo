@@ -27,7 +27,7 @@ A small open source collection of pen games for two people on Onyx Boox tablets.
 2. **Your ink stays.** The app snaps a move to the board logically but keeps the hand-drawn stroke.
 3. **No colour needed.** Players differ by solid and dashed lines, or by shape.
 4. **No animation needed.** Every state must read clearly as a still image.
-5. **Confirm, then commit.** A move can be redrawn until the player taps Done.
+5. **Lift to play, undo if wrong.** Lifting the pen plays the move; Undo takes back the last move. Squiggle and Folded Monster keep Done for multi-stroke turns.
 6. **One-screen rules.** Each game explains itself with one picture and at most three sentences.
 
 ## 3. Game priorities
@@ -71,9 +71,10 @@ Ranked by fun for two, build effort, reuse of shared parts, and fit with a share
 
 - **Goal:** three in a row on a 3 x 3 grid.
 - **Input:** any mark inside a cell counts. The app knows whose turn it is, so it does not need to recognise X or O.
-- **Snapping:** the cell holding most of the stroke length wins. If no cell holds at least 60%, ask for a redraw.
-- **End:** win line or draw. Offer a rematch with the other player starting.
-- **Done when:** marks in taken cells are refused, and multi-stroke marks such as an X count as one move.
+- **Lift to play:** the first valid stroke claims the cell. More strokes in that cell belong to the same mark (for an X) until the other player plays in a free cell; a stroke in any other taken cell is refused and removed with its reason.
+- **Snapping:** the cell holding most of the stroke length wins. If no cell holds at least 60%, the stroke is refused and removed with its reason.
+- **End:** win line or draw, shown after about one second so the last mark can land. Offer a rematch with the other player starting; New game appears only when the game is over, and Undo takes back even a winning move.
+- **Done when:** marks in taken cells are refused (except more ink on the mark claimed last), multi-stroke marks such as an X count as one move, and undo after a win leaves the game running.
 
 ### 4.3 Folded Monster
 
@@ -90,11 +91,12 @@ Ranked by fun for two, build effort, reuse of shared parts, and fit with a share
 
 - **Goal:** claim the most boxes.
 - **Board:** 6 x 6 dots, giving 25 boxes, so there is no tie. A small 4 x 4 dot board (9 boxes) for quick games.
-- **Input:** draw a line between two neighbouring dots.
+- **Input:** draw a line between two neighbouring dots and lift the pen; the line is played at once (no Done). A refused line is removed and the reason shows in the status line.
 - **Snapping:** match the stroke's start and end to the nearest dots. They must be direct neighbours and the edge must be free.
 - **Rule:** closing a box claims it and gives another turn. One line can close two boxes.
 - **Display:** claimed boxes get a pattern per player, solid hatch or dots.
-- **Done when:** extra turns, double boxes and the final score are covered by unit tests.
+- **Undo:** one Undo button takes back the last line, including a box it closed and the extra turn that came with it. New game appears only when the game is over.
+- **Done when:** extra turns, double boxes, the final score and undo after a closed box are covered by unit tests.
 
 ### 4.5 Paper Soccer
 
@@ -108,7 +110,8 @@ Ranked by fun for two, build effort, reuse of shared parts, and fit with a share
   - A player who cannot move loses.
   - A ball in a goal scores for the player attacking it, whoever moved it there.
 - **Display:** a large ring marks the ball. Small ticks show legal moves, and can be turned off.
-- **Done when:** bounce chains, dead ends and own goals are covered by unit tests.
+- **Undo:** the line is played when the pen lifts; Undo takes back the last move, including a bounce (the ball, the line and the turn come back) and a goal. New game appears only when the game is over.
+- **Done when:** bounce chains, dead ends, own goals and undo after a bounce are covered by unit tests.
 
 ## 5. P1 and P2 in brief
 
@@ -148,7 +151,7 @@ interface InkSurface {
     fun open(area: Rect, excluded: List<Rect>, listener: StrokeListener)
     fun setInputEnabled(enabled: Boolean)
     fun setInkVisible(visible: Boolean)
-    fun refresh(full: Boolean)
+    fun refresh(full: Boolean, region: Rect? = null)
     fun close()
 }
 
@@ -199,7 +202,9 @@ touchHelper.setRawDrawingEnabled(true)
 
 **Known traps**
 
-- **The screen freezes during raw drawing.** While it is enabled the screen does not refresh [3]. Every move must therefore pause, redraw the app's own copy of the ink, and resume.
+- **The screen freezes during raw drawing.** While it is enabled the screen does not refresh [3]. Every move must therefore pause, redraw the app's own copy of the ink, refresh, and resume — keep that pause as short as can be.
+- **Refresh budget.** A full GC refresh only on game start, game end, handover, reveal and about every 15 moves; every other update is a partial (GU) refresh of the changed area only (the stroke plus whatever the move changed: a claimed box, the moved ball) and the status line. Session saves happen after the frame is on screen, off the UI thread, in order, and are flushed in onStop.
+- **Feel.** Buttons are still: no ripples, shadows or screen transitions. Test builds log the time from pen lift to pen ready; the target is under 300 ms.
 - **Hidden API block.** On newer Android versions the pen can draw nothing unless the app exempts the hidden APIs the SDK uses [5]. Existing projects use `hiddenapibypass` 4.3 [6].
 - **Awkward Maven repository.** Onyx publishes through `http://repo.boox.com` [6], and another project reports weak encryption on the secure address [7]. Limit that repository to the Onyx packages and verify checksums, or keep pinned AAR files in the repo.
 - **Unstable brushes.** A comparable app disables three Onyx brushes because they can crash [8]. Use only the basic fountain or pencil style.
@@ -210,7 +215,7 @@ touchHelper.setRawDrawingEnabled(true)
 ## 8. Quality targets
 
 - Live ink feels like the built-in Boox notes app.
-- A committed move is redrawn within about half a second.
+- A committed move is redrawn within about half a second; in test builds the logged pen lift to pen ready time is under 300 ms.
 - Handover does a full refresh, so nothing shows through.
 - A game survives sleep, app switching and restart.
 - Palm touches never count as moves.

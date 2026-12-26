@@ -1,6 +1,8 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -26,14 +28,26 @@ object Ui {
      */
     fun boardArea(area: Area, aspect: Float, inset: Float): Area = area.inset(inset).fitAspect(aspect)
 
+    /**
+     * A still button: white with a black outline, no ripple and no shadow (design rule 4 and the
+     * snappiness target: the panel must not redraw a pressed state or a shadow).
+     */
     fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label
         textSize = 16f
         isAllCaps = false
         gravity = Gravity.CENTER
+        setTextColor(Color.BLACK)
         minHeight = dp(context, CONTROL_DP)
         minWidth = dp(context, CONTROL_DP)
         setPadding(dp(context, 8), 0, dp(context, 8), 0)
+        background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            setStroke(dp(context, 2), Color.BLACK)
+            cornerRadius = dp(context, 12).toFloat()
+        }
+        stateListAnimator = null
+        elevation = 0f
         setOnClickListener { onClick() }
     }
 

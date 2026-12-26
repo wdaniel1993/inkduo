@@ -13,14 +13,15 @@
     <string name="title_papersoccer">Paper Soccer</string>
 
     <string name="rules_squiggle">A draws one continuous squiggle and lifts the pen. B adds to it until it looks like something, then gives the picture a title. Play a second picture with the roles swapped, then both are shown side by side.</string>
-    <string name="rules_tictactoe">Draw your mark inside a free cell — an X, an O or a scribble. Tap Done when you are ready; a mark with less than 60% of its length in one cell is refused. Three in a row wins, and a full board is a draw.</string>
+    <string name="rules_tictactoe">Lift the pen to claim a free cell with your mark; more strokes in that cell finish the mark. Three in a row wins, a full board is a draw. Tap Undo to take the last move back.</string>
     <string name="rules_monster">A draws the head, B the body and A the legs, each in one of three equal zones on the page. While you draw, the page shows only a thin strip at the fold above your zone, and ink outside your zone is refused. At the end the whole monster is revealed and named, then a second one starts with B.</string>
-    <string name="rules_dotsandboxes">Join two neighbouring dots with a line, then tap Done to commit it. Whoever closes a box claims it and gets another turn, and one line can close two boxes. The player with the most boxes wins.</string>
-    <string name="rules_papersoccer">Draw a line from the ball to one of its eight neighbours; a line can be used once, and never along an outer edge. Landing on a border point, or on a point that already has a line, bounces the ball and you move again; a player without a legal move loses. A attacks the bottom goal and B the top one, and a ball in a goal scores for whoever attacks it.</string>
+    <string name="rules_dotsandboxes">Join two neighbouring dots with a line; lifting the pen plays it. Whoever closes a box claims it and gets another turn, and one line can close two boxes. The player with the most boxes wins — Undo takes back the last line.</string>
+    <string name="rules_papersoccer">Draw from the ball to one of its eight neighbours and lift the pen; a line can be used once and never along an outer edge. Landing on a border point, or on a point that already has a line, bounces the ball and you move again; no legal move loses. A attacks the bottom goal, B the top one — Undo takes back the last move.</string>
 
     <string name="button_start">Start</string>
     <string name="button_quick">Quick game (4 × 4 dots)</string>
     <string name="button_done">Done</string>
+    <string name="button_undo">Undo</string>
     <string name="button_redraw">Redraw</string>
     <string name="button_new_game">New game</string>
     <string name="button_name">Name it</string>
@@ -35,7 +36,7 @@
     <string name="source_onyx">BOOX pen</string>
     <string name="source_fallback">Android fallback</string>
 
-    <string name="ttt_status">%1$s to play — draw in a cell, then Done</string>
+    <string name="ttt_status">%1$s to play — draw in a free cell and lift the pen</string>
     <string name="result_win">%1$s wins</string>
     <string name="result_draw">A draw</string>
 

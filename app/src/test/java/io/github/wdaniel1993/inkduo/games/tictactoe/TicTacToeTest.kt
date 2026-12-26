@@ -17,10 +17,10 @@ class TicTacToeTest {
     private val board = Area(0f, 0f, 300f, 300f)
     private val start = TicTacToe.start(GameOptions(board))
 
-    /** An X inside cell (row, col). */
+    /** An X inside cell (row, col): x runs along columns, y along rows. */
     private fun xIn(row: Int, col: Int) = listOf(
-        line(row * 100f + 15f, col * 100f + 15f, row * 100f + 85f, col * 100f + 85f),
-        line(row * 100f + 85f, col * 100f + 15f, row * 100f + 15f, col * 100f + 85f),
+        line(col * 100f + 15f, row * 100f + 15f, col * 100f + 85f, row * 100f + 85f),
+        line(col * 100f + 85f, row * 100f + 15f, col * 100f + 15f, row * 100f + 85f),
     )
 
     private fun play(state: TicTacToeState, row: Int, col: Int): TicTacToeState {
@@ -50,10 +50,45 @@ class TicTacToeTest {
     }
 
     @Test
-    fun marksInTakenCellsAreRefused() {
+    fun theFirstStrokeClaimsACellAndOpensItForMoreInk() {
         val played = play(start, 0, 0)
-        val again = TicTacToe.readMove(played, xIn(0, 0))
-        assertEquals(MoveResult.Rejected("That cell is taken"), again)
+        assertEquals(0, played.cells[0])
+        assertEquals(0, played.open)
+        assertEquals(1, played.turn)
+        // More ink in the cell just claimed is that mark's ink, not the other player's move.
+        assertEquals(MoveResult.Accepted(Cell(0, 0)), TicTacToe.readMove(played, xIn(0, 0)))
+    }
+
+    @Test
+    fun aContinuationStrokeLeavesTheStateAlone() {
+        val played = play(start, 0, 0)
+        val again = TicTacToe.play(played, Cell(0, 0))
+        assertEquals(played, again)
+        assertEquals(1, again.turn)
+        assertEquals(0, TicTacToe.inkOwner(played, Cell(0, 0)))
+        assertEquals(1, TicTacToe.inkOwner(played, Cell(0, 1)))
+    }
+
+    @Test
+    fun anOlderCellIsTakenOnceTheOtherPlayerPlaysInAFreeCell() {
+        val afterA = play(start, 0, 0)
+        val afterB = play(afterA, 0, 1)
+        assertEquals(1, afterB.open)
+        assertEquals(MoveResult.Rejected("That cell is taken"), TicTacToe.readMove(afterB, xIn(0, 0)))
+        // The cell just claimed is still open to B's own second stroke.
+        assertEquals(MoveResult.Accepted(Cell(0, 1)), TicTacToe.readMove(afterB, xIn(0, 1)))
+    }
+
+    @Test
+    fun theOpenCellAndAnAbsentOneSurviveTheCodec() {
+        val played = play(start, 0, 0)
+        assertEquals(played, TicTacToeCodec.decode(parseJson(TicTacToeCodec.encode(played).stringify())))
+        // A session saved before open cells existed has no "open" and decodes with none open.
+        val legacy = parseJson("{\"area\":{\"left\":0.0,\"top\":0.0,\"right\":300.0,\"bottom\":300.0}," +
+            "\"cells\":[0,null,null,null,null,null,null,null,null],\"turn\":1,\"starter\":0}")
+        val decoded = TicTacToeCodec.decode(legacy)
+        assertNull(decoded.open)
+        assertEquals(MoveResult.Rejected("That cell is taken"), TicTacToe.readMove(decoded, xIn(0, 0)))
     }
 
     @Test

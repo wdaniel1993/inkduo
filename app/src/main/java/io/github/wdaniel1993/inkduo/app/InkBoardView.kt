@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
@@ -38,7 +39,7 @@ class InkBoardView(context: Context) : View(context) {
     var liveStyle: InkStyle = InkStyle.SOLID
 
     /** Called once per presented frame: requests coalesce and a full refresh is never downgraded. */
-    var onFrameDrawn: ((full: Boolean) -> Unit)? = null
+    var onFrameDrawn: ((full: Boolean, region: Rect?) -> Unit)? = null
 
     private val strokes = ArrayList<DrawnStroke>()
     private val palette = InkPalette(resources.displayMetrics.density)
@@ -49,6 +50,8 @@ class InkBoardView(context: Context) : View(context) {
     }
     private var pending = false
     private var pendingFull = false
+    private var pendingRegion: Rect? = null
+    private var pendingAll = false
     private var scheduled = false
 
     val strokeCount: Int get() = strokes.size
@@ -68,10 +71,20 @@ class InkBoardView(context: Context) : View(context) {
         strokes.clear()
     }
 
-    /** Ask for a redraw; [onFrameDrawn] fires once the new frame has been presented. */
-    fun requestRedraw(full: Boolean) {
+    /**
+     * Ask for a redraw; [onFrameDrawn] fires once the new frame has been presented. [region]
+     * (view pixels) is the changed area when [full] is false; null there means the whole board.
+     * Overlapping requests union their regions and a full refresh wins over a partial one.
+     */
+    fun requestRedraw(full: Boolean, region: Rect? = null) {
         pending = true
         pendingFull = pendingFull || full
+        if (region == null) {
+            pendingAll = true
+        } else if (!pendingAll) {
+            val known = pendingRegion
+            pendingRegion = if (known == null) Rect(region) else Rect(known).apply { union(region) }
+        }
         if (width == 0 || height == 0 || !isAttachedToWindow) {
             // Nothing will be drawn: deliver now rather than leaving the pen paused.
             deliver()
@@ -84,6 +97,8 @@ class InkBoardView(context: Context) : View(context) {
     fun cancelPending() {
         pending = false
         pendingFull = false
+        pendingRegion = null
+        pendingAll = false
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -131,8 +146,11 @@ class InkBoardView(context: Context) : View(context) {
         scheduled = false
         if (!pending) return
         val full = pendingFull
+        val region = if (pendingAll) null else pendingRegion
         pending = false
         pendingFull = false
-        onFrameDrawn?.invoke(full)
+        pendingRegion = null
+        pendingAll = false
+        onFrameDrawn?.invoke(full, region)
     }
 }

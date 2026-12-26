@@ -18,8 +18,12 @@ interface InkSurface {
     /** Show or hide the live raw ink without pausing input. */
     fun setInkVisible(visible: Boolean)
 
-    /** Redraw the screen; [full] asks for a clean (GC) refresh that clears ghosting. */
-    fun refresh(full: Boolean)
+    /**
+     * Redraw the screen after the app has drawn its own frame. [full] asks for a clean (GC)
+     * refresh that clears ghosting; otherwise a fast partial refresh of [region] only (view
+     * pixels), or of the whole view when [region] is null.
+     */
+    fun refresh(full: Boolean, region: Rect? = null)
 
     fun close()
 }
