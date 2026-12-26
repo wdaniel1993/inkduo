@@ -184,6 +184,7 @@ class MenuActivity : Activity() {
     companion object {
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
+            GameInfo("ultimate", R.string.title_ultimate, R.string.rules_ultimate, UltimateActivity::class.java, Group.DUEL),
             GameInfo("dotsAndBoxes", R.string.title_dotsandboxes, R.string.rules_dotsandboxes, DotsAndBoxesActivity::class.java, Group.DUEL),
             GameInfo("paperSoccer", R.string.title_papersoccer, R.string.rules_papersoccer, PaperSoccerActivity::class.java, Group.DUEL),
             GameInfo("squiggle", R.string.title_squiggle, R.string.rules_squiggle, SquiggleActivity::class.java, Group.TOGETHER),

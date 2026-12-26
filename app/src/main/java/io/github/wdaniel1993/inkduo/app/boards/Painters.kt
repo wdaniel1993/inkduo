@@ -13,6 +13,8 @@ import io.github.wdaniel1993.inkduo.core.game.Outcome
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
+import io.github.wdaniel1993.inkduo.games.ultimate.UltimateMove
+import io.github.wdaniel1993.inkduo.games.ultimate.UltimateState
 
 /** The 3 x 3 grid of Tic Tac Toe; the marks themselves are the players' ink. */
 object TicTacToePainter : BoardPainter<TicTacToeState, Cell> {
@@ -185,3 +187,68 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
 
 /** The board rectangle of an [area] game as an Android rect, clamped to the view. */
 fun Area.asRect(): Rect = Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
+
+/**
+ * Ultimate Tic Tac Toe: nine small boards, the playable one framed thick. A won small board gets
+ * the winner's wash and pattern behind it (colour is the reward, the pattern carries the meaning).
+ */
+object UltimatePainter : BoardPainter<UltimateState, UltimateMove> {
+    override fun draw(canvas: Canvas, state: UltimateState, paints: BoardPaints) {
+        val area = state.area
+        for (b in 0..8) {
+            val owner = state.boards[b]
+            val ba = state.boardArea(b)
+            if (owner == 0 || owner == 1) {
+                paints.art?.let { art -> paints.wash(canvas, art.playerWash(owner, b), ba.inset(-ba.width * 0.03f)) }
+                val rect = RectF(ba.left, ba.top, ba.right, ba.bottom)
+                if (owner == 0) paints.hatch(canvas, rect) else paints.stipple(canvas, rect)
+            }
+            // Thin thirds inside the small board.
+            for (i in 1..2) {
+                val x = ba.left + ba.width * i / 3f
+                val y = ba.top + ba.height * i / 3f
+                canvas.drawLine(x, ba.top, x, ba.bottom, paints.line)
+                canvas.drawLine(ba.left, y, ba.right, y, paints.line)
+            }
+        }
+        // The board separators are heavier, the playable board the heaviest.
+        for (i in 1..2) {
+            val x = area.left + area.width * i / 3f
+            val y = area.top + area.height * i / 3f
+            canvas.drawLine(x, area.top, x, area.bottom, paints.heavy)
+            canvas.drawLine(area.left, y, area.right, y, paints.heavy)
+        }
+        canvas.drawRect(area.left, area.top, area.right, area.bottom, paints.heavy)
+        if (state.next != UltimateState.FREE) {
+            val framed = state.boardArea(state.next).inset(-paints.density * 2f)
+            val thick = android.graphics.Paint(paints.heavy).apply { strokeWidth = 9f * paints.density }
+            canvas.drawRect(framed.left, framed.top, framed.right, framed.bottom, thick)
+        }
+    }
+
+    /** Example move: a dotted X in the centre cell of the centre board. */
+    override fun example(canvas: Canvas, paints: BoardPaints) {
+        val w = canvas.width.toFloat()
+        val h = canvas.height.toFloat()
+        val cw = w / 9f
+        val ch = h / 9f
+        val left = 4 * cw
+        val top = 4 * ch
+        val p = cw * 0.22f
+        canvas.drawLine(left + p, top + p, left + cw - p, top + ch - p, paints.example)
+        canvas.drawLine(left + cw - p, top + p, left + p, top + ch - p, paints.example)
+    }
+
+    override fun changedArea(state: UltimateState, move: UltimateMove, before: UltimateState): Rect? {
+        var changed: Rect? = null
+        fun add(a: Area) {
+            val r = Rect(a.left.toInt() - 4, a.top.toInt() - 4, a.right.toInt() + 5, a.bottom.toInt() + 5)
+            changed = changed?.let { Rect(it).apply { union(r) } } ?: r
+        }
+        add(state.cellArea(move.board, move.cell))
+        if (state.boards[move.board] != before.boards[move.board]) add(state.boardArea(move.board))
+        if (before.next != UltimateState.FREE) add(state.boardArea(before.next))
+        if (state.next != UltimateState.FREE) add(state.boardArea(state.next))
+        return changed
+    }
+}
