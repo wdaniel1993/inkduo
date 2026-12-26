@@ -67,6 +67,13 @@ data class Session(
     val undo: List<UndoSnapshot> = emptyList(),
 )
 
+/** The drawing games: their ink is always solid (dashed lines belong to the duels only). */
+val DRAWING_GAMES = setOf("squiggle", "foldedMonster", "twoHalves", "blindPortrait", "oneLineEach")
+
+/** Keeps the dashes of the duels, but shows an old dashed line of a drawing game as solid. */
+fun solidInDrawingGames(game: String, layers: List<DrawnStroke>): List<DrawnStroke> =
+    if (game in DRAWING_GAMES) layers.map { if (it.style == InkStyle.DASHED) it.copy(style = InkStyle.SOLID) else it } else layers
+
 fun Session.toJson(): Json = obj(
     "version" to Json.Num(SESSION_VERSION.toDouble()),
     "game" to Json.Str(game),
@@ -84,7 +91,8 @@ fun Json.toSession(): Session {
         val entry = item as? Json.Obj ?: return@mapNotNull null
         runCatching { UndoSnapshot(entry.obj("state"), entry.int("ink")) }.getOrNull()
     } ?: emptyList()
-    return Session(o.str("game"), o.obj("state"), o.arr("ink").toDrawnStrokes(), undo)
+    val game = o.str("game")
+    return Session(game, o.obj("state"), solidInDrawingGames(game, o.arr("ink").toDrawnStrokes()), undo)
 }
 
 /**
@@ -121,7 +129,7 @@ fun Json.toGalleryPicture(): GalleryPicture {
         width = o.float("width"),
         height = o.float("height"),
         layers = o.arr("layers").toDrawnStrokes(),
-    )
+    ).let { picture -> picture.copy(layers = solidInDrawingGames(picture.game, picture.layers)) }
     require(picture.width > 0f && picture.height > 0f && picture.width.isFinite() && picture.height.isFinite()) {
         "a picture needs a positive canvas size"
     }

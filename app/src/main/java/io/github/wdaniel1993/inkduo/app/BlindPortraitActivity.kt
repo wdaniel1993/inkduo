@@ -7,7 +7,6 @@ import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.PortraitSnapshot
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
-import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -77,13 +76,22 @@ class BlindPortraitActivity : TogetherActivity() {
         )
     }
 
-    private fun handoverOwl() {
+    private fun handoverOwl(back: Boolean = false) {
         screen.showHandover(
             getString(R.string.handover_to, Ui.playerName(this, 1)),
             getString(R.string.portrait_handover_line, Ui.playerName(this, 0)),
             1,
             getString(R.string.title_blindportrait),
+            onBack = if (back) ({ backToFox() }) else null,
         )
+    }
+
+    /** "Back to drawing" on Owl's handover: Fox carries on drawing Owl, ink hidden again. */
+    private fun backToFox() {
+        if (phase != Phase.OWL_DRAW) return
+        phase = Phase.FOX_DRAW
+        onReady()
+        save()
     }
 
     private fun onReady() {
@@ -113,7 +121,7 @@ class BlindPortraitActivity : TogetherActivity() {
                 drawing = false
                 save()
                 screen.pen.setInkVisible(true)
-                handoverOwl()
+                handoverOwl(back = true)
             }
             Phase.OWL_DRAW -> {
                 screen.pen.setInkVisible(true)
@@ -139,7 +147,7 @@ class BlindPortraitActivity : TogetherActivity() {
     private fun combined(): List<DrawnStroke> {
         val half = screen.board.width / 2f
         fun place(strokes: List<Stroke>, offset: Float, player: Int): List<DrawnStroke> = strokes.map { stroke ->
-            DrawnStroke(styleFor(player), Stroke(stroke.points.map { p -> InkPoint(offset + p.x * 0.5f, p.y * 0.5f, p.pressure) }))
+            DrawnStroke(InkStyle.SOLID, Stroke(stroke.points.map { p -> InkPoint(offset + p.x * 0.5f, p.y * 0.5f, p.pressure) }))
         }
         val out = ArrayList<DrawnStroke>()
         out += place(foxStrokes, 0f, 0)

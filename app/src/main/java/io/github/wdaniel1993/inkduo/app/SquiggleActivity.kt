@@ -190,19 +190,26 @@ class SquiggleActivity : Activity() {
                 status.text = ""
                 turn(s.squigglePlayer, getString(R.string.how_squiggle))
                 board.liveStyle = InkStyle.HEAVY
-                done.visibility = View.GONE
-                redraw.visibility = View.GONE
+                // Lifting the pen does not end the turn: Undo takes the line back, Done passes it on.
+                done.visibility = View.VISIBLE
+                redraw.visibility = View.VISIBLE
                 pen.setPaused(false)
             }
             SquigglePhase.HANDOVER -> {
                 status.text = ""
                 done.visibility = View.GONE
                 redraw.visibility = View.GONE
+                handover.onBack = {
+                    state = Squiggle.back(s)
+                    save()
+                    showPhase()
+                }
                 handover.show(
                     getString(R.string.handover_to, Ui.playerName(this, s.partner)),
                     getString(R.string.handover_add_line),
                     s.partner,
                     getString(R.string.title_squiggle),
+                    back = true,
                 )
                 pen.setPaused(true)
             }
@@ -236,9 +243,10 @@ class SquiggleActivity : Activity() {
                 when (val result = Squiggle.addSquiggle(s, stroke)) {
                     is MoveResult.Accepted -> {
                         state = result.move
+                        board.clearStrokes()
                         board.add(DrawnStroke(InkStyle.HEAVY, stroke))
                         save()
-                        // The first pen lift ends the turn: the handover sheet asks for the partner.
+                        // The pen lift does not end the turn: Undo or Done decide.
                         showPhase()
                     }
                     is MoveResult.Rejected -> {
@@ -271,6 +279,18 @@ class SquiggleActivity : Activity() {
 
     private fun onDone() {
         val s = state ?: return
+        if (s.phase == SquigglePhase.SQUIGGLE) {
+            // Done passes the tablet on; the squiggle is the only line of this turn.
+            when (val result = Squiggle.done(s)) {
+                is MoveResult.Accepted -> {
+                    state = result.move
+                    save()
+                    showPhase()
+                }
+                is MoveResult.Rejected -> status.text = result.message
+            }
+            return
+        }
         if (s.phase != SquigglePhase.ADD) return
         // The dialog covers the board: the pen must not draw behind it.
         pen.setPaused(true)
@@ -302,13 +322,26 @@ class SquiggleActivity : Activity() {
     }
 
     /** Take back the partner's last stroke while the picture is still open. */
+    /** Undo: in the squiggle phase the one line, in the add phase the partner's last addition. */
     private fun redrawLast() {
         val s = state ?: return
-        if (s.phase != SquigglePhase.ADD || s.additions.isEmpty()) return
-        state = s.copy(additions = s.additions.dropLast(1))
-        rebuildInk()
-        save()
-        pen.requestRedraw(full = false)
+        when (s.phase) {
+            SquigglePhase.SQUIGGLE -> {
+                if (s.squiggle == null) return
+                state = Squiggle.undoSquiggle(s)
+                board.clearStrokes()
+                save()
+                showPhase()
+            }
+            SquigglePhase.ADD -> {
+                if (s.additions.isEmpty()) return
+                state = s.copy(additions = s.additions.dropLast(1))
+                board.truncate(board.strokeCount - 1)
+                save()
+                pen.requestRedraw(full = false, region = null)
+            }
+            else -> Unit
+        }
     }
 
     private fun strokePad(): Float = 24f * resources.displayMetrics.density

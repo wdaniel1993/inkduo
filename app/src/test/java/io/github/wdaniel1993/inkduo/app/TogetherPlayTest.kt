@@ -116,7 +116,7 @@ class TogetherPlayTest {
         )
         assertTrue("Owl's piece is on the right half only", layers[4].stroke.points.all { it.x >= seam - 0.5f })
         assertEquals("Fox's strokes are solid", io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID, layers[0].style)
-        assertEquals("Owl's stroke is dashed", io.github.wdaniel1993.inkduo.core.game.InkStyle.DASHED, layers[4].style)
+        assertEquals("Owl's stroke is solid too", io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID, layers[4].style)
     }
 
     @Test

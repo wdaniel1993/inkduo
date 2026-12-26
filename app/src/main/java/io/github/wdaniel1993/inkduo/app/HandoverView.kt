@@ -23,6 +23,9 @@ class HandoverView(context: Context) : LinearLayout(context) {
 
     var onReady: (() -> Unit)? = null
 
+    /** "Done by mistake": back to the previous player's drawing (until the next one is ready). */
+    var onBack: (() -> Unit)? = null
+
     private val tag: TextView = Design.text(context, 27f, 600, Design.PAPER).apply {
         background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 32)
         setPadding(Design.dp(context, 32), Design.dp(context, 14), Design.dp(context, 32), Design.dp(context, 14))
@@ -34,7 +37,11 @@ class HandoverView(context: Context) : LinearLayout(context) {
         setPadding(Design.dp(context, 24), Design.dp(context, 14), Design.dp(context, 24), Design.dp(context, 24))
     }
     private val ready: Button = Ui.primaryButton(context, context.getString(R.string.button_ready)) {
+        onBack = null
         onReady?.invoke()
+    }
+    private val back: Button = Ui.button(context, context.getString(R.string.button_back_to_drawing)) {
+        onBack?.invoke()
     }
 
     init {
@@ -47,6 +54,8 @@ class HandoverView(context: Context) : LinearLayout(context) {
         addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(ready, LayoutParams(MATCH_PARENT, Design.dp(context, 120)).apply { topMargin = Design.dp(context, 16) })
+        addView(back, LayoutParams(MATCH_PARENT, Design.dp(context, 92)).apply { topMargin = Design.dp(context, Design.GAP_DP) })
+        back.visibility = GONE
         visibility = GONE
     }
 
@@ -60,7 +69,7 @@ class HandoverView(context: Context) : LinearLayout(context) {
      * Shows the handover: [title] ("Pass it to Owl"), [line] ("Draw the body. No peeking!"),
      * the [player] whose picture is shown (0 Fox, 1 Owl, -1 sun wash) and an optional [tagName].
      */
-    fun show(title: String, line: String, player: Int, tagName: String) {
+    fun show(title: String, line: String, player: Int, tagName: String, back: Boolean = false) {
         this.title.text = title
         this.line.text = line
         this.line.visibility = if (line.isEmpty()) GONE else VISIBLE
@@ -68,10 +77,13 @@ class HandoverView(context: Context) : LinearLayout(context) {
         this.tag.visibility = if (tagName.isEmpty()) GONE else VISIBLE
         art.player = player
         art.invalidate()
+        this.back.visibility = if (back) VISIBLE else GONE
+        if (!back) onBack = null
         visibility = VISIBLE
     }
 
     fun hide() {
+        onBack = null
         visibility = GONE
     }
 }

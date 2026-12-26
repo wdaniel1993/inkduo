@@ -8,8 +8,8 @@ import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesSnapshot
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.SeamCut
-import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import java.util.Random
 
@@ -67,7 +67,7 @@ class TwoHalvesActivity : TogetherActivity() {
         leftCount = snapshot.leftLayers
         strokes.clear()
         groups.forEachIndexed { index, pieces ->
-            val style = styleFor(if (index < foxGroups) 0 else 1)
+            val style = InkStyle.SOLID
             for (piece in pieces) strokes.add(DrawnStroke(style, piece))
         }
         screen.board.clearStrokes()
@@ -129,13 +129,24 @@ class TwoHalvesActivity : TogetherActivity() {
         )
     }
 
-    private fun handoverOwl() {
+    private fun handoverOwl(back: Boolean = false) {
         screen.showHandover(
             getString(R.string.handover_to, Ui.playerName(this, 1)),
             getString(R.string.handover_prompt, getString(R.string.how_twohalves_right), prompt),
             1,
             getString(R.string.title_twohalves),
+            onBack = if (back) ({ backToFox() }) else null,
         )
+    }
+
+    /** "Back to drawing" on Owl's handover: Fox carries on with the same half. */
+    private fun backToFox() {
+        if (phase != Phase.OWL_DRAW) return
+        phase = Phase.FOX_DRAW
+        screen.board.revealStrip = null
+        screen.board.revealFrom = 0
+        onReady()
+        save()
     }
 
     private fun onReady() {
@@ -171,7 +182,7 @@ class TwoHalvesActivity : TogetherActivity() {
             return
         }
         val exampleShown = !RuleCard.exampleDone(this, GAME_ID)
-        val style = styleFor(if (fox) 0 else 1)
+        val style = InkStyle.SOLID
         for (piece in pieces) {
             val drawn = DrawnStroke(style, piece)
             strokes.add(drawn)
@@ -195,7 +206,7 @@ class TwoHalvesActivity : TogetherActivity() {
                 leftCount = strokes.size
                 phase = Phase.OWL_DRAW
                 save()
-                handoverOwl()
+                handoverOwl(back = true)
             }
             Phase.OWL_DRAW -> reveal()
             Phase.REVEAL -> Unit

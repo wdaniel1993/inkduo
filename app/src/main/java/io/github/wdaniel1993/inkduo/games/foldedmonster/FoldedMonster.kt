@@ -12,7 +12,7 @@ import io.github.wdaniel1993.inkduo.core.data.toStroke
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
-import io.github.wdaniel1993.inkduo.core.game.styleFor
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 
@@ -87,7 +87,7 @@ object FoldedMonster {
     /** A finished monster as gallery layers: each part in the style of the player who drew it. */
     fun layers(creature: MonsterCreature): List<DrawnStroke> = buildList {
         creature.parts.forEachIndexed { index, part ->
-            val style = styleFor((creature.firstDrawer + index) % 2)
+            val style = InkStyle.SOLID
             for (stroke in part) add(DrawnStroke(style, stroke))
         }
     }

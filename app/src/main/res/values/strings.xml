@@ -45,7 +45,7 @@
     <string name="button_quick">Quick game (4 × 4 dots)</string>
     <string name="button_done">Done</string>
     <string name="button_undo">Undo</string>
-    <string name="button_redraw">Redraw</string>
+    <string name="button_redraw">Undo</string>
     <string name="button_new_game">New game</string>
     <string name="button_name">Name it</string>
     <string name="button_ok">OK</string>
@@ -53,6 +53,7 @@
     <string name="button_ready">I\'m ready</string>
     <string name="button_back">Back to games</string>
     <string name="button_share">Share PNG</string>
+    <string name="button_back_to_drawing">Back to drawing</string>
     <string name="button_show_moves">Show moves</string>
     <string name="button_hide_moves">Hide moves</string>
     <string name="new_game_confirm">Start a new game? The finished one is cleared.</string>

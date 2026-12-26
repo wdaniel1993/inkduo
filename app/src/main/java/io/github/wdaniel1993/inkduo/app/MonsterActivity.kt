@@ -22,6 +22,7 @@ import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
@@ -200,7 +201,7 @@ class MonsterActivity : Activity() {
 
     private fun addPart(partIndex: Int, strokes: List<Stroke>) {
         val s = state ?: return
-        val style = styleFor((s.firstDrawer + partIndex) % 2)
+        val style = InkStyle.SOLID
         for (stroke in strokes) board.add(DrawnStroke(style, stroke))
     }
 
@@ -230,7 +231,7 @@ class MonsterActivity : Activity() {
             MonsterPhase.DRAWING -> {
                 // While masked, earlier ink is clipped to the strip; the part being drawn stays visible.
                 board.visibleFrom = if (strip != null) board.strokeCount else 0
-                board.liveStyle = styleFor(s.drawer)
+                board.liveStyle = InkStyle.SOLID
                 status.text = ""
                 turn(s.drawer, getString(R.string.how_monster, partLabel(s.part)))
                 done.text = getString(R.string.button_done)
@@ -287,7 +288,7 @@ class MonsterActivity : Activity() {
         val s = state ?: return
         when (val result = FoldedMonster.readStroke(s, stroke)) {
             is MoveResult.Accepted -> {
-                board.add(DrawnStroke(styleFor(s.drawer), stroke))
+                board.add(DrawnStroke(InkStyle.SOLID, stroke))
                 uncommitted++
                 status.text = ""
                 turn(s.drawer, getString(R.string.how_monster, partLabel(s.part)))

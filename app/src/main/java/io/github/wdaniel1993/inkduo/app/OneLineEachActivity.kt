@@ -10,7 +10,6 @@ import io.github.wdaniel1993.inkduo.core.data.OneLineSnapshot
 import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
-import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import java.util.Random
@@ -59,7 +58,7 @@ class OneLineEachActivity : TogetherActivity() {
         prompt = snapshot.prompt
         strokes.clear()
         snapshot.lines.forEachIndexed { index, line ->
-            val drawn = DrawnStroke(styleFor(index % 2), line)
+            val drawn = DrawnStroke(InkStyle.SOLID, line)
             strokes.add(drawn)
             screen.board.add(drawn)
         }
@@ -93,7 +92,7 @@ class OneLineEachActivity : TogetherActivity() {
         if (finished || asking || strokes.size >= TOTAL_LINES) return
         val exampleShown = !RuleCard.exampleDone(this, "oneLineEach")
         // Fox's lines are solid, Owl's dashed — the cards and the saved picture say whose is whose.
-        val drawn = DrawnStroke(styleFor(current()), stroke)
+        val drawn = DrawnStroke(InkStyle.SOLID, stroke)
         strokes.add(drawn)
         screen.board.add(drawn)
         if (strokes.size >= TOTAL_LINES) {

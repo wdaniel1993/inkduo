@@ -116,10 +116,11 @@ class TogetherScreen(
         status.text = text
     }
 
-    fun showHandover(title: String, line: String, player: Int, tag: String) {
+    fun showHandover(title: String, line: String, player: Int, tag: String, onBack: (() -> Unit)? = null) {
         pen.setPaused(true)
         setTurn(null, "")
-        handover.show(title, line, player, tag)
+        handover.onBack = onBack
+        handover.show(title, line, player, tag, back = onBack != null)
     }
 
     fun hideHandover() {
