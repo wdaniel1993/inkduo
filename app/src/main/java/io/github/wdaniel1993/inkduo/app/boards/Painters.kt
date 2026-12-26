@@ -86,13 +86,12 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
                 val topLeft = state.dot(row, col)
                 val bottomRight = state.dot(row + 1, col + 1)
                 val rect = RectF(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
-                // Colour is the reward: the claimed box gets the owner's wash under its pattern.
+                // Colour is the reward: a square wash that fills the claimed box, pattern on top.
                 paints.art?.let { art ->
-                    val pad = state.spacing * 0.06f
                     paints.wash(
                         canvas,
-                        art.playerWash(owner, row * 7 + col * 3),
-                        Area(rect.left - pad, rect.top - pad, rect.right + pad, rect.bottom + pad),
+                        art.playerFill(owner, row * 7 + col * 3),
+                        Area(rect.left, rect.top, rect.right, rect.bottom),
                     )
                 }
                 if (owner == 0) paints.hatch(canvas, rect) else paints.stipple(canvas, rect)
@@ -136,8 +135,8 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
 class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerState, SoccerMove> {
     override fun draw(canvas: Canvas, state: PaperSoccerState, paints: BoardPaints) {
         val area = state.area
-        // The pitch is a green wash; no colour in the ink on top of it.
-        paints.art?.let { paints.wash(canvas, it.leaf(0), area.inset(-state.spacing * 0.2f)) }
+        // The pitch is a green wash that covers the whole pitch; no colour in the ink on top.
+        paints.art?.let { paints.wash(canvas, it.leafFill(0), area.inset(-1f)) }
         for (x in 0..state.cols) {
             val px = area.left + area.width * x / state.cols
             canvas.drawLine(px, area.top, px, area.bottom, paints.faint)
@@ -202,7 +201,7 @@ object UltimatePainter : BoardPainter<UltimateState, UltimateMove> {
             val owner = state.boards[b]
             val ba = state.boardArea(b)
             if (owner == 0 || owner == 1) {
-                paints.art?.let { art -> paints.wash(canvas, art.playerWash(owner, b), ba.inset(-ba.width * 0.03f)) }
+                paints.art?.let { art -> paints.wash(canvas, art.playerFill(owner, b), ba.inset(-ba.width * 0.02f)) }
                 val rect = RectF(ba.left, ba.top, ba.right, ba.bottom)
                 if (owner == 0) paints.hatch(canvas, rect) else paints.stipple(canvas, rect)
             }
@@ -223,9 +222,16 @@ object UltimatePainter : BoardPainter<UltimateState, UltimateMove> {
         }
         canvas.drawRect(area.left, area.top, area.right, area.bottom, paints.heavy)
         if (state.next != UltimateState.FREE) {
-            val framed = state.boardArea(state.next).inset(-paints.density * 2f)
-            val thick = android.graphics.Paint(paints.heavy).apply { strokeWidth = 9f * paints.density }
-            canvas.drawRect(framed.left, framed.top, framed.right, framed.bottom, thick)
+            // The frame is thick on all four sides, inset by half its width where the playable
+            // board touches the outer edge so the stroke is never clipped away.
+            val thick = android.graphics.Paint(paints.heavy).apply { strokeWidth = 10f * paints.density }
+            val half = thick.strokeWidth / 2f
+            val b = state.boardArea(state.next)
+            val left = if (b.left <= area.left + 1f) area.left + half else b.left
+            val top = if (b.top <= area.top + 1f) area.top + half else b.top
+            val right = if (b.right >= area.right - 1f) area.right - half else b.right
+            val bottom = if (b.bottom >= area.bottom - 1f) area.bottom - half else b.bottom
+            canvas.drawRect(left, top, right, bottom, thick)
         }
     }
 

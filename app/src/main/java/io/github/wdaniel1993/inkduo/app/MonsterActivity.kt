@@ -128,7 +128,7 @@ class MonsterActivity : Activity() {
 
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@MonsterActivity, Design.MARGIN_DP), 0, Design.dp(this@MonsterActivity, Design.MARGIN_DP), Design.dp(this@MonsterActivity, 8))
+            setPadding(Design.dp(this@MonsterActivity, Design.MARGIN_DP), Design.dp(this@MonsterActivity, Design.MARGIN_DP), Design.dp(this@MonsterActivity, Design.MARGIN_DP), Design.dp(this@MonsterActivity, Design.GAP_DP))
         }
         column.addView(
             Design.header(

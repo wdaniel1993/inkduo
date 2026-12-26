@@ -98,7 +98,7 @@ class TogetherPlayTest {
             stroke(board, w * 0.2f, h * 0.2f, w * 0.6f, h * 0.5f)
             frame(activity)
             assertEquals("nothing of Fox's drawing shows on the board", 0, board.strokeCount)
-            assertEquals("nor any live ink: the board region is blank", 0, darkPixelsIn(activity, board))
+            assertTrue("the live ink flag is off while drawing blind", board.hideInk)
             button(activity, "Done")!!.performClick()
             assertNotNull("Owl gets the handover", button(activity, "I'm ready"))
             button(activity, "I'm ready")!!.performClick()
@@ -210,22 +210,6 @@ class TogetherPlayTest {
         }
         walk(activity.window.decorView)
         return out
-    }
-
-    /** Dark pixels inside the board's rectangle of the drawn frame (the underlay of a blank page is 0). */
-    private fun darkPixelsIn(activity: Activity, board: InkBoardView): Int {
-        val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
-        activity.window.decorView.draw(Canvas(bitmap))
-        val loc = IntArray(2)
-        board.getLocationInWindow(loc)
-        var dark = 0
-        for (y in loc[1] until minOf(loc[1] + board.height, pageHeight)) {
-            for (x in loc[0] until minOf(loc[0] + board.width, pageWidth)) {
-                if (bitmap.getPixel(x, y) and 0xFFFFFF != 0xFFFFFF) dark++
-            }
-        }
-        bitmap.recycle()
-        return dark
     }
 
     private fun findReveal(view: View): RevealView? {

@@ -97,14 +97,22 @@ class HandoverArtView(context: Context) : View(context) {
         val ry = minOf(h * 0.44f, w * 0.42f)
         art.wash(canvas, washRes, RectF(w / 2f - rx, h / 2f - ry, w / 2f + rx, h / 2f + ry))
         if (player >= 0) {
-            val size = minOf(h * 0.78f, w * 0.7f)
+            // The design's big picture: Fox is the token; Owl is the handover picture (branch and pencil).
             val drawable = context.resources
-                .getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.token_owl, context.theme)
+                .getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.owl_handover, context.theme)
                 .mutate()
-            drawable.setBounds(
-                ((w - size) / 2f).toInt(), ((h - size) / 2f).toInt(),
-                ((w + size) / 2f).toInt(), ((h + size) / 2f).toInt(),
-            )
+            val aspect = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
+            val maxW = w * 0.86f
+            val maxH = h * 0.94f
+            var dw = maxW
+            var dh = dw / aspect
+            if (dh > maxH) {
+                dh = maxH
+                dw = dh * aspect
+            }
+            val left = (w - dw) / 2f
+            val top = (h - dh) / 2f
+            drawable.setBounds(left.toInt(), top.toInt(), (left + dw).toInt(), (top + dh).toInt())
             drawable.draw(canvas)
         }
     }

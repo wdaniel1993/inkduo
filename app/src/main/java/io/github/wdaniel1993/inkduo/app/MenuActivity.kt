@@ -39,7 +39,7 @@ class MenuActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, 24), Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, Design.GAP_DP))
+            setPadding(Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, Design.GAP_DP))
         }
         root.addView(brandRow(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -225,8 +225,9 @@ class MenuActivity : Activity() {
 }
 
 /**
- * The small drawing on each menu card: a few strokes with a watercolour wash behind, one picture
- * per game. Kept simple so the menu stays a still page and cheap to redraw.
+ * The small drawing on each menu card: the design's own drawings for the five original games and
+ * the gallery (docs/design/targets/menu.html, 340 x 156 units), the newer games in the same
+ * 340 x 156 frame and line weight, each with a watercolour wash behind it.
  */
 class MenuArtView(context: Context) : View(context) {
 
@@ -234,68 +235,208 @@ class MenuArtView(context: Context) : View(context) {
 
     private val art = Design.Art(context)
     private val density = resources.displayMetrics.density
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Design.INK
-        style = Paint.Style.STROKE
-        strokeWidth = 2.4f * density
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+
+    // Paint for the design drawings: widths in design units (the canvas is scaled to them).
+    private val dLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 5f
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
-    private val thick = Paint(line).apply { strokeWidth = 5f * density }
-    private val thin = Paint(line).apply { strokeWidth = 1.6f * density }
-    private val dash = Paint(line).apply {
-        pathEffect = android.graphics.DashPathEffect(floatArrayOf(3f * density, 2.5f * density), 0f)
+    private val dThin = Paint(dLine).apply { strokeWidth = 3.5f }
+    private val dHeavy = Paint(dLine).apply { strokeWidth = 7f }
+    private val dDash = Paint(dLine).apply {
+        strokeWidth = 2.5f
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(2f, 10f), 0f)
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Design.INK
-        style = Paint.Style.FILL
-    }
+    private val dFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Design.INK; style = Paint.Style.FILL }
+    private val dWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+
+    // Pixel paints for the newer games; their widths follow the same 5-unit weight.
+    private val line = Paint(dLine).apply { strokeWidth = 6f * density }
+    private val thick = Paint(dLine).apply { strokeWidth = 9f * density }
+    private val thin = Paint(dLine).apply { strokeWidth = 4f * density }
+    private val dash = Paint(line).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density, 5f * density), 0f) }
+    private val fill = Paint(dFill)
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.WHITE)
         val w = width.toFloat()
         val h = height.toFloat()
-        val s = minOf(w, h)
+        // One unit scale for every card: the design drawings sit in 340 x 156 units.
+        val k = minOf(w / 340f, h / 156f)
+        val tx = (w - 340f * k) / 2f
+        val ty = (h - 156f * k) / 2f
+        val design = when (tag) {
+            R.string.title_squiggle, R.string.title_tictactoe, R.string.title_monster,
+            R.string.title_dotsandboxes, R.string.title_papersoccer, R.string.title_gallery -> true
+            else -> false
+        }
+        if (design) {
+            canvas.save()
+            canvas.translate(tx, ty)
+            canvas.scale(k, k)
+            when (tag) {
+                R.string.title_squiggle -> dSquiggle(canvas)
+                R.string.title_tictactoe -> dTicTacToe(canvas)
+                R.string.title_monster -> dMonster(canvas)
+                R.string.title_dotsandboxes -> dDotsAndBoxes(canvas)
+                R.string.title_papersoccer -> dSoccer(canvas)
+                R.string.title_gallery -> dGallery(canvas)
+            }
+            canvas.restore()
+            return
+        }
+        line.strokeWidth = 5f * k
+        thick.strokeWidth = 7f * k
+        thin.strokeWidth = 2.5f * k
+        dash.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * k, 5f * k), 0f)
         val cx = w / 2f
         val cy = h / 2f
+        val s = minOf(w, h)
         when (tag) {
-            R.string.title_tictactoe -> ticTacToe(canvas, cx, cy, s)
             R.string.title_ultimate -> ultimate(canvas, cx, cy, s)
-            R.string.title_dotsandboxes -> dotsAndBoxes(canvas, cx, cy, s)
-            R.string.title_papersoccer -> soccer(canvas, cx, cy, s)
             R.string.title_sim -> sim(canvas, cx, cy, s)
-            R.string.title_squiggle -> squiggle(canvas, cx, cy, s)
-            R.string.title_monster -> monster(canvas, cx, cy, s)
             R.string.title_twohalves -> twoHalves(canvas, cx, cy, s)
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
-            R.string.title_gallery -> gallery(canvas, cx, cy, s)
-            else -> Unit
         }
     }
 
-    private fun wash(canvas: Canvas, res: Int, cx: Float, cy: Float, rx: Float, ry: Float) {
-        art.wash(canvas, res, RectF(cx - rx, cy - ry, cx + rx, cy + ry))
+    private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        art.wash(canvas, res, RectF(left, top, right, bottom))
     }
 
-    private fun ticTacToe(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.sun(1), cx, cy, s * 0.44f, s * 0.36f)
-        val g = s * 0.72f
-        val x0 = cx - g / 2
-        val y0 = cy - g / 2
-        canvas.drawLine(cx - g / 6, y0, cx - g / 6, y0 + g, line)
-        canvas.drawLine(cx + g / 6, y0, cx + g / 6, y0 + g, line)
-        canvas.drawLine(x0, cy - g / 6, x0 + g, cy - g / 6, line)
-        canvas.drawLine(x0, cy + g / 6, x0 + g, cy + g / 6, line)
-        val c = g / 6
-        val p = c * 0.45f
-        canvas.drawLine(x0 + p, y0 + p, x0 + 2 * c - p, y0 + 2 * c - p, line)
-        canvas.drawLine(x0 + 2 * c - p, y0 + p, x0 + p, y0 + 2 * c - p, line)
-        canvas.drawCircle(cx, y0 + 3 * c, c * 0.42f, line)
+    private fun dTicTacToe(canvas: Canvas) {
+        wash(canvas, art.sun(1), 56f, 12f, 180f, 88f)
+        wash(canvas, art.sun(2), 160f, 66f, 284f, 142f)
+        canvas.drawLine(144f, 8f, 142f, 148f, dLine)
+        canvas.drawLine(197f, 9f, 199f, 147f, dLine)
+        canvas.drawLine(98f, 53f, 243f, 51f, dLine)
+        canvas.drawLine(97f, 103f, 244f, 105f, dLine)
+        canvas.drawLine(108f, 18f, 132f, 42f, dHeavy)
+        canvas.drawLine(132f, 17f, 109f, 43f, dHeavy)
+        val o = android.graphics.Path().apply {
+            moveTo(221f, 113f)
+            cubicTo(207f, 113f, 207f, 139f, 222f, 139f)
+            cubicTo(237f, 139f, 236f, 112f, 221f, 113f)
+        }
+        canvas.drawPath(o, dHeavy)
     }
+
+    private fun dSquiggle(canvas: Canvas) {
+        wash(canvas, art.sun(0), 50f, 28f, 300f, 132f)
+        val path = android.graphics.Path().apply {
+            moveTo(60f, 112f)
+            cubicTo(80f, 20f, 130f, 30f, 138f, 78f)
+            cubicTo(146f, 126f, 182f, 140f, 206f, 84f)
+            cubicTo(230f, 28f, 262f, 26f, 288f, 66f)
+        }
+        canvas.drawPath(path, dLine)
+        canvas.drawLine(288f, 66f, 310f, 54f, dThin)
+        canvas.drawLine(288f, 66f, 308f, 80f, dThin)
+        canvas.drawLine(60f, 112f, 42f, 132f, dThin)
+        canvas.drawLine(60f, 112f, 64f, 138f, dThin)
+        canvas.drawCircle(268f, 48f, 4f, dFill)
+    }
+
+    private fun dMonster(canvas: Canvas) {
+        wash(canvas, art.leaf(1), 86f, 16f, 254f, 148f)
+        val top = android.graphics.Path().apply {
+            moveTo(142f, 50f)
+            cubicTo(138f, 12f, 202f, 12f, 198f, 50f)
+        }
+        canvas.drawPath(top, dLine)
+        canvas.drawLine(150f, 19f, 136f, 5f, dLine)
+        canvas.drawLine(190f, 19f, 204f, 5f, dLine)
+        canvas.drawCircle(170f, 32f, 10f, dWhite)
+        canvas.drawCircle(170f, 32f, 10f, dLine)
+        canvas.drawCircle(172f, 33f, 3f, dFill)
+        val body = android.graphics.Path().apply {
+            moveTo(142f, 50f)
+            cubicTo(116f, 66f, 120f, 96f, 140f, 104f)
+            lineTo(200f, 104f)
+            cubicTo(220f, 96f, 224f, 66f, 198f, 50f)
+            moveTo(126f, 72f)
+            lineTo(94f, 58f)
+            moveTo(214f, 72f)
+            lineTo(246f, 58f)
+            moveTo(150f, 74f)
+            quadTo(170f, 92f, 190f, 74f)
+        }
+        canvas.drawPath(body, dLine)
+        canvas.drawLine(148f, 104f, 148f, 138f, dLine)
+        canvas.drawLine(148f, 138f, 132f, 138f, dLine)
+        canvas.drawLine(170f, 104f, 170f, 138f, dLine)
+        canvas.drawLine(170f, 138f, 156f, 138f, dLine)
+        canvas.drawLine(192f, 104f, 192f, 138f, dLine)
+        canvas.drawLine(192f, 138f, 208f, 138f, dLine)
+        canvas.drawLine(56f, 52f, 284f, 52f, dDash)
+        canvas.drawLine(56f, 104f, 284f, 104f, dDash)
+    }
+
+    private fun dDotsAndBoxes(canvas: Canvas) {
+        wash(canvas, art.sun(1), 103f, 16f, 165f, 76f)
+        wash(canvas, art.sun(2), 168f, 78f, 230f, 138f)
+        val frame = android.graphics.Path().apply {
+            moveTo(104f, 16f); lineTo(167f, 17f); lineTo(166f, 78f); lineTo(104f, 77f); close()
+            moveTo(167f, 78f); lineTo(230f, 77f); lineTo(231f, 139f); lineTo(168f, 138f); close()
+            moveTo(230f, 77f); lineTo(231f, 16f)
+        }
+        canvas.drawPath(frame, dLine)
+        val xs = floatArrayOf(104f, 167f, 230f)
+        val ys = floatArrayOf(16f, 78f, 139f)
+        for (y in ys) for (x in xs) canvas.drawCircle(x, y, 7.5f, dFill)
+    }
+
+    private fun dSoccer(canvas: Canvas) {
+        wash(canvas, art.leaf(0), 58f, 18f, 282f, 138f)
+        val pitch = android.graphics.Path().apply {
+            moveTo(60f, 18f); lineTo(280f, 18f); lineTo(280f, 138f); lineTo(60f, 138f); close()
+            moveTo(60f, 52f); lineTo(40f, 52f); lineTo(40f, 104f); lineTo(60f, 104f)
+            moveTo(280f, 52f); lineTo(300f, 52f); lineTo(300f, 104f); lineTo(280f, 104f)
+        }
+        canvas.drawPath(pitch, dThin)
+        val zigzag = android.graphics.Path().apply {
+            moveTo(92f, 108f); lineTo(128f, 78f); lineTo(164f, 108f); lineTo(200f, 48f); lineTo(232f, 78f)
+        }
+        canvas.drawPath(zigzag, dLine)
+        canvas.drawCircle(236f, 78f, 16f, dWhite)
+        canvas.drawCircle(236f, 78f, 16f, dLine)
+        val ball = android.graphics.Path().apply {
+            moveTo(236f, 70f); lineTo(243f, 76f); lineTo(240f, 84f); lineTo(232f, 84f); lineTo(229f, 76f); close()
+        }
+        canvas.drawPath(ball, dFill)
+    }
+
+    private fun dGallery(canvas: Canvas) {
+        canvas.save()
+        canvas.rotate(-7f, 130f, 80f)
+        canvas.drawRoundRect(RectF(82f, 26f, 178f, 138f), 8f, 8f, dWhite)
+        canvas.drawRoundRect(RectF(82f, 26f, 178f, 138f), 8f, 8f, dThin)
+        wash(canvas, art.sun(0), 94f, 38f, 166f, 102f)
+        val squiggle = android.graphics.Path().apply {
+            moveTo(100f, 88f)
+            quadTo(112f, 54f, 126f, 78f)
+            quadTo(140f, 102f, 158f, 64f)
+        }
+        canvas.drawPath(squiggle, dThin)
+        canvas.restore()
+        canvas.save()
+        canvas.rotate(8f, 215f, 80f)
+        canvas.drawRoundRect(RectF(166f, 24f, 262f, 136f), 8f, 8f, dWhite)
+        canvas.drawRoundRect(RectF(166f, 24f, 262f, 136f), 8f, 8f, dThin)
+        wash(canvas, art.playerWash(1, 0), 178f, 36f, 250f, 100f)
+        canvas.drawLine(196f, 90f, 196f, 68f, dThin)
+        canvas.drawArc(RectF(196f, 50f, 232f, 86f), 180f, 180f, false, dThin)
+        canvas.drawLine(232f, 68f, 232f, 90f, dThin)
+        canvas.drawCircle(206f, 68f, 1.8f, dFill)
+        canvas.drawCircle(222f, 68f, 1.8f, dFill)
+        canvas.restore()
+    }
+
+    // The newer games: the same 340 x 156 frame and 5-unit weight, drawn in pixels.
 
     private fun ultimate(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.playerWash(1, 1), cx - s * 0.18f, cy - s * 0.14f, s * 0.3f, s * 0.26f)
+        wash(canvas, art.playerWash(1, 1), cx - s * 0.18f, cy - s * 0.14f, cx + s * 0.12f, cy + s * 0.12f)
         val g = s * 0.76f
         val x0 = cx - g / 2
         val y0 = cy - g / 2
@@ -304,43 +445,14 @@ class MenuArtView(context: Context) : View(context) {
             canvas.drawLine(x0, y0 + g * i / 3f, x0 + g, y0 + g * i / 3f, line)
         }
         val cell = g / 3f
-        val fx = x0 + cell * 2
-        val fy = y0 + cell * 2
-        canvas.drawRect(fx, fy, fx + cell, fy + cell, thick)
-        canvas.drawLine(fx + cell * 0.2f, fy + cell * 0.2f, fx + cell * 0.8f, fy + cell * 0.8f, line)
-        canvas.drawLine(fx + cell * 0.8f, fy + cell * 0.2f, fx + cell * 0.2f, fy + cell * 0.8f, line)
-    }
-
-    private fun dotsAndBoxes(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.playerWash(0, 0), cx - s * 0.16f, cy - s * 0.14f, s * 0.2f, s * 0.18f)
-        wash(canvas, art.playerWash(1, 1), cx + s * 0.14f, cy + s * 0.12f, s * 0.2f, s * 0.18f)
-        val g = s * 0.66f
-        val x0 = cx - g / 2
-        val y0 = cy - g / 2
-        val step = g / 2
-        for (i in 0..2) for (j in 0..2) canvas.drawCircle(x0 + i * step, y0 + j * step, 4.5f * density, fill)
-        canvas.drawLine(x0, y0, x0 + step, y0, line)
-        canvas.drawLine(x0, y0, x0, y0 + step, dash)
-        canvas.drawLine(x0 + step, y0 + step, x0 + 2 * step, y0 + step, dash)
-        canvas.drawLine(x0 + 2 * step, y0 + step, x0 + 2 * step, y0 + 2 * step, line)
-    }
-
-    private fun soccer(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        val half = s * 0.4f
-        wash(canvas, art.leaf(0), cx, cy, s * 0.46f, s * 0.34f)
-        canvas.drawRect(cx - half, cy - half * 0.8f, cx + half, cy + half * 0.8f, line)
-        val path = Path().apply {
-            moveTo(cx - half * 0.7f, cy + half * 0.3f)
-            lineTo(cx - half * 0.2f, cy - half * 0.2f)
-            lineTo(cx + half * 0.1f, cy + half * 0.3f)
-            lineTo(cx + half * 0.5f, cy - half * 0.4f)
-        }
-        canvas.drawPath(path, line)
-        canvas.drawCircle(cx + half * 0.5f, cy - half * 0.4f, 6f * density, line)
+        canvas.drawRect(x0, y0, x0 + g, y0 + g, line)
+        canvas.drawRect(x0 + cell, y0, x0 + cell * 2, y0 + cell, thick)
+        canvas.drawLine(x0 + cell * 1.2f, y0 + cell * 0.2f, x0 + cell * 1.8f, y0 + cell * 0.8f, line)
+        canvas.drawLine(x0 + cell * 1.8f, y0 + cell * 0.2f, x0 + cell * 1.2f, y0 + cell * 0.8f, line)
     }
 
     private fun sim(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.sun(0), cx, cy, s * 0.36f, s * 0.34f)
+        wash(canvas, art.sun(0), cx - s * 0.36f, cy - s * 0.34f, cx + s * 0.36f, cy + s * 0.34f)
         val r = s * 0.36f
         val pts = (0 until 6).map {
             val a = Math.toRadians(-90.0 + it * 60.0)
@@ -353,30 +465,12 @@ class MenuArtView(context: Context) : View(context) {
         }
         canvas.drawLine(pts[0].first, pts[0].second, pts[2].first, pts[2].second, dash)
         canvas.drawLine(pts[0].first, pts[0].second, pts[4].first, pts[4].second, dash)
-        for (p in pts) canvas.drawCircle(p.first, p.second, 4.5f * density, fill)
-    }
-
-    private fun squiggle(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.sun(2), cx, cy, s * 0.44f, s * 0.3f)
-        val path = Path().apply {
-            moveTo(cx - s * 0.36f, cy + s * 0.2f)
-            cubicTo(cx - s * 0.2f, cy - s * 0.4f, cx - s * 0.05f, cy - s * 0.2f, cx, cy)
-            cubicTo(cx + s * 0.1f, cy + s * 0.24f, cx + s * 0.12f, cy - s * 0.34f, cx + s * 0.34f, cy - s * 0.12f)
-        }
-        canvas.drawPath(path, line)
-    }
-
-    private fun monster(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.leaf(1), cx, cy, s * 0.4f, s * 0.34f)
-        val r = s * 0.22f
-        canvas.drawCircle(cx, cy - r * 0.7f, r, line)
-        canvas.drawArc(RectF(cx - r * 1.2f, cy - r * 0.3f, cx + r * 1.2f, cy + r * 1.6f), 180f, 180f, false, line)
-        canvas.drawLine(cx - s * 0.4f, cy - r * 0.9f, cx + s * 0.4f, cy - r * 0.9f, dash)
+        for (p in pts) canvas.drawCircle(p.first, p.second, 6f * density, fill)
     }
 
     private fun twoHalves(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.sun(0), cx - s * 0.2f, cy, s * 0.24f, s * 0.3f)
-        wash(canvas, art.playerWash(1, 2), cx + s * 0.2f, cy, s * 0.24f, s * 0.3f)
+        wash(canvas, art.sun(0), cx - s * 0.44f, cy - s * 0.3f, cx, cy + s * 0.3f)
+        wash(canvas, art.playerWash(1, 2), cx, cy - s * 0.3f, cx + s * 0.44f, cy + s * 0.3f)
         val half = s * 0.36f
         canvas.drawRect(cx - half, cy - half * 0.8f, cx + half, cy + half * 0.8f, line)
         canvas.drawLine(cx, cy - half * 0.8f, cx, cy + half * 0.8f, dash)
@@ -384,27 +478,19 @@ class MenuArtView(context: Context) : View(context) {
     }
 
     private fun blindPortrait(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.sun(1), cx - s * 0.2f, cy, s * 0.2f, s * 0.24f)
-        wash(canvas, art.playerWash(1, 0), cx + s * 0.2f, cy, s * 0.2f, s * 0.24f)
+        wash(canvas, art.sun(1), cx - s * 0.4f, cy - s * 0.24f, cx - s * 0.04f, cy + s * 0.24f)
+        wash(canvas, art.playerWash(1, 0), cx + s * 0.04f, cy - s * 0.24f, cx + s * 0.4f, cy + s * 0.24f)
         val half = s * 0.36f
-        canvas.drawRect(cx - half, cy - half * 0.8f, cx - half * 0.08f, cy + half * 0.8f, thin)
-        canvas.drawRect(cx + half * 0.08f, cy - half * 0.8f, cx + half, cy + half * 0.8f, thin)
+        canvas.drawRect(cx - half, cy - half * 0.8f, cx - half * 0.08f, cy + half * 0.8f, line)
+        canvas.drawRect(cx + half * 0.08f, cy - half * 0.8f, cx + half, cy + half * 0.8f, line)
         canvas.drawCircle(cx - half * 0.54f, cy - half * 0.1f, half * 0.3f, line)
         canvas.drawCircle(cx + half * 0.54f, cy - half * 0.1f, half * 0.3f, line)
     }
 
     private fun oneLineEach(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.leaf(2), cx, cy, s * 0.4f, s * 0.3f)
+        wash(canvas, art.leaf(2), cx - s * 0.4f, cy - s * 0.3f, cx + s * 0.4f, cy + s * 0.3f)
         canvas.drawLine(cx - s * 0.3f, cy + s * 0.1f, cx - s * 0.1f, cy - s * 0.2f, line)
         canvas.drawLine(cx - s * 0.1f, cy - s * 0.2f, cx + s * 0.1f, cy + s * 0.16f, dash)
         canvas.drawLine(cx + s * 0.1f, cy + s * 0.16f, cx + s * 0.3f, cy - s * 0.08f, line)
-    }
-
-    private fun gallery(canvas: Canvas, cx: Float, cy: Float, s: Float) {
-        wash(canvas, art.sun(1), cx - s * 0.14f, cy - s * 0.04f, s * 0.2f, s * 0.22f)
-        wash(canvas, art.playerWash(1, 2), cx + s * 0.16f, cy + s * 0.06f, s * 0.2f, s * 0.22f)
-        canvas.drawRect(cx - s * 0.36f, cy - s * 0.3f, cx - s * 0.04f, cy + s * 0.22f, thin)
-        canvas.drawRect(cx + s * 0.04f, cy - s * 0.22f, cx + s * 0.36f, cy + s * 0.3f, thin)
-        canvas.drawLine(cx - s * 0.28f, cy + s * 0.06f, cx - s * 0.14f, cy - s * 0.16f, line)
     }
 }

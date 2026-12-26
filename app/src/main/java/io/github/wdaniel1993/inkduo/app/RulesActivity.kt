@@ -30,7 +30,7 @@ class RulesActivity : Activity() {
         val returning = intent.getBooleanExtra(EXTRA_RETURN, false)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, 24), Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, Design.MARGIN_DP))
+            setPadding(Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, Design.MARGIN_DP))
         }
         column.addView(
             Design.header(this, getString(info.title), onBack = { finish() }, onHelp = null),
@@ -94,6 +94,7 @@ class RulesView : View {
     }
 
     private val density = resources.displayMetrics.density
+    private val art = Design.Art(context)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
         style = Paint.Style.STROKE
@@ -120,13 +121,111 @@ class RulesView : View {
         canvas.drawColor(Color.WHITE)
         val w = width.toFloat()
         val h = height.toFloat()
+        // A watercolour wash sits behind every rules picture (colour is the reward).
+        val leafGames = gameId == "foldedMonster" || gameId == "paperSoccer" || gameId == "oneLineEach"
+        val wash = if (leafGames) art.leaf(0) else art.sun(0)
+        val rx = minOf(w * 0.44f, h * 0.5f)
+        val ry = minOf(h * 0.42f, w * 0.4f)
+        art.wash(canvas, wash, android.graphics.RectF(w / 2f - rx, h / 2f - ry, w / 2f + rx, h / 2f + ry))
         when (gameId) {
             "squiggle" -> drawSquiggle(canvas, w, h)
             "ticTacToe" -> drawTicTacToe(canvas, w, h)
             "foldedMonster" -> drawMonster(canvas, w, h)
             "dotsAndBoxes" -> drawDotsAndBoxes(canvas, w, h)
             "paperSoccer" -> drawSoccer(canvas, w, h)
+            "ultimate" -> drawUltimate(canvas, w, h)
+            "sim" -> drawSim(canvas, w, h)
+            "twoHalves" -> drawTwoHalves(canvas, w, h)
+            "blindPortrait" -> drawBlindPortrait(canvas, w, h)
+            "oneLineEach" -> drawOneLineEach(canvas, w, h)
         }
+    }
+
+    /** Ultimate: nine boards in one, the next board framed, an X in a cell of it. */
+    private fun drawUltimate(canvas: Canvas, w: Float, h: Float) {
+        val size = minOf(w, h) * 0.68f
+        val left = (w - size) / 2f
+        val top = (h - size) / 2f
+        val cell = size / 9f
+        for (r in 0..9) for (c in 0..9) {
+            val big = r % 3 == 0 || c % 3 == 0
+            if (r in 1..8) canvas.drawLine(left + c * cell, top + r * cell, left + (if (c == 9) 9 else 9) * cell, top + r * cell, if (big) heavy else faint)
+        }
+        for (c in 1 until 9) {
+            canvas.drawLine(left + c * cell, top, left + c * cell, top + size, if (c % 3 == 0) heavy else faint)
+        }
+        for (r in 1 until 9) {
+            canvas.drawLine(left, top + r * cell, left + size, top + r * cell, if (r % 3 == 0) heavy else faint)
+        }
+        canvas.drawRect(left, top, left + size, top + size, heavy)
+        // The framed board: top middle, with an X in one of its cells.
+        val fx = left + 3 * cell
+        val fy = top
+        canvas.drawRect(fx, fy, fx + 3 * cell, fy + 3 * cell, heavy)
+        val cx = fx + cell * 0.5f
+        val cy = fy + cell * 1.5f
+        canvas.drawLine(cx - cell * 0.3f, cy - cell * 0.3f, cx + cell * 0.3f, cy + cell * 0.3f, heavy)
+        canvas.drawLine(cx + cell * 0.3f, cy - cell * 0.3f, cx - cell * 0.3f, cy + cell * 0.3f, heavy)
+    }
+
+    /** Sim: six dots on a circle; Fox's lines solid, Owl's dashed, the losing triangle dashed shut. */
+    private fun drawSim(canvas: Canvas, w: Float, h: Float) {
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = minOf(w, h) * 0.3f
+        val pts = (0 until 6).map {
+            val a = Math.toRadians(-90.0 + it * 60.0)
+            Pair(cx + r * kotlin.math.cos(a).toFloat(), cy + r * kotlin.math.sin(a).toFloat())
+        }
+        for (p in pts) canvas.drawCircle(p.first, p.second, 6f * density, fill)
+        fun edge(a: Int, b: Int, p: Paint) = canvas.drawLine(pts[a].first, pts[a].second, pts[b].first, pts[b].second, p)
+        edge(0, 1, heavy)
+        edge(1, 2, heavy)
+        edge(0, 2, line) // Fox's triangle would lose
+        edge(3, 4, faint)
+        edge(4, 5, faint)
+    }
+
+    /** Two Halves: one frame split by the seam; each half has its own wash. */
+    private fun drawTwoHalves(canvas: Canvas, w: Float, h: Float) {
+        val left = w * 0.16f
+        val right = w * 0.84f
+        val top = h * 0.2f
+        val bottom = h * 0.8f
+        val seam = w / 2f
+        art.wash(canvas, art.sun(1), android.graphics.RectF(left, top, seam, bottom))
+        art.wash(canvas, art.playerWash(1, 0), android.graphics.RectF(seam, top, right, bottom))
+        canvas.drawRect(left, top, right, bottom, heavy)
+        val dash = Paint(line).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f, 8f), 0f) }
+        canvas.drawLine(seam, top, seam, bottom, dash)
+        canvas.drawLine(left + (seam - left) * 0.2f, bottom - 12f * density, left + (seam - left) * 0.7f, top + 20f * density, heavy)
+        canvas.drawLine(seam + (right - seam) * 0.3f, top + 20f * density, seam + (right - seam) * 0.8f, bottom - 12f * density, line)
+    }
+
+    /** Blind Portrait: two frames side by side, each with a wash and a face; the ink was hidden. */
+    private fun drawBlindPortrait(canvas: Canvas, w: Float, h: Float) {
+        val top = h * 0.22f
+        val bottom = h * 0.78f
+        val gap = w * 0.04f
+        val fw = (w * 0.68f - gap) / 2f
+        val l1 = (w - fw * 2 - gap) / 2f
+        val l2 = l1 + fw + gap
+        art.wash(canvas, art.sun(2), android.graphics.RectF(l1, top, l1 + fw, bottom))
+        art.wash(canvas, art.playerWash(1, 1), android.graphics.RectF(l2, top, l2 + fw, bottom))
+        canvas.drawRect(l1, top, l1 + fw, bottom, line)
+        canvas.drawRect(l2, top, l2 + fw, bottom, line)
+        canvas.drawCircle(l1 + fw / 2f, top + (bottom - top) * 0.35f, fw * 0.22f, heavy)
+        canvas.drawCircle(l2 + fw / 2f, top + (bottom - top) * 0.35f, fw * 0.22f, heavy)
+        canvas.drawLine(l1 + fw * 0.3f, bottom - 18f * density, l1 + fw * 0.7f, bottom - 18f * density, line)
+        canvas.drawLine(l2 + fw * 0.3f, bottom - 18f * density, l2 + fw * 0.7f, bottom - 18f * density, line)
+    }
+
+    /** One Line Each: lines added one at a time, Fox solid, Owl dashed. */
+    private fun drawOneLineEach(canvas: Canvas, w: Float, h: Float) {
+        val dash = Paint(heavy).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(12f, 10f), 0f) }
+        canvas.drawLine(w * 0.18f, h * 0.62f, w * 0.38f, h * 0.36f, heavy)
+        canvas.drawLine(w * 0.38f, h * 0.36f, w * 0.56f, h * 0.6f, dash)
+        canvas.drawLine(w * 0.56f, h * 0.6f, w * 0.82f, h * 0.42f, heavy)
     }
 
     private fun drawSquiggle(canvas: Canvas, w: Float, h: Float) {

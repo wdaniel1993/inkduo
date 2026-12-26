@@ -90,7 +90,7 @@ object Ui {
     fun debugLabel(context: Context): TextView? {
         if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return null
         return TextView(context).apply {
-            textSize = 16f
+            textSize = 21f
             setTextColor(Color.DKGRAY)
             setPadding(dp(context, 28), dp(context, 4), dp(context, 28), dp(context, 6))
         }

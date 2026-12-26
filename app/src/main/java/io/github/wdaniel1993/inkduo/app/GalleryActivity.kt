@@ -20,29 +20,61 @@ class GalleryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = Store(this)
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(Design.header(this, getString(R.string.gallery_title), onBack = { finish() }, onHelp = null))
-
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                Design.dp(this@GalleryActivity, Design.MARGIN_DP), Design.dp(this@GalleryActivity, Design.MARGIN_DP),
+                Design.dp(this@GalleryActivity, Design.MARGIN_DP), Design.dp(this@GalleryActivity, Design.MARGIN_DP),
+            )
+        }
+        root.addView(
+            Design.header(this, getString(R.string.gallery_title), onBack = { finish() }, onHelp = null),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
         val pictures = store.loadGallery().sortedByDescending { it.createdAt }
         if (pictures.isEmpty()) {
-            column.addView(Design.text(this, 27f, 500).apply { text = getString(R.string.gallery_empty); setPadding(Design.dp(this@GalleryActivity, 12), Design.dp(this@GalleryActivity, 24), 0, 0) })
-        }
-        val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-        for (picture in pictures) {
-            val when_ = format.format(Date(picture.createdAt))
-            val label = getString(R.string.gallery_entry, picture.title, when_)
-            val button = Ui.button(this, label) {
-                startActivity(
-                    Intent(this, PictureActivity::class.java).putExtra(PictureActivity.EXTRA_ID, picture.id),
-                )
+            root.addView(
+                Design.text(this, 27f, 500).apply {
+                    text = getString(R.string.gallery_empty)
+                    setPadding(Design.dp(this@GalleryActivity, 12), Design.dp(this@GalleryActivity, 24), 0, 0)
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+            )
+        } else {
+            // Two columns of thumbnails, each with the picture's title and date underneath.
+            val grid = android.widget.GridLayout(this).apply {
+                columnCount = 2
+                rowCount = (pictures.size + 1) / 2
             }
-            column.addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                setMargins(Ui.dp(this@GalleryActivity, 14), Ui.dp(this@GalleryActivity, 4), Ui.dp(this@GalleryActivity, 14), Ui.dp(this@GalleryActivity, 4))
-            })
+            val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+            val gap = Design.dp(this, Design.GAP_DP) / 2
+            for ((index, picture) in pictures.withIndex()) {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = Design.rounded(this@GalleryActivity)
+                    setPadding(Design.dp(this@GalleryActivity, 12), Design.dp(this@GalleryActivity, 12), Design.dp(this@GalleryActivity, 12), Design.dp(this@GalleryActivity, 12))
+                    isClickable = true
+                    setOnClickListener {
+                        startActivity(Intent(this@GalleryActivity, PictureActivity::class.java).putExtra(PictureActivity.EXTRA_ID, picture.id))
+                    }
+                }
+                val thumb = PictureView(this).apply { this.picture = picture }
+                card.addView(thumb, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                card.addView(Design.text(this, 26f, 600).apply { text = picture.title; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                card.addView(Design.text(this, 21f, 500).apply { text = format.format(Date(picture.createdAt)) })
+                val params = android.widget.GridLayout.LayoutParams(
+                    android.widget.GridLayout.spec(index / 2, 1f),
+                    android.widget.GridLayout.spec(index % 2, 1f),
+                )
+                params.setMargins(gap, gap, gap, gap)
+                params.width = 0
+                params.height = 0
+                grid.addView(card, params)
+            }
+            root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@GalleryActivity, Design.GAP_DP / 2) })
         }
-        val scroll = ScrollView(this).apply { addView(column) }
-        setContentView(scroll)
-        insetScreen(scroll)
+        setContentView(root)
+        insetScreen(root)
     }
 }
 
@@ -61,7 +93,13 @@ class PictureActivity : Activity() {
         }
         picture = found
 
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                Design.dp(this@PictureActivity, Design.MARGIN_DP), Design.dp(this@PictureActivity, Design.MARGIN_DP),
+                Design.dp(this@PictureActivity, Design.MARGIN_DP), Design.dp(this@PictureActivity, Design.MARGIN_DP),
+            )
+        }
         column.addView(Design.header(this, picture.title, onBack = { finish() }, onHelp = null))
 
         val view = PictureView(this).apply { this.picture = picture }

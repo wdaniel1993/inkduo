@@ -135,6 +135,12 @@ object Design {
         fun sun(variant: Int): Int = R.drawable.wash_sun_1 + Math.floorMod(variant, 3)
         fun leaf(variant: Int): Int = R.drawable.wash_leaf_1 + Math.floorMod(variant, 3)
 
+        /** Square washes that fill their rectangle (claimed boxes, the pitch). */
+        fun playerFill(player: Int, variant: Int): Int =
+            (if (player == 0) R.drawable.wash_sq_fox_1 else R.drawable.wash_sq_owl_1) + Math.floorMod(variant, 3)
+        fun leafFill(variant: Int): Int = R.drawable.wash_sq_leaf_1 + Math.floorMod(variant, 3)
+        fun sunFill(variant: Int): Int = R.drawable.wash_sq_sun_1 + Math.floorMod(variant, 3)
+
         /** Draws a wash bitmap scaled into [dst]; a no-op on a zero rect. */
         fun wash(canvas: Canvas, res: Int, dst: RectF) {
             if (dst.width() <= 0f || dst.height() <= 0f) return
@@ -213,9 +219,9 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
 /** A card with a title, optional body and a click, used by the menu and the rule cards. */
 class DesignCard(context: Context, onClick: (() -> Unit)? = null) : LinearLayout(context) {
 
-    val title: TextView = Design.text(context, 15.5f, 600)
-    val body: TextView = Design.text(context, 11.5f, 500)
-    val tag: TextView = Design.text(context, 10.5f, 500)
+    val title: TextView = Design.text(context, 31f, 600)
+    val body: TextView = Design.text(context, 23f, 500)
+    val tag: TextView = Design.text(context, 21f, 500)
 
     init {
         orientation = VERTICAL
