@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import io.github.wdaniel1993.inkduo.app.Design
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import android.graphics.Path
 
@@ -115,4 +116,11 @@ interface BoardPainter<S, M> {
      * null when only the stroke's own bounds changed.
      */
     fun changedArea(state: S, move: M, before: S): Rect? = null
+
+    /**
+     * Tidy lines (duels only): the ink shown for [state] instead of the hand-drawn [ink] —
+     * straight lines between the dots, a clean X or O centred in its cell. The original strokes
+     * stay in the session; null means the duels of this painter do not tidy.
+     */
+    fun tidy(state: S, ink: List<DrawnStroke>): List<DrawnStroke>? = null
 }

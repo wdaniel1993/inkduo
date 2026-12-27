@@ -45,6 +45,12 @@ class InkBoardView(context: Context) : View(context) {
     var hideInk: Boolean = false
 
     /**
+     * Tidy lines (duels): when non-null, this list is drawn instead of the committed strokes.
+     * The stored strokes stay untouched, so the switch can be flipped at any time.
+     */
+    var tidy: List<DrawnStroke>? = null
+
+    /**
      * Vertical-strip masking (Two Halves): strokes before [revealFrom] show only inside
      * [revealStrip], strokes from [revealFrom] on show whole. Null shows every stroke.
      */
@@ -136,6 +142,15 @@ class InkBoardView(context: Context) : View(context) {
         underlay?.invoke(canvas)
         example?.invoke(canvas)
         if (hideInk) {
+            drawn = true
+            if (pending) scheduleDelivery()
+            return
+        }
+        val tidyNow = tidy
+        if (tidyNow != null) {
+            for (s in tidyNow) palette.draw(canvas, s)
+            val tidyLive = fallback?.liveStroke()
+            if (tidyLive != null && tidyLive.isNotEmpty()) palette.drawPath(canvas, tidyLive, liveStyle)
             drawn = true
             if (pending) scheduleDelivery()
             return

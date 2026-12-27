@@ -4,6 +4,10 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.RectF
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.Pt
+import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesState
@@ -19,6 +23,57 @@ import io.github.wdaniel1993.inkduo.games.sim.SimEdge
 import io.github.wdaniel1993.inkduo.games.sim.SimState
 import io.github.wdaniel1993.inkduo.games.ultimate.UltimateMove
 import io.github.wdaniel1993.inkduo.games.ultimate.UltimateState
+
+
+/** A clean mark centred in a cell: Fox solid, Owl dashed, whoever owns the cell. */
+private fun tidyMark(owner: Int, left: Float, top: Float, cw: Float, ch: Float): List<DrawnStroke> {
+    val style = styleFor(owner)
+    val p = 0.22f
+    fun pt(x: Float, y: Float) = InkPoint(left + cw * x, top + ch * y, 1f)
+    return if (owner == 0) {
+        listOf(
+            DrawnStroke(style, Stroke(listOf(pt(p, p), pt(1 - p, 1 - p)))),
+            DrawnStroke(style, Stroke(listOf(pt(1 - p, p), pt(p, 1 - p)))),
+        )
+    } else {
+        val cx = left + cw / 2f
+        val cy = top + ch / 2f
+        val rx = cw * 0.30f
+        val ry = ch * 0.30f
+        val pts = (0..24).map { i ->
+            val a = Math.PI * 2 * i / 24.0
+            InkPoint((cx + rx * kotlin.math.cos(a)).toFloat(), (cy + ry * kotlin.math.sin(a)).toFloat(), 1f)
+        }
+        listOf(DrawnStroke(style, Stroke(pts + pts.first())))
+    }
+}
+
+/** A straight line from one dot to the next in the style of the hand-drawn stroke it replaces. */
+private fun tidyLine(from: Pt, to: Pt, style: InkStyle): DrawnStroke =
+    DrawnStroke(style, Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
+
+/** Distance from a drawn point to a board dot. */
+private fun off(p: InkPoint, q: Pt): Float = kotlin.math.abs(p.x - q.x) + kotlin.math.abs(p.y - q.y)
+
+/** Per-edge style: the hand-drawn strokes are matched to their straight lines by their ends. */
+private fun stylesOfEdges(edges: List<Pair<Pt, Pt>>, ink: List<DrawnStroke>): List<InkStyle> {
+    val styles = MutableList(edges.size) { InkStyle.SOLID }
+    for (stroke in ink) {
+        val first = stroke.stroke.points.firstOrNull() ?: continue
+        val last = stroke.stroke.points.lastOrNull() ?: continue
+        var best = -1
+        var bestD = Float.MAX_VALUE
+        edges.forEachIndexed { i, e ->
+            val d = minOf(off(first, e.first) + off(last, e.second), off(first, e.second) + off(last, e.first))
+            if (d < bestD) {
+                bestD = d
+                best = i
+            }
+        }
+        if (best >= 0) styles[best] = stroke.style
+    }
+    return styles
+}
 
 /** The 3 x 3 grid of Tic Tac Toe; the marks themselves are the players' ink. */
 object TicTacToePainter : BoardPainter<TicTacToeState, Cell> {
@@ -61,6 +116,19 @@ object TicTacToePainter : BoardPainter<TicTacToeState, Cell> {
             Stroke(listOf(pt(p, p), pt(1 - p, 1 - p))),
             Stroke(listOf(pt(1 - p, p), pt(p, 1 - p))),
         )
+    }
+
+    /** Tidy lines: every claimed cell shows a clean X (Fox, solid) or O (Owl, dashed). */
+    override fun tidy(state: TicTacToeState, ink: List<DrawnStroke>): List<DrawnStroke> {
+        val a = state.area
+        val cw = a.width / 3f
+        val ch = a.height / 3f
+        val out = ArrayList<DrawnStroke>()
+        for (cell in 0 until 9) {
+            val owner = state.cells.getOrNull(cell) ?: continue
+            out.addAll(tidyMark(owner, a.left + (cell % 3) * cw, a.top + (cell / 3) * ch, cw, ch))
+        }
+        return out
     }
 
     /** A move lands in one cell: the whole cell is the changed area. */
@@ -111,6 +179,27 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
         val from = state.dot(0, 0)
         val to = state.dot(0, 1)
         return listOf(Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
+    }
+
+    /** Tidy lines: every drawn edge is a straight line dot to dot, in its drawer's style. */
+    override fun tidy(state: DotsAndBoxesState, ink: List<DrawnStroke>): List<DrawnStroke> {
+        val edges = ArrayList<Pair<Pt, Pt>>()
+        for (row in 0 until state.size) {
+            for (col in 0 until state.size - 1) {
+                if (state.horizontal.getOrNull(state.hIndex(row, col)) == true) {
+                    edges.add(state.dot(row, col) to state.dot(row, col + 1))
+                }
+            }
+        }
+        for (row in 0 until state.size - 1) {
+            for (col in 0 until state.size) {
+                if (state.vertical.getOrNull(state.vIndex(row, col)) == true) {
+                    edges.add(state.dot(row, col) to state.dot(row + 1, col))
+                }
+            }
+        }
+        val styles = stylesOfEdges(edges, ink)
+        return edges.mapIndexed { i, e -> tidyLine(e.first, e.second, styles[i]) }
     }
 
     /** Only boxes this move closed changed besides the line itself. */
@@ -174,6 +263,15 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         return listOf(Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
     }
 
+    /** Tidy lines: every used line is a straight line between its two grid points. */
+    override fun tidy(state: PaperSoccerState, ink: List<DrawnStroke>): List<DrawnStroke> {
+        val edges = state.used.map { key ->
+            state.point(key / PaperSoccerState.KEY_STRIDE) to state.point(key % PaperSoccerState.KEY_STRIDE)
+        }
+        val styles = stylesOfEdges(edges, ink)
+        return edges.mapIndexed { i, e -> tidyLine(e.first, e.second, styles[i]) }
+    }
+
     /** The old and the new ball neighbourhood: ring plus ticks reach about 0.8 of a diagonal. */
     override fun changedArea(state: PaperSoccerState, move: SoccerMove, before: PaperSoccerState): Rect {
         val reach = state.spacing * 1.25f
@@ -235,6 +333,19 @@ object UltimatePainter : BoardPainter<UltimateState, UltimateMove> {
         }
     }
 
+    /** Tidy lines: every claimed cell of every small board shows a clean X or O. */
+    override fun tidy(state: UltimateState, ink: List<DrawnStroke>): List<DrawnStroke> {
+        val out = ArrayList<DrawnStroke>()
+        for (board in 0..8) {
+            for (cell in 0..8) {
+                val owner = state.cells.getOrNull(board * 9 + cell) ?: continue
+                val c = state.cellArea(board, cell)
+                out.addAll(tidyMark(owner, c.left, c.top, c.width, c.height))
+            }
+        }
+        return out
+    }
+
     /** Example move: an X in the centre cell of the centre board. */
     override fun exampleStrokes(state: UltimateState): List<Stroke> {
         val c = state.cellArea(4, 4)
@@ -289,6 +400,17 @@ object SimPainter : BoardPainter<SimState, SimEdge> {
             canvas.drawPath(path, thick)
         }
         for (p in points) canvas.drawCircle(p.x, p.y, paints.dotRadius * 1.6f, paints.fill)
+    }
+
+    /** Tidy lines: every joined pair is a straight line between its dots, in its owner's style. */
+    override fun tidy(state: SimState, ink: List<DrawnStroke>): List<DrawnStroke> {
+        val out = ArrayList<DrawnStroke>()
+        for (i in SimState.PAIRS.indices) {
+            val owner = state.edges.getOrNull(i) ?: continue
+            val pair = SimState.PAIRS[i]
+            out.add(tidyLine(state.dot(pair.first), state.dot(pair.second), styleFor(owner)))
+        }
+        return out
     }
 
     /** Example move: a line between the top dot and the next one clockwise. */
