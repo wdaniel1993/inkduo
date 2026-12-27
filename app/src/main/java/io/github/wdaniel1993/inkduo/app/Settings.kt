@@ -1,14 +1,17 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.content.Context
+import android.hardware.input.InputManager
 import android.os.Build
+import android.view.InputDevice
 import com.onyx.android.sdk.api.device.epd.EpdController
 import io.github.wdaniel1993.inkduo.InkduoApp
 
 /**
  * The on/off settings kept in SharedPreferences ("inkduo"). Defaults follow the device:
- * finger drawing is on only where there is no pen (the MotionEvent fallback), off on a BOOX
- * where a resting palm must never draw.
+ * finger drawing is on only where there is no pen (the MotionEvent fallback), off on a BOOX or
+ * any tablet with a pen where a resting palm must never draw. The player's own choice always
+ * wins once set.
  */
 object Settings {
     const val PREFS = "inkduo"
@@ -19,12 +22,36 @@ object Settings {
     /** Tidy lines in the duels; unset means on. */
     const val KEY_TIDY_LINES = "tidyLines"
 
-    /** True on a BOOX tablet where raw pen input is available (a phone has no pen). */
-    fun hasPen(): Boolean = InkduoApp.sdkReady && isOnyxTablet()
+    /** A pen was used on this device once: remembered so the finger-drawing default stays off. */
+    const val KEY_PEN_SEEN = "penSeen"
+
+    /** Samsung's S Pen feature flag (all S Pen tablets report it). */
+    private const val SAMSUNG_SPEN_FEATURE = "com.sec.feature.spen_usp"
+
+    /**
+     * The BOOX Onyx raw pen surface: only where the Onyx SDK initialised on a BOOX (or an Onyx
+     * EPD panel). Never opened on a Samsung — its S Pen comes through the MotionEvent fallback.
+     */
+    fun isOnyx(): Boolean = InkduoApp.sdkReady && isOnyxTablet()
+
+    /**
+     * True where the device has a pen: a BOOX, an input device that reports a stylus, a Samsung
+     * S Pen tablet, or once a pen was used here (remembered across sessions).
+     */
+    fun hasPen(context: Context): Boolean =
+        isOnyx() || penSeen(context) || hasStylus(context) || hasSamsungPen(context)
+
+    /** True once a pen was used on the MotionEvent fallback (remembered forever). */
+    fun penSeen(context: Context): Boolean = prefs(context).getBoolean(KEY_PEN_SEEN, false)
+
+    /** Remember that a pen was used here; finger drawing then defaults to off. */
+    fun rememberPen(context: Context) {
+        if (!penSeen(context)) prefs(context).edit().putBoolean(KEY_PEN_SEEN, true).apply()
+    }
 
     /** Finger drawing: on by default only without a pen, and switchable once chosen. */
     fun fingerDrawing(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_FINGER_DRAWING, !hasPen())
+        prefs(context).getBoolean(KEY_FINGER_DRAWING, !hasPen(context))
 
     fun setFingerDrawing(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_FINGER_DRAWING, on).apply()
@@ -38,4 +65,18 @@ object Settings {
         if ("onyx" in id || "boox" in id) return true
         return runCatching { EpdController.getMaxTouchPressure() > 0 }.getOrDefault(false)
     }
+
+    /** An attached input device reports a stylus digitizer (SOURCE_STYLUS). */
+    private fun hasStylus(context: Context): Boolean = runCatching {
+        val input = context.getSystemService(Context.INPUT_SERVICE) as? InputManager ?: return false
+        input.inputDeviceIds.any { id ->
+            val sources = input.getInputDevice(id)?.sources ?: 0
+            (sources and InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS
+        }
+    }.getOrDefault(false)
+
+    /** Samsung reports its S Pen tablets through a system feature. */
+    private fun hasSamsungPen(context: Context): Boolean = runCatching {
+        context.packageManager.hasSystemFeature(SAMSUNG_SPEN_FEATURE)
+    }.getOrDefault(false)
 }

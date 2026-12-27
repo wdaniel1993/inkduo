@@ -30,8 +30,8 @@ import java.time.Duration
 /**
  * Finger drawing (v0.3.0): on by default only where there is no pen, the fallback surface takes
  * finger strokes only when the switch is on, and the game screen re-reads the setting on resume.
- * The boolean default for a BOOX (with a pen) is covered by Settings.hasPen()'s device test;
- * Robolectric has no pen, so the "without a pen" branch is the one exercised here.
+ * The boolean default for a BOOX (with a pen) is covered by Settings.hasPen(context)'s device
+ * test; Robolectric has no pen, so the "without a pen" branch is the one exercised here.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w1080dp-h1440dp-mdpi")
@@ -48,12 +48,189 @@ class FingerDrawingTest {
 
     @Test
     fun fingerDrawingIsOnByDefaultWithoutAPenAndAChoiceWins() {
-        assertFalse("Robolectric has no pen", Settings.hasPen())
+        assertFalse("Robolectric has no pen", Settings.hasPen(app))
+        assertFalse("never the Onyx surface here", Settings.isOnyx())
         assertTrue("on by default without a pen", Settings.fingerDrawing(app))
         Settings.setFingerDrawing(app, false)
         assertFalse("an explicit off stays off", Settings.fingerDrawing(app))
         Settings.setFingerDrawing(app, true)
         assertTrue(Settings.fingerDrawing(app))
+    }
+
+    @Test
+    fun aPenUsedOnceIsRememberedAndTurnsTheDefaultOffWhileTheChoiceWins() {
+        assertFalse(Settings.hasPen(app))
+        assertTrue("default without a pen", Settings.fingerDrawing(app))
+        val view = View(app).apply { layout(0, 0, 400, 400) }
+        val surface = BasicInkSurface(view) { Settings.rememberPen(app) }
+        surface.open(
+            Rect(0, 0, 400, 400),
+            emptyList(),
+            object : StrokeListener {
+                override fun onStroke(stroke: Stroke) = Unit
+            },
+        )
+        surface.setInputEnabled(true)
+        // A finger is not a pen: nothing remembered.
+        gesture(surface, MotionEvent.TOOL_TYPE_FINGER, 10f, 10f, 50f, 50f, 90f, 90f)
+        assertFalse("a finger does not mark the device as pen-driven", Settings.hasPen(app))
+        assertTrue(Settings.fingerDrawing(app))
+        // A stylus is: remembered on the device from then on, default flips to off.
+        gesture(surface, MotionEvent.TOOL_TYPE_STYLUS, 120f, 120f, 160f, 160f, 200f, 200f)
+        assertTrue("a used pen is remembered", Settings.hasPen(app))
+        assertTrue("and persisted", Settings.penSeen(app))
+        assertFalse("finger drawing is now off by default", Settings.fingerDrawing(app))
+        // The player's own choice always wins.
+        Settings.setFingerDrawing(app, true)
+        assertTrue(Settings.fingerDrawing(app))
+    }
+
+    @Test
+    fun samsungSPenFeatureCountsAsAPen() {
+        assertTrue(Settings.hasPen(app).not())
+        shadowOf(app.packageManager).setSystemFeature("com.sec.feature.spen_usp", true)
+        try {
+            assertTrue("the S Pen feature is a pen device", Settings.hasPen(app))
+            assertTrue("finger drawing defaults off there", Settings.fingerDrawing(app).not())
+            assertFalse("but the Onyx surface is never opened for it", Settings.isOnyx())
+        } finally {
+            shadowOf(app.packageManager).setSystemFeature("com.sec.feature.spen_usp", false)
+        }
+    }
+
+    @Test
+    fun aPenCancelsAFingerStrokeAndTakesOverAndASecondFingerCancelsTheStroke() {
+        val view = View(app).apply { layout(0, 0, 400, 400) }
+        val strokes = ArrayList<Stroke>()
+        var downs = 0
+        var ups = 0
+        val surface = BasicInkSurface(view)
+        surface.open(
+            Rect(0, 0, 400, 400),
+            emptyList(),
+            object : StrokeListener {
+                override fun onStroke(stroke: Stroke) {
+                    strokes.add(stroke)
+                }
+
+                override fun onPenDown() {
+                    downs++
+                }
+
+                override fun onPenUp() {
+                    ups++
+                }
+            },
+        )
+        surface.setInputEnabled(true)
+        surface.setFingerDrawing(true)
+
+        // Finger draws, then the pen arrives on a second pointer: it cancels and takes over.
+        surface.onTouchEvent(event(MotionEvent.ACTION_DOWN, 1000L, 10f, 10f, MotionEvent.TOOL_TYPE_FINGER))
+        surface.onTouchEvent(event(MotionEvent.ACTION_MOVE, 1010L, 20f, 20f, MotionEvent.TOOL_TYPE_FINGER))
+        surface.onTouchEvent(
+            multi(
+                MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 1020L,
+                intArrayOf(0, 1), intArrayOf(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_STYLUS),
+                floatArrayOf(20f, 200f), floatArrayOf(20f, 200f),
+            ),
+        )
+        surface.onTouchEvent(
+            multi(
+                MotionEvent.ACTION_MOVE, 1030L,
+                intArrayOf(0, 1), intArrayOf(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_STYLUS),
+                floatArrayOf(22f, 210f), floatArrayOf(22f, 210f),
+            ),
+        )
+        surface.onTouchEvent(
+            multi(
+                MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 1040L,
+                intArrayOf(0, 1), intArrayOf(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_STYLUS),
+                floatArrayOf(22f, 220f), floatArrayOf(22f, 220f),
+            ),
+        )
+        surface.onTouchEvent(event(MotionEvent.ACTION_UP, 1050L, 22f, 22f, MotionEvent.TOOL_TYPE_FINGER))
+        assertEquals("only the pen's stroke is produced", 1, strokes.size)
+        assertTrue("it starts at the pen's point, not the finger's", strokes[0].points.all { it.x >= 200f })
+        assertEquals("pen down reported once for the gesture", 1, downs)
+        assertEquals("pen up once", 1, ups)
+
+        // Two fingers drawing: the second finger cancels the stroke; nothing is drawn.
+        surface.onTouchEvent(event(MotionEvent.ACTION_DOWN, 2000L, 30f, 30f, MotionEvent.TOOL_TYPE_FINGER))
+        surface.onTouchEvent(event(MotionEvent.ACTION_MOVE, 2010L, 40f, 40f, MotionEvent.TOOL_TYPE_FINGER))
+        surface.onTouchEvent(
+            multi(
+                MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2020L,
+                intArrayOf(0, 1), intArrayOf(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_FINGER),
+                floatArrayOf(40f, 300f), floatArrayOf(40f, 300f),
+            ),
+        )
+        surface.onTouchEvent(
+            multi(
+                MotionEvent.ACTION_MOVE, 2030L,
+                intArrayOf(0, 1), intArrayOf(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_FINGER),
+                floatArrayOf(45f, 305f), floatArrayOf(45f, 305f),
+            ),
+        )
+        surface.onTouchEvent(event(MotionEvent.ACTION_UP, 2040L, 45f, 45f, MotionEvent.TOOL_TYPE_FINGER))
+        assertEquals("the cancelled two-finger gesture draws nothing", 1, strokes.size)
+        assertEquals("its lift closed the reported gesture", 2, ups)
+    }
+
+    @Test
+    fun aRestingPalmFollowedByThePenDrawsOnlyThePenStroke() {
+        // Finger drawing off (the pen default): a palm down is ignored; the pen draws normally.
+        val view = View(app).apply { layout(0, 0, 400, 400) }
+        val strokes = ArrayList<Stroke>()
+        var downs = 0
+        var ups = 0
+        val surface = BasicInkSurface(view)
+        surface.open(
+            Rect(0, 0, 400, 400),
+            emptyList(),
+            object : StrokeListener {
+                override fun onStroke(stroke: Stroke) {
+                    strokes.add(stroke)
+                }
+
+                override fun onPenDown() {
+                    downs++
+                }
+
+                override fun onPenUp() {
+                    ups++
+                }
+            },
+        )
+        surface.setInputEnabled(true)
+        surface.onTouchEvent(event(MotionEvent.ACTION_DOWN, 1000L, 10f, 10f, MotionEvent.TOOL_TYPE_FINGER))
+        assertTrue("the palm lays no ink", strokes.isEmpty())
+        surface.onTouchEvent(
+            multi(
+                MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 1010L,
+                intArrayOf(0, 1), intArrayOf(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_STYLUS),
+                floatArrayOf(10f, 100f), floatArrayOf(10f, 100f),
+            ),
+        )
+        surface.onTouchEvent(
+            multi(
+                MotionEvent.ACTION_MOVE, 1020L,
+                intArrayOf(0, 1), intArrayOf(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_STYLUS),
+                floatArrayOf(12f, 140f), floatArrayOf(12f, 140f),
+            ),
+        )
+        surface.onTouchEvent(
+            multi(
+                MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 1030L,
+                intArrayOf(0, 1), intArrayOf(MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_STYLUS),
+                floatArrayOf(12f, 180f), floatArrayOf(12f, 180f),
+            ),
+        )
+        surface.onTouchEvent(event(MotionEvent.ACTION_UP, 1040L, 12f, 12f, MotionEvent.TOOL_TYPE_FINGER))
+        assertEquals("the pen's stroke is drawn despite the resting palm", 1, strokes.size)
+        assertTrue(strokes[0].points.all { it.x >= 100f })
+        assertEquals(1, downs)
+        assertEquals(1, ups)
     }
 
     @Test
@@ -152,6 +329,31 @@ class FingerDrawingTest {
             toolMajor = 1f
         }
         return MotionEvent.obtain(1000L, time, action, 1, arrayOf(props), arrayOf(coords), 0, 0, 1f, 1f, 0, 0, 0, 0)
+    }
+
+    private fun multi(
+        action: Int,
+        time: Long,
+        ids: IntArray,
+        tools: IntArray,
+        xs: FloatArray,
+        ys: FloatArray,
+    ): MotionEvent {
+        val props = Array(ids.size) { i ->
+            MotionEvent.PointerProperties().apply {
+                id = ids[i]
+                toolType = tools[i]
+            }
+        }
+        val coords = Array(ids.size) { i ->
+            MotionEvent.PointerCoords().apply {
+                x = xs[i]
+                y = ys[i]
+                pressure = 1f
+                toolMajor = 1f
+            }
+        }
+        return MotionEvent.obtain(1000L, time, action, ids.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
     }
 
     private fun settle(activity: Activity) {

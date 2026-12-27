@@ -98,7 +98,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     private val logTiming = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     fun onCreate() {
-        onOnyx = Settings.hasPen()
+        onOnyx = Settings.isOnyx()
         board.onFrameDrawn = { full, region -> onFrameDrawn(full, region) }
         board.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) openSurface()
@@ -348,7 +348,12 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
                 it.open(area, emptyList(), listener)
             }
         } else {
-            BasicInkSurface(board).also {
+            BasicInkSurface(board) {
+                // A pen was used here: remember it and re-read the finger-drawing default
+                // (the player's explicit switch still wins).
+                Settings.rememberPen(activity)
+                applyFingerDrawing()
+            }.also {
                 board.fallback = it
                 it.open(area, emptyList(), listener)
             }
