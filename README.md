@@ -49,15 +49,41 @@ with the right player to move.
 
 - **Lift the pen to play.** Moves are committed when the pen leaves the screen; there is no
   confirm step.
+- **Tidy lines in the duels** (on by default, switchable in Settings): straight lines between
+  dots and clean X and O marks in their cells, Fox solid and Owl dashed. The hand-drawn
+  strokes are kept — the switch only changes what is shown.
+- **Running score** in each duel (for example "Fox 3 : 2 Owl"): a win counts once its result
+  shows, Undo takes the point back, and the header menu can reset the score to 0 : 0.
 - **Undo** and **Redo** in every drawing game, walking back through all lines of the current
   turn. **Eraser** (Squiggle, Folded Monster, Two Halves): stroke over lines to remove whole
   lines — one Undo brings them back; the pen's own eraser or side button does the same.
+- **Scribble to erase** (off by default, switchable in Settings): in Squiggle's add phase,
+  Folded Monster and Two Halves a tight back-and-forth zigzag over the lines of this turn
+  rubs them out like a finger on paper — the zigzag itself never stays as ink, Undo brings the
+  lines back, and on empty paper the zigzag is ordinary ink. Shading, hatching and fur strokes
+  are longer sweeps, so they stay ink.
 - **Done** on drawing games that have a handover, and **Back to drawing** on the handover page if
   the tablet was passed too early.
 - **Menu** in the header of every game: Restart, Rules, Back to games — at any moment during
   play, including the handover. It asks only when something has been drawn.
 - **Gallery** keeps every finished picture; tap one to share it as a PNG, rename it, or delete it
   (with a confirmation).
+
+## Settings
+
+The menu's Settings page holds everything that is not a game:
+
+- **Player names** — Fox and Owl (Fuchs and Eule in German) stay the default; the names appear
+  everywhere in the app, capped at 14 characters so a long name cannot break a card.
+- **Tidy lines in duels** (on by default), **finger drawing** (on by default only without a
+  pen) and **scribble to erase** (off by default) — each applies as soon as it is flipped.
+- **Show all rules** opens every game's rule card in one list.
+- **Backup**: export all pictures with their titles to one file and import them again through
+  the Android file picker — no storage permission needed. Importing the same file twice adds
+  no duplicates, and an existing gallery is kept.
+- **About**: version and build number, the licences, and **Copy problem report** — version,
+  package, device model, Android version and pen state only, no personal data.
+- The app follows the device language: English and German, with English as the fallback.
 
 The pen plays and the finger navigates. On a device without a pen (a phone or tablet with the
 MotionEvent fallback) fingers draw instead; finger drawing is on by default there. A device with
@@ -82,6 +108,27 @@ Blind Portrait, One Line Each) they do nothing.
   phones (from 360 dp) is v0.4.0 work in [docs/backlog.md](docs/backlog.md).
 
 ## Install on the tablet
+
+Either install the APK by hand from the release page, or let **Obtainium** handle installs and
+updates for you.
+
+### With Obtainium (updates automatically)
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs apps directly from their GitHub
+releases and tells you when a newer one ships.
+
+1. Install Obtainium on the tablet (from [F-Droid](https://f-droid.org/packages/dev.imranr.obtainium.fdroid/)
+   or the Obtainium GitHub releases).
+2. In Obtainium tap **Add App** and paste the repository address:
+   `https://github.com/wdaniel1993/inkduo`
+3. Add it; Obtainium picks the release APK asset `inkduo-<version>.apk`. Leave **include
+   prereleases** off unless you want the rolling **Test build** (`Inkduo Test`, installs beside
+   the real app). Check the version it offers (currently 0.3.x) and tap **Install**; Android may
+   ask to allow installing apps from Obtainium.
+4. From then on Obtainium shows a new version when a release is tagged and updates the app in
+   place — same signing key, so your gallery and settings stay.
+
+### By hand
 
 1. On the tablet, open the [latest release](https://github.com/wdaniel1993/inkduo/releases/latest)
    in the browser.
