@@ -89,7 +89,7 @@ class BasicInkSurface(
 
     fun onTouchEvent(event: MotionEvent): Boolean {
         if (!enabled) return false
-        when (event.actionMasked) {
+        when (normalAction(event)) {
             MotionEvent.ACTION_DOWN -> {
                 seePen(event, 0)
                 eraseGesture = erases(event, 0)
@@ -210,9 +210,24 @@ class BasicInkSurface(
     /** The pen's eraser tip or a held stylus side button. */
     private fun isEraserGesture(event: MotionEvent, index: Int): Boolean {
         if (event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER) return true
+        // Android 13 and older: the Tab S6 S Pen sends its own button-held actions (211-214),
+        // with buttonState empty. They count as the button being pressed.
+        if (isSamsungButtonAction(event.actionMasked)) return true
         val buttons = event.buttonState
         return (buttons and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY)) != 0
     }
+
+    /** Samsung's own button-held actions (211-214) treated as the normal touch actions. */
+    private fun normalAction(event: MotionEvent): Int = when (event.actionMasked) {
+        ACTION_SPEN_BUTTON_DOWN -> MotionEvent.ACTION_DOWN
+        ACTION_SPEN_BUTTON_UP -> MotionEvent.ACTION_UP
+        ACTION_SPEN_BUTTON_MOVE -> MotionEvent.ACTION_MOVE
+        ACTION_SPEN_BUTTON_CANCEL -> MotionEvent.ACTION_CANCEL
+        else -> event.actionMasked
+    }
+
+    private fun isSamsungButtonAction(action: Int): Boolean =
+        action in ACTION_SPEN_BUTTON_DOWN..ACTION_SPEN_BUTTON_CANCEL
 
     /** An eraser gesture erases only where the game has an Eraser (side-button eraser on). */
     private fun erases(event: MotionEvent, index: Int): Boolean =
@@ -227,5 +242,13 @@ class BasicInkSurface(
         if (erases(event, index)) return true
         if (isEraserGesture(event, index)) return false
         return event.getToolType(index) != MotionEvent.TOOL_TYPE_FINGER || fingerDrawing
+    }
+
+    companion object {
+        /** Galaxy Tab S6 (Android 13 and older) S Pen button-held actions. */
+        const val ACTION_SPEN_BUTTON_DOWN = 211
+        const val ACTION_SPEN_BUTTON_UP = 212
+        const val ACTION_SPEN_BUTTON_MOVE = 213
+        const val ACTION_SPEN_BUTTON_CANCEL = 214
     }
 }

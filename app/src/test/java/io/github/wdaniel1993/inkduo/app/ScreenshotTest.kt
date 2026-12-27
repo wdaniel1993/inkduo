@@ -55,15 +55,17 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w992dp-h1323dp-300dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ScreenshotTest {
+open class ScreenshotTest {
 
     private val app get() = RuntimeEnvironment.getApplication()
-    private val outDir = File("build/screens").apply { mkdirs() }
+    protected open val outDir = File("build/screens").apply { mkdirs() }
     private val pageWidth get() = app.resources.displayMetrics.widthPixels
     private val pageHeight get() = app.resources.displayMetrics.heightPixels
 
     private fun shot(name: String, activity: Activity) {
         frame(activity)
+        val issues = LayoutAudit.check(name, activity.window.decorView)
+        assertTrue("$name must fit its screen: $issues", issues.isEmpty())
         val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
         activity.window.decorView.draw(Canvas(bitmap))
         FileOutputStream(File(outDir, "$name.png")).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }

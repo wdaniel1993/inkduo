@@ -71,13 +71,13 @@ Blind Portrait, One Line Each) they do nothing.
 
 - **Onyx BOOX** (tested on the Note Air6 C): raw pen input and live ink through the Onyx Pen
   SDK 1.5.4.4; the pen's side button and eraser erase where the game has an Eraser.
-- **Samsung Galaxy Tab S6** (Android 10+ S Pen): the MotionEvent fallback; the S Pen draws,
-  and its side button and eraser tip erase where the game has an Eraser (and do nothing in the
-  duels and the other games without one); fingers navigate, finger drawing can be turned on in
-  Settings.
+- **Samsung Galaxy Tab S6** (Android 10+ S Pen): supported, not yet tested on the device. The
+  MotionEvent fallback; the S Pen draws, and its side button and eraser tip erase where the game
+  has an Eraser (and do nothing in the duels and the other games without one); fingers navigate,
+  finger drawing can be turned on in Settings.
 - **Other tablets with a pen** may work through the same fallback — the stylus draws and, where
-  the system reports the eraser or side button, erases the same way; BOOX and the Tab S6 are
-  the tested devices.
+  the system reports the eraser or side button, erases the same way; only the BOOX Note Air6 C is
+  tested so far.
 - **Phones and emulators**: the MotionEvent fallback with finger drawing on; the layout for
   phones (from 360 dp) is v0.4.0 work in [docs/backlog.md](docs/backlog.md).
 

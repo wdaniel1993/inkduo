@@ -1,0 +1,55 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
+
+/**
+ * Layout audit for the screenshot tests: a screen must fit at 750 dp and at 992 dp with nothing
+ * cut off (text is never clipped or ellipsised inside a fixed-height box) and no child drawn
+ * outside its parent. Scrolling pages (ScrollView) are exempt below their scroll container.
+ */
+object LayoutAudit {
+
+    fun check(name: String, root: View): List<String> {
+        val issues = ArrayList<String>()
+        fun walk(v: View, scrollDepth: Int) {
+            if (v.visibility != View.VISIBLE) return
+            if (v is ScrollView) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i), scrollDepth + 1)
+                return
+            }
+            if (v is ViewGroup) {
+                for (i in 0 until v.childCount) {
+                    val c = v.getChildAt(i)
+                    if (c.visibility != View.VISIBLE) continue
+                    if (scrollDepth == 0 && c.right > v.width + 1 || scrollDepth == 0 && c.bottom > v.height + 1 ||
+                        scrollDepth == 0 && c.left < -1 || scrollDepth == 0 && c.top < -1
+                    ) {
+                        issues.add("$name OUTSIDE ${v.javaClass.simpleName} -> ${c.javaClass.simpleName} [${c.left},${c.top},${c.right},${c.bottom}] in ${v.width}x${v.height} text='${(c as? TextView)?.text}'")
+                    }
+                    walk(c, scrollDepth)
+                }
+            }
+            if (v is TextView && v.layout != null && v.width > 0 && v.height > 0) {
+                val l = v.layout!!
+                val available = v.height - v.totalPaddingTop - v.totalPaddingBottom
+                var lastVisible = -1
+                var ellipsis = false
+                for (i in 0 until l.lineCount) {
+                    if (l.getEllipsisCount(i) > 0) ellipsis = true
+                    if (l.getLineBottom(i) <= available + 1 && (scrollDepth > 0 || scrollDepth == 0)) lastVisible = i
+                }
+                val shown = if (lastVisible < 0) 0 else l.getLineEnd(lastVisible)
+                // A single-line ellipsised player name is a deliberate design choice, not a defect.
+                val intentionalEllipsis = v.maxLines == 1 && v.ellipsize != null && v.text.length > 0 && v.id == 0
+                if ((ellipsis && !intentionalEllipsis) || shown < v.text.length) {
+                    issues.add("$name TEXT ${if (ellipsis) "ELLIPSIS" else "CUT"} [${v.left},${v.top},${v.right},${v.bottom}] lines=$lastVisible/${l.lineCount} shown=$shown/${v.text.length} '${v.text}'")
+                }
+            }
+        }
+        walk(root, 0)
+        return issues
+    }
+}

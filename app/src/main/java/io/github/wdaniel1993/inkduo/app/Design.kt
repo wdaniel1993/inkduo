@@ -276,18 +276,28 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
     private val badge = Design.text(context, 68f, 700)
 
     init {
-        // A long player name from Settings never widens a card: one line, ellipsised.
+        // A long player name from Settings never widens a card: one line, shrunk to fit down to
+        // the 21 sp floor, then ellipsised.
         name.maxLines = 1
         name.ellipsize = android.text.TextUtils.TruncateAt.END
+        name.setAutoSizeTextTypeUniformWithConfiguration(21, 32, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+
+        // The design tokens are sized for the 992 dp tablet. A narrower screen (750 dp) scales
+        // the card's chrome and text with its width; the instruction keeps its 21 sp floor and
+        // wraps to two lines, never shortened.
+        val scale = minOf(1f, resources.displayMetrics.widthPixels / resources.displayMetrics.density / 992f)
+        val tokenDp = maxOf(56, Math.round(92 * scale).toInt())
+        val padStart = maxOf(10, Math.round(18 * scale).toInt())
+        val padEnd = maxOf(14, Math.round(28 * scale).toInt())
+        line.textSize = maxOf(21f, 23f * scale)
+        badge.textSize = maxOf(28f, 68f * scale)
         // An instruction is never shortened: a long one ("Choose any board") wraps to two lines.
         line.maxLines = 2
-    }
 
-    init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(Design.dp(context, 18), 0, Design.dp(context, 28), 0)
-        addView(token, LayoutParams(Design.dp(context, 92), Design.dp(context, 92)))
+        setPadding(Design.dp(context, padStart), 0, Design.dp(context, padEnd), 0)
+        addView(token, LayoutParams(Design.dp(context, tokenDp), Design.dp(context, tokenDp)))
         val column = LinearLayout(context).apply { orientation = VERTICAL }
         column.addView(name)
         column.addView(line)
