@@ -3,9 +3,11 @@ package io.github.wdaniel1993.inkduo.core.data
 /**
  * Backup of the gallery: all pictures with their titles in one self-describing JSON file
  * (`app`, `kind`, `gallery`). It is written and read through the Android file picker, so no
- * storage permission is needed. Importing merges into the gallery: a picture already there
- * (same id and same content) is skipped, so the same file can be imported twice without
- * duplicates; an id clash with different content gets a fresh id.
+ * storage permission is needed. Importing merges into the gallery: the drawing itself decides
+ * whether a picture is already there — id and title are ignored, so a renamed picture is the
+ * same picture and a changed id does not make it new. The title that is on the tablet is kept.
+ * Importing the same file twice adds nothing; an id clash with a different drawing gets a fresh
+ * id.
  */
 object Backup {
     const val APP = "inkduo"
@@ -30,17 +32,17 @@ object Backup {
         var nextId = maxOf(out.maxOfOrNull { it.id } ?: 0L, incoming.maxOfOrNull { it.id } ?: 0L) + 1L
         var added = 0
         for (picture in incoming) {
-            val sameId = out.firstOrNull { it.id == picture.id }
-            if (sameId == null) {
-                out.add(picture)
-                added++
-            } else if (sameId != picture) {
-                // A different picture with a taken id (e.g. two devices): keep both.
-                out.add(picture.copy(id = nextId))
-                nextId++
-                added++
-            }
+            // The drawing decides (id and title are ignored): a renamed picture is the same picture
+            // and a changed id is not a new one; the title already on the tablet stays.
+            if (out.any { sameDrawing(it, picture) }) continue
+            val fresh = if (out.any { it.id == picture.id }) picture.copy(id = nextId).also { nextId++ } else picture
+            out.add(fresh)
+            added++
         }
         return out to added
     }
+
+    /** The same drawing: everything except the id and the title. */
+    private fun sameDrawing(a: GalleryPicture, b: GalleryPicture): Boolean =
+        a.game == b.game && a.createdAt == b.createdAt && a.width == b.width && a.height == b.height && a.layers == b.layers
 }

@@ -13,11 +13,11 @@ import org.junit.Test
 /** Backup of the gallery: the file round-trips with titles and ink, refuses foreign text, and importing twice adds no duplicates. */
 class BackupTest {
 
-    private fun picture(id: Long, title: String, game: String = "squiggle"): GalleryPicture = GalleryPicture(
+    private fun picture(id: Long, title: String, game: String = "squiggle", drawing: Long = id): GalleryPicture = GalleryPicture(
         id = id,
         game = game,
         title = title,
-        createdAt = 1_766_700_000_000L + id,
+        createdAt = 1_766_700_000_000L + drawing,
         width = 800f,
         height = 600f,
         layers = listOf(
@@ -76,8 +76,8 @@ class BackupTest {
     @Test
     fun anImportedPictureJoinsAnExistingGalleryAndAnIdClashKeepsBoth() {
         val existing = listOf(picture(1L, "Cat"), picture(5L, "Owl House"))
-        // Same id 1 but different content (another device's picture) and a new picture with id 9.
-        val incoming = listOf(picture(1L, "A Different Cat"), picture(9L, "New One"))
+        // Same id 1 but a different drawing (another device's picture) and a new picture with id 9.
+        val incoming = listOf(picture(1L, "A Different Cat", drawing = 2L), picture(9L, "New One"))
         val (merged, added) = Backup.merge(existing, incoming)
         assertEquals("both incoming pictures are added", 2, added)
         assertEquals("existing two plus incoming two", 4, merged.size)
@@ -85,5 +85,30 @@ class BackupTest {
         val clash = merged.first { it.title == "A Different Cat" }
         assertTrue("a new id, larger than every taken one", clash.id > 9L)
         assertEquals("the existing Cat is untouched", "Cat", merged.first { it.id == 1L }.title)
+    }
+
+    @Test
+    fun aPictureRenamedAfterTheExportComesBackAsTheSamePictureAndKeepsTheTabletTitle() {
+        val existing = listOf(picture(1L, "Cat"))
+        // The same drawing exported before the rename: same drawing, other title, same id.
+        val renamed = listOf(picture(1L, "Mein Kater"))
+        val (merged, added) = Backup.merge(existing, renamed)
+        assertEquals("no copy is added for a rename", 0, added)
+        assertEquals("still one picture", 1, merged.size)
+        assertEquals("the title on the tablet stays", "Cat", merged.single().title)
+    }
+
+    @Test
+    fun aPictureWithAChangedIdIsTheSameDrawingAndImportingTwiceAddsNothing() {
+        val existing = listOf(picture(1L, "Cat"))
+        // Exported again from another install where the id changed: the drawing is the same.
+        val otherId = listOf(picture(9L, "Cat", drawing = 1L))
+        val first = Backup.merge(existing, otherId)
+        assertEquals("a changed id is not a new picture", 0, first.second)
+        assertEquals("and the tablet's id and title stay", 1L, first.first.single().id)
+        assertEquals("Cat", first.first.single().title)
+        val second = Backup.merge(first.first, otherId)
+        assertEquals("importing it again adds nothing", 0, second.second)
+        assertEquals(1, second.first.size)
     }
 }
