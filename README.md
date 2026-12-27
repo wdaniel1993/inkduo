@@ -60,18 +60,24 @@ with the right player to move.
   (with a confirmation).
 
 The pen plays and the finger navigates. On a device without a pen (a phone or tablet with the
-MotionEvent fallback) fingers draw instead; finger drawing is on by default there. On a Samsung
-Galaxy Tab S6, the S Pen's side button and its eraser tip erase in the games that have an
-Eraser, like the pen's own eraser on a BOOX (the side button never erases in a duel without an
-Eraser, and the eraser tip never lays ink).
+MotionEvent fallback) fingers draw instead; finger drawing is on by default there. A device with
+a pen — a BOOX, a stylus digitizer or a Samsung S Pen — starts with finger drawing off and a palm
+never draws; it can be switched on in Settings, and once a pen has been used the default stays
+off. On a Samsung Galaxy Tab S6, the S Pen's side button and its eraser tip erase in the games
+that have an Eraser, like the pen's own eraser on a BOOX; in a game without one (the duels,
+Blind Portrait, One Line Each) they do nothing.
 
 ## Devices
 
 - **Onyx BOOX** (tested on the Note Air6 C): raw pen input and live ink through the Onyx Pen
   SDK 1.5.4.4; the pen's side button and eraser erase where the game has an Eraser.
 - **Samsung Galaxy Tab S6** (Android 10+ S Pen): the MotionEvent fallback; the S Pen draws,
-  the side button and eraser tip erase where the game has an Eraser, and fingers navigate
-  (finger drawing can be turned on in Settings).
+  and its side button and eraser tip erase where the game has an Eraser (and do nothing in the
+  duels and the other games without one); fingers navigate, finger drawing can be turned on in
+  Settings.
+- **Other tablets with a pen** may work through the same fallback — the stylus draws and, where
+  the system reports the eraser or side button, erases the same way; BOOX and the Tab S6 are
+  the tested devices.
 - **Phones and emulators**: the MotionEvent fallback with finger drawing on; the layout for
   phones (from 360 dp) is v0.4.0 work in [docs/backlog.md](docs/backlog.md).
 
