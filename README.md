@@ -5,8 +5,9 @@ drawn by hand and accepted the moment the pen leaves the screen. Fully offline: 
 server, no tracking, no permissions.
 
 Two players always share one tablet — passed back and forth. A round takes 2 to 15 minutes.
-The design and the full backlog live in [docs/spec.md](docs/spec.md); the rule details that the
-spec left open are written down in [docs/rules-notes.md](docs/rules-notes.md).
+The design lives in [docs/spec.md](docs/spec.md) and what is still open or unbuilt in
+[docs/backlog.md](docs/backlog.md); the rule details that the spec left open are written
+down in [docs/rules-notes.md](docs/rules-notes.md).
 
 <p>
   <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with five games">
