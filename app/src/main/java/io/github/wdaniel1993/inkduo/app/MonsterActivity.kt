@@ -386,6 +386,15 @@ class MonsterActivity : Activity() {
             eraseGesture(stroke)
             return
         }
+        // Scribble to erase (setting): a tight zigzag over this part's lines erases what it
+        // touches; on empty paper it is ordinary ink.
+        if (s.phase == MonsterPhase.DRAWING && Settings.isEraseScribble(this, stroke) && tools.erase(stroke, strokePad())) {
+            rebuildInk()
+            setTools(tools.canUndo(), tools.canRedo())
+            queueSave(s)
+            pen.requestRedraw(full = false, region = null)
+            return
+        }
         when (val result = FoldedMonster.readStroke(s, stroke)) {
             is MoveResult.Accepted -> {
                 tools.add(InkLine(listOf(stroke), owner = s.drawer, turn = s.partIndex + 1))

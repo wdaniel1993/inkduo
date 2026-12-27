@@ -185,6 +185,15 @@ class TwoHalvesActivity : TogetherActivity() {
     private fun onStroke(stroke: Stroke) {
         if (phase == Phase.REVEAL) return
         val board = screen.board
+        // Scribble to erase (setting): a tight zigzag over this turn's lines erases what it
+        // touches; on empty paper it is ordinary ink.
+        if (Settings.isEraseScribble(this, stroke) && tools.erase(stroke, 24f * resources.displayMetrics.density)) {
+            rebuildBoard()
+            save()
+            screen.setTools(tools.canUndo(), tools.canRedo())
+            screen.pen.requestRedraw(full = false, region = null)
+            return
+        }
         val seam = board.width / 2f
         val fox = phase == Phase.FOX_DRAW
         val start = stroke.points.first()

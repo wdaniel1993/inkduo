@@ -387,6 +387,16 @@ class SquiggleActivity : Activity() {
                 }
             }
             SquigglePhase.ADD -> {
+                // Scribble to erase (setting): a tight zigzag over this turn's additions erases
+                // what it touches; on empty paper it is ordinary ink.
+                if (Settings.isEraseScribble(this, stroke) && addTools.erase(stroke, strokePad())) {
+                    state = s.copy(additions = addTools.strokes().map { it.stroke })
+                    rebuildInk()
+                    updateTools()
+                    save()
+                    pen.requestRedraw(full = false, region = null)
+                    return
+                }
                 val next = Squiggle.add(s, stroke)
                 addTools.add(InkLine(listOf(stroke), owner = s.partner, turn = 2))
                 state = next.copy(additions = addTools.strokes().map { it.stroke })

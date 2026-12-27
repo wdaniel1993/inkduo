@@ -74,6 +74,10 @@ object Settings {
         prefs(context).edit().putBoolean(KEY_SCRIBBLE_ERASE, on).apply()
     }
 
+    /** True when the switch is on and the stroke is a tight zigzag scribble gesture. */
+    fun isEraseScribble(context: Context, stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke): Boolean =
+        scribbleToErase(context) && io.github.wdaniel1993.inkduo.core.game.ScribbleErase.isScribble(stroke, context.resources.displayMetrics.density)
+
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** BOOX brand/model, or an EPD panel with pen pressure; a phone or emulator has no pen. */
