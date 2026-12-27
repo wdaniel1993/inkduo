@@ -133,7 +133,6 @@ class DialogPauseTest {
             assertTrue("at twelve lines the pen stays off after Cancel (until Undo)", pen.paused)
             frame(activity)
             assertTrue("and still off after the refresh: nothing can be drawn until Undo", pen.paused)
-            val board = board(activity)
             line(board, board.width * 0.6f, board.height * 0.7f, board.width * 0.65f, board.height * 0.75f)
             frame(activity)
             assertEquals("no ink lands while the pen is off at twelve lines", 12, board.strokeCount)
