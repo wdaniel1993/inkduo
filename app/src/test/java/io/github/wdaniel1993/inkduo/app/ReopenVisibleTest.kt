@@ -261,12 +261,15 @@ class ReopenVisibleTest {
 
     @Test
     fun oneLineEachReopenedAtTwelveLinesHasTheDialogUpAndNoLineThirteen() {
+        val prompt: String
         val first = open(OneLineEachActivity::class.java)
         try {
             val activity = first.get()
             drawTwelveLines(activity, board(activity))
             shadowOf(Looper.getMainLooper()).idle()
             assertNotNull(ShadowAlertDialog.getLatestAlertDialog())
+            prompt = promptText(activity)
+            assertTrue("a prompt is shown before closing", prompt.isNotEmpty())
             first.pause().stop().destroy() // closed with the dialog up
         } finally {
             shadowOf(Looper.getMainLooper()).idle()
@@ -279,6 +282,7 @@ class ReopenVisibleTest {
             val dialog = ShadowAlertDialog.getLatestAlertDialog()
             assertNotNull("reopened at twelve lines: the name dialog is up", dialog)
             assertTrue("and showing", dialog!!.isShowing)
+            assertEquals("the saved prompt is kept on reopen", prompt, promptText(activity))
             assertEquals("no 'Line 13 of 12' behind it", "", status(activity))
             assertEquals("all twelve lines are on the board", 12, board.strokeCount)
             stroke(board, board.width * 0.6f, board.height * 0.6f, board.width * 0.7f, board.height * 0.7f)
@@ -298,6 +302,7 @@ class ReopenVisibleTest {
 
     @Test
     fun anotherPromptComesBackAfterPlayAgainAndIsHiddenWhenLinesAreRestored() {
+        val prompt: String
         val first = open(TwoHalvesActivity::class.java)
         try {
             val activity = first.get()
@@ -323,6 +328,8 @@ class ReopenVisibleTest {
             // Draw a line, close and reopen: the picture with lines has no Another prompt.
             stroke(board(activity), board.width * 0.1f, board.height * 0.3f, board.width * 0.3f, board.height * 0.5f)
             frame(activity)
+            prompt = promptText(activity)
+            assertTrue("a prompt is shown before closing", prompt.isNotEmpty())
             first.pause().stop().destroy()
         } finally {
             shadowOf(Looper.getMainLooper()).idle()
@@ -331,6 +338,7 @@ class ReopenVisibleTest {
         try {
             val activity = second.get()
             assertEquals("restored with a line: the prompt is fixed", View.GONE, button(activity, "Another prompt")!!.visibility)
+            assertEquals("the saved prompt is kept on reopen", prompt, promptText(activity))
             second.pause().stop()
         } finally {
             runCatching { second.destroy() }
@@ -426,6 +434,16 @@ class ReopenVisibleTest {
         }
         walk(activity.window.decorView)
         return out.first { it.active }.lineText
+    }
+
+    /** The prompt line shown on the screen ("“…”" in English, „…“ in German). */
+    private fun promptText(activity: Activity): String {
+        fun walk(v: View): TextView? {
+            if (v is TextView && (v.text.toString().startsWith("“") || v.text.toString().startsWith("„"))) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return walk(activity.window.decorView)?.text?.toString() ?: ""
     }
 
     private fun stroke(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
