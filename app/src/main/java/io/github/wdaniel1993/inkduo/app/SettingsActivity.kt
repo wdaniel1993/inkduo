@@ -23,6 +23,8 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.data.Backup
+import io.github.wdaniel1993.inkduo.core.data.Store
 
 /**
  * Settings: names for the two players (Fox and Owl stay the default), show all rules again, the
@@ -31,6 +33,7 @@ import io.github.wdaniel1993.inkduo.R
 class SettingsActivity : Activity() {
 
     private val fields = ArrayList<EditText>()
+    private lateinit var backupStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,6 +139,25 @@ class SettingsActivity : Activity() {
         }
         content.addView(rules, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP / 2) })
 
+        // --- Backup ---------------------------------------------------------------------------
+        content.addView(section(getString(R.string.settings_backup)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
+        val exportButton = Ui.button(this, getString(R.string.backup_export)) { exportPictures() }
+        val importButton = Ui.button(this, getString(R.string.backup_import)) { importPictures() }
+        content.addView(
+            Ui.buttonRow(this, Ui.CONTROL_DP, exportButton, importButton),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP / 2) },
+        )
+        backupStatus = Design.text(this, 23f, 600).apply {
+            visibility = View.GONE
+            tag = BACKUP_STATUS_TAG
+            setPadding(0, Design.dp(this@SettingsActivity, 8), 0, 0)
+        }
+        content.addView(backupStatus, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        content.addView(
+            hint(getString(R.string.settings_backup_hint)),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP / 2) },
+        )
+
         // --- About ----------------------------------------------------------------------------
         content.addView(section(getString(R.string.settings_about)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
         val version = Design.text(this, 27f, 600).apply {
@@ -225,6 +247,77 @@ class SettingsActivity : Activity() {
         setPadding(0, Design.dp(this@SettingsActivity, 6), 0, 0)
     }
 
+    /** Export through the system file picker (no storage permission): the user picks the file. */
+    private fun exportPictures() {
+        val count = Store(this).loadGallery().size
+        if (count == 0) {
+            showBackupStatus(getString(R.string.backup_nothing_to_export))
+            return
+        }
+        val name = getString(R.string.backup_file_name) + "-" +
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".json"
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json")
+            .putExtra(Intent.EXTRA_TITLE, name)
+        startActivityForResult(intent, REQUEST_EXPORT)
+    }
+
+    /** Import through the system file picker: any file type so a .json saved as text is pickable too. */
+    private fun importPictures() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        startActivityForResult(intent, REQUEST_IMPORT)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQUEST_EXPORT -> {
+                val store = Store(this)
+                val text = Backup.encode(store.loadGallery())
+                val written = runCatching {
+                    val out = contentResolver.openOutputStream(uri) ?: error("no output stream")
+                    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    true
+                }.getOrDefault(false)
+                showBackupStatus(
+                    if (written) getString(R.string.backup_exported, store.loadGallery().size)
+                    else getString(R.string.backup_failed),
+                )
+            }
+            REQUEST_IMPORT -> {
+                val text = runCatching {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+                val pictures = text?.let { Backup.decode(it) }
+                if (pictures == null) {
+                    showBackupStatus(getString(R.string.backup_invalid))
+                    return
+                }
+                if (pictures.isEmpty()) {
+                    showBackupStatus(getString(R.string.backup_empty))
+                    return
+                }
+                val store = Store(this)
+                val before = store.loadGallery().size
+                val added = store.importPictures(pictures)
+                showBackupStatus(
+                    if (added > 0) getString(R.string.backup_imported, added)
+                    else getString(R.string.backup_imported_none, before),
+                )
+            }
+        }
+    }
+
+    private fun showBackupStatus(message: String) {
+        backupStatus.text = message
+        backupStatus.visibility = View.VISIBLE
+    }
+
     private fun versionLine(): String {
         val info = packageManager.getPackageInfo(packageName, 0)
         return getString(R.string.settings_version, info.versionName ?: "?", info.longVersionCode)
@@ -235,5 +328,8 @@ class SettingsActivity : Activity() {
         const val VERSION_TAG = "settingsVersion"
         const val SWITCH_PREFIX = "settingsSwitch:"
         const val REPORT_COPIED_TAG = "settingsReportCopied"
+        const val BACKUP_STATUS_TAG = "settingsBackupStatus"
+        const val REQUEST_EXPORT = 4101
+        const val REQUEST_IMPORT = 4102
     }
 }

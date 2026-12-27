@@ -46,6 +46,17 @@ class Store(context: Context) {
         write("gallery.json", encodeGallery(loadGallery().filter { it.id != id }).stringify())
     }
 
+    /**
+     * Imports pictures from a backup: merges them into the gallery and skips the pictures that
+     * are already there, so importing the same backup twice adds no duplicates. Returns how many
+     * new pictures were added.
+     */
+    fun importPictures(incoming: List<GalleryPicture>): Int {
+        val (merged, added) = Backup.merge(loadGallery(), incoming)
+        if (added > 0) write("gallery.json", encodeGallery(merged).stringify())
+        return added
+    }
+
     /** Records which game was played last (for "Keep playing"). */
     fun recordPlayed(game: String) {
         appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit()
