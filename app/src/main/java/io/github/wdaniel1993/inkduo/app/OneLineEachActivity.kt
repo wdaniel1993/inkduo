@@ -23,6 +23,8 @@ class OneLineEachActivity : TogetherActivity() {
 
     private lateinit var screen: TogetherScreen
     private lateinit var prompt: String
+    /** The device language: German prompts on a German device, English everywhere else. */
+    private val deviceLanguage: String get() = resources.configuration.locales[0].language
     private val strokes = ArrayList<DrawnStroke>()
     private val undone = ArrayList<Stroke>()
     private var asking = false
@@ -32,7 +34,7 @@ class OneLineEachActivity : TogetherActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startSession()
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen = TogetherScreen(
             this,
             getString(R.string.title_onelineeach),
@@ -111,7 +113,7 @@ class OneLineEachActivity : TogetherActivity() {
     /** Another prompt before the first line: nothing is drawn yet. */
     private fun anotherPrompt() {
         if (strokes.isNotEmpty() || finished) return
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen.setPrompt(getString(R.string.prompt_line, prompt))
     }
 
@@ -252,7 +254,7 @@ class OneLineEachActivity : TogetherActivity() {
         undone.clear()
         asking = false
         finished = false
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen.hideReveal()
         screen.board.clearStrokes()
         screen.setPrompt(getString(R.string.prompt_line, prompt))

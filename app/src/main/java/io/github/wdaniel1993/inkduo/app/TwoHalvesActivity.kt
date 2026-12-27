@@ -27,6 +27,8 @@ class TwoHalvesActivity : TogetherActivity() {
 
     private lateinit var screen: TogetherScreen
     private lateinit var prompt: String
+    /** The device language: German prompts on a German device, English everywhere else. */
+    private val deviceLanguage: String get() = resources.configuration.locales[0].language
     private var phase = Phase.FOX_DRAW
     private var tools = LineTools().apply { startTurn(0, 1) }
     private var leftCount = 0
@@ -35,7 +37,7 @@ class TwoHalvesActivity : TogetherActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startSession()
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen = TogetherScreen(
             this,
             getString(R.string.title_twohalves),
@@ -303,7 +305,7 @@ class TwoHalvesActivity : TogetherActivity() {
     /** Another prompt before the first line: nothing is drawn yet, so nothing to save. */
     private fun anotherPrompt() {
         if (tools.lines.isNotEmpty() || phase == Phase.REVEAL) return
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen.setPrompt(getString(R.string.prompt_line, prompt))
     }
 
@@ -311,7 +313,7 @@ class TwoHalvesActivity : TogetherActivity() {
         tools = LineTools().apply { startTurn(0, 1) }
         leftCount = 0
         phase = Phase.FOX_DRAW
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen.hideReveal()
         screen.board.clearStrokes()
         screen.board.revealStrip = null

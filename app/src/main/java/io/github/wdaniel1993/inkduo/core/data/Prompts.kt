@@ -69,9 +69,82 @@ object Prompts {
         "A basket of fish tales",
     )
 
+    /** Die deutschen Fassungen der Prompts: frei übersetzt, nicht Wort für Wort. */
+    val allDe: List<String> = listOf(
+        "Eine Katze, die in einer Teetasse schläft",
+        "Eine Rakete aus Obst",
+        "Ein Leuchtturm auf einem Hügel",
+        "Ein Drache mit Angst vor Wasser",
+        "Ein Roboter, der Blumen gießt",
+        "Der Mond mit Hut",
+        "Ein Fisch, der einen Brief liest",
+        "Ein Schloss in den Wolken",
+        "Ein Fahrrad für drei",
+        "Eine Schnecke auf der Überholspur",
+        "Eine Teekanne mit einem Geheimnis",
+        "Ein Baum voller Schuhe",
+        "Ein Bär an der Haltestelle",
+        "Eine Eule, die ein Buch schreibt",
+        "Ein Fuchs, der einen Drachen steigen lässt",
+        "Ein Wal am Himmel",
+        "Ein Schneemann im Juli",
+        "Ein Zug durch einen Tunnel",
+        "Ein Garten auf dem Dach",
+        "Ein Vogel mit einem Schlüssel",
+        "Eine Maus im Mantel",
+        "Ein Boot aus Papier",
+        "Ein Pinguin auf einer Geburtstagsfeier",
+        "Eine Lampe, die Geschichten erzählt",
+        "Ein Löwe bei der Teerunde",
+        "Ein Pilz mit Tür",
+        "Eine Wolke voller Sterne",
+        "Eine Schildkröte mit einem Garten als Gepäck",
+        "Ein Hase mit Laterne",
+        "Ein Elefant auf dem Roller",
+        "Ein Buch, aus dem ein Baum wächst",
+        "Ein Wasserkessel, der ein Lied singt",
+        "Eine Brücke aus Trittsteinen",
+        "Ein Igel in der Bibliothek",
+        "Eine Windmühle im Abendrot",
+        "Ein Frosch mit Landkarte",
+        "Ein Haus auf der Nase eines Hügels",
+        "Ein Vogel aus Papier im Sturm",
+        "Eine Tasche voller Regenbögen",
+        "Ein Affe in der Bibliothek",
+        "Ein Brunnen mit einem Wunsch",
+        "Ein Frosch, der Trommel spielt",
+        "Eine Giraffe mit Brille",
+        "Ein Zug im Bahnhof",
+        "Ein Kamel am Meer",
+        "Ein Oktopus mit Kamera",
+        "Ein Schloss aus Büchern",
+        "Ein Garten in einer Flasche",
+        "Ein Fenster mit Aussicht",
+        "Ein Lagerfeuer im Regen",
+        "Eine Fledermaus mit Laterne",
+        "Eine Ente in der Bibliothek",
+        "Ein Berg mit einer Tür",
+        "Ein Igel, der eine Lampe trägt",
+        "Eine Uhr mit einem Geheimnis",
+        "Ein Kaktus auf einer Party",
+        "Ein Schlüssel irgendwohin, wo es komisch ist",
+        "Hochzeit zweier Drachen",
+        "Ein Wal, der Oper singt",
+        "Ein Korb voller Seemannsgarn",
+    )
+
+    /** The prompts in the device language: German for a "de" language, English otherwise. */
+    fun forLanguage(language: String): List<String> = if (language.startsWith("de")) allDe else all
+
     /** A prompt for a round, chosen by [seed] so a replay with the same seed asks the same thing. */
-    fun pick(seed: Long): String = all[Math.floorMod(seed, all.size.toLong()).toInt()]
+    fun pick(seed: Long, language: String = "en"): String {
+        val list = forLanguage(language)
+        return list[Math.floorMod(seed, list.size.toLong()).toInt()]
+    }
 
     /** A prompt from a fresh random source. */
-    fun next(random: Random): String = all[random.nextInt(all.size)]
+    fun next(random: Random, language: String = "en"): String {
+        val list = forLanguage(language)
+        return list[random.nextInt(list.size)]
+    }
 }
