@@ -42,6 +42,7 @@ class FingerDrawingTest {
 
     @Before
     fun clean() {
+        Settings.resetDevicePenCacheForTests()
         app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
         Store(app).clearSession("ticTacToe")
     }
@@ -89,12 +90,14 @@ class FingerDrawingTest {
     fun samsungSPenFeatureCountsAsAPen() {
         assertTrue(Settings.hasPen(app).not())
         shadowOf(app.packageManager).setSystemFeature("com.sec.feature.spen_usp", true)
+        Settings.resetDevicePenCacheForTests() // the device checks are cached once per process
         try {
             assertTrue("the S Pen feature is a pen device", Settings.hasPen(app))
             assertTrue("finger drawing defaults off there", Settings.fingerDrawing(app).not())
             assertFalse("but the Onyx surface is never opened for it", Settings.isOnyx())
         } finally {
             shadowOf(app.packageManager).setSystemFeature("com.sec.feature.spen_usp", false)
+            Settings.resetDevicePenCacheForTests()
         }
     }
 

@@ -38,6 +38,14 @@ class InkSwitch(context: Context) : View(context) {
         setMeasuredDimension(Design.dp(context, 88), Design.dp(context, 48))
     }
 
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = "android.widget.Switch"
+        info.isCheckable = true
+        info.isChecked = isChecked
+        info.isClickable = true
+    }
+
     override fun onDraw(canvas: Canvas) {
         val stroke = Design.dp(context, 3).toFloat()
         val r = height / 2f

@@ -108,9 +108,19 @@ class BasicInkSurface(
                     event.getX(i), event.getY(i), event.getPressure(i), isPen(event, i),
                 )
                 when (result) {
-                    StrokeTracker.PointerResult.STARTED, StrokeTracker.PointerResult.REPLACED -> {
+                    StrokeTracker.PointerResult.STARTED -> {
                         eraseGesture = erases(event, i)
                         if (!eraseGesture) reportDown()
+                    }
+                    StrokeTracker.PointerResult.REPLACED -> {
+                        // The pen took over a finger stroke. An erase takeover must close the
+                        // reported finger stroke first; a drawing takeover simply continues it.
+                        eraseGesture = erases(event, i)
+                        if (eraseGesture) {
+                            if (downReported) reportUp()
+                        } else if (!downReported) {
+                            reportDown()
+                        }
                     }
                     StrokeTracker.PointerResult.CANCELLED -> {
                         // A second finger cancelled the finger stroke: the lift drew nothing.

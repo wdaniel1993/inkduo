@@ -44,6 +44,17 @@ object Settings {
     fun hasPen(context: Context): Boolean =
         isOnyx() || penSeen(context) || hasStylus(context) || hasSamsungPen(context)
 
+    @Volatile private var cachedOnyx: Boolean? = null
+    @Volatile private var cachedStylus: Boolean? = null
+    @Volatile private var cachedSamsungPen: Boolean? = null
+
+    /** Tests that change the pretend device features call this. */
+    internal fun resetDevicePenCacheForTests() {
+        cachedOnyx = null
+        cachedStylus = null
+        cachedSamsungPen = null
+    }
+
     /** True once a pen was used on the MotionEvent fallback (remembered forever). */
     fun penSeen(context: Context): Boolean = prefs(context).getBoolean(KEY_PEN_SEEN, false)
 
@@ -88,16 +99,16 @@ object Settings {
     }
 
     /** An attached input device reports a stylus digitizer (SOURCE_STYLUS). */
-    private fun hasStylus(context: Context): Boolean = runCatching {
+    private fun hasStylus(context: Context): Boolean = cachedStylus ?: runCatching {
         val input = context.getSystemService(Context.INPUT_SERVICE) as? InputManager ?: return false
         input.inputDeviceIds.any { id ->
             val sources = input.getInputDevice(id)?.sources ?: 0
             (sources and InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS
         }
-    }.getOrDefault(false)
+    }.getOrDefault(false).also { cachedStylus = it }
 
     /** Samsung reports its S Pen tablets through a system feature. */
-    private fun hasSamsungPen(context: Context): Boolean = runCatching {
+    private fun hasSamsungPen(context: Context): Boolean = cachedSamsungPen ?: runCatching {
         context.packageManager.hasSystemFeature(SAMSUNG_SPEN_FEATURE)
-    }.getOrDefault(false)
+    }.getOrDefault(false).also { cachedSamsungPen = it }
 }

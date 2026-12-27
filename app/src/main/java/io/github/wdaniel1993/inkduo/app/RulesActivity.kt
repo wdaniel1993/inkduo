@@ -355,7 +355,7 @@ class RulesView : View {
     private fun drawOneLineEach(canvas: Canvas, w: Float, h: Float) {
         wash(canvas, art.leaf(2), w * 0.1f, h * 0.2f, w * 0.9f, h * 0.7f)
         canvas.drawLine(w * 0.18f, h * 0.62f, w * 0.38f, h * 0.36f, heavy)
-        canvas.drawLine(w * 0.38f, h * 0.36f, w * 0.56f, h * 0.6f, dash)
+        canvas.drawLine(w * 0.38f, h * 0.36f, w * 0.56f, h * 0.6f, heavy)
         canvas.drawLine(w * 0.56f, h * 0.6f, w * 0.82f, h * 0.42f, heavy)
     }
 }

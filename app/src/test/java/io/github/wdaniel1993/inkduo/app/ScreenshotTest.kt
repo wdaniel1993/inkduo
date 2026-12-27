@@ -74,6 +74,8 @@ open class ScreenshotTest {
 
     /** A dialog is its own window: draw it centred over the game screen it opened on. */
     private fun shotDialog(name: String, activity: Activity, dialog: android.app.AlertDialog) {
+        val dialogIssues = LayoutAudit.check("dialog:$name", dialog.window!!.decorView)
+        assertTrue("dialog $name must fit: $dialogIssues", dialogIssues.isEmpty())
         frame(activity)
         val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)

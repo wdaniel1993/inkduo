@@ -226,6 +226,21 @@ class SettingsActivity : Activity() {
         return row
     }
 
+    /** Reads the picked backup file, refusing anything larger than the cap (no huge file can freeze the app). */
+    private fun readBackupText(uri: android.net.Uri): String? = runCatching {
+        contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                if (out.size() > MAX_BACKUP_BYTES) return null
+            }
+            out.toString("UTF-8")
+        }
+    }.getOrNull()
+
     private fun section(title: String): TextView = Design.text(this, 23f, 600).apply {
         text = title
         setPadding(0, 0, 0, Design.dp(this@SettingsActivity, 6))
@@ -280,9 +295,7 @@ class SettingsActivity : Activity() {
                 )
             }
             REQUEST_IMPORT -> {
-                val text = runCatching {
-                    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull()
+                val text = readBackupText(uri)
                 val pictures = text?.let { Backup.decode(it) }
                 if (pictures == null) {
                     showBackupStatus(getString(R.string.backup_invalid))
@@ -314,6 +327,9 @@ class SettingsActivity : Activity() {
     }
 
     companion object {
+        /** Backups above this size are refused as invalid rather than read into memory. */
+        const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
+
         const val TAG_PREFIX = "settingsName"
         const val VERSION_TAG = "settingsVersion"
         const val SWITCH_PREFIX = "settingsSwitch:"

@@ -52,7 +52,10 @@ class StrokeTracker {
         if (activePointerId != NONE) {
             if (pen) {
                 if (activePen) return PointerResult.IGNORED // a second pen pointer mid-stroke
-                // A pen cancels a finger stroke and takes over.
+                // A pen cancels a finger stroke and takes over — but only when it may draw or
+                // erase here: an eraser tip or held button in a game without an Eraser must not
+                // take over (it would ink when lifted).
+                if (!draws) return PointerResult.IGNORED
                 points.clear()
                 activePointerId = pointerId
                 activePen = true

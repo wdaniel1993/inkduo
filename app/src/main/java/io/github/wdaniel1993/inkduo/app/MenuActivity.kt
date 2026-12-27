@@ -636,7 +636,7 @@ class MenuArtView(context: Context) : View(context) {
     private fun oneLineEach(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         wash(canvas, art.leaf(2), cx - s * 0.4f, cy - s * 0.3f, cx + s * 0.4f, cy + s * 0.3f)
         canvas.drawLine(cx - s * 0.3f, cy + s * 0.1f, cx - s * 0.1f, cy - s * 0.2f, line)
-        canvas.drawLine(cx - s * 0.1f, cy - s * 0.2f, cx + s * 0.1f, cy + s * 0.16f, dash)
+        canvas.drawLine(cx - s * 0.1f, cy - s * 0.2f, cx + s * 0.1f, cy + s * 0.16f, line)
         canvas.drawLine(cx + s * 0.1f, cy + s * 0.16f, cx + s * 0.3f, cy - s * 0.08f, line)
     }
 }
