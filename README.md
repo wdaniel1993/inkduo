@@ -33,8 +33,8 @@ The menu has two tabs, **Duel** and **Together**, five games each plus the Galle
 - **Squiggle** — A draws one squiggle, B turns it into a picture and titles it; then swap.
 - **Folded Monster** — head, body, legs, one equal zone each, with only the fold strip above your
   zone visible.
-- **Two Halves** — both draw the same prompt, Fox the left half and Owl the right; a line may
-  cross the seam and the halves meet at the fold.
+- **Two Halves** — both draw the same prompt, Fox the left half and Owl the right; a line is
+  cut off at the seam, so neither half runs into the other.
 - **Blind Portrait** — draw each other; the ink stays hidden until both are done, then both
   portraits are revealed.
 - **One Line Each** — take turns, one line each, twelve lines, then title and save the picture.
@@ -53,8 +53,8 @@ with the right player to move.
   lines — one Undo brings them back; the pen's own eraser or side button does the same.
 - **Done** on drawing games that have a handover, and **Back to drawing** on the handover page if
   the tablet was passed too early.
-- **Menu** in the header of every game: Restart, Rules, Back to games — at any moment, including
-  handover, naming and the reveal. It asks only when something has been drawn.
+- **Menu** in the header of every game: Restart, Rules, Back to games — at any moment during
+  play, including the handover. It asks only when something has been drawn.
 - **Gallery** keeps every finished picture; tap one to share it as a PNG, rename it, or delete it
   (with a confirmation).
 
