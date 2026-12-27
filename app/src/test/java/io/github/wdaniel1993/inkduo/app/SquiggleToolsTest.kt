@@ -99,7 +99,8 @@ class SquiggleToolsTest {
             val eraser = button(activity, "Eraser")!!
             eraser.performClick()
             frame(activity)
-            assertEquals("Eraser on", eraser.text.toString())
+            assertTrue("the eraser is on (black pill)", Ui.isOn(eraser))
+            assertEquals("the label stays Eraser", "Eraser", eraser.text.toString())
             assertFalse("live ink hidden while erasing", pen.inkVisible)
             line(board, board.width * 0.3f, board.height * 0.15f, board.width * 0.25f, board.height * 0.7f)
             frame(activity)

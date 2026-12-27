@@ -44,6 +44,12 @@ object LayoutAudit {
                     walk(c, scrollDepth)
                 }
             }
+            if (v is android.widget.Button && v.height > 0 && v.visibility == View.VISIBLE) {
+                val hDp = v.height / v.resources.displayMetrics.density
+                if (hDp < 87.5f) {
+                    issues.add("$name BUTTON HEIGHT ${"%.1f".format(hDp)} dp < 88 dp: '${v.text}'")
+                }
+            }
             if (v is TextView && v.layout != null && v.width > 0 && v.height > 0) {
                 val l = v.layout!!
                 val available = v.height - v.totalPaddingTop - v.totalPaddingBottom
@@ -52,6 +58,31 @@ object LayoutAudit {
                 for (i in 0 until l.lineCount) {
                     if (l.getEllipsisCount(i) > 0) ellipsis = true
                     if (l.getLineBottom(i) <= available + 1 && (scrollDepth > 0 || scrollDepth == 0)) lastVisible = i
+                }
+                // A one-line layout can be wider than the view itself: drawn clipped at the edge.
+                val contentW = v.width - v.compoundPaddingLeft - v.compoundPaddingRight
+                // EditText and alert titles lay out with an enormous width sentinel; skip those (they scroll or ellipsise).
+                // A single-line label that is not ellipsised must fit by its painted width.
+                if (contentW > 0 && v !is android.widget.EditText && v.ellipsize == null && l.width > 0 &&
+                    (v.maxLines == 1 || v.isSingleLine)
+                ) {
+                    val need = v.paint.measureText(v.text.toString())
+                    if (need > contentW + maxOf(4f, contentW * 0.02f)) {
+                        issues.add("$name CLIPPED TEXT '${v.text}' needs ${"%.0f".format(need)}px in ${contentW}px")
+                    }
+                }
+                if (contentW > 0 && l.width > contentW + maxOf(4f, contentW * 0.02f) && l.width < contentW * 10) {
+                    issues.add("$name CLIPPED WIDTH layout ${l.width}px wider than the view's ${contentW}px: '${v.text}'")
+                }
+                // A line wider than the text view is clipped at the edge (no ellipsis involved).
+                for (i in 0..lastVisible) {
+                    // 2 % tolerance: Robolectric glyph measurements overshoot a hair; a clipped
+                    // word is far wider than that.
+                    val tolerance = maxOf(4f, l.width * 0.02f)
+                    if (l.getLineWidth(i) > l.width + tolerance) {
+                        issues.add("$name CLIPPED WIDTH line $i of '${v.text}' is ${"%.0f".format(l.getLineWidth(i))}px in ${l.width}px")
+                        break
+                    }
                 }
                 val shown = if (lastVisible < 0) 0 else l.getLineEnd(lastVisible)
                 // A single-line ellipsised player name is a deliberate design choice, not a defect.

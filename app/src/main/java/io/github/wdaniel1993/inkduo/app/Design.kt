@@ -213,7 +213,7 @@ object Design {
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false
         }
-        val size = dp(context, 84)
+        val size = dp(context, 88)
         if (onBack != null) {
             row.addView(circleButton(context, "←", onBack), LinearLayout.LayoutParams(size, size))
         } else {

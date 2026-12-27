@@ -180,6 +180,7 @@
         <item quantity="one">Nothing new: %1$d picture is already in the gallery.</item>
         <item quantity="other">Nothing new: all %1$d pictures are already in the gallery.</item>
     </plurals>
+    <string name="backup_too_big">This file is too big to import.</string>
     <string name="backup_invalid">That file is not an inkduo backup.</string>
     <string name="backup_empty">That backup has no pictures.</string>
     <string name="settings_about">About</string>

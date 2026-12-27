@@ -91,7 +91,8 @@ class ToolsTest {
             assertNotNull("the eraser button is there", eraser)
             eraser!!.performClick()
             frame(activity)
-            assertEquals("the eraser shows it is on", "Eraser on", eraser.text.toString())
+            assertTrue("the eraser shows it is on (black pill)", Ui.isOn(eraser))
+            assertEquals("the eraser label stays the same", "Eraser", eraser.text.toString())
             // One stroke across the first line erases that whole line.
             line(board, w * 0.08f, h * 0.45f, w * 0.35f, h * 0.35f)
             frame(activity)

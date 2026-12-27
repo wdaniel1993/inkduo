@@ -94,7 +94,7 @@ class MenuActivity : Activity() {
             textSize = 26f
             tag = SETTINGS_TAG
         }
-        row.addView(settings, LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(this, 84)).apply {
+        row.addView(settings, LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(this, 88)).apply {
             marginStart = Design.dp(this@MenuActivity, Design.GAP_DP)
         })
         return row

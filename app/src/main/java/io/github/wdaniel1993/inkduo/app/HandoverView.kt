@@ -62,7 +62,7 @@ class HandoverView(context: Context) : LinearLayout(context) {
         }
         topRow.addView(tag, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         topRow.addView(View(context), LayoutParams(0, 1, 1f))
-        topRow.addView(menuButton, LayoutParams(Design.dp(context, 84), Design.dp(context, 84)))
+        topRow.addView(menuButton, LayoutParams(Design.dp(context, 88), Design.dp(context, 88)))
         addView(topRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(art, LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(context, 12) })
         addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT))

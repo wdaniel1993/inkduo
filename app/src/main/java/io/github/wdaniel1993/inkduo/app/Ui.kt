@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
@@ -43,9 +44,10 @@ object Ui {
      */
     private class FitButton(context: Context) : Button(context) {
         var fittedSp: Float = 26f
-        private var fixed = false
-        /** The size the label starts at before it shrinks to fit. */
         var baseSp: Float = 26f
+        /** A page's main button: its label starts larger, and a row with it matches its size. */
+        var primary: Boolean = false
+        private var fixed = false
 
         fun shrinkTo(sp: Float) {
             fittedSp = sp
@@ -54,12 +56,12 @@ object Ui {
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            if (!fixed) {
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26f)
-                fittedSp = 26f
-            }
+            // maxLines, never isSingleLine: a single-line TextView ignores minHeight.
             maxLines = 1
-            isSingleLine = true
+            if (!fixed) {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, baseSp)
+                fittedSp = baseSp
+            }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val avail = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
             if (avail <= 0 || text.isNullOrEmpty()) return
@@ -74,7 +76,6 @@ object Ui {
             }
             if (paint.measureText(text.toString()) > avail) {
                 maxLines = 2
-                isSingleLine = false
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
@@ -85,21 +86,30 @@ object Ui {
         }
     }
 
-    /** A row of buttons that gives every label in it the same text size (never below 21 sp). */
+    /**
+     * A row of buttons that gives every label in it the same text size, never below 21 sp: the
+     * smallest fitted size, or the main button's larger size when the row has one.
+     */
     private class EqualRow(context: Context) : LinearLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             var minSp = Float.MAX_VALUE
+            var maxSp = 0f
+            var hasPrimary = false
             for (i in 0 until childCount) {
                 val b = getChildAt(i) as? FitButton ?: continue
-                if (b.visibility != GONE && b.fittedSp < minSp) minSp = b.fittedSp
+                if (b.visibility == GONE) continue
+                if (b.fittedSp < minSp) minSp = b.fittedSp
+                if (b.fittedSp > maxSp) maxSp = b.fittedSp
+                if (b.primary) hasPrimary = true
             }
             if (minSp == Float.MAX_VALUE) return
+            val target = if (hasPrimary) maxSp else minSp
             var changed = false
             for (i in 0 until childCount) {
                 val b = getChildAt(i) as? FitButton ?: continue
-                if (b.visibility != GONE && b.fittedSp != minSp) {
-                    b.shrinkTo(minSp)
+                if (b.visibility != GONE && b.fittedSp != target) {
+                    b.shrinkTo(target)
                     changed = true
                 }
             }
@@ -107,11 +117,70 @@ object Ui {
         }
     }
 
+    private fun outlineBackground(context: Context): Drawable {
+        fun outline(stroke: Int) = GradientDrawable().apply {
+            setColor(Design.PAPER)
+            setStroke(dp(context, Design.BORDER_DP), stroke)
+            cornerRadius = dp(context, 46).toFloat()
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(-android.R.attr.state_enabled), outline(Color.GRAY))
+            addState(intArrayOf(), outline(Design.INK))
+        }
+    }
+
+    private fun inkColors(context: Context): ColorStateList = ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+        intArrayOf(Color.GRAY, Design.INK),
+    )
+
+    private const val ON_TAG = "inkduo:on"
+
+    /** True when [setOn] switched the button on (the eraser): black means on. */
+    fun isOn(button: Button): Boolean = button.tag == ON_TAG
+
+    /** Switches a button on (filled black, white text) or off (outline, ink text); the label stays. */
+    fun setOn(button: Button, on: Boolean) {
+        val context = button.context
+        button.tag = if (on) ON_TAG else null
+        if (on) {
+            button.background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 46)
+            button.setTextColor(Design.PAPER)
+        } else {
+            button.background = outlineBackground(context)
+            button.setTextColor(inkColors(context))
+        }
+    }
+
+    /** An icon button of a tool row: a 40 dp drawn icon with the word as content description. */
+    fun iconButton(context: Context, iconRes: Int, contentDescription: CharSequence, onClick: () -> Unit): Button =
+        FitButton(context).apply {
+            text = ""
+            this.contentDescription = contentDescription
+            minHeight = dp(context, CONTROL_DP)
+            minWidth = dp(context, CONTROL_DP)
+            background = outlineBackground(context)
+            val icon = context.getDrawable(iconRes)!!.mutate()
+            val size = dp(context, 40)
+            icon.setBounds(0, 0, size, size)
+            icon.setTintList(
+                ColorStateList(
+                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                    intArrayOf(Color.GRAY, Design.INK),
+                ),
+            )
+            setCompoundDrawables(icon, null, null, null)
+            gravity = Gravity.CENTER
+            isClickable = true
+            stateListAnimator = null
+            elevation = 0f
+            setOnClickListener { onClick() }
+        }
+
     fun button(context: Context, label: CharSequence, contentDescription: CharSequence? = null, onClick: () -> Unit): Button = FitButton(context).apply {
         text = label
         if (contentDescription != null) this.contentDescription = contentDescription
         textSize = 26f
-        isSingleLine = true
         maxLines = 1
         isAllCaps = false
         gravity = Gravity.CENTER
@@ -120,21 +189,8 @@ object Ui {
         minHeight = dp(context, CONTROL_DP)
         minWidth = dp(context, CONTROL_DP)
         setPadding(dp(context, 23), 0, dp(context, 23), 0)
-        fun outline(stroke: Int) = GradientDrawable().apply {
-            setColor(Design.PAPER)
-            setStroke(dp(context, Design.BORDER_DP), stroke)
-            cornerRadius = dp(context, 46).toFloat()
-        }
-        background = StateListDrawable().apply {
-            addState(intArrayOf(-android.R.attr.state_enabled), outline(Color.GRAY))
-            addState(intArrayOf(), outline(Design.INK))
-        }
-        setTextColor(
-            ColorStateList(
-                arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(Color.GRAY, Design.INK),
-            ),
-        )
+        background = outlineBackground(context)
+        setTextColor(inkColors(context))
         stateListAnimator = null
         elevation = 0f
         setOnClickListener { onClick() }
@@ -146,7 +202,9 @@ object Ui {
      */
     fun primaryButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = FitButton(context).apply {
         text = label
-        textSize = 26f
+        baseSp = 38f
+        primary = true
+        textSize = 38f
         isAllCaps = false
         gravity = Gravity.CENTER
         typeface = Design.typeface(context, 600)

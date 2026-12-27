@@ -177,8 +177,8 @@ class MonsterActivity : Activity() {
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        undoButton = Ui.button(this, "↶", getString(R.string.button_undo)) { undo() }
-        redoButton = Ui.button(this, "↷", getString(R.string.button_redo)) { redo() }
+        undoButton = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { undo() }
+        redoButton = Ui.iconButton(this, R.drawable.ic_redo, getString(R.string.button_redo)) { redo() }
         eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
         column.addView(Ui.buttonRow(this, undoButton, redoButton, eraserButton, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -283,7 +283,7 @@ class MonsterActivity : Activity() {
     /** The eraser shows clearly when it is on and hides the live ink while it is. */
     private fun setErasing(on: Boolean) {
         erasing = on
-        eraserButton.text = getString(if (on) R.string.button_eraser_on else R.string.button_eraser)
+        Ui.setOn(eraserButton, on)
         eraserButton.setBackground(Design.rounded(this, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
         eraserButton.setTextColor(if (on) Design.PAPER else Design.INK)
         pen.setInkVisible(!on)

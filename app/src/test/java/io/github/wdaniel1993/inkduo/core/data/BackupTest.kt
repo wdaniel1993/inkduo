@@ -111,4 +111,56 @@ class BackupTest {
         assertEquals("importing it again adds nothing", 0, second.second)
         assertEquals(1, second.first.size)
     }
+
+    @Test
+    fun theExportRoundsPointsToTwoDecimalsAndMergeComparesWithTheSameRounding() {
+        val detailed = picture(1L, "Cat").let { p ->
+            p.copy(layers = listOf(DrawnStroke(InkStyle.SOLID, Stroke(listOf(InkPoint(12.345678f, 98.765432f, 0.123456f), InkPoint(50.5f, 60.25f, 1f))))))
+        }
+        val text = Backup.encode(listOf(detailed))
+        val back = Backup.decode(text)!!.single()
+        val pts = back.layers.single().stroke.points
+        assertEquals("x rounded to 2 decimals", 12.35f, pts[0].x, 0.0001f)
+        assertEquals("y rounded to 2 decimals", 98.77f, pts[0].y, 0.0001f)
+        assertEquals("pressure rounded to 2 decimals", 0.12f, pts[0].pressure, 0.0001f)
+        // The gallery keeps the unrounded original; the rounded export still is the same drawing.
+        val (merged, added) = Backup.merge(listOf(detailed), listOf(Backup.rounded(detailed)))
+        assertEquals("the rounded export is the same picture", 0, added)
+        assertEquals("and the tablet's copy is untouched", detailed, merged.single())
+    }
+
+    @Test
+    fun threeHundredDetailedPicturesExportAndImportTwiceThroughAStream() {
+        val rnd = java.util.Random(7)
+        val pictures = (1..300).map { id ->
+            val strokes = (1..6).map { k ->
+                val pts = (1..60).map { InkPoint(rnd.nextFloat() * 900f, rnd.nextFloat() * 1200f, 0.2f + rnd.nextFloat()) }
+                DrawnStroke(InkStyle.SOLID, Stroke(pts))
+            }
+            GalleryPicture(
+                id = id.toLong(), game = "squiggle", title = "Picture $id",
+                createdAt = 1_766_700_000_000L + id, width = 800f, height = 1200f, layers = strokes,
+            )
+        }
+        val sw = java.io.StringWriter()
+        Backup.write(pictures, sw)
+        val text = sw.toString()
+        assertTrue("a sizeable stream (${text.length} chars)", text.length > 500_000)
+        assertTrue("points are 2 decimals only", !text.contains("123.456789"))
+        val imported = Backup.read(java.io.StringReader(text))
+        assertNotNull("everything the app exported is importable", imported)
+        assertEquals(300, imported!!.size)
+        val first = Backup.merge(emptyList(), imported)
+        assertEquals("the first import adds all 300", 300, first.second)
+        val second = Backup.merge(first.first, imported)
+        assertEquals("importing the same file again adds nothing", 0, second.second)
+        assertEquals(300, second.first.size)
+    }
+
+    @Test
+    fun anOversizedFileIsReportedAsTooBigNotAsNotABackup() {
+        val big = "x".repeat(5000)
+        val tooBig = runCatching { Backup.read(java.io.StringReader(big), maxChars = 1000) }.exceptionOrNull()
+        assertTrue("too big throws TooBigException", tooBig is Backup.TooBigException)
+    }
 }

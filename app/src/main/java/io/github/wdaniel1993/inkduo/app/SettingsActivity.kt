@@ -226,21 +226,6 @@ class SettingsActivity : Activity() {
         return row
     }
 
-    /** Reads the picked backup file, refusing anything larger than the cap (no huge file can freeze the app). */
-    private fun readBackupText(uri: android.net.Uri): String? = runCatching {
-        contentResolver.openInputStream(uri)?.use { input ->
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                out.write(buf, 0, n)
-                if (out.size() > MAX_BACKUP_BYTES) return null
-            }
-            out.toString("UTF-8")
-        }
-    }.getOrNull()
-
     private fun section(title: String): TextView = Design.text(this, 23f, 600).apply {
         text = title
         setPadding(0, 0, 0, Design.dp(this@SettingsActivity, 6))
@@ -282,21 +267,27 @@ class SettingsActivity : Activity() {
         when (requestCode) {
             REQUEST_EXPORT -> {
                 val store = Store(this)
-                val text = Backup.encode(store.loadGallery())
+                val gallery = store.loadGallery()
                 val written = runCatching {
                     val out = contentResolver.openOutputStream(uri) ?: error("no output stream")
-                    out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    out.use { Backup.write(gallery, it.bufferedWriter(Charsets.UTF_8)) }
                     true
                 }.getOrDefault(false)
-                val exported = store.loadGallery().size
+                val exported = gallery.size
                 showBackupStatus(
                     if (written) resources.getQuantityString(R.plurals.backup_exported, exported, exported)
                     else getString(R.string.backup_failed),
                 )
             }
             REQUEST_IMPORT -> {
-                val text = readBackupText(uri)
-                val pictures = text?.let { Backup.decode(it) }
+                val pictures = try {
+                    contentResolver.openInputStream(uri)?.use { Backup.read(it.bufferedReader(Charsets.UTF_8)) }
+                } catch (e: Backup.TooBigException) {
+                    showBackupStatus(getString(R.string.backup_too_big))
+                    return
+                } catch (e: Throwable) {
+                    null
+                }
                 if (pictures == null) {
                     showBackupStatus(getString(R.string.backup_invalid))
                     return
@@ -327,8 +318,6 @@ class SettingsActivity : Activity() {
     }
 
     companion object {
-        /** Backups above this size are refused as invalid rather than read into memory. */
-        const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
         const val TAG_PREFIX = "settingsName"
         const val VERSION_TAG = "settingsVersion"
