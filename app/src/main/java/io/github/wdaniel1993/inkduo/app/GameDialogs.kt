@@ -60,6 +60,7 @@ object GameDialogs {
         if (negative != null) builder.setNegativeButton(negative, null)
         val dialog = builder.create()
         dialog.setOnShowListener {
+            Design.styleDialog(dialog)
             dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
                 dialog.dismiss()
                 afterClose(pen, restore = false, action = onPositive)
@@ -85,6 +86,23 @@ object GameDialogs {
         enter(pen)
         val dialog = AlertDialog.Builder(context).setItems(items, null).create()
         dialog.setOnShowListener {
+            Design.styleDialog(dialog)
+            // Every row in the inkduo look: Outfit, large, the same height (the list recycles its rows).
+            dialog.listView.adapter = object : android.widget.BaseAdapter() {
+                override fun getCount(): Int = items.size
+
+                override fun getItem(position: Int): Any = items[position]
+
+                override fun getItemId(position: Int): Long = position.toLong()
+
+                override fun getView(position: Int, convertView: android.view.View?, parent: android.view.ViewGroup?): android.view.View =
+                    Design.text(context, 32f, 600, Design.INK).apply {
+                        text = items[position]
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        minHeight = Design.dp(context, 104)
+                        setPadding(Design.dp(context, 24), Design.dp(context, 16), Design.dp(context, 24), Design.dp(context, 16))
+                    }
+            }
             dialog.listView.setOnItemClickListener { _, _, position, _ ->
                 dialog.dismiss()
                 afterClose(pen, restore = true, action = { onPick(position) })

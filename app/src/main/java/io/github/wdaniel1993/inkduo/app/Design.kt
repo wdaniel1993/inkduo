@@ -73,6 +73,56 @@ object Design {
         }
 
     /** A round still button for the header: back arrow or "?". */
+    /**
+     * The inkduo look for every dialog: Outfit type, a rounded paper card with the ink border and
+     * large rows/buttons, like the screens behind it.
+     */
+    fun styleDialog(dialog: android.app.AlertDialog) {
+        val context = dialog.context
+        val extra = dp(context, 24)
+        dialog.window?.setBackgroundDrawable(rounded(context, fill = PAPER, stroke = INK, radiusDp = RADIUS_DP))
+        val decor = dialog.window?.decorView ?: return
+        if (decor.paddingLeft != extra) decor.setPadding(extra, extra, extra, extra)
+        val titleId = context.resources.getIdentifier("alertTitle", "id", "android")
+        dialog.findViewById<TextView>(titleId)?.let { title ->
+            title.typeface = typeface(context, 700)
+            title.textSize = 34f
+            title.setTextColor(INK)
+            title.setPadding(extra, extra, extra, extra / 2)
+        }
+        dialog.findViewById<TextView>(android.R.id.message)?.let { message ->
+            message.typeface = typeface(context, 500)
+            message.textSize = 27f
+            message.setTextColor(INK)
+            message.setPadding(extra, extra / 2, extra, extra / 2)
+        }
+        for (id in intArrayOf(android.R.id.button1, android.R.id.button2, android.R.id.button3)) {
+            dialog.findViewById<Button>(id)?.let { button ->
+                button.typeface = typeface(context, 600)
+                button.textSize = 28f
+                button.isAllCaps = false
+                button.setTextColor(INK)
+                button.minHeight = dp(context, 88)
+                button.setPadding(dp(context, 20), dp(context, 20), dp(context, 20), dp(context, 20))
+            }
+        }
+    }
+
+    /** Styles the rows of a list dialog (the header menu) to the inkduo look. */
+    fun styleDialogRows(dialog: android.app.AlertDialog) {
+        val context = dialog.context
+        val list = dialog.listView ?: return
+        for (i in 0 until list.childCount) {
+            val row = list.getChildAt(i) as? TextView ?: continue
+            row.typeface = typeface(context, 600)
+            row.textSize = 32f
+            row.setTextColor(INK)
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.minHeight = dp(context, 104)
+            row.setPadding(dp(context, 24), dp(context, 16), dp(context, 24), dp(context, 16))
+        }
+    }
+
     fun circleButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label
         textSize = 34f

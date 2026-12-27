@@ -69,20 +69,25 @@ class ScreenshotTest {
         bitmap.recycle()
     }
 
-    /** A dialog has its own window: measure, lay out and draw its decor on white. */
-    private fun shotDialog(name: String, dialog: android.app.AlertDialog) {
+    /** A dialog is its own window: draw it centred over the game screen it opened on. */
+    private fun shotDialog(name: String, activity: Activity, dialog: android.app.AlertDialog) {
+        frame(activity)
+        val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        activity.window.decorView.draw(canvas)
         val decor = dialog.window!!.decorView
-        val w = pageWidth - 120
+        val w = pageWidth - 160
+        // UNSPECIFIED height: the dialog's list has a weight, AT_MOST would stretch the card.
         decor.measure(
             View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
         val h = maxOf(1, decor.measuredHeight)
         decor.layout(0, 0, w, h)
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.save()
+        canvas.translate((pageWidth - w) / 2f, (pageHeight - h) / 2f)
         decor.draw(canvas)
+        canvas.restore()
         FileOutputStream(File(outDir, "$name.png")).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         bitmap.recycle()
     }
@@ -476,7 +481,7 @@ class ScreenshotTest {
         clickText(a, "≡")
         val menu = ShadowAlertDialog.getLatestAlertDialog()
         assertNotNull("the header menu opens", menu)
-        shotDialog("header-menu", menu!!)
+        shotDialog("header-menu", a, menu!!)
         menu.cancel()
         shadowOf(Looper.getMainLooper()).idle()
         frame(a)
