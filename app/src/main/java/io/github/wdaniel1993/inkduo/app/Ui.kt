@@ -199,7 +199,8 @@ object Ui {
         setTextColor(Design.INK)
         minHeight = dp(context, CONTROL_DP)
         minWidth = dp(context, CONTROL_DP)
-        setPadding(dp(context, 23), 0, dp(context, 23), 0)
+        val narrowSide = if (context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < 680f) 8 else 23
+        setPadding(dp(context, narrowSide), 0, dp(context, narrowSide), 0)
         background = outlineBackground(context)
         setTextColor(inkColors(context))
         stateListAnimator = null

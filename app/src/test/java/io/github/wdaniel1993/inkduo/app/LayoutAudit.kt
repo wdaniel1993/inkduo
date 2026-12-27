@@ -68,6 +68,19 @@ object LayoutAudit {
                 val contentW = v.width - v.compoundPaddingLeft - v.compoundPaddingRight
                 // EditText and alert titles lay out with an enormous width sentinel; skip those (they scroll or ellipsise).
                 // A single-line label that is not ellipsised must fit by its painted width.
+                // A button label may wrap between words, never inside one ("Radier / er").
+                if (v is android.widget.Button && l.lineCount > 1) {
+                    val txt = v.text.toString()
+                    for (i in 0 until l.lineCount - 1) {
+                        val end = l.getLineEnd(i)
+                        if (end <= 0 || end >= txt.length) continue
+                        val before = txt[end - 1]; val after = txt[end]
+                        if (before != ' ' && before != '\n' && before != '-' && after != ' ' && after != '\n') {
+                            issues.add("$name WORD BREAK in '${v.text}' at line $i ('$before|$after')")
+                            break
+                        }
+                    }
+                }
                 if (contentW > 0 && v !is android.widget.EditText && v.ellipsize == null && l.width > 0 &&
                     (v.maxLines == 1 || v.isSingleLine)
                 ) {

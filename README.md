@@ -104,8 +104,8 @@ Blind Portrait, One Line Each) they do nothing.
 - **Other tablets with a pen** may work through the same fallback — the stylus draws and, where
   the system reports the eraser or side button, erases the same way; only the BOOX Note Air6 C is
   tested so far.
-- **Phones and emulators**: the MotionEvent fallback with finger drawing on; the layout for
-  phones (from 360 dp) is v0.4.0 work in [docs/backlog.md](docs/backlog.md).
+- **Phones**: phones work with a finger. Below 600 dp the app scales itself evenly to its
+  600 dp layout, so every screen fits from 360 dp up; phones stay in portrait.
 
 ## Install on the tablet
 

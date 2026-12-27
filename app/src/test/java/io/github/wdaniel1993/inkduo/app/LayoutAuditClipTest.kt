@@ -56,4 +56,26 @@ class LayoutAuditClipTest {
         root.draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
         assertTrue("a fitting button passes: ${LayoutAudit.check("ok", root)}", LayoutAudit.check("ok", root).isEmpty())
     }
+
+    @Test
+    fun aButtonLabelBrokenInsideAWordFailsTheAudit() {
+        val app = RuntimeEnvironment.getApplication()
+        // "Radierer" in a 60 dp wide button at the 21 sp floor only fits by breaking mid-word.
+        val button = android.widget.Button(app).apply {
+            text = "Radierer"
+            textSize = 21f
+            isAllCaps = false
+            maxLines = 2
+            typeface = Design.typeface(app, 600)
+        }
+        val narrow = app.resources.displayMetrics.density * 60
+        val root = FrameLayout(app).apply { addView(button, FrameLayout.LayoutParams(narrow.toInt(), FrameLayout.LayoutParams.WRAP_CONTENT)) }
+        val w = app.resources.displayMetrics.widthPixels
+        val h = app.resources.displayMetrics.heightPixels
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, w, h)
+        root.draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
+        val issues = LayoutAudit.check("wordbreak", root)
+        assertTrue("the audit has to catch a mid-word break: $issues", issues.any { it.contains("WORD BREAK") })
+    }
 }

@@ -14,18 +14,21 @@ open class InkActivity : Activity() {
 
     override fun attachBaseContext(newBase: Context) {
         val dm = newBase.resources.displayMetrics
-        val widthDp = dm.widthPixels / dm.density
+        // Decide by the smallest width, never the current one: a phone turned sideways is still
+        // a phone (and phones are kept in portrait on every screen anyway).
+        val smallestPx = minOf(dm.widthPixels, dm.heightPixels)
+        val smallestDp = smallestPx / dm.density
         val cfg = Configuration(newBase.resources.configuration)
-        if (widthDp < BASE_WIDTH_DP) {
-            val scaledDensity = dm.widthPixels / BASE_WIDTH_DP.toFloat()
+        if (smallestDp < BASE_WIDTH_DP) {
+            val scaledDensity = smallestPx / BASE_WIDTH_DP.toFloat()
             cfg.densityDpi = Math.round(160f * scaledDensity)
             // A phone's enlarged system font must not cut labels off: the app keeps its own sizes.
             cfg.fontScale = minOf(cfg.fontScale, 1f)
         }
         applyOverrideConfiguration(cfg)
         super.attachBaseContext(newBase)
-        if (widthDp < BASE_WIDTH_DP) {
-            val scaledDensity = dm.widthPixels / BASE_WIDTH_DP.toFloat()
+        if (smallestDp < BASE_WIDTH_DP) {
+            val scaledDensity = smallestPx / BASE_WIDTH_DP.toFloat()
             // Some platforms keep the display density in the base context; pin the app's density.
             val res = resources
             res.displayMetrics.density = scaledDensity
