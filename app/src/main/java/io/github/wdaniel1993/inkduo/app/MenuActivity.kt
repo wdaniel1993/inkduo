@@ -117,29 +117,111 @@ class MenuActivity : Activity() {
         val last = store.lastPlayed()
         val ordered = all.sortedByDescending { if (it.id == last) 1 else 0 }
         for (game in ordered) {
-            val keys = if (game.id == DotsAndBoxesActivity.GAME_ID) listOf("dotsAndBoxes-6", "dotsAndBoxes-4") else listOf(game.id)
-            val session = keys.firstNotNullOfOrNull { key -> store.loadSession(key)?.takeIf { it.game == key } } ?: continue
+            val session = sessionFor(game.id, store) ?: continue
             if (isContinuable(game.id, session)) return game
         }
         return null
     }
 
-    /** False for a finished or empty position: such a game is not offered as "Keep playing". */
-    private fun isContinuable(gameId: String, session: io.github.wdaniel1993.inkduo.core.data.Session): Boolean {
-        return when (gameId) {
-            "twoHalves" -> runCatching { io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec.decode(session.state) }
-                .getOrNull()?.let { it.groups.isNotEmpty() || it.phase == 1 } ?: false
-            "blindPortrait" -> runCatching { io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(session.state) }
-                .getOrNull()?.let { it.fox.isNotEmpty() || it.owl.isNotEmpty() } ?: false
-            "oneLineEach" -> runCatching { io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state) }
-                .getOrNull()?.let { it.lines.isNotEmpty() } ?: false
-            "squiggle" -> runCatching { io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(session.state) }
-                .getOrNull()?.let { it.squiggle != null || it.additions.isNotEmpty() } ?: false
-            "foldedMonster" -> session.ink.isNotEmpty() || runCatching {
-                io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonsterCodec.decode(session.state)
-            }.getOrNull()?.let { it.parts.isNotEmpty() } ?: false
-            else -> session.ink.isNotEmpty() || session.undo.isNotEmpty()
+    /** The saved session of a game (Dots and Boxes has a 4x4 and a 6x6 board). */
+    private fun sessionFor(gameId: String, store: Store): io.github.wdaniel1993.inkduo.core.data.Session? {
+        val keys = if (gameId == "dotsAndBoxes") listOf("dotsAndBoxes-6", "dotsAndBoxes-4") else listOf(gameId)
+        return keys.firstNotNullOfOrNull { key ->
+            store.loadSession(key)?.takeIf { it.game == key && runCatching { it.state}.isSuccess }
         }
+    }
+
+    /** True when the saved position has something drawn and the game is not over. */
+    private fun isContinuable(gameId: String, session: io.github.wdaniel1993.inkduo.core.data.Session): Boolean {
+        val state = session.state
+        return runCatching {
+            when (gameId) {
+                "ticTacToe" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && !tttOver(s)
+                }
+                "ultimate" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.ultimate.UltimateCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && !ultimateOver(s)
+                }
+                "dotsAndBoxes" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && (s.horizontal.any { l -> !l } || s.vertical.any { l -> !l })
+                }
+                "paperSoccer" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) &&
+                        io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer.legalMoves(s).isNotEmpty()
+                }
+                "sim" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.sim.SimCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && s.loser == null
+                }
+                "squiggle" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(state)
+                    // Between the first and the second picture the game is not finished.
+                    s.phase != io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase.DONE && (s.squiggle != null || s.pictures.isNotEmpty())
+                }
+                "foldedMonster" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonsterCodec.decode(state)
+                    s.phase != io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterPhase.DONE &&
+                        (s.parts.isNotEmpty() || session.ink.isNotEmpty())
+                }
+                "twoHalves" -> io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec.decode(state).let { it.groups.isNotEmpty() || it.phase == 1 }
+                "blindPortrait" -> io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(state).let { it.fox.isNotEmpty() || it.owl.isNotEmpty() }
+                "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(state).lines.isNotEmpty()
+                else -> false
+            }
+        }.getOrDefault(false)
+    }
+
+    private val WIN_LINES = listOf(
+        listOf(0, 1, 2), listOf(3, 4, 5), listOf(6, 7, 8),
+        listOf(0, 3, 6), listOf(1, 4, 7), listOf(2, 5, 8),
+        listOf(0, 4, 8), listOf(2, 4, 6),
+    )
+
+    private fun tttOver(s: io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState): Boolean =
+        WIN_LINES.any { line -> line.all { s.cells[it] != null } && line.map { s.cells[it] }.distinct().size == 1 } ||
+            s.cells.none { it == null }
+
+    private fun ultimateOver(s: io.github.wdaniel1993.inkduo.games.ultimate.UltimateState): Boolean =
+        WIN_LINES.any { line ->
+            line.all { s.boards[it] == 0 || s.boards[it] == 1 } && line.map { s.boards[it] }.distinct().size == 1
+        } || s.cells.none { it == null }
+
+    /** The player whose turn it is (0 Fox, 1 Owl), or null when the game is over or naming. */
+    private fun playerToMove(gameId: String, store: Store): Int? {
+        val session = sessionFor(gameId, store) ?: return null
+        return runCatching {
+            when (gameId) {
+                "ticTacToe" -> io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec.decode(session.state).let { if (tttOver(it)) null else it.turn }
+                "ultimate" -> io.github.wdaniel1993.inkduo.games.ultimate.UltimateCodec.decode(session.state).let { if (ultimateOver(it)) null else it.turn }
+                "dotsAndBoxes" -> io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec.decode(session.state).let {
+                    if (it.horizontal.any { l -> !l } || it.vertical.any { l -> !l }) it.turn else null
+                }
+                "paperSoccer" -> io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerCodec.decode(session.state).let {
+                    if (io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer.legalMoves(it).isEmpty()) null else it.turn
+                }
+                "sim" -> io.github.wdaniel1993.inkduo.games.sim.SimCodec.decode(session.state).let { if (it.loser == null) it.turn else null }
+                "squiggle" -> io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(session.state).let { st ->
+                    when (st.phase) {
+                        io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase.SQUIGGLE -> st.squigglePlayer
+                        io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase.HANDOVER, io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase.ADD -> st.partner
+                        else -> null
+                    }
+                }
+                "foldedMonster" -> io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonsterCodec.decode(session.state).let { st ->
+                    if (st.phase == io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterPhase.DRAWING ||
+                        st.phase == io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterPhase.HANDOVER
+                    ) st.drawer else null
+                }
+                "twoHalves" -> io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec.decode(session.state).let { if (it.phase == 0) 0 else 1 }
+                "blindPortrait" -> io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(session.state).let { if (it.phase == 0) 0 else 1 }
+                "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state).let { it.lines.size % 2 }
+                else -> null
+            }
+        }.getOrNull()
     }
 
     private fun keepPlaying(game: GameInfo): View {
@@ -150,7 +232,10 @@ class MenuActivity : Activity() {
             setPadding(Design.dp(this@MenuActivity, 24), 0, Design.dp(this@MenuActivity, 32), 0)
             setOnClickListener { open(game) }
         }
-        val token = ImageView(this).apply { setImageResource(R.drawable.token_fox) }
+        // The icon of the player to move, not always Fox.
+        val token = ImageView(this).apply {
+            setImageResource(if (playerToMove(game.id, Store(this@MenuActivity)) == 1) R.drawable.token_owl else R.drawable.token_fox)
+        }
         card.addView(token, LinearLayout.LayoutParams(Design.dp(this, 80), Design.dp(this, 80)))
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(Design.text(this, 32f, 600, Design.PAPER).apply { text = getString(R.string.keep_playing) })
@@ -196,21 +281,11 @@ class MenuActivity : Activity() {
             startActivity(Intent(this, GalleryActivity::class.java))
         }
 
-    /** "Dots and Boxes, Fox to move" when the saved state knows whose turn it is; else the title. */
+    /** "Dots and Boxes, Fox to move" for every game that knows whose turn it is; else the title. */
     private fun keepPlayingLine(game: GameInfo): String {
         val title = getString(game.title)
-        val store = Store(this)
-        val turn: Int? = when (game.id) {
-            "ticTacToe" -> store.loadSession("ticTacToe")?.let { s -> runCatching { TicTacToeCodec.decode(s.state).turn }.getOrNull() }
-            "ultimate" -> store.loadSession("ultimate")?.let { s -> runCatching { UltimateCodec.decode(s.state).turn }.getOrNull() }
-            "sim" -> store.loadSession("sim")?.let { s -> runCatching { SimCodec.decode(s.state).turn }.getOrNull() }
-            "paperSoccer" -> store.loadSession("paperSoccer")?.let { s -> runCatching { PaperSoccerCodec.decode(s.state).turn }.getOrNull() }
-            "dotsAndBoxes" -> listOf("dotsAndBoxes-6", "dotsAndBoxes-4").firstNotNullOfOrNull { key ->
-                store.loadSession(key)?.let { s -> runCatching { DotsAndBoxesCodec.decode(s.state).turn }.getOrNull() }
-            }
-            else -> null
-        }
-        return if (turn != null) getString(R.string.keep_playing_turn, title, Ui.playerName(this, turn)) else title
+        val player = playerToMove(game.id, Store(this))
+        return if (player != null) getString(R.string.keep_playing_turn, title, Ui.playerName(this, player)) else title
     }
 
     private fun tagOf(group: Group): Int = if (group == Group.DUEL) R.string.tag_duel else R.string.tag_together

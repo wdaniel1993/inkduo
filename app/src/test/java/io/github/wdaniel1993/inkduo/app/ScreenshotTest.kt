@@ -14,7 +14,10 @@ import android.widget.TextView
 import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxes
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec
@@ -190,12 +193,19 @@ class ScreenshotTest {
             shot("menu-together", c.get())
             c.pause().stop().destroy()
         }
-        store.saveSession(Session("ticTacToe", TicTacToeCodec.encode(TicTacToe.start(GameOptions(Area(0f, 0f, 300f, 300f))))))
+        // A real in-progress game for the banner: a squiggle drawn, no Done yet (Fox to move).
+        val area = Area(0f, 0f, 600f, 600f)
+        val drawn = io.github.wdaniel1993.inkduo.games.squiggle.Squiggle.addSquiggle(
+            io.github.wdaniel1993.inkduo.games.squiggle.Squiggle.start(area),
+            Stroke(listOf(InkPoint(60f, 240f, 1f), InkPoint(540f, 320f, 1f))),
+        ) as MoveResult.Accepted
+        store.saveSession(Session("squiggle", io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.encode(drawn.move)))
+        store.recordPlayed("squiggle")
         open(MenuActivity::class.java).let { c ->
             shot("menu-keep-playing", c.get())
             c.pause().stop().destroy()
         }
-        store.clearSession("ticTacToe")
+        store.clearSession("squiggle")
     }
 
     @Test

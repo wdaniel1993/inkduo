@@ -79,6 +79,7 @@ class SquiggleActivity : Activity() {
         pen = PenSession(this, board)
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
+        pen.onEraseStroke = { stroke -> eraseStroke(stroke) }
         pen.onRedrawn = { flushPendingSave() }
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
@@ -238,6 +239,7 @@ class SquiggleActivity : Activity() {
         when (s.phase) {
             SquigglePhase.SQUIGGLE -> {
                 status.text = ""
+                pen.setSideButtonErase(false)
                 turn(s.squigglePlayer, getString(R.string.how_squiggle))
                 board.liveStyle = InkStyle.HEAVY
                 // Lifting the pen does not end the turn: Undo takes the line back, Done passes it on.
@@ -249,6 +251,7 @@ class SquiggleActivity : Activity() {
             }
             SquigglePhase.HANDOVER -> {
                 status.text = ""
+                pen.setSideButtonErase(false)
                 done.visibility = View.GONE
                 undoBtn.visibility = View.GONE
                 redoBtn.visibility = View.GONE
@@ -275,6 +278,7 @@ class SquiggleActivity : Activity() {
                 undoBtn.visibility = View.VISIBLE
                 redoBtn.visibility = View.VISIBLE
                 eraserBtn.visibility = View.VISIBLE
+                pen.setSideButtonErase(true)
                 pen.setPaused(false)
             }
             SquigglePhase.DONE -> {

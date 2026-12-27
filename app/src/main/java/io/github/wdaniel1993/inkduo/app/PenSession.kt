@@ -42,6 +42,9 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     /** A finished stroke, in view pixels. */
     var onStroke: ((io.github.wdaniel1993.inkduo.core.ink.Stroke) -> Unit)? = null
 
+    /** An erase gesture from the pen's own eraser or side button. */
+    var onEraseStroke: ((io.github.wdaniel1993.inkduo.core.ink.Stroke) -> Unit)? = null
+
     /** Called after every presented frame (e.g. to update a redraw counter). */
     var onRedrawn: (() -> Unit)? = null
 
@@ -167,6 +170,11 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     /** The last ink-visibility request; for tests (the raw surface cannot be inspected there). */
     var inkVisible: Boolean = true
         private set
+
+    /** Turns the pen's own eraser / side button on for the games that have an Eraser. */
+    fun setSideButtonErase(enabled: Boolean) {
+        surface?.setSideButtonErase(enabled)
+    }
 
     fun setInkVisible(visible: Boolean) {
         inkVisible = visible
@@ -316,6 +324,11 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
             override fun onStroke(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke) {
                 if (resolveLift(stroke)) return
                 onStroke?.invoke(stroke)
+            }
+
+            override fun onEraseStroke(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke) {
+                if (paused) return
+                onEraseStroke?.invoke(stroke)
             }
         }
         surface = if (onOnyx) {

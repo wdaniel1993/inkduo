@@ -17,16 +17,30 @@ import java.util.Date
 /** The in-app gallery: every finished picture, newest first; tap to view and export as PNG. */
 class GalleryActivity : Activity() {
 
+    private lateinit var root: LinearLayout
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val store = Store(this)
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
                 Design.dp(this@GalleryActivity, Design.MARGIN_DP), Design.dp(this@GalleryActivity, Design.MARGIN_DP),
                 Design.dp(this@GalleryActivity, Design.MARGIN_DP), Design.dp(this@GalleryActivity, Design.MARGIN_DP),
             )
         }
+        setContentView(root)
+        insetScreen(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Rebuilt every time: Rename and Delete on the Picture page must show here at once.
+        fillGallery()
+    }
+
+    private fun fillGallery() {
+        val store = Store(this)
+        root.removeAllViews()
         root.addView(
             Design.header(this, getString(R.string.gallery_title), onBack = { finish() }, onHelp = null),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
@@ -85,8 +99,6 @@ class GalleryActivity : Activity() {
             }
             root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@GalleryActivity, Design.GAP_DP / 2) })
         }
-        setContentView(root)
-        insetScreen(root)
     }
 }
 

@@ -55,6 +55,9 @@ class TogetherScreen(
     private val timing: TextView?
     private val revealBox = FrameLayout(activity)
 
+    /** True for the games with an Eraser: the pen's own side-button eraser is on while drawing. */
+    private val eraserAllowed = showEraser
+
     /** Set right after the pen exists; the header and handover menus read it at click time. */
     private var penForMenu: PenSession? = null
 
@@ -145,6 +148,7 @@ class TogetherScreen(
         pen.onStroke = { stroke ->
             if (erasing && onEraseStroke != null) onEraseStroke.invoke(stroke) else onStroke(stroke)
         }
+        pen.onEraseStroke = { stroke -> onEraseStroke?.invoke(stroke) }
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         activity.setContentView(root)
@@ -207,6 +211,7 @@ class TogetherScreen(
 
     fun showHandover(title: String, line: String, player: Int, tag: String, onBack: (() -> Unit)? = null) {
         setErasing(false)
+        pen.setSideButtonErase(false)
         pen.setPaused(true)
         setTurn(null, "")
         handover.onBack = onBack
@@ -222,6 +227,7 @@ class TogetherScreen(
     /** Shows the reveal page over the finished drawing; the pen stays off. */
     fun showReveal(view: View) {
         setErasing(false)
+        pen.setSideButtonErase(false)
         pen.setPaused(true)
         handover.hide()
         revealBox.removeAllViews()

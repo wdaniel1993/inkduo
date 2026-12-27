@@ -107,6 +107,7 @@ class MonsterActivity : Activity() {
         pen = PenSession(this, board)
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
+        pen.onEraseStroke = { stroke -> onStroke(stroke) }
         pen.onRedrawn = { flushPendingSave() }
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
@@ -308,10 +309,12 @@ class MonsterActivity : Activity() {
                 redoButton.visibility = View.VISIBLE
                 eraserButton.visibility = View.VISIBLE
                 setTools(tools.canUndo(), tools.canRedo())
+                pen.setSideButtonErase(true)
                 pen.setPaused(false)
             }
             MonsterPhase.HANDOVER -> {
                 if (erasing) setErasing(false)
+                pen.setSideButtonErase(false)
                 board.visibleFrom = board.strokeCount
                 status.text = ""
                 done.visibility = View.GONE
@@ -331,6 +334,7 @@ class MonsterActivity : Activity() {
             }
             MonsterPhase.REVEAL -> {
                 if (erasing) setErasing(false)
+                pen.setSideButtonErase(false)
                 board.visibleFrom = 0
                 // The pen is off and nobody's turn: both cards go white.
                 turn(-1, "")
