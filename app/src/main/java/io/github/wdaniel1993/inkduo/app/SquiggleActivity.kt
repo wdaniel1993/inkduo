@@ -19,7 +19,9 @@ import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.LineTools
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
@@ -39,7 +41,9 @@ class SquiggleActivity : Activity() {
     private lateinit var pen: PenSession
     private lateinit var status: TextView
     private lateinit var done: Button
-    private lateinit var redraw: Button
+    private lateinit var undoBtn: Button
+    private lateinit var redoBtn: Button
+    private lateinit var eraserBtn: Button
     private lateinit var handover: HandoverView
     private val cards = ArrayList<PlayerCardView>()
     private lateinit var finished: LinearLayout
@@ -54,6 +58,15 @@ class SquiggleActivity : Activity() {
 
     /** The phase currently on screen: only a change of phase asks for a full GC refresh. */
     private var shownPhase: SquigglePhase? = null
+
+    /** The partner's additions of the open picture (Undo, Redo, Eraser through LineTools). */
+    private var addTools = LineTools()
+
+    /** Redo stack of the first turn: the squiggle line taken back by Undo. */
+    private val squiggleUndo = ArrayList<Stroke>()
+
+    /** True while the eraser is on (add phase only): strokes erase whole additions. */
+    private var erasing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,9 +146,11 @@ class SquiggleActivity : Activity() {
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@SquiggleActivity, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        undoBtn = Ui.button(this, getString(R.string.button_undo)) { undoPressed() }
+        redoBtn = Ui.button(this, getString(R.string.button_redo)) { redoPressed() }
+        eraserBtn = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
-        redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
-        column.addView(Ui.buttonRow(this, done, redraw), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(Ui.buttonRow(this, undoBtn, redoBtn, eraserBtn, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         timing = Ui.debugLabel(this)?.also { label ->
             column.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -175,6 +190,17 @@ class SquiggleActivity : Activity() {
         val restored = session?.let { s -> runCatching { SquiggleCodec.decode(s.state) }.getOrNull() }
             ?.takeIf { it.area.isCloseTo(boardArea) }
         state = restored ?: Squiggle.start(boardArea)
+        // The additions of an open picture come back editable (Undo, Redo, Eraser).
+        val s = state!!
+        squiggleUndo.clear()
+        addTools = LineTools()
+        if (s.phase == SquigglePhase.ADD) {
+            addTools.restore(
+                s.additions.map { InkLine(listOf(it), owner = s.partner, turn = 2) },
+                owner = s.partner,
+                turn = 2,
+            )
+        }
         rebuildInk()
         showPhase()
     }
@@ -216,13 +242,17 @@ class SquiggleActivity : Activity() {
                 board.liveStyle = InkStyle.HEAVY
                 // Lifting the pen does not end the turn: Undo takes the line back, Done passes it on.
                 done.visibility = View.VISIBLE
-                redraw.visibility = View.VISIBLE
+                undoBtn.visibility = View.VISIBLE
+                redoBtn.visibility = View.VISIBLE
+                eraserBtn.visibility = View.GONE
                 pen.setPaused(false)
             }
             SquigglePhase.HANDOVER -> {
                 status.text = ""
                 done.visibility = View.GONE
-                redraw.visibility = View.GONE
+                undoBtn.visibility = View.GONE
+                redoBtn.visibility = View.GONE
+                eraserBtn.visibility = View.GONE
                 handover.onBack = {
                     state = Squiggle.back(s)
                     save()
@@ -242,7 +272,9 @@ class SquiggleActivity : Activity() {
                 turn(s.partner, getString(R.string.how_squiggle_add))
                 board.liveStyle = InkStyle.SOLID
                 done.visibility = View.VISIBLE
-                redraw.visibility = View.VISIBLE
+                undoBtn.visibility = View.VISIBLE
+                redoBtn.visibility = View.VISIBLE
+                eraserBtn.visibility = View.VISIBLE
                 pen.setPaused(false)
             }
             SquigglePhase.DONE -> {
@@ -252,9 +284,37 @@ class SquiggleActivity : Activity() {
                 pen.setPaused(true)
             }
         }
+        if (s.phase != SquigglePhase.ADD && erasing) setErasing(false)
+        updateTools()
         val phaseChanged = shownPhase != s.phase
         shownPhase = s.phase
         pen.requestRedraw(full = phaseChanged)
+    }
+
+    /** Enabled state of Undo and Redo for the phase on screen. */
+    private fun updateTools() {
+        val s = state ?: return
+        when (s.phase) {
+            SquigglePhase.SQUIGGLE -> setTools(s.squiggle != null, squiggleUndo.isNotEmpty())
+            SquigglePhase.ADD -> setTools(addTools.canUndo(), addTools.canRedo())
+            else -> setTools(false, false)
+        }
+    }
+
+    private fun setTools(canUndo: Boolean, canRedo: Boolean) {
+        undoBtn.isEnabled = canUndo
+        undoBtn.alpha = if (canUndo) 1f else 0.35f
+        redoBtn.isEnabled = canRedo
+        redoBtn.alpha = if (canRedo) 1f else 0.35f
+    }
+
+    /** The eraser shows clearly when it is on and hides the live ink while it is. */
+    private fun setErasing(on: Boolean) {
+        erasing = on
+        eraserBtn.text = getString(if (on) R.string.button_eraser_on else R.string.button_eraser)
+        eraserBtn.setBackground(Design.rounded(this, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
+        eraserBtn.setTextColor(if (on) Design.PAPER else Design.INK)
+        pen.setInkVisible(!on)
     }
 
     /** Restart from the header menu: at any moment; asks only when something has been drawn. */
@@ -278,6 +338,9 @@ class SquiggleActivity : Activity() {
     private fun restartSquiggle() {
         val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
         state = Squiggle.start(area)
+        addTools = LineTools()
+        squiggleUndo.clear()
+        if (erasing) setErasing(false)
         shownPhase = null
         // Any save still waiting is dropped; the old game must not come back.
         pendingSession = null
@@ -294,11 +357,16 @@ class SquiggleActivity : Activity() {
 
     private fun onStroke(stroke: Stroke) {
         val s = state ?: return
+        if (erasing) {
+            eraseStroke(stroke)
+            return
+        }
         when (s.phase) {
             SquigglePhase.SQUIGGLE -> {
                 when (val result = Squiggle.addSquiggle(s, stroke)) {
                     is MoveResult.Accepted -> {
                         state = result.move
+                        squiggleUndo.clear()
                         board.clearStrokes()
                         board.add(DrawnStroke(InkStyle.HEAVY, stroke))
                         save()
@@ -312,8 +380,11 @@ class SquiggleActivity : Activity() {
                 }
             }
             SquigglePhase.ADD -> {
-                state = Squiggle.add(s, stroke)
+                val next = Squiggle.add(s, stroke)
+                addTools.add(InkLine(listOf(stroke), owner = s.partner, turn = 2))
+                state = next.copy(additions = addTools.strokes().map { it.stroke })
                 board.add(DrawnStroke(InkStyle.SOLID, stroke))
+                updateTools()
                 strokesSinceFull++
                 val full = strokesSinceFull >= FULL_EVERY
                 if (full) strokesSinceFull = 0
@@ -329,6 +400,8 @@ class SquiggleActivity : Activity() {
         if (s.phase != SquigglePhase.HANDOVER) return
         handover.hide()
         state = Squiggle.ready(s)
+        addTools = LineTools()
+        addTools.startTurn(state!!.partner, 2)
         save()
         showPhase()
     }
@@ -349,14 +422,16 @@ class SquiggleActivity : Activity() {
         }
         if (s.phase != SquigglePhase.ADD) return
         // The dialog covers the board: GameDialogs switches the pen off while it is up.
-        val input = EditText(this)
+        val suggested = getString(R.string.squiggle_untitled)
+        val input = EditText(this).apply { setText(suggested); setSelection(text.length) }
         GameDialogs.alert(
             pen,
             AlertDialog.Builder(this).setTitle(R.string.squiggle_title_prompt).setView(input).setCancelable(false),
             positive = R.string.button_ok,
-            onPositive = { finishPicture(input.text.toString().ifBlank { getString(R.string.squiggle_untitled) }) },
+            onPositive = { finishPicture(input.text.toString().ifBlank { suggested }) },
+            neutral = R.string.button_skip,
+            onNeutral = { finishPicture(suggested) },
             negative = R.string.button_cancel,
-            onNegative = { pen.requestRedraw(full = false) },
         )
     }
 
@@ -367,32 +442,74 @@ class SquiggleActivity : Activity() {
         val entry = toGallery(store.nextPictureId(), picture)
         saver.post { store.addPicture(entry) }
         state = next
+        addTools = LineTools()
+        squiggleUndo.clear()
         save()
         rebuildInk()
         showPhase()
     }
 
-    /** Take back the partner's last stroke while the picture is still open. */
-    /** Undo: in the squiggle phase the one line, in the add phase the partner's last addition. */
-    private fun redrawLast() {
+    /** Undo: the one squiggle line in the first turn, the partner's last change in the add phase. */
+    private fun undoPressed() {
         val s = state ?: return
         when (s.phase) {
             SquigglePhase.SQUIGGLE -> {
-                if (s.squiggle == null) return
+                val line = s.squiggle ?: return
+                squiggleUndo.add(line)
                 state = Squiggle.undoSquiggle(s)
-                board.clearStrokes()
+                rebuildInk()
                 save()
                 showPhase()
             }
             SquigglePhase.ADD -> {
-                if (s.additions.isEmpty()) return
-                state = s.copy(additions = s.additions.dropLast(1))
-                board.truncate(board.strokeCount - 1)
+                if (!addTools.canUndo()) return
+                addTools.undo()
+                state = s.copy(additions = addTools.strokes().map { it.stroke })
+                rebuildInk()
+                updateTools()
                 save()
                 pen.requestRedraw(full = false, region = null)
             }
             else -> Unit
         }
+    }
+
+    /** Redo of the line (or the additions) taken back by Undo. */
+    private fun redoPressed() {
+        val s = state ?: return
+        when (s.phase) {
+            SquigglePhase.SQUIGGLE -> {
+                if (squiggleUndo.isEmpty()) return
+                val line = squiggleUndo.removeAt(squiggleUndo.size - 1)
+                state = s.copy(squiggle = line)
+                rebuildInk()
+                save()
+                showPhase()
+            }
+            SquigglePhase.ADD -> {
+                if (!addTools.canRedo()) return
+                addTools.redo()
+                state = s.copy(additions = addTools.strokes().map { it.stroke })
+                rebuildInk()
+                updateTools()
+                save()
+                pen.requestRedraw(full = false, region = null)
+            }
+            else -> Unit
+        }
+    }
+
+    /** The eraser (add phase): one swipe takes every addition of this turn it touches. */
+    private fun eraseStroke(stroke: Stroke) {
+        val s = state ?: return
+        if (s.phase == SquigglePhase.ADD && addTools.erase(stroke, strokePad())) {
+            state = s.copy(additions = addTools.strokes().map { it.stroke })
+            rebuildInk()
+            updateTools()
+            save()
+        }
+        // The eraser stroke itself is never ink on the page.
+        pen.requestRedraw(full = false, region = null)
     }
 
     private fun strokePad(): Float = 24f * resources.displayMetrics.density
