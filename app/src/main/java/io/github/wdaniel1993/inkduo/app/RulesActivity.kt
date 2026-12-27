@@ -41,7 +41,7 @@ class RulesActivity : Activity() {
         column.addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         val rules = Design.text(this, 27f, 500).apply {
-            text = getString(info.rules)
+            text = PlayerNames.localize(this@RulesActivity, getString(info.rules))
             gravity = Gravity.START
             setPadding(Design.dp(this@RulesActivity, 12), Design.dp(this@RulesActivity, 20), Design.dp(this@RulesActivity, 12), Design.dp(this@RulesActivity, 24))
         }

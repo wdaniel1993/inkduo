@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
@@ -97,6 +98,38 @@ class ScreenshotTest {
         canvas.restore()
         FileOutputStream(File(outDir, "$name.png")).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         bitmap.recycle()
+    }
+
+    @Test
+    fun settingsAndRulesList() {
+        val prefs = app.getSharedPreferences("inkduo", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        open(SettingsActivity::class.java).let { c ->
+            shot("settings", c.get())
+            c.pause().stop().destroy()
+        }
+        open(RulesListActivity::class.java).let { c ->
+            shot("rules-list", c.get())
+            c.pause().stop().destroy()
+        }
+        open(LicencesActivity::class.java).let { c ->
+            shot("licences", c.get())
+            c.pause().stop().destroy()
+        }
+        // Two long names in the settings fields and in a game screen: nothing may wrap or clip.
+        prefs.edit().putString("playerName0", "Alexandria-Mar").putString("playerName1", "Bo").commit()
+        open(SettingsActivity::class.java).let { c ->
+            val a = c.get()
+            frame(a)
+            clickText(a, app.getString(R.string.settings_save_names))
+            shot("settings-saved", a)
+            c.pause().stop().destroy()
+        }
+        open(TicTacToeActivity::class.java).let { c ->
+            shot("names-long", c.get())
+            c.pause().stop().destroy()
+        }
+        prefs.edit().clear().commit()
     }
 
     private fun <T : Activity> open(cls: Class<T>, intent: Intent = Intent()): ActivityController<T> {

@@ -88,6 +88,15 @@ class MenuActivity : Activity() {
             token.setImageResource(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)
             row.addView(token, LinearLayout.LayoutParams(Design.dp(this, 92), Design.dp(this, 92)))
         }
+        val settings = Ui.button(this, getString(R.string.title_settings)) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }.apply {
+            textSize = 26f
+            tag = SETTINGS_TAG
+        }
+        row.addView(settings, LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(this, 84)).apply {
+            marginStart = Design.dp(this@MenuActivity, Design.GAP_DP)
+        })
         return row
     }
 
@@ -342,6 +351,8 @@ class MenuActivity : Activity() {
     data class GameInfo(val id: String, val title: Int, val rules: Int, val activity: Class<*>, val group: Group)
 
     companion object {
+        const val SETTINGS_TAG = "menuSettings"
+
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
             GameInfo("ultimate", R.string.title_ultimate, R.string.rules_ultimate, UltimateActivity::class.java, Group.DUEL),

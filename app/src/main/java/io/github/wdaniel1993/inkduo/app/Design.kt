@@ -189,6 +189,7 @@ object Design {
             text = title
             gravity = Gravity.CENTER
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         row.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (onMenu != null) {
@@ -269,6 +270,14 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
     private val name = Design.text(context, 32f, 600)
     private val line = Design.text(context, 23f, 500)
     private val badge = Design.text(context, 68f, 700)
+
+    init {
+        // A long player name from Settings never widens a card: one line, ellipsised.
+        name.maxLines = 1
+        name.ellipsize = android.text.TextUtils.TruncateAt.END
+        line.maxLines = 1
+        line.ellipsize = android.text.TextUtils.TruncateAt.END
+    }
 
     init {
         orientation = HORIZONTAL

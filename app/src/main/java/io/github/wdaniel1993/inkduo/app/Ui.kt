@@ -21,8 +21,8 @@ object Ui {
 
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
-    fun playerName(context: Context, player: Int): String =
-        context.getString(if (player == 0) R.string.player_a else R.string.player_b)
+    /** The player's name: the Settings name, or Fox / Owl by default. */
+    fun playerName(context: Context, player: Int): String = PlayerNames.name(context, player)
 
     /**
      * The board rectangle for a grid game: [inset] px off every side so the outer dots or points

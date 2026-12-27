@@ -115,7 +115,7 @@ class BlindPortraitActivity : TogetherActivity() {
         drawing = true
         screen.pen.setInkVisible(false)
         val who = if (phase == Phase.FOX_DRAW) 0 else 1
-        val what = getString(if (phase == Phase.FOX_DRAW) R.string.how_portrait_owl else R.string.how_portrait_fox)
+        val what = PlayerNames.localize(this, getString(if (phase == Phase.FOX_DRAW) R.string.how_portrait_owl else R.string.how_portrait_fox))
         screen.setTurn(who, what)
         screen.setStatus("")
         screen.pen.requestRedraw(full = false, region = null)
@@ -214,7 +214,7 @@ class BlindPortraitActivity : TogetherActivity() {
         saver.post { store.addPicture(picture) }
         saver.post { store.clearSession(GAME_ID) }
         // Left: Owl drawn by Fox. Right: Fox drawn by Owl.
-        val captions = Pair(getString(R.string.portrait_reveal_owl), getString(R.string.portrait_reveal_fox))
+        val captions = Pair(PlayerNames.localize(this, getString(R.string.portrait_reveal_owl)), PlayerNames.localize(this, getString(R.string.portrait_reveal_fox)))
         screen.showReveal(RevealView(this, picture, "", captions) { restart() })
     }
 
