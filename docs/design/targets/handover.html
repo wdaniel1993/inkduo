@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pass the tablet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#111;text-decoration:none}a:hover{color:#111}
+</style>
+</helmet>
+<div style="width: 930px; height: 1240px; box-sizing: border-box; padding: 48px; background: #fff; color: #111; font-family: Outfit, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: space-between">
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+<filter id="wash" x="-20%" y="-20%" width="140%" height="140%">
+<feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="4" seed="3" result="n"></feTurbulence>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="24" xChannelSelector="R" yChannelSelector="G" result="d"></feDisplacementMap>
+<feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="3" seed="8" result="m"></feTurbulence>
+<feColorMatrix in="m" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.9 -0.2" result="a"></feColorMatrix>
+<feComposite in="d" in2="a" operator="in" result="t"></feComposite>
+<feMorphology in="d" operator="erode" radius="2.5" result="e"></feMorphology>
+<feComposite in="d" in2="e" operator="out" result="rim"></feComposite>
+<feGaussianBlur in="rim" stdDeviation="0.8" result="r"></feGaussianBlur>
+<feMerge><feMergeNode in="t"></feMergeNode><feMergeNode in="r"></feMergeNode></feMerge>
+</filter>
+<filter id="washS" x="-20%" y="-20%" width="140%" height="140%">
+<feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="5" result="n"></feTurbulence>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" result="d"></feDisplacementMap>
+<feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" seed="8" result="m"></feTurbulence>
+<feColorMatrix in="m" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 0.05" result="a"></feColorMatrix>
+<feComposite in="d" in2="a" operator="in"></feComposite>
+</filter>
+<symbol id="fox" viewBox="0 0 100 100">
+<path d="M18 12 L36 33 Q50 28 64 33 L82 12 Q91 46 75 66 Q62 85 50 91 Q38 85 25 66 Q9 46 18 12Z" fill="#fff"></path>
+<path d="M20 16 L36 34 Q50 29 64 34 L80 16 Q88 44 78 54 Q62 58 50 80 Q38 58 22 54 Q12 44 20 16Z" fill="#F07A2E" filter="url(#washS)"></path>
+<path d="M18 12 L36 33 Q50 28 64 33 L82 12 Q91 46 75 66 Q62 85 50 91 Q38 85 25 66 Q9 46 18 12Z M19 53 Q38 56 50 79 Q62 56 81 53" fill="none" stroke="#111" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></path>
+<path d="M22 23 L32 35 L22 42Z M78 23 L68 35 L78 42Z" fill="#111"></path>
+<circle cx="37" cy="50" r="3.8" fill="#111"></circle><circle cx="63" cy="50" r="3.8" fill="#111"></circle><ellipse cx="50" cy="87" rx="6" ry="4.6" fill="#111"></ellipse>
+</symbol>
+<symbol id="owl" viewBox="0 0 100 100">
+<path d="M15 13 Q30 25 50 23 Q70 25 85 13 Q94 42 85 64 Q75 90 50 92 Q25 90 15 64 Q6 42 15 13Z" fill="#fff"></path>
+<path d="M18 17 Q30 27 50 25 Q70 27 82 17 Q90 42 82 63 Q72 87 50 89 Q28 87 18 63 Q10 42 18 17Z" fill="#2F8FC9" filter="url(#washS)"></path>
+<path d="M15 13 Q30 25 50 23 Q70 25 85 13 Q94 42 85 64 Q75 90 50 92 Q25 90 15 64 Q6 42 15 13Z M36 74 q5 6 10 0 M54 74 q5 6 10 0 M45 82 q5 5 10 0" fill="none" stroke="#111" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></path>
+<circle cx="34" cy="47" r="14" fill="#fff" stroke="#111" stroke-width="3"></circle><circle cx="66" cy="47" r="14" fill="#fff" stroke="#111" stroke-width="3"></circle>
+<circle cx="37" cy="48" r="6" fill="#111"></circle><circle cx="63" cy="48" r="6" fill="#111"></circle><path d="M44 57 L56 57 L50 69Z" fill="#111"></path>
+</symbol>
+</svg>
+<div style="display: flex; justify-content: center"><span style="background: #111; color: #fff; border-radius: 32px; padding: 14px 32px; font-size: 27px; font-weight: 600">Folded Monster</span></div>
+<svg width="780" height="650" viewBox="0 0 780 650" fill="none" stroke="#111" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Owl sitting on a branch, holding a pencil">
+<path d="M120 330 C90 160 230 60 380 80 C540 40 690 170 660 340 C680 480 540 540 390 520 C250 550 110 470 120 330Z" fill="#F4B63F" stroke="none" filter="url(#wash)"></path>
+<path d="M40 566 C200 536 320 580 470 552 S680 560 744 530" stroke-width="16"></path>
+<path d="M640 552 q20 -56 74 -54 q-8 52 -74 54 M150 552 q-22 -48 -76 -40 q16 44 76 40" fill="#4FA66A" filter="url(#wash)" stroke="none"></path>
+<path d="M640 552 q20 -56 74 -54 q-8 52 -74 54 l46 -34 M150 552 q-22 -48 -76 -40 q16 44 76 40 l-46 -26" stroke-width="4"></path>
+<path d="M250 120 Q310 170 390 162 Q470 170 530 120 Q572 220 548 330 Q566 470 470 536 Q390 566 310 536 Q214 470 232 330 Q208 220 250 120Z" fill="#fff" stroke="none"></path>
+<path d="M256 132 Q310 176 390 168 Q470 176 524 132 Q564 222 540 330 Q556 464 466 528 Q390 556 314 528 Q224 464 240 330 Q216 222 256 132Z" fill="#2F8FC9" stroke="none" filter="url(#wash)"></path>
+<path d="M312 372 Q390 320 468 372 Q486 470 440 516 Q390 536 340 516 Q294 470 312 372Z" fill="#fff" stroke-width="5"></path>
+<path d="M250 120 Q310 170 390 162 Q470 170 530 120 Q572 220 548 330 Q566 470 470 536 Q390 566 310 536 Q214 470 232 330 Q208 220 250 120Z"></path>
+<path d="M240 330 Q180 400 226 500 Q280 470 290 380" fill="#111"></path>
+<path d="M542 318 Q626 316 654 372 Q622 436 536 430 Q556 376 542 318Z" fill="#111"></path>
+<circle cx="326" cy="258" r="58" fill="#fff"></circle><circle cx="454" cy="258" r="58" fill="#fff"></circle>
+<circle cx="340" cy="262" r="25" fill="#111"></circle><circle cx="440" cy="262" r="25" fill="#111"></circle><circle cx="348" cy="253" r="7" fill="#fff" stroke="none"></circle><circle cx="448" cy="253" r="7" fill="#fff" stroke="none"></circle>
+<path d="M368 300 L412 300 L390 344Z" fill="#111"></path>
+<path d="M346 408 q12 14 24 0 M410 408 q12 14 24 0 M378 440 q12 14 24 0 M346 472 q12 14 24 0 M410 472 q12 14 24 0" stroke-width="4"></path>
+<path d="M340 536 v26 M362 540 v24 M418 540 v24 M440 536 v26" stroke-width="9"></path>
+<g transform="rotate(24 612 380)"><rect x="596" y="230" width="34" height="190" fill="#fff"></rect><path d="M596 420 L613 462 L630 420Z" fill="#fff"></path><path d="M607 446 L613 462 L619 446Z" fill="#111"></path><rect x="596" y="206" width="34" height="26" fill="#111"></rect></g>
+</svg>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center">
+<h1 style="margin: 0; font-size: 80px; font-weight: 700; letter-spacing: -2px; line-height: 1.05">Pass it to Owl</h1>
+<p style="margin: 0; font-size: 34px; font-weight: 500; line-height: 1.35">You draw the body. No peeking at the head!</p>
+</div>
+<a href="Game.dc.html" style="width: 100%; height: 120px; border-radius: 36px; background: #111; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 600">I'm ready</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":930,"height":1240}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

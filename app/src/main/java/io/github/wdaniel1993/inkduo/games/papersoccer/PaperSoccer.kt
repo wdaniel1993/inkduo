@@ -157,6 +157,10 @@ object PaperSoccer : Game<PaperSoccerState, SoccerMove> {
         }
     }
 
+    /** True when the ball bounced: the game runs on and the same player moves again. */
+    fun bounced(before: PaperSoccerState, after: PaperSoccerState): Boolean =
+        outcome(after) == null && after.turn == before.turn
+
     override fun outcome(state: PaperSoccerState): Outcome? {
         if (state.isGoalPoint(state.ball)) {
             // The ball in the top goal is the one player 1 attacks, the bottom goal belongs to player 0.

@@ -130,7 +130,8 @@ class JsonTest {
     fun aSessionCarriesItsUndoStepsAndAnOldSessionHasNone() {
         val state = obj("size" to Json.Num(6.0))
         val before = obj("size" to Json.Num(5.0))
-        val session = Session("dotsAndBoxes-6", state, emptyList(), listOf(UndoSnapshot(before, 3)))
+        val ink = List(3) { io.github.wdaniel1993.inkduo.core.game.DrawnStroke(io.github.wdaniel1993.inkduo.core.game.InkStyle.SOLID, io.github.wdaniel1993.inkduo.core.TestInk.line(0f, 0f, 1f, 1f)) }
+        val session = Session("dotsAndBoxes-6", state, ink, listOf(UndoSnapshot(before, 3)))
         val decoded = parseJson(session.toJson().stringify()).toSession()
         assertEquals(1, decoded.undo.size)
         assertEquals(before, decoded.undo[0].state)

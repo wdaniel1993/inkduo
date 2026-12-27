@@ -21,7 +21,9 @@ class SquiggleTest {
 
     /** An accepted squiggle plus the handover Ready tap. */
     private fun handedOver(state: SquiggleState): SquiggleState =
-        Squiggle.ready((Squiggle.addSquiggle(state, longEnough(60f)) as MoveResult.Accepted).move)
+        Squiggle.ready(
+            (Squiggle.done((Squiggle.addSquiggle(state, longEnough(60f)) as MoveResult.Accepted).move) as MoveResult.Accepted).move,
+        )
 
     @Test
     fun aStartsWithTheSquiggleAndBAdds() {
@@ -39,15 +41,27 @@ class SquiggleTest {
     }
 
     @Test
-    fun theFirstStrokeEndsTheSquiggleTurnWithAHandover() {
-        val afterSquiggle = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
-        assertEquals(SquigglePhase.HANDOVER, afterSquiggle.phase)
-        assertTrue(afterSquiggle.additions.isEmpty())
-        // A second squiggle is not allowed once the turn is over.
-        assertTrue(Squiggle.addSquiggle(afterSquiggle, longEnough(80f)) is MoveResult.Rejected)
-        val ready = Squiggle.ready(afterSquiggle)
-        assertEquals(SquigglePhase.ADD, ready.phase)
-        assertTrue(Squiggle.addSquiggle(ready, longEnough(80f)) is MoveResult.Rejected)
+    fun liftingThePenDoesNotEndTheSquiggleTurnUndoAndDoneDecide() {
+        val drawn = (Squiggle.addSquiggle(start, longEnough(60f)) as MoveResult.Accepted).move
+        // Still the same player's turn, one line only.
+        assertEquals(SquigglePhase.SQUIGGLE, drawn.phase)
+        assertEquals(MoveResult.Rejected("One line only — Undo or Done"), Squiggle.addSquiggle(drawn, longEnough(80f)))
+        // Undo takes the line back, so it can be drawn again.
+        val back = Squiggle.undoSquiggle(drawn)
+        assertEquals(SquigglePhase.SQUIGGLE, back.phase)
+        assertNull(back.squiggle)
+        assertTrue(Squiggle.addSquiggle(back, longEnough(80f)) is MoveResult.Accepted)
+        // Done without a line is refused with a hint; Done with a line hands over.
+        assertEquals(MoveResult.Rejected("Draw one squiggle first"), Squiggle.done(back))
+        val handed = (Squiggle.done(drawn) as MoveResult.Accepted).move
+        assertEquals(SquigglePhase.HANDOVER, handed.phase)
+        assertTrue(handed.additions.isEmpty())
+        // "Back to drawing" on the handover page returns to the same squiggle.
+        val returned = Squiggle.back(handed)
+        assertEquals(SquigglePhase.SQUIGGLE, returned.phase)
+        assertEquals(drawn.squiggle, returned.squiggle)
+        assertEquals(SquigglePhase.ADD, Squiggle.ready(handed).phase)
+        assertTrue(Squiggle.addSquiggle(Squiggle.ready(handed), longEnough(80f)) is MoveResult.Rejected)
     }
 
     @Test

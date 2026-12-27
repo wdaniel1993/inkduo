@@ -134,7 +134,7 @@ class FoldedMonsterTest {
     fun layersKeepTheStyleOfEachDrawer() {
         val named = FoldedMonster.name(drawnThrough(start, 3), "blob")
         val layers = FoldedMonster.layers(named.creatures.single())
-        assertEquals(listOf(InkStyle.SOLID, InkStyle.DASHED, InkStyle.SOLID), layers.map { it.style })
+        assertEquals("all layers are solid, both players", listOf(InkStyle.SOLID, InkStyle.SOLID, InkStyle.SOLID), layers.map { it.style })
     }
 
     @Test

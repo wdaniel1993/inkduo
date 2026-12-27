@@ -35,8 +35,23 @@ import io.github.wdaniel1993.inkduo.core.ink.onyx.OnyxRefresh
  */
 class PenSession(private val activity: Activity, private val board: InkBoardView) {
 
+    init {
+        last = this
+    }
+
     /** A finished stroke, in view pixels. */
     var onStroke: ((io.github.wdaniel1993.inkduo.core.ink.Stroke) -> Unit)? = null
+
+    /** An erase gesture from the pen's own eraser or side button. */
+    var onEraseStroke: ((io.github.wdaniel1993.inkduo.core.ink.Stroke) -> Unit)? = null
+
+    /** The last side-button eraser setting: re-applied whenever a new surface is opened. */
+    var sideButtonEraseOn: Boolean = false
+        private set
+
+    /** How many GameDialogs are open on this screen, and the pen state before the first one. */
+    internal var dialogDepth: Int = 0
+    internal var dialogOuterPaused: Boolean? = null
 
     /** Called after every presented frame (e.g. to update a redraw counter). */
     var onRedrawn: (() -> Unit)? = null
@@ -109,6 +124,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     }
 
     fun onDestroy() {
+        if (last === this) last = null
         surface?.close()
         surface = null
         penOffAt = 0L
@@ -133,7 +149,22 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
      * switches input; the caller asks for the redraw that shows what is under the sheet. A pause
      * that arrives while the pen is down takes effect when the pen lifts.
      */
+    /** Set by resumeAfterRedraw(): the pen switches on once the next frame is on the screen. */
+    private var pendingResume = false
+
+    /**
+     * Keeps the pen off, refreshes the whole board and switches the pen on only after that frame:
+     * a Boox does not refresh while raw drawing is on, so enabling the pen before the refresh
+     * can leave a closed dialog or a new page visible on the panel.
+     */
+    fun resumeAfterRedraw() {
+        setPaused(true)
+        pendingResume = true
+        requestRedraw(full = false, region = null)
+    }
+
     fun setPaused(on: Boolean) {
+        if (on) pendingResume = false
         if (paused == on) return
         paused = on
         if (on) {
@@ -141,6 +172,27 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         } else if (started && !penDown) {
             surface?.setInputEnabled(true)
         }
+    }
+
+    /** Show or hide the live raw ink (Blind Portrait draws blind: input on, ink hidden). */
+    /** The last ink-visibility request; for tests (the raw surface cannot be inspected there). */
+    var inkVisible: Boolean = true
+        private set
+
+    /** Turns the pen's own eraser / side button on for the games that have an Eraser. */
+    fun setSideButtonErase(enabled: Boolean) {
+        sideButtonEraseOn = enabled
+        surface?.setSideButtonErase(enabled)
+    }
+
+    /** Test hook: an erase gesture as the pen's own eraser / side button reports it. */
+    internal fun eraseGestureForTest(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke) {
+        if (!paused) onEraseStroke?.invoke(stroke)
+    }
+
+    fun setInkVisible(visible: Boolean) {
+        inkVisible = visible
+        surface?.setInkVisible(visible)
     }
 
     /** Refresh one small view now (whole, fast); used for the test-build timing label. */
@@ -250,9 +302,13 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
             s.refresh(full = false, region = region)
             if (onOnyx) for (view in chrome) refreshView(view)
         }
-        s.setInputEnabled(!paused)
+        s.setInputEnabled(!paused && dialogDepth == 0)
         reportPenOff(full, region)
         onRedrawn?.invoke()
+        if (pendingResume) {
+            pendingResume = false
+            setPaused(false)
+        }
     }
 
     /** Debug/test builds: how long the pen was off for this frame (the deliberate wait excluded). */
@@ -283,6 +339,11 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
                 if (resolveLift(stroke)) return
                 onStroke?.invoke(stroke)
             }
+
+            override fun onEraseStroke(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke) {
+                if (paused) return
+                onEraseStroke?.invoke(stroke)
+            }
         }
         surface = if (onOnyx) {
             OnyxInkSurface(board, 4f * activity.resources.displayMetrics.density).also {
@@ -294,8 +355,16 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
                 it.open(area, emptyList(), listener)
             }
         }
+        // A new surface starts with the settings this screen already asked for (hiding the ink of
+        // Blind Portrait, or the side-button eraser of a drawing game, must survive it).
+        surface?.setInkVisible(inkVisible)
+        surface?.setSideButtonErase(sideButtonEraseOn)
         if (started) requestRedraw(full = true) else surface?.setInputEnabled(false)
+        listenerForTest = listener
     }
+
+    /** The stroke listener this session handed to the surface (tests drive erase gestures through it). */
+    internal var listenerForTest: StrokeListener? = null
 
     private fun isOnyxTablet(): Boolean {
         val id = "${Build.MANUFACTURER} ${Build.BRAND} ${Build.MODEL}".lowercase()
@@ -303,7 +372,11 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         return runCatching { EpdController.getMaxTouchPressure() > 0 }.getOrDefault(false)
     }
 
-    private companion object {
+    companion object {
         const val TAG = "inkduo"
+
+        /** The session created last; the tests read its paused and ink state. */
+        @Volatile
+        var last: PenSession? = null
     }
 }

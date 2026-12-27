@@ -16,6 +16,7 @@ import io.github.wdaniel1993.inkduo.games.dotsandboxes.Edge
 class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
 
     override val gameId = DotsAndBoxesCodec.gameId
+    override val titleRes = R.string.title_dotsandboxes
     override val game: Game<DotsAndBoxesState, Edge> = DotsAndBoxes
     override val codec: StateCodec<DotsAndBoxesState> = DotsAndBoxesCodec
     override val painter: BoardPainter<DotsAndBoxesState, Edge> = DotsAndBoxesPainter
@@ -44,12 +45,20 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
 
     override fun turn(state: DotsAndBoxesState): Int = state.turn
 
-    override fun defaultStatus(state: DotsAndBoxesState): String = getString(
-        R.string.dnb_status,
-        Ui.playerName(this, state.turn),
-        state.owners.count { it == 0 },
-        state.owners.count { it == 1 },
-    )
+    override fun instruction(state: DotsAndBoxesState): String = getString(R.string.how_dnb)
+
+    /** The box count on each player's card. */
+    override fun badge(state: DotsAndBoxesState, player: Int): String =
+        state.owners.count { it == player }.toString()
+
+    /** A closed box says so: "Box! Go again" (or two at once). */
+    override fun effectText(before: DotsAndBoxesState, after: DotsAndBoxesState, move: Edge): String? {
+        return when (DotsAndBoxes.newBoxes(before, after)) {
+            1 -> getString(R.string.effect_box)
+            2 -> getString(R.string.effect_two_boxes)
+            else -> null
+        }
+    }
 
     override fun resultText(state: DotsAndBoxesState): String? {
         val outcome = DotsAndBoxes.outcome(state) as? Outcome.Scored ?: return null
@@ -60,7 +69,8 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
     }
 
     companion object {
+        const val GAME_ID = "dotsAndBoxes"
         const val EXTRA_QUICK = "quick"
-        const val BOARD_INSET_DP = 32
+        const val BOARD_INSET_DP = 48
     }
 }

@@ -1,58 +1,116 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Inkduo</string>
+    <string name="app_name_lower">inkduo</string>
     <string name="menu_footer">Two players, one tablet. Fully offline: no account, no server, no permissions.</string>
 
-    <string name="player_a">A</string>
-    <string name="player_b">B</string>
+    <string name="player_a">Fox</string>
+    <string name="player_b">Owl</string>
+    <string name="tag_duel">Duel</string>
+    <string name="tag_together">Together</string>
+    <string name="your_turn">Your turn: %1$s</string>
+    <string name="keep_playing">Keep playing</string>
+    <string name="keep_playing_turn">%1$s, %2$s to move</string>
+    <string name="tag_gallery">Your drawings</string>
+    <string name="handover_prompt">%1$s — “%2$s”</string>
+    <string name="prompt_line">“%1$s”</string>
+    <string name="twohalves_wrong_half">Draw in your half</string>
+    <string name="button_play_again">Play again</string>
+    <string name="button_menu">Menu</string>
 
     <string name="title_squiggle">Squiggle</string>
     <string name="title_tictactoe">Tic Tac Toe</string>
     <string name="title_monster">Folded Monster</string>
     <string name="title_dotsandboxes">Dots and Boxes</string>
     <string name="title_papersoccer">Paper Soccer</string>
+    <string name="title_ultimate">Ultimate Tic Tac Toe</string>
+    <string name="title_sim">Sim</string>
+    <string name="title_twohalves">Two Halves</string>
+    <string name="title_blindportrait">Blind Portrait</string>
+    <string name="title_onelineeach">One Line Each</string>
+    <string name="title_gallery">Gallery</string>
 
-    <string name="rules_squiggle">A draws one continuous squiggle and lifts the pen. B adds to it until it looks like something, then gives the picture a title. Play a second picture with the roles swapped, then both are shown side by side.</string>
-    <string name="rules_tictactoe">Lift the pen to claim a free cell with your mark; more strokes in that cell finish the mark. Three in a row wins, a full board is a draw. Tap Undo to take the last move back.</string>
-    <string name="rules_monster">A draws the head, B the body and A the legs, each in one of three equal zones on the page. While you draw, the page shows only a thin strip at the fold above your zone, and ink outside your zone is refused. At the end the whole monster is revealed and named, then a second one starts with B.</string>
-    <string name="rules_dotsandboxes">Join two neighbouring dots with a line; lifting the pen plays it. Whoever closes a box claims it and gets another turn, and one line can close two boxes. The player with the most boxes wins — Undo takes back the last line.</string>
-    <string name="rules_papersoccer">Draw from the ball to one of its eight neighbours and lift the pen; a line can be used once and never along an outer edge. Landing on a border point, or on a point that already has a line, bounces the ball and you move again; no legal move loses. A attacks the bottom goal, B the top one — Undo takes back the last move.</string>
+    <string name="rules_squiggle">Fox draws one continuous squiggle and lifts the pen. Owl adds to it, then gives the picture a title.</string>
+    <string name="rules_tictactoe">Lift the pen to claim a cell with your mark; more strokes finish the mark. Fox is X, Owl is O. Three in a row wins.</string>
+    <string name="rules_monster">Fox draws the head, Owl the body, Fox the legs. You only see a thin strip at the fold above your zone. Then the monster is named.</string>
+    <string name="rules_dotsandboxes">Join two neighbouring dots with one line. Closing a box claims it and gives another turn. The most boxes wins.</string>
+    <string name="rules_papersoccer">Draw from the ball to a neighbour and lift the pen. A border or taken point bounces the ball back to you. No legal move loses.</string>
+    <string name="rules_ultimate">Your cell decides which board comes next. If that board is finished, they choose freely. Three won boards in a row win.</string>
+    <string name="rules_sim">Six dots in a circle. Take turns joining any two dots that are not joined yet. Whoever completes a triangle with their own lines loses — the losing triangle is shown.</string>
+    <string name="rules_twohalves">Both get the same prompt. Fox draws the left half, Owl the right half, seeing only a strip at the seam. Then the two halves are revealed as one picture.</string>
+    <string name="rules_blindportrait">Draw each other while the ink stays hidden: nothing shows until the end. Then both portraits are revealed side by side.</string>
+    <string name="rules_onelineeach">Both get the same prompt and take turns adding one line, without talking. After twelve lines it is revealed, named and saved.</string>
 
     <string name="button_start">Start</string>
     <string name="button_quick">Quick game (4 × 4 dots)</string>
     <string name="button_done">Done</string>
     <string name="button_undo">Undo</string>
-    <string name="button_redraw">Redraw</string>
+    <string name="button_redraw">Undo</string>
     <string name="button_new_game">New game</string>
     <string name="button_name">Name it</string>
     <string name="button_ok">OK</string>
     <string name="button_cancel">Cancel</string>
-    <string name="button_ready">Ready</string>
+    <string name="button_ready">I\'m ready</string>
     <string name="button_back">Back to games</string>
     <string name="button_share">Share PNG</string>
-    <string name="button_ticks">Ticks on / off</string>
+    <string name="menu_restart">Restart</string>
+    <string name="menu_rules">Rules</string>
+    <string name="menu_back_to_games">Back to games</string>
+    <string name="restart_confirm">Restart the game? Everything drawn in this game is cleared.</string>
+    <string name="button_rename">Rename</string>
+    <string name="button_delete">Delete</string>
+    <string name="picture_rename_prompt">Rename the picture</string>
+    <string name="picture_delete_confirm">Delete this picture?</string>
+    <string name="button_eraser">Eraser</string>
+    <string name="button_eraser_on">Eraser on</string>
+    <string name="button_redo">Redo</string>
+    <string name="button_another_prompt">Another prompt</string>
+    <string name="button_skip">Skip</string>
+    <string name="button_name_picture">Name</string>
+    <string name="button_back_to_drawing">Back to drawing</string>
+    <string name="button_show_moves">Show moves</string>
+    <string name="button_hide_moves">Hide moves</string>
     <string name="new_game_confirm">Start a new game? The finished one is cleared.</string>
 
     <string name="source_onyx">BOOX pen</string>
     <string name="source_fallback">Android fallback</string>
     <string name="pen_lift_ms">pen lift → ready: %1$d ms</string>
 
-    <string name="ttt_status">%1$s to play — draw in a free cell and lift the pen</string>
-    <string name="result_win">%1$s wins</string>
-    <string name="result_draw">A draw</string>
+    <string name="how_ttt_x">draw an X</string>
+    <string name="how_ttt_o">draw an O</string>
+    <string name="how_dnb">Join two neighbouring dots</string>
+    <string name="how_soccer">Draw from the ball</string>
+    <string name="how_ultimate_board">Play in the framed board</string>
+    <string name="how_ultimate_free">Choose any board</string>
+    <string name="how_sim">Join two dots</string>
+    <string name="how_twohalves_left">Draw the left half</string>
+    <string name="how_twohalves_right">Draw the right half</string>
+    <string name="how_portrait_owl">Draw Owl</string>
+    <string name="how_portrait_fox">Draw Fox</string>
+    <string name="how_oneline">Add one line</string>
+    <string name="how_squiggle">Draw one squiggle</string>
+    <string name="how_squiggle_add">Add to the squiggle</string>
+    <string name="how_monster">Draw the %1$s</string>
+    <string name="oneline_progress">Line %1$d of %2$d</string>
 
-    <string name="dnb_status">%1$s to play — boxes: A %2$d, B %3$d</string>
+    <string name="effect_box">Box! Go again</string>
+    <string name="effect_two_boxes">Two boxes! Go again</string>
+    <string name="effect_bounce">Bounce! Go again</string>
+
     <string name="dnb_result">%1$s wins, %2$d – %3$d</string>
-
-    <string name="soccer_status">%1$s to move — draw from the ball</string>
     <string name="soccer_goal">Goal for %1$s</string>
     <string name="soccer_stuck">%1$s wins — no moves left</string>
+    <string name="result_win">%1$s wins</string>
+    <string name="result_draw">A draw</string>
+    <string name="result_sim_loses">%1$s made a triangle and loses</string>
 
     <string name="squiggle_status_squiggle">%1$s: draw one squiggle, lift the pen when done</string>
     <string name="squiggle_status_add">%1$s: add to the squiggle, then Done</string>
     <string name="squiggle_title_prompt">Title for this picture</string>
     <string name="squiggle_untitled">Untitled</string>
     <string name="handover_add">Pass the tablet to %1$s.\nAdd to the squiggle, then give it a title.</string>
+    <string name="handover_to">Pass it to %1$s</string>
+    <string name="handover_add_line">Add to the squiggle, then give it a title.</string>
 
     <string name="part_head">head</string>
     <string name="part_body">body</string>
@@ -61,10 +119,26 @@
     <string name="monster_status_reveal">The monster is revealed — give it a name</string>
     <string name="monster_name_prompt">Name the monster</string>
     <string name="monster_unnamed">Unnamed monster</string>
+    <string name="handover_part_line">Draw the %1$s. No peeking!</string>
     <string name="handover_part">Pass the tablet to %1$s.\nDraw the %2$s.</string>
 
+    <string name="twohalves_handover_line">%2$s draws the %1$s.</string>
+    <string name="twohalves_status">%1$s: %2$s — “%3$s”</string>
+    <string name="twohalves_reveal">Two Halves — “%1$s”</string>
+    <string name="twohalves_untitled">Two Halves</string>
+    <string name="portrait_handover_line">Draw %1$s. The ink stays hidden until the reveal.</string>
+    <string name="portrait_status">%1$s: %2$s</string>
+    <string name="portrait_reveal_fox">Fox, drawn by Owl</string>
+    <string name="portrait_reveal_owl">Owl, drawn by Fox</string>
+    <string name="portrait_reveal_title">Blind Portrait</string>
+    <string name="oneline_status">%1$s: %2$s — “%3$s” (line %4$d of 12)</string>
+    <string name="oneline_handover_line">Add one line to the drawing.</string>
+    <string name="oneline_reveal">One Line Each — “%1$s”</string>
+    <string name="oneline_name_prompt">Name this picture</string>
+    <string name="reveal_play_again">Play again</string>
+
     <string name="gallery_title">Gallery</string>
-    <string name="gallery_empty">Nothing saved yet. Finish a picture in Squiggle or Folded Monster.</string>
+    <string name="gallery_empty">Nothing saved yet. Finish a picture to fill the gallery.</string>
     <string name="gallery_entry">%1$s — %2$s</string>
     <string name="share_picture">Share picture</string>
     <string name="share_failed">Could not save the PNG</string>

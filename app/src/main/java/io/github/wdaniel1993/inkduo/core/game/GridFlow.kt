@@ -7,8 +7,11 @@ enum class FlowTimer { REDRAW, RESULT }
 
 /** What a lifted stroke did, as the flow needs to know it (the rules stay in the `Game`). */
 sealed interface StrokeOutcome {
-    /** Played: [moved] a real move (changes the state), [finished] the game, [changed] area besides ink. */
-    data class Accepted(val moved: Boolean, val finished: Boolean, val changed: Area?) : StrokeOutcome
+    /**
+     * Played: [moved] a real move (changes the state), [finished] the game, [changed] area besides
+     * ink. [note] is a short callout for a special effect ("Box! Go again"), shown like a reason.
+     */
+    data class Accepted(val moved: Boolean, val finished: Boolean, val changed: Area?, val note: String? = null) : StrokeOutcome
     /** Refused: the ink is removed and [message] is shown; [changed] is the stroke's own area. */
     data class Refused(val message: String, val changed: Area?) : StrokeOutcome
     /** Nothing to do: no game yet, or a finished result is on screen. */
@@ -40,7 +43,7 @@ sealed interface FlowEvent {
     data class Undo(override val atMs: Long) : FlowEvent
     data class DialogOpened(override val atMs: Long) : FlowEvent
     /** [restarted]: New game was confirmed; otherwise Cancel or Back. */
-    data class DialogClosed(override val atMs: Long, val restarted: Boolean) : FlowEvent
+    data class DialogClosed(override val atMs: Long, val restarted: Boolean, val over: Boolean = false) : FlowEvent
     data class Stop(override val atMs: Long) : FlowEvent
 }
 
@@ -67,8 +70,12 @@ class GridFlow(
     /** The finished result is on screen (or there is none yet). */
     var resultVisible: Boolean = true
         private set
-    /** Why the last stroke was refused; kept until the next accepted stroke, Undo, new game or restart. */
+    /** The status note: a refusal reason or an effect callout; kept until the next accepted stroke, Undo, new game or restart. */
     var reason: String? = null
+        private set
+
+    /** True when [reason] is an effect callout ("Box! Go again"): shown big and bold. */
+    var callout: Boolean = false
         private set
 
     private var resultPending = false
@@ -88,7 +95,7 @@ class GridFlow(
         is FlowEvent.FrameShown -> frameShown()
         is FlowEvent.Undo -> undo()
         is FlowEvent.DialogOpened -> listOf(FlowEffect.SetPen(false))
-        is FlowEvent.DialogClosed -> dialogClosed(event.restarted)
+        is FlowEvent.DialogClosed -> dialogClosed(event.restarted, event.over)
         is FlowEvent.Stop -> stop()
     }
 
@@ -97,6 +104,7 @@ class GridFlow(
         resultVisible = true
         resultPending = false
         reason = null
+        callout = false
         clearPending()
         movesSinceFull = 0
         return listOf(
@@ -117,11 +125,13 @@ class GridFlow(
             StrokeOutcome.Ignored -> waits()
             is StrokeOutcome.Refused -> {
                 reason = outcome.message
+                callout = false
                 addRegion(false, outcome.changed)
                 listOf(FlowEffect.ShowReason(outcome.message)) + waits()
             }
             is StrokeOutcome.Accepted -> {
-                reason = null
+                reason = outcome.note
+                callout = outcome.note != null
                 if (outcome.moved) movesSinceFull++
                 if (outcome.finished) {
                     resultVisible = resultDelayMs <= 0
@@ -162,6 +172,7 @@ class GridFlow(
         resultVisible = true
         resultPending = false
         reason = null
+        callout = false
         clearPending()
         savePending = true
         return listOf(
@@ -170,14 +181,20 @@ class GridFlow(
         )
     }
 
-    private fun dialogClosed(restarted: Boolean): List<FlowEffect> {
+    private fun dialogClosed(restarted: Boolean, over: Boolean): List<FlowEffect> {
         if (!restarted) {
-            // Cancel or Back: the finished result stays, the pen stays off, the board is redrawn.
-            return listOf(FlowEffect.SetPen(false), FlowEffect.Redraw(full = false, region = null))
+            // Cancel or Back: a finished game keeps its result and the pen stays off; a game still
+            // in play gets the pen back (a cancelled Restart mid-game must not freeze it).
+            // No SetPen(true) here: the screen switches the pen on only after this redraw is on the
+            // panel (BoardGameActivity.cancelDialog -> PenSession.resumeAfterRedraw), a finished game
+            // keeps the pen off.
+            return if (over) listOf(FlowEffect.SetPen(false), FlowEffect.Redraw(full = false, region = null))
+            else listOf(FlowEffect.Redraw(full = false, region = null))
         }
         resultVisible = true
         resultPending = false
         reason = null
+        callout = false
         clearPending()
         movesSinceFull = 0
         savePending = true

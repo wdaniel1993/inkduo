@@ -30,7 +30,9 @@ class OnyxInkSurface(
     private var helper: TouchHelper? = null
     private var listener: StrokeListener? = null
     private var points = ArrayList<InkPoint>()
+    private var erasePoints = ArrayList<InkPoint>()
     private var inkVisible = true
+    private var sideErase = false
 
     /** Leaves input disabled until the caller enables it (see [setInputEnabled]). */
     override fun open(area: Rect, excluded: List<Rect>, listener: StrokeListener) {
@@ -43,7 +45,7 @@ class OnyxInkSurface(
             setStrokeStyle(TouchHelper.STROKE_STYLE_FOUNTAIN)
             setStrokeColor(Color.BLACK)
             enableFingerTouch(false) // palm and finger never draw
-            enableSideBtnErase(false)
+            enableSideBtnErase(sideErase)
         }
     }
 
@@ -56,6 +58,11 @@ class OnyxInkSurface(
     override fun setInkVisible(visible: Boolean) {
         inkVisible = visible
         helper?.setRawDrawingRenderEnabled(visible)
+    }
+
+    override fun setSideButtonErase(enabled: Boolean) {
+        sideErase = enabled
+        helper?.enableSideBtnErase(enabled)
     }
 
         /**
@@ -93,14 +100,29 @@ class OnyxInkSurface(
         }
 
         override fun onRawDrawingTouchPointListReceived(list: TouchPointList?) = Unit
-        override fun onBeginRawErasing(pressed: Boolean, point: TouchPoint?) = Unit
-        override fun onEndRawErasing(pressed: Boolean, point: TouchPoint?) = Unit
-        override fun onRawErasingTouchPointMoveReceived(point: TouchPoint?) = Unit
+        // The pen's own eraser / side button: the same erase gesture as the Eraser button.
+        override fun onBeginRawErasing(pressed: Boolean, point: TouchPoint?) {
+            erasePoints = ArrayList()
+            addErase(point)
+        }
+
+        override fun onRawErasingTouchPointMoveReceived(point: TouchPoint?) = addErase(point)
+
+        override fun onEndRawErasing(pressed: Boolean, point: TouchPoint?) {
+            addErase(point)
+            if (erasePoints.isNotEmpty()) listener?.onEraseStroke(Stroke(erasePoints))
+            erasePoints = ArrayList()
+        }
+
         override fun onRawErasingTouchPointListReceived(list: TouchPointList?) = Unit
     }
 
     private fun add(point: TouchPoint?) {
         if (point != null) points.add(InkPoint(point.x, point.y, point.pressure))
+    }
+
+    private fun addErase(point: TouchPoint?) {
+        if (point != null) erasePoints.add(InkPoint(point.x, point.y, point.pressure))
     }
 
     private companion object {

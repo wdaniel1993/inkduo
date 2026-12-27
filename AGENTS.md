@@ -30,7 +30,8 @@ Ponytail does **not** override these maintainer rules:
   model (or by the maintainer).
 - The maintainer runs the device checklist (`docs/m0-device-test.md`) on the tablet and reports
   the results before a go.
-- Never commit secrets, keystores, Tailscale IPs, hostnames or auth files. The signing keystore
+- Never commit secrets, keystores, Tailscale IPs, hostnames or auth files.
+- No agent tool or model may read `~/keystores` or any credential file (`~/.pi/agent/auth.json`, `~/.local/share/opencode/auth.json`, `~/.hermes/config.yaml`); signing secrets live only in the GitHub `release` environment. The signing keystore
   stays off the repository; its four secrets live in the GitHub environment `release`, which only
   accepts `v*` tags. The app is offline and needs no permissions.
 - **The one exception**: `keystore/inkduo-test.p12` (alias `inkduo-test`, password `inkduo-test`)

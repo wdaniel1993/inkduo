@@ -65,6 +65,16 @@ class ActivitySmokeTest {
             RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "foldedMonster"),
             RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "dotsAndBoxes"),
             RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "paperSoccer"),
+            RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "ultimate"),
+            RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "sim"),
+            RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "twoHalves"),
+            RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "blindPortrait"),
+            RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "oneLineEach"),
+            UltimateActivity::class.java to Intent(),
+            SimActivity::class.java to Intent(),
+            TwoHalvesActivity::class.java to Intent(),
+            BlindPortraitActivity::class.java to Intent(),
+            OneLineEachActivity::class.java to Intent(),
             SquiggleActivity::class.java to Intent(),
             MonsterActivity::class.java to Intent(),
             TicTacToeActivity::class.java to Intent(),
@@ -88,6 +98,7 @@ class ActivitySmokeTest {
         for ((name, state) in states) {
             Store(app).saveSession(Session(FoldedMonsterCodec.gameId, FoldedMonsterCodec.encode(state)))
             openAndDraw(MonsterActivity::class.java, Intent(), "Folded Monster at '$name'")
+            assertTrue("the '$name' session was restored, not replaced by a fresh monster", MonsterActivity.lastRestored)
             // The saved session is on the same area as the real board, so it is restored, not ignored.
             val restored = FoldedMonsterCodec.decode(Store(app).loadSession(FoldedMonsterCodec.gameId)!!.state)
             assertEquals("the '$name' session is still the one on disk", state, restored)
@@ -100,7 +111,9 @@ class ActivitySmokeTest {
         store.clearSession("ticTacToe")
         store.clearSession("dotsAndBoxes-6")
         store.clearSession("paperSoccer")
-        for (activityClass in listOf(TicTacToeActivity::class.java, DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java)) {
+        store.clearSession("ultimate")
+        store.clearSession("sim")
+        for (activityClass in listOf(TicTacToeActivity::class.java, DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, UltimateActivity::class.java, SimActivity::class.java)) {
             withLaidOutActivity(activityClass, Intent()) { activity ->
                 val labels = visibleButtonLabels(activity.window.decorView)
                 assertTrue("${activityClass.simpleName} offers Undo: $labels", "Undo" in labels)

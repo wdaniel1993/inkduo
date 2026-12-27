@@ -4,24 +4,63 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.RectF
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesState
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.Edge
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerState
 import io.github.wdaniel1993.inkduo.games.papersoccer.SoccerMove
+import io.github.wdaniel1993.inkduo.core.game.Outcome
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
+import io.github.wdaniel1993.inkduo.games.sim.SimEdge
+import io.github.wdaniel1993.inkduo.games.sim.SimState
+import io.github.wdaniel1993.inkduo.games.ultimate.UltimateMove
+import io.github.wdaniel1993.inkduo.games.ultimate.UltimateState
 
 /** The 3 x 3 grid of Tic Tac Toe; the marks themselves are the players' ink. */
 object TicTacToePainter : BoardPainter<TicTacToeState, Cell> {
     override fun draw(canvas: Canvas, state: TicTacToeState, paints: BoardPaints) {
         val area = state.area
+        // Colour is the reward: the winner's line gets a wash behind its three marks.
+        val winner = TicTacToe.outcome(state) as? Outcome.Winner
+        val line = TicTacToe.winningLine(state)
+        if (winner != null && line != null) {
+            line.forEachIndexed { index, cell ->
+                val row = cell / 3
+                val col = cell % 3
+                val box = Area(
+                    area.left + area.width * col / 3f - area.width * 0.04f,
+                    area.top + area.height * row / 3f - area.height * 0.04f,
+                    area.left + area.width * (col + 1) / 3f + area.width * 0.04f,
+                    area.top + area.height * (row + 1) / 3f + area.height * 0.04f,
+                )
+                paints.wash(canvas, paints.art?.playerWash(winner.player, index) ?: 0, box)
+            }
+        }
         for (i in 1..2) {
             val x = area.left + area.width * i / 3f
             val y = area.top + area.height * i / 3f
             canvas.drawLine(x, area.top, x, area.bottom, paints.line)
             canvas.drawLine(area.left, y, area.right, y, paints.line)
         }
+    }
+
+    /** Example move: an X in the centre cell of the state's own grid. */
+    override fun exampleStrokes(state: TicTacToeState): List<Stroke> {
+        val a = state.area
+        val cw = a.width / 3f
+        val ch = a.height / 3f
+        val left = a.left + cw
+        val top = a.top + ch
+        val p = 0.22f
+        fun pt(x: Float, y: Float) = InkPoint(left + cw * x, top + ch * y, 1f)
+        return listOf(
+            Stroke(listOf(pt(p, p), pt(1 - p, 1 - p))),
+            Stroke(listOf(pt(1 - p, p), pt(p, 1 - p))),
+        )
     }
 
     /** A move lands in one cell: the whole cell is the changed area. */
@@ -47,6 +86,14 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
                 val topLeft = state.dot(row, col)
                 val bottomRight = state.dot(row + 1, col + 1)
                 val rect = RectF(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
+                // Colour is the reward: a square wash that fills the claimed box, pattern on top.
+                paints.art?.let { art ->
+                    paints.wash(
+                        canvas,
+                        art.playerFill(owner, row * 7 + col * 3),
+                        Area(rect.left, rect.top, rect.right, rect.bottom),
+                    )
+                }
                 if (owner == 0) paints.hatch(canvas, rect) else paints.stipple(canvas, rect)
             }
         }
@@ -56,6 +103,14 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
                 canvas.drawCircle(dot.x, dot.y, paints.dotRadius, paints.fill)
             }
         }
+    }
+
+    /** Example move: a line along the first horizontal edge, dot to dot. */
+    override fun exampleStrokes(state: DotsAndBoxesState): List<Stroke> {
+        if (state.size < 2) return emptyList()
+        val from = state.dot(0, 0)
+        val to = state.dot(0, 1)
+        return listOf(Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
     }
 
     /** Only boxes this move closed changed besides the line itself. */
@@ -80,6 +135,8 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
 class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerState, SoccerMove> {
     override fun draw(canvas: Canvas, state: PaperSoccerState, paints: BoardPaints) {
         val area = state.area
+        // The pitch is a green wash that covers the whole pitch; no colour in the ink on top.
+        paints.art?.let { paints.wash(canvas, it.leafFill(0), area.inset(-1f)) }
         for (x in 0..state.cols) {
             val px = area.left + area.width * x / state.cols
             canvas.drawLine(px, area.top, px, area.bottom, paints.faint)
@@ -109,6 +166,14 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         }
     }
 
+    /** Example move: a line from the ball to its first legal neighbour. */
+    override fun exampleStrokes(state: PaperSoccerState): List<Stroke> {
+        val move = PaperSoccer.legalMoves(state).firstOrNull() ?: return emptyList()
+        val from = state.point(move.from)
+        val to = state.point(move.to)
+        return listOf(Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
+    }
+
     /** The old and the new ball neighbourhood: ring plus ticks reach about 0.8 of a diagonal. */
     override fun changedArea(state: PaperSoccerState, move: SoccerMove, before: PaperSoccerState): Rect {
         val reach = state.spacing * 1.25f
@@ -124,3 +189,122 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
 
 /** The board rectangle of an [area] game as an Android rect, clamped to the view. */
 fun Area.asRect(): Rect = Rect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
+
+/**
+ * Ultimate Tic Tac Toe: nine small boards, the playable one framed thick. A won small board gets
+ * the winner's wash and pattern behind it (colour is the reward, the pattern carries the meaning).
+ */
+object UltimatePainter : BoardPainter<UltimateState, UltimateMove> {
+    override fun draw(canvas: Canvas, state: UltimateState, paints: BoardPaints) {
+        val area = state.area
+        for (b in 0..8) {
+            val owner = state.boards[b]
+            val ba = state.boardArea(b)
+            if (owner == 0 || owner == 1) {
+                paints.art?.let { art -> paints.wash(canvas, art.playerFill(owner, b), ba.inset(-ba.width * 0.02f)) }
+                val rect = RectF(ba.left, ba.top, ba.right, ba.bottom)
+                if (owner == 0) paints.hatch(canvas, rect) else paints.stipple(canvas, rect)
+            }
+            // Thin thirds inside the small board.
+            for (i in 1..2) {
+                val x = ba.left + ba.width * i / 3f
+                val y = ba.top + ba.height * i / 3f
+                canvas.drawLine(x, ba.top, x, ba.bottom, paints.line)
+                canvas.drawLine(ba.left, y, ba.right, y, paints.line)
+            }
+        }
+        // The board separators are heavier, the playable board the heaviest.
+        for (i in 1..2) {
+            val x = area.left + area.width * i / 3f
+            val y = area.top + area.height * i / 3f
+            canvas.drawLine(x, area.top, x, area.bottom, paints.heavy)
+            canvas.drawLine(area.left, y, area.right, y, paints.heavy)
+        }
+        canvas.drawRect(area.left, area.top, area.right, area.bottom, paints.heavy)
+        if (state.next != UltimateState.FREE) {
+            // The frame is thick on all four sides, inset by half its width where the playable
+            // board touches the outer edge so the stroke is never clipped away.
+            val thick = android.graphics.Paint(paints.heavy).apply { strokeWidth = 10f * paints.density }
+            val half = thick.strokeWidth / 2f
+            val b = state.boardArea(state.next)
+            val left = if (b.left <= area.left + 1f) area.left + half else b.left
+            val top = if (b.top <= area.top + 1f) area.top + half else b.top
+            val right = if (b.right >= area.right - 1f) area.right - half else b.right
+            val bottom = if (b.bottom >= area.bottom - 1f) area.bottom - half else b.bottom
+            canvas.drawRect(left, top, right, bottom, thick)
+        }
+    }
+
+    /** Example move: an X in the centre cell of the centre board. */
+    override fun exampleStrokes(state: UltimateState): List<Stroke> {
+        val c = state.cellArea(4, 4)
+        val p = 0.22f
+        fun pt(x: Float, y: Float) = InkPoint(c.left + c.width * x, c.top + c.height * y, 1f)
+        return listOf(
+            Stroke(listOf(pt(p, p), pt(1 - p, 1 - p))),
+            Stroke(listOf(pt(1 - p, p), pt(p, 1 - p))),
+        )
+    }
+
+    override fun changedArea(state: UltimateState, move: UltimateMove, before: UltimateState): Rect? {
+        var changed: Rect? = null
+        fun add(a: Area) {
+            val r = Rect(a.left.toInt() - 4, a.top.toInt() - 4, a.right.toInt() + 5, a.bottom.toInt() + 5)
+            changed = changed?.let { Rect(it).apply { union(r) } } ?: r
+        }
+        add(state.cellArea(move.board, move.cell))
+        if (state.boards[move.board] != before.boards[move.board]) add(state.boardArea(move.board))
+        if (before.next != UltimateState.FREE) add(state.boardArea(before.next))
+        if (state.next != UltimateState.FREE) add(state.boardArea(state.next))
+        return changed
+    }
+}
+
+/** Sim: the six dots on their circle; the losing triangle gets the loser's wash and pattern. */
+object SimPainter : BoardPainter<SimState, SimEdge> {
+    override fun draw(canvas: Canvas, state: SimState, paints: BoardPaints) {
+        val points = (0 until 6).map { state.dot(it) }
+        canvas.drawCircle(
+            (state.area.left + state.area.right) / 2f, (state.area.top + state.area.bottom) / 2f,
+            state.area.minSide * 0.38f, paints.faint,
+        )
+        val triangle = state.triangle
+        val loser = state.loser
+        if (triangle != null && loser != null) {
+            val path = android.graphics.Path().apply {
+                moveTo(points[triangle[0]].x, points[triangle[0]].y)
+                lineTo(points[triangle[1]].x, points[triangle[1]].y)
+                lineTo(points[triangle[2]].x, points[triangle[2]].y)
+                close()
+            }
+            val bounds = android.graphics.RectF()
+            path.computeBounds(bounds, true)
+            // The wash and the pattern are both clipped to the triangle: nothing spills outside it.
+            canvas.save()
+            canvas.clipPath(path)
+            paints.art?.let { art -> paints.wash(canvas, art.playerWash(loser, 0), Area(bounds.left, bounds.top, bounds.right, bounds.bottom)) }
+            if (loser == 0) paints.hatch(canvas, bounds) else paints.stipple(canvas, bounds)
+            canvas.restore()
+            val thick = android.graphics.Paint(paints.heavy).apply { strokeWidth = 7f * paints.density }
+            canvas.drawPath(path, thick)
+        }
+        for (p in points) canvas.drawCircle(p.x, p.y, paints.dotRadius * 1.6f, paints.fill)
+    }
+
+    /** Example move: a line between the top dot and the next one clockwise. */
+    override fun exampleStrokes(state: SimState): List<Stroke> {
+        val a = state.dot(0)
+        val b = state.dot(1)
+        return listOf(Stroke(listOf(InkPoint(a.x, a.y, 1f), InkPoint(b.x, b.y, 1f))))
+    }
+
+    override fun changedArea(state: SimState, move: SimEdge, before: SimState): Rect? {
+        val triangle = state.triangle ?: return null
+        val points = triangle.map { state.dot(it) }
+        val left = points.minOf { it.x } - state.area.minSide * 0.05f
+        val top = points.minOf { it.y } - state.area.minSide * 0.05f
+        val right = points.maxOf { it.x } + state.area.minSide * 0.05f
+        val bottom = points.maxOf { it.y } + state.area.minSide * 0.05f
+        return Rect(left.toInt() - 2, top.toInt() - 2, right.toInt() + 3, bottom.toInt() + 3)
+    }
+}

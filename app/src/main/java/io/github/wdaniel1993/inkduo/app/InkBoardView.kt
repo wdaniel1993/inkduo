@@ -27,6 +27,9 @@ class InkBoardView(context: Context) : View(context) {
     /** Board artwork under the ink (grid, dots, owned-box patterns, ball ring, ticks). */
     var underlay: ((Canvas) -> Unit)? = null
 
+    /** The dotted example move, drawn under the ink until the first valid move (guidance). */
+    var example: ((Canvas) -> Unit)? = null
+
     /**
      * Masking (spec 4.3). While a fold [maskStrip] is set, strokes before [visibleFrom] are
      * clipped to that strip and strokes from [visibleFrom] on stay visible; with [visibleFrom] at
@@ -37,6 +40,16 @@ class InkBoardView(context: Context) : View(context) {
 
     /** Style the fallback's live preview is drawn in. */
     var liveStyle: InkStyle = InkStyle.SOLID
+
+    /** Blind drawing: the page shows the underlay only; committed ink stays hidden. */
+    var hideInk: Boolean = false
+
+    /**
+     * Vertical-strip masking (Two Halves): strokes before [revealFrom] show only inside
+     * [revealStrip], strokes from [revealFrom] on show whole. Null shows every stroke.
+     */
+    var revealStrip: Rect? = null
+    var revealFrom: Int = 0
 
     /** Called once per presented frame: requests coalesce and a full refresh is never downgraded. */
     var onFrameDrawn: ((full: Boolean, region: Rect?) -> Unit)? = null
@@ -121,6 +134,29 @@ class InkBoardView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.WHITE)
         underlay?.invoke(canvas)
+        example?.invoke(canvas)
+        if (hideInk) {
+            drawn = true
+            if (pending) scheduleDelivery()
+            return
+        }
+        val inner = revealStrip
+        if (inner != null) {
+            val seamSplit = minOf(revealFrom, strokes.size)
+            canvas.save()
+            canvas.clipRect(inner)
+            for (i in 0 until seamSplit) palette.draw(canvas, strokes[i])
+            canvas.restore()
+            // One faint guide at the outer edge of the revealed strip; the seam itself is the
+            // underlay's dashed line, so no second line sits on the middle of the board.
+            canvas.drawLine(inner.left.toFloat(), 0f, inner.left.toFloat(), height.toFloat(), guidePaint)
+            for (i in seamSplit until strokes.size) palette.draw(canvas, strokes[i])
+            val seamLive = fallback?.liveStroke()
+            if (seamLive != null && seamLive.isNotEmpty()) palette.drawPath(canvas, seamLive, liveStyle)
+            drawn = true
+            if (pending) scheduleDelivery()
+            return
+        }
         val split = minOf(visibleFrom, strokes.size)
         val strip = maskStrip
         if (strip != null) {

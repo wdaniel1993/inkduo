@@ -11,6 +11,9 @@ interface StrokeListener {
 
     /** The pen lifted: [onStroke] follows when it drew anything. */
     fun onPenUp() = Unit
+
+    /** The pen's own eraser or side button was used: an erase gesture, never ink. */
+    fun onEraseStroke(stroke: Stroke) = Unit
 }
 
 /** Spec section 6: the pen surface the games draw on, above the Onyx SDK or the MotionEvent fallback. */
@@ -30,6 +33,9 @@ interface InkSurface {
      * pixels), or of the whole view when [region] is null.
      */
     fun refresh(full: Boolean, region: Rect? = null)
+
+    /** Enables the pen's own eraser / side button to report erase gestures (where the game has one). */
+    fun setSideButtonErase(enabled: Boolean) = Unit
 
     fun close()
 }

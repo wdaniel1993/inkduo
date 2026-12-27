@@ -9,6 +9,7 @@ import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.Outcome
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -233,5 +234,21 @@ class PaperSoccerTest {
         assertEquals(first.cols, second.cols)
         assertEquals(first.rows, second.rows)
         assertEquals(1, PaperSoccer.rematch(second, board).starter)
+    }
+
+    @Test
+    fun bouncingIsReportedAsATurnThatStaysWithTheSamePlayer() {
+        val plain = PaperSoccer.play(start, SoccerMove(start.ball, start.index(3, 4)))
+        assertEquals(start.ball, plain.ball.let { _ -> start.ball })
+        assertFalse("an ordinary move passes the turn", PaperSoccer.bounced(start, plain))
+        // Seed the ball next to the border: a line to the border point bounces.
+        val nearEdge = PaperSoccerState(start.area, start.cols, start.rows, ball = start.index(1, 1), used = emptyList(), turn = 0)
+        val bounce = PaperSoccer.play(nearEdge, SoccerMove(nearEdge.ball, nearEdge.index(0, 1)))
+        assertTrue("a border point bounces the ball", PaperSoccer.bounced(nearEdge, bounce))
+        assertEquals("the same player moves again", 0, bounce.turn)
+        // A goal ends the game: not a bounce.
+        val atGoal = PaperSoccerState(start.area, start.cols, start.rows, ball = start.index(4, 1), used = emptyList(), turn = 0)
+        val goal = PaperSoccer.play(atGoal, SoccerMove(atGoal.ball, atGoal.index(4, 0)))
+        assertFalse("a goal is not a bounce", PaperSoccer.bounced(atGoal, goal))
     }
 }

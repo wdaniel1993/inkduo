@@ -67,11 +67,11 @@ class GridPlayTest {
             val h = board.height.toFloat()
             // One leg of an X in cell (0, 0): well over 60% of the stroke is inside that cell.
             playStroke(activity, board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f)
-            assertEquals("B to play — draw in a free cell and lift the pen", statusText(activity))
+            assertEquals("the active card is Owl with her instruction", "Your turn: draw an O", activeLine(activity))
             assertTrue("Undo is offered after a move", button(activity, "Undo")!!.isEnabled)
 
             button(activity, "Undo")!!.performClick()
-            assertEquals("A to play — draw in a free cell and lift the pen", statusText(activity))
+            assertEquals("Undo gives the turn back to Fox", "Your turn: draw an X", activeLine(activity))
             assertFalse("nothing left to undo", button(activity, "Undo")!!.isEnabled)
         } finally {
             controller.pause().stop().destroy()
@@ -170,7 +170,7 @@ class GridPlayTest {
             assertTrue("the restored session brings its undo step", undo.isEnabled)
             undo.performClick()
             assertNull("the win is undone", button(activity, "New game"))
-            assertEquals("A to play — draw in a free cell and lift the pen", statusText(activity))
+            assertEquals("Undo gives the turn back to Fox", "Your turn: draw an X", activeLine(activity))
         } finally {
             controller.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
@@ -195,7 +195,7 @@ class GridPlayTest {
             up(board, w * 0.58f, h * 0.25f)
             advance(450)
             settle(activity)
-            assertEquals("A to play — draw in a free cell and lift the pen", statusText(activity))
+            assertEquals("the active card is Fox with his instruction", "Your turn: draw an X", activeLine(activity))
             controller.pause().stop()
         } finally {
             runCatching { controller.destroy() }
@@ -223,7 +223,7 @@ class GridPlayTest {
             advance(400)
             move(board, w * 0.80f, h * 0.16f)
             up(board, w * 0.90f, h * 0.06f)
-            assertEquals("the pen is still on while the result waits", "A to play — draw in a free cell and lift the pen", statusText(activity))
+            assertEquals("nothing new in the status line while the result waits", "", statusText(activity))
             assertNull("the result is not shown yet", button(activity, "New game"))
             // 720 + 400: the partial redraw of both legs.
             advance(400)
@@ -231,7 +231,7 @@ class GridPlayTest {
             // 1120 -> 1720: the result timer restarted with the second leg.
             assertNull("still waiting for the restarted result", button(activity, "New game"))
             advance(650)
-            assertEquals("A wins", statusText(activity))
+            assertEquals("Fox wins", statusText(activity))
             assertNotNull("the result offers New game", button(activity, "New game"))
             controller.pause().stop()
         } finally {
@@ -256,8 +256,8 @@ class GridPlayTest {
             val h = board.height.toFloat()
             playStroke(activity, board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f) // A claims (0, 0)
             playStroke(activity, board, w * 0.40f, h * 0.05f, w * 0.58f, h * 0.25f) // B claims (0, 1)
-            assertEquals("A to play — draw in a free cell and lift the pen", statusText(activity))
-            stroke(board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f) // A again in (0, 0): taken
+            assertEquals("Your turn: draw an X", activeLine(activity))
+            stroke(board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f) // Fox again in (0, 0): taken
             assertEquals("That cell is taken", statusText(activity))
             advance(450)
             settle(activity)
@@ -275,7 +275,7 @@ class GridPlayTest {
         try {
             val activity = controller.get()
             val board = findBoard(activity.window.decorView)!!
-            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 32f * activity.resources.displayMetrics.density)
+            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 1f, 48f * activity.resources.displayMetrics.density)
             val step = pitch.width / 5f // 6 x 6 dots: 5 boxes per side
             val cx = pitch.left + step * 0.5f
             val cy = pitch.top + step * 0.5f
@@ -300,7 +300,7 @@ class GridPlayTest {
             val pitch = Ui.boardArea(
                 Area(0f, 0f, board.width.toFloat(), board.height.toFloat()),
                 8f / 10f,
-                32f * activity.resources.displayMetrics.density,
+                48f * activity.resources.displayMetrics.density,
             )
             val x = pitch.left + pitch.width * 0.1f
             val y = pitch.top + pitch.height * 0.15f
@@ -423,8 +423,26 @@ class GridPlayTest {
     }
 
     private fun statusText(activity: Activity): String {
-        val content = activity.findViewById<ViewGroup>(android.R.id.content)
-        val root = content.getChildAt(0) as ViewGroup
-        return (root.getChildAt(0) as TextView).text.toString()
+        val view = findByTag(activity.window.decorView, BoardGameActivity.STATUS_TAG) as? TextView
+        return view?.text?.toString() ?: ""
+    }
+
+    private fun cardViews(activity: Activity): List<PlayerCardView> {
+        val out = ArrayList<PlayerCardView>()
+        fun walk(v: View) {
+            if (v is PlayerCardView) out.add(v)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.window.decorView)
+        return out
+    }
+
+    /** The active player's turn line ("Your turn: draw an O"). */
+    private fun activeLine(activity: Activity): String = cardViews(activity).first { it.active }.lineText
+
+    private fun findByTag(view: View, tag: String): View? {
+        if (view.tag == tag) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findByTag(view.getChildAt(i), tag)?.let { return it }
+        return null
     }
 }

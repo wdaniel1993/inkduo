@@ -27,21 +27,28 @@ class RulesActivity : Activity() {
         super.onCreate(savedInstanceState)
         val info = MenuActivity.find(intent.getStringExtra(EXTRA_GAME) ?: MenuActivity.all.first().id)
 
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(Ui.textView(this, 26f).apply { text = getString(info.title) })
+        val returning = intent.getBooleanExtra(EXTRA_RETURN, false)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, Design.MARGIN_DP), Design.dp(this@RulesActivity, Design.MARGIN_DP))
+        }
+        column.addView(
+            Design.header(this, getString(info.title), onBack = { finish() }, onHelp = null),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = Design.dp(this@RulesActivity, Design.GAP_DP) },
+        )
 
         val picture = RulesView(this, info.id)
         column.addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
-        val rules = Ui.textView(this, 17f).apply {
+        val rules = Design.text(this, 27f, 500).apply {
             text = getString(info.rules)
             gravity = Gravity.START
-            setPadding(Ui.dp(this@RulesActivity, 18), Ui.dp(this@RulesActivity, 10), Ui.dp(this@RulesActivity, 18), Ui.dp(this@RulesActivity, 10))
+            setPadding(Design.dp(this@RulesActivity, 12), Design.dp(this@RulesActivity, 20), Design.dp(this@RulesActivity, 12), Design.dp(this@RulesActivity, 24))
         }
         column.addView(rules, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        val start = Ui.button(this, getString(R.string.button_start)) {
-            startActivity(Intent(this, info.activity))
+        val start = Ui.primaryButton(this, getString(if (returning) R.string.button_ok else R.string.button_start)) {
+            if (!returning) startActivity(Intent(this, info.activity))
             finish()
         }
         if (info.id == DotsAndBoxesCodec.gameId) {
@@ -52,7 +59,7 @@ class RulesActivity : Activity() {
                 finish()
             }
             column.addView(
-                Ui.buttonRow(this, start, quick),
+                Ui.buttonRow(this, 120, start, quick),
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
             )
         } else {
@@ -65,10 +72,13 @@ class RulesActivity : Activity() {
 
     companion object {
         const val EXTRA_GAME = "game"
+
+        /** Opened from a running game ("?" or the first open): OK just returns to it. */
+        const val EXTRA_RETURN = "returnToGame"
     }
 }
 
-/** The single rules picture of each game, drawn with a handful of lines and circles. */
+/** The single rules picture of each game: a few lines, circles and a wash where it means something. */
 class RulesView : View {
 
     private val gameId: String
@@ -84,6 +94,7 @@ class RulesView : View {
     }
 
     private val density = resources.displayMetrics.density
+    private val art = Design.Art(context)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
         style = Paint.Style.STROKE
@@ -95,16 +106,14 @@ class RulesView : View {
         strokeWidth = 6f * density
         strokeCap = Paint.Cap.ROUND
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
-        style = Paint.Style.FILL
-    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; style = Paint.Style.FILL }
     private val faint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.GRAY
         style = Paint.Style.STROKE
-        strokeWidth = 1f * density
-        alpha = 110
+        strokeWidth = 1.5f * density
+        alpha = 130
     }
+    private val dash = Paint(heavy).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(12f, 10f), 0f) }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.WHITE)
@@ -116,73 +125,99 @@ class RulesView : View {
             "foldedMonster" -> drawMonster(canvas, w, h)
             "dotsAndBoxes" -> drawDotsAndBoxes(canvas, w, h)
             "paperSoccer" -> drawSoccer(canvas, w, h)
+            "ultimate" -> drawUltimate(canvas, w, h)
+            "sim" -> drawSim(canvas, w, h)
+            "twoHalves" -> drawTwoHalves(canvas, w, h)
+            "blindPortrait" -> drawBlindPortrait(canvas, w, h)
+            "oneLineEach" -> drawOneLineEach(canvas, w, h)
         }
     }
 
+    private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        art.wash(canvas, res, android.graphics.RectF(left, top, right, bottom))
+    }
+
+    /** Squiggle: one long line with the sun wash as its reward. */
     private fun drawSquiggle(canvas: Canvas, w: Float, h: Float) {
+        wash(canvas, art.sun(0), w * 0.1f, h * 0.18f, w * 0.92f, h * 0.62f)
         val path = android.graphics.Path()
         path.moveTo(w * 0.12f, h * 0.45f)
         path.cubicTo(w * 0.3f, h * 0.2f, w * 0.45f, h * 0.7f, w * 0.6f, h * 0.42f)
         path.cubicTo(w * 0.7f, h * 0.25f, w * 0.8f, h * 0.5f, w * 0.88f, h * 0.38f)
         canvas.drawPath(path, heavy)
-        // the partner's additions: a tail and an eye
         canvas.drawLine(w * 0.88f, h * 0.38f, w * 0.96f, h * 0.52f, line)
         canvas.drawCircle(w * 0.72f, h * 0.38f, 4f * density, fill)
     }
 
+    /** Tic Tac Toe: an X in its cell and an O in its cell, each on its owner's wash. */
     private fun drawTicTacToe(canvas: Canvas, w: Float, h: Float) {
-        val size = minOf(w, h) * 0.6f
+        val size = minOf(w, h) * 0.62f
         val left = (w - size) / 2f
         val top = (h - size) / 2f
+        val cell = size / 3f
+        wash(canvas, art.playerFill(0, 0), left, top, left + cell, top + cell)
+        wash(canvas, art.playerFill(1, 1), left + cell, top + cell, left + 2 * cell, top + 2 * cell)
         for (i in 1..2) {
-            val x = left + size * i / 3f
-            val y = top + size * i / 3f
+            val x = left + cell * i
+            val y = top + cell * i
             canvas.drawLine(x, top, x, top + size, line)
             canvas.drawLine(left, y, left + size, y, line)
         }
-        val cell = size / 3f
-        // X in the top left cell, O in the middle
-        canvas.drawLine(left + cell * 0.2f, top + cell * 0.2f, left + cell * 0.8f, top + cell * 0.8f, heavy)
-        canvas.drawLine(left + cell * 0.8f, top + cell * 0.2f, left + cell * 0.2f, top + cell * 0.8f, heavy)
-        canvas.drawCircle(left + cell * 1.5f, top + cell * 1.5f, cell * 0.3f, line)
+        canvas.drawLine(left + cell * 0.22f, top + cell * 0.22f, left + cell * 0.78f, top + cell * 0.78f, heavy)
+        canvas.drawLine(left + cell * 0.78f, top + cell * 0.22f, left + cell * 0.22f, top + cell * 0.78f, heavy)
+        wash(canvas, 0, 0f, 0f, 0f, 0f)
+        val o = android.graphics.RectF(left + cell * 1.2f, top + cell * 1.2f, left + cell * 1.8f, top + cell * 1.8f)
+        canvas.drawOval(o, dash)
     }
 
+    /** Folded Monster: the menu card's monster (340 x 156 design units), on its leaf wash. */
     private fun drawMonster(canvas: Canvas, w: Float, h: Float) {
-        val left = w * 0.2f
-        val right = w * 0.8f
-        val top = h * 0.04f
-        val bottom = h * 0.96f
-        val cx = (left + right) / 2f
-        // the whole creature across the three zones: head, body, legs — visible, not hidden
-        canvas.drawCircle(cx, top + (bottom - top) * 0.17f, (right - left) * 0.16f, heavy)
-        canvas.drawLine(left + (right - left) * 0.3f, top + (bottom - top) * 0.45f, left + (right - left) * 0.7f, top + (bottom - top) * 0.45f, heavy)
-        canvas.drawLine(left + (right - left) * 0.35f, top + (bottom - top) * 0.6f, left + (right - left) * 0.3f, bottom, heavy)
-        canvas.drawLine(left + (right - left) * 0.65f, top + (bottom - top) * 0.6f, left + (right - left) * 0.7f, bottom, heavy)
-        // both folds at 1/3 and 2/3 of the page
-        for (fold in 1 until MonsterGeometry.ZONES) {
-            val y = MaskGeometry.foldRow(h.toInt(), fold).toFloat()
-            canvas.drawLine(left, y, right, y, faint)
-        }
-        // the zone being drawn (the legs) is marked
-        val zone = MonsterGeometry.zone(2, h)
-        canvas.drawRect(2f * density, zone.top + 2f, w - 2f * density, zone.bottom - 2f, line)
+        val k = minOf(w / 340f, h / 156f)
+        val tx = (w - 340f * k) / 2f
+        val ty = (h - 156f * k) / 2f
+        fun X(x: Float) = tx + x * k
+        fun Y(y: Float) = ty + y * k
+        wash(canvas, art.leafFill(1), X(86f), Y(16f), X(254f), Y(148f))
+        fun path(build: android.graphics.Path.() -> Unit): android.graphics.Path =
+            android.graphics.Path().apply { build() }
+        fun line(x0: Float, y0: Float, x1: Float, y1: Float, paint: Paint) = canvas.drawLine(X(x0), Y(y0), X(x1), Y(y1), paint)
+        canvas.drawPath(path { moveTo(X(142f), Y(50f)); cubicTo(X(138f), Y(12f), X(202f), Y(12f), X(198f), Y(50f)) }, heavy)
+        line(150f, 19f, 136f, 5f, heavy)
+        line(190f, 19f, 204f, 5f, heavy)
+        canvas.drawCircle(X(170f), Y(32f), 10f * k, fill)
+        canvas.drawPath(
+            path {
+                moveTo(X(142f), Y(50f))
+                cubicTo(X(116f), Y(66f), X(120f), Y(96f), X(140f), Y(104f))
+                lineTo(X(200f), Y(104f))
+                cubicTo(X(220f), Y(96f), X(224f), Y(66f), X(198f), Y(50f))
+                moveTo(X(126f), Y(72f)); lineTo(X(94f), Y(58f))
+                moveTo(X(214f), Y(72f)); lineTo(X(246f), Y(58f))
+                moveTo(X(150f), Y(74f)); quadTo(X(170f), Y(92f), X(190f), Y(74f))
+            },
+            heavy,
+        )
+        line(148f, 104f, 148f, 138f, heavy); line(148f, 138f, 132f, 138f, heavy)
+        line(170f, 104f, 170f, 138f, heavy); line(170f, 138f, 156f, 138f, heavy)
+        line(192f, 104f, 192f, 138f, heavy); line(192f, 138f, 208f, 138f, heavy)
+        val fold = Paint(faint).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density, 5f * density), 0f) }
+        line(56f, 52f, 284f, 52f, fold)
+        line(56f, 104f, 284f, 104f, fold)
     }
 
+    /** Dots and Boxes: dots, one box claimed by Fox (wash + hatch) and one by Owl (wash + dots). */
     private fun drawDotsAndBoxes(canvas: Canvas, w: Float, h: Float) {
-        val span = minOf(w, h) * 0.6f
+        val span = minOf(w, h) * 0.62f
         val left = (w - span) / 2f
         val top = (h - span) / 2f
         val step = span / 3f
-        for (row in 0..3) {
-            for (col in 0..3) {
-                canvas.drawCircle(left + col * step, top + row * step, 4f * density, fill)
-            }
-        }
+        wash(canvas, art.playerFill(0, 0), left, top, left + step, top + step)
+        wash(canvas, art.playerFill(1, 2), left + step, top + step, left + 2 * step, top + 2 * step)
+        for (row in 0..3) for (col in 0..3) canvas.drawCircle(left + col * step, top + row * step, 4f * density, fill)
         canvas.drawLine(left, top, left + step, top, heavy)
         canvas.drawLine(left + step, top, left + step, top + step, heavy)
         canvas.drawLine(left, top + step, left + step, top + step, heavy)
         canvas.drawLine(left, top, left, top + step, heavy)
-        // A's hatch inside the claimed box
         canvas.save()
         canvas.clipRect(left, top, left + step, top + step)
         var x = left - step
@@ -191,22 +226,136 @@ class RulesView : View {
             x += 14f * density
         }
         canvas.restore()
+        // Owl's box: a ring of dots
+        canvas.save()
+        canvas.clipRect(left + step, top + step, left + 2 * step, top + 2 * step)
+        var yy = top + step + 10f * density
+        while (yy < top + 2 * step) {
+            var xx = left + step + 10f * density
+            while (xx < left + 2 * step) {
+                canvas.drawCircle(xx, yy, 2.4f * density, fill)
+                xx += 16f * density
+            }
+            yy += 16f * density
+        }
+        canvas.restore()
     }
 
+    /** Paper Soccer: the pitch, its outline, the goals and the ball, all on a green wash. */
     private fun drawSoccer(canvas: Canvas, w: Float, h: Float) {
-        val pitch = minOf(w, h) * 0.7f
-        val cols = 8
-        val rows = 10
-        val cell = pitch / rows
-        val width = cell * cols
-        val left = (w - width) / 2f
-        val top = (h - cell * rows) / 2f
-        for (x in 0..cols) canvas.drawLine(left + x * cell, top, left + x * cell, top + rows * cell, faint)
-        for (y in 0..rows) canvas.drawLine(left, top + y * cell, left + width, top + y * cell, faint)
-        canvas.drawRect(left, top, left + width, top + rows * cell, line)
-        canvas.drawLine(left + width * 3 / 8f, top, left + width * 5 / 8f, top, heavy)
-        canvas.drawLine(left + width * 3 / 8f, top + rows * cell, left + width * 5 / 8f, top + rows * cell, heavy)
-        canvas.drawCircle(left + width / 2f, top + rows * cell / 2f, cell * 0.35f, heavy)
-        canvas.drawLine(left + width / 2f, top + rows * cell / 2f, left + width * 5 / 8f, top + rows * cell * 4 / 10f, heavy)
+        val pitchH = minOf(w, h) * 0.8f
+        val cell = pitchH / 10f
+        val pitchW = cell * 8f
+        val left = (w - pitchW) / 2f
+        val top = (h - pitchH) / 2f
+        wash(canvas, art.leafFill(0), left, top, left + pitchW, top + pitchH)
+        canvas.drawRect(left, top, left + pitchW, top + pitchH, heavy)
+        canvas.drawLine(left, top + pitchH / 2f, left + pitchW, top + pitchH / 2f, faint)
+        canvas.drawRect(left + pitchW * 0.3f, top + pitchH * 0.2f, left + pitchW * 0.7f, top + pitchH * 0.8f, faint)
+        canvas.drawLine(left + pitchW * 0.38f, top, left + pitchW * 0.62f, top, heavy)
+        canvas.drawLine(left + pitchW * 0.38f, top + pitchH, left + pitchW * 0.62f, top + pitchH, heavy)
+        canvas.drawCircle(left + pitchW * 0.5f, top + pitchH * 0.66f, cell * 0.34f, heavy)
+        canvas.drawCircle(left + pitchW * 0.5f, top + pitchH * 0.86f, cell * 0.1f, fill)
+    }
+
+    /** Ultimate: three by three small boards, each with three by three cells; one won on a wash. */
+    private fun drawUltimate(canvas: Canvas, w: Float, h: Float) {
+        val size = minOf(w, h) * 0.62f
+        val left = (w - size) / 2f
+        val top = (h - size) / 2f
+        val board = size / 3f
+        // The middle board is Fox's: its wash and a big X in one cell.
+        wash(canvas, art.playerFill(0, 1), left + board, top + board, left + 2 * board, top + 2 * board)
+        canvas.drawRect(left, top, left + size, top + size, heavy)
+        for (b in 0..8) {
+            val bx = left + (b % 3) * board
+            val by = top + (b / 3) * board
+            val cell = board / 3f
+            for (i in 1..2) {
+                canvas.drawLine(bx + cell * i, by, bx + cell * i, by + board, line)
+                canvas.drawLine(bx, by + cell * i, bx + board, by + cell * i, line)
+            }
+        }
+        for (i in 1..2) {
+            canvas.drawLine(left + board * i, top, left + board * i, top + size, heavy)
+            canvas.drawLine(left, top + board * i, left + size, top + board * i, heavy)
+        }
+        // The framed board: the top-middle one, thick on all four sides.
+        val fx = left + board
+        val fy = top
+        canvas.drawRect(fx + 3f * density, fy + 3f * density, fx + board - 3f * density, fy + board - 3f * density, Paint(heavy).apply { strokeWidth = 9f * density })
+        val cell = board / 3f
+        val cx = fx + cell * 1.5f
+        val cy = fy + cell * 1.5f
+        canvas.drawLine(cx - cell * 0.28f, cy - cell * 0.28f, cx + cell * 0.28f, cy + cell * 0.28f, heavy)
+        canvas.drawLine(cx + cell * 0.28f, cy - cell * 0.28f, cx - cell * 0.28f, cy + cell * 0.28f, heavy)
+    }
+
+    /** Sim: six dots on a circle; Owl's own triangle is closed and washed (the loser). */
+    private fun drawSim(canvas: Canvas, w: Float, h: Float) {
+        val cx = w / 2f
+        val cy = h / 2f
+        val r = minOf(w, h) * 0.28f
+        val pts = (0 until 6).map {
+            val a = Math.toRadians(-90.0 + it * 60.0)
+            Pair(cx + r * kotlin.math.cos(a).toFloat(), cy + r * kotlin.math.sin(a).toFloat())
+        }
+        val tri = android.graphics.Path().apply {
+            moveTo(pts[0].first, pts[0].second)
+            lineTo(pts[2].first, pts[2].second)
+            lineTo(pts[4].first, pts[4].second)
+            close()
+        }
+        val bounds = android.graphics.RectF()
+        tri.computeBounds(bounds, true)
+        canvas.save()
+        canvas.clipPath(tri)
+        wash(canvas, art.playerFill(1, 0), bounds.left, bounds.top, bounds.right, bounds.bottom)
+        canvas.restore()
+        canvas.drawLine(pts[0].first, pts[0].second, pts[1].first, pts[1].second, heavy)
+        canvas.drawLine(pts[1].first, pts[1].second, pts[2].first, pts[2].second, heavy)
+        canvas.drawPath(tri, dash)
+        for (p in pts) canvas.drawCircle(p.first, p.second, 6f * density, fill)
+    }
+
+    /** Two Halves: one frame split by the seam; each half has the wash of the player drawing it. */
+    private fun drawTwoHalves(canvas: Canvas, w: Float, h: Float) {
+        val left = w * 0.16f
+        val right = w * 0.84f
+        val top = h * 0.2f
+        val bottom = h * 0.8f
+        val seam = w / 2f
+        wash(canvas, art.playerFill(0, 1), left, top, seam, bottom)
+        wash(canvas, art.playerFill(1, 0), seam, top, right, bottom)
+        canvas.drawRect(left, top, right, bottom, heavy)
+        canvas.drawLine(seam, top, seam, bottom, dash)
+        canvas.drawLine(left + (seam - left) * 0.2f, bottom - 12f * density, seam, top + 24f * density, heavy)
+        canvas.drawLine(seam, top + 24f * density, seam + (right - seam) * 0.7f, bottom - 12f * density, line)
+    }
+
+    /** Blind Portrait: two frames side by side with their washes; the faces were drawn blind. */
+    private fun drawBlindPortrait(canvas: Canvas, w: Float, h: Float) {
+        val top = h * 0.22f
+        val bottom = h * 0.78f
+        val gap = w * 0.04f
+        val fw = (w * 0.68f - gap) / 2f
+        val l1 = (w - fw * 2 - gap) / 2f
+        val l2 = l1 + fw + gap
+        wash(canvas, art.playerFill(0, 2), l1, top, l1 + fw, bottom)
+        wash(canvas, art.playerFill(1, 1), l2, top, l2 + fw, bottom)
+        canvas.drawRect(l1, top, l1 + fw, bottom, line)
+        canvas.drawRect(l2, top, l2 + fw, bottom, line)
+        canvas.drawCircle(l1 + fw / 2f, top + (bottom - top) * 0.35f, fw * 0.22f, heavy)
+        canvas.drawCircle(l2 + fw / 2f, top + (bottom - top) * 0.35f, fw * 0.22f, heavy)
+        canvas.drawLine(l1 + fw * 0.3f, bottom - 18f * density, l1 + fw * 0.7f, bottom - 18f * density, line)
+        canvas.drawLine(l2 + fw * 0.3f, bottom - 18f * density, l2 + fw * 0.7f, bottom - 18f * density, line)
+    }
+
+    /** One Line Each: lines added one at a time, Fox solid, Owl dashed, on a leaf wash. */
+    private fun drawOneLineEach(canvas: Canvas, w: Float, h: Float) {
+        wash(canvas, art.leaf(2), w * 0.1f, h * 0.2f, w * 0.9f, h * 0.7f)
+        canvas.drawLine(w * 0.18f, h * 0.62f, w * 0.38f, h * 0.36f, heavy)
+        canvas.drawLine(w * 0.38f, h * 0.36f, w * 0.56f, h * 0.6f, dash)
+        canvas.drawLine(w * 0.56f, h * 0.6f, w * 0.82f, h * 0.42f, heavy)
     }
 }

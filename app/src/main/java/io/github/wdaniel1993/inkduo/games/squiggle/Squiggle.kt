@@ -47,12 +47,34 @@ object Squiggle {
 
     fun minLength(area: Area): Float = area.minSide * MIN_STROKE_FRACTION
 
-    /** The opening squiggle: one continuous stroke, long enough to build on ("Go a bit wilder"). */
+    /**
+     * The opening squiggle: one continuous stroke, long enough to build on ("Go a bit wilder").
+     * Lifting the pen does not end the turn: the player may Undo it and draw again, or tap Done.
+     */
     fun addSquiggle(state: SquiggleState, stroke: Stroke): MoveResult<SquiggleState> {
         if (state.phase != SquigglePhase.SQUIGGLE) return MoveResult.Rejected("It is not time for a new squiggle")
+        if (state.squiggle != null) return MoveResult.Rejected("One line only — Undo or Done")
         if (length(stroke) < minLength(state.area)) return MoveResult.Rejected("Go a bit wilder")
-        // The first pen lift ends the turn: the tablet is passed before the partner adds anything.
-        return MoveResult.Accepted(state.copy(squiggle = stroke, additions = emptyList(), phase = SquigglePhase.HANDOVER))
+        return MoveResult.Accepted(state.copy(squiggle = stroke, additions = emptyList()))
+    }
+
+    /** Undo in the squiggle phase: takes the one line back so it can be drawn again. */
+    fun undoSquiggle(state: SquiggleState): SquiggleState {
+        if (state.phase != SquigglePhase.SQUIGGLE) return state
+        return state.copy(squiggle = null)
+    }
+
+    /** Done in the squiggle phase: only with a line drawn; the tablet is passed to the partner. */
+    fun done(state: SquiggleState): MoveResult<SquiggleState> {
+        if (state.phase != SquigglePhase.SQUIGGLE) return MoveResult.Rejected("It is not time for a new squiggle")
+        if (state.squiggle == null) return MoveResult.Rejected("Draw one squiggle first")
+        return MoveResult.Accepted(state.copy(phase = SquigglePhase.HANDOVER))
+    }
+
+    /** "Back to drawing" on the handover page: returns to the squiggle that is still there. */
+    fun back(state: SquiggleState): SquiggleState {
+        if (state.phase != SquigglePhase.HANDOVER) return state
+        return state.copy(phase = SquigglePhase.SQUIGGLE)
     }
 
     /** The partner tapped Ready on the handover screen. */

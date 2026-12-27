@@ -12,7 +12,7 @@ import io.github.wdaniel1993.inkduo.core.data.toStroke
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
-import io.github.wdaniel1993.inkduo.core.game.styleFor
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 
@@ -87,7 +87,7 @@ object FoldedMonster {
     /** A finished monster as gallery layers: each part in the style of the player who drew it. */
     fun layers(creature: MonsterCreature): List<DrawnStroke> = buildList {
         creature.parts.forEachIndexed { index, part ->
-            val style = styleFor((creature.firstDrawer + index) % 2)
+            val style = InkStyle.SOLID
             for (stroke in part) add(DrawnStroke(style, stroke))
         }
     }
@@ -96,6 +96,17 @@ object FoldedMonster {
     fun handOver(state: MonsterState): MonsterState {
         require(state.phase == MonsterPhase.HANDOVER) { "nothing to hand over" }
         return state.copy(phase = MonsterPhase.DRAWING)
+    }
+
+    /**
+     * "Back to drawing" on the handover page: the part just committed is taken back so its drawer
+     * carries on. Only possible when a part was drawn before the handover (not the first pass of
+     * a new monster, where there is nothing to go back to).
+     */
+    fun back(state: MonsterState): MonsterState {
+        require(state.phase == MonsterPhase.HANDOVER) { "nothing to go back to" }
+        if (state.parts.isEmpty()) return state
+        return state.copy(parts = state.parts.dropLast(1), phase = MonsterPhase.DRAWING)
     }
 
     /** After the full reveal the monster gets a name; a first round is followed by a second, B first. */
@@ -149,6 +160,24 @@ object FoldedMonsterCodec : StateCodec<MonsterState> {
         require(state.round in 0..1) { "round out of range: ${state.round}" }
         require(state.firstDrawer in 0..1) { "firstDrawer out of range: ${state.firstDrawer}" }
         require(state.parts.size <= MonsterPart.entries.size) { "too many parts: ${state.parts.size}" }
+        when (state.phase) {
+            MonsterPhase.DRAWING, MonsterPhase.HANDOVER ->
+                require(state.parts.size < MonsterPart.entries.size) { "only REVEAL has all three parts" }
+            MonsterPhase.REVEAL ->
+                require(state.parts.size == MonsterPart.entries.size) { "REVEAL needs all three parts" }
+            MonsterPhase.DONE ->
+                require(state.parts.isEmpty()) { "DONE keeps its monsters, not the parts" }
+        }
+        for (creature in state.creatures) {
+            require(creature.firstDrawer in 0..1) { "creature firstDrawer out of range" }
+            require(creature.parts.size == MonsterPart.entries.size) { "a named monster has three parts" }
+            require(creature.parts.all { it.isNotEmpty() }) { "a named monster has no empty part" }
+        }
+        when (state.phase) {
+            MonsterPhase.REVEAL -> require(state.creatures.size == state.round) { "a monster is named once per round" }
+            MonsterPhase.DONE -> require(state.round == 1 && state.creatures.size == 2) { "DONE needs two named monsters" }
+            else -> require(state.creatures.size == state.round) { "creatures and round disagree" }
+        }
         return state
     }
 }

@@ -16,8 +16,8 @@ import io.github.wdaniel1993.inkduo.core.game.Area
 /** Shared view helpers: one look across the app, and controls above the 12 mm touch floor. */
 object Ui {
 
-    /** 12 mm at a 320 dpi panel is about 76 dp; used as minimum for every button. */
-    const val CONTROL_DP = 76
+    /** 12 mm at a 320 dpi panel is about 76 dp; the design buttons are 92 units tall. */
+    const val CONTROL_DP = 92
 
     fun dp(context: Context, value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
@@ -37,28 +37,47 @@ object Ui {
      */
     fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
         text = label
-        textSize = 16f
+        textSize = 26f
         isAllCaps = false
         gravity = Gravity.CENTER
-        setTextColor(Color.BLACK)
+        typeface = Design.typeface(context, 600)
+        setTextColor(Design.INK)
         minHeight = dp(context, CONTROL_DP)
         minWidth = dp(context, CONTROL_DP)
-        setPadding(dp(context, 8), 0, dp(context, 8), 0)
+        setPadding(dp(context, 23), 0, dp(context, 23), 0)
         fun outline(stroke: Int) = GradientDrawable().apply {
-            setColor(Color.WHITE)
-            setStroke(dp(context, 2), stroke)
-            cornerRadius = dp(context, 12).toFloat()
+            setColor(Design.PAPER)
+            setStroke(dp(context, Design.BORDER_DP), stroke)
+            cornerRadius = dp(context, 46).toFloat()
         }
         background = StateListDrawable().apply {
             addState(intArrayOf(-android.R.attr.state_enabled), outline(Color.GRAY))
-            addState(intArrayOf(), outline(Color.BLACK))
+            addState(intArrayOf(), outline(Design.INK))
         }
         setTextColor(
             ColorStateList(
                 arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(Color.GRAY, Color.BLACK),
+                intArrayOf(Color.GRAY, Design.INK),
             ),
         )
+        stateListAnimator = null
+        elevation = 0f
+        setOnClickListener { onClick() }
+    }
+
+    /**
+     * The one solid black button of a screen (design: one solid black element per area marks what
+     * matters now): white on black, pill shape, no ripple or shadow.
+     */
+    fun primaryButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
+        text = label
+        textSize = 38f
+        isAllCaps = false
+        gravity = Gravity.CENTER
+        typeface = Design.typeface(context, 600)
+        setTextColor(Design.PAPER)
+        background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 36)
+        minHeight = dp(context, 120)
         stateListAnimator = null
         elevation = 0f
         setOnClickListener { onClick() }
@@ -71,9 +90,9 @@ object Ui {
     fun debugLabel(context: Context): TextView? {
         if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return null
         return TextView(context).apply {
-            textSize = 11f
+            textSize = 21f
             setTextColor(Color.DKGRAY)
-            setPadding(dp(context, 14), dp(context, 2), dp(context, 14), dp(context, 4))
+            setPadding(dp(context, 28), dp(context, 4), dp(context, 28), dp(context, 6))
         }
     }
 
@@ -82,15 +101,25 @@ object Ui {
 
     fun textView(context: Context, sizeSp: Float): TextView = TextView(context).apply {
         textSize = sizeSp
-        setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+        typeface = Design.typeface(context, 500)
+        setTextColor(Design.INK)
+        setPadding(dp(context, 28), dp(context, 16), dp(context, 28), dp(context, 16))
     }
 
-    /** A row of equally wide buttons at the bottom of a screen. */
-    fun buttonRow(context: Context, vararg buttons: Button): LinearLayout =
+    /** A row of equally wide, equally tall buttons with the design gap between them. */
+    fun buttonRow(context: Context, heightDp: Int = CONTROL_DP, vararg buttons: Button): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            for (button in buttons) {
-                addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            // Buttons of different text sizes must share the row height exactly, not their baselines.
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+            buttons.forEachIndexed { index, button ->
+                val params = LinearLayout.LayoutParams(0, dp(context, heightDp), 1f)
+                if (index > 0) params.marginStart = dp(context, Design.GAP_DP)
+                addView(button, params)
             }
         }
+
+    /** The old call form: same height for every button. */
+    fun buttonRow(context: Context, vararg buttons: Button): LinearLayout = buttonRow(context, CONTROL_DP, *buttons)
 }

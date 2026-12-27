@@ -16,6 +16,7 @@ import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
 class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
 
     override val gameId = TicTacToeCodec.gameId
+    override val titleRes = R.string.title_tictactoe
     override val game: Game<TicTacToeState, Cell> = TicTacToe
     override val codec: StateCodec<TicTacToeState> = TicTacToeCodec
     override val painter: BoardPainter<TicTacToeState, Cell> = TicTacToePainter
@@ -38,8 +39,12 @@ class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
     /** Keep the pen on while a mark is being drawn: redraw once the pen has rested a moment. */
     override val redrawDelayMs: Long = 400L
 
-    override fun defaultStatus(state: TicTacToeState): String =
-        getString(R.string.ttt_status, Ui.playerName(this, state.turn))
+    /** Fox is always X, Owl is always O, whoever starts (guidance: a hint only, any mark counts). */
+    override fun badge(state: TicTacToeState, player: Int): String =
+        if (player == 0) "X" else "O"
+
+    override fun instruction(state: TicTacToeState): String =
+        getString(if (state.turn == 0) R.string.how_ttt_x else R.string.how_ttt_o)
 
     override fun resultText(state: TicTacToeState): String? = when (val outcome = TicTacToe.outcome(state)) {
         null -> null

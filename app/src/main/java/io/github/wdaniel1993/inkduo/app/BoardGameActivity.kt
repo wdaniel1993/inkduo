@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -42,6 +43,7 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
 abstract class BoardGameActivity<S, M> : Activity() {
 
     protected abstract val gameId: String
+    protected abstract val titleRes: Int
     protected abstract val game: Game<S, M>
 
     /** The session file this screen reads and writes; a mode with its own board keeps its own save. */
@@ -54,7 +56,17 @@ abstract class BoardGameActivity<S, M> : Activity() {
     /** Whose ink is next, 0 = A (solid), 1 = B (dashed). */
     protected abstract fun turn(state: S): Int
 
-    protected abstract fun defaultStatus(state: S): String
+    /** The one-line instruction of the player to move ("Join two neighbouring dots"). */
+    protected open fun instruction(state: S): String = ""
+
+    /** A small badge on a player's card: the Tic Tac Toe mark (X / O) or a score. */
+    protected open fun badge(state: S, player: Int): String? = null
+
+    /** What this move did besides drawing: "Box! Go again", "Bounce! Go again"; null when plain. */
+    protected open fun effectText(before: S, after: S, move: M): String? = null
+
+    /** The status line when nothing else is shown; the turn itself lives on the player cards. */
+    protected open fun defaultStatus(state: S): String = ""
 
     /** The result line once the game is over, null while it runs. */
     protected abstract fun resultText(state: S): String?
@@ -86,13 +98,15 @@ abstract class BoardGameActivity<S, M> : Activity() {
         private set
 
     private lateinit var status: TextView
+    private val cards = ArrayList<PlayerCardView>()
     private var timing: TextView? = null
     private lateinit var undoButton: Button
     private lateinit var newGameButton: Button
     private lateinit var store: Store
     private lateinit var saver: SessionSaver
-    private val paints by lazy { BoardPaints(resources.displayMetrics.density) }
+    private val paints by lazy { BoardPaints(resources.displayMetrics.density, Design.Art(this)) }
     private var history: UndoHistory<S>? = null
+    private var exampleActive = false
     private lateinit var flow: GridFlow
 
     private val redrawDue = Runnable { send(FlowEvent.RedrawDue(now())) }
@@ -106,14 +120,21 @@ abstract class BoardGameActivity<S, M> : Activity() {
         setContentView(root)
         insetScreen(root)
         flow = GridFlow(redrawDelayMs, resultDelayMs, fullEveryMoves) { stroke -> applyStroke(stroke) }
+        exampleActive = !RuleCard.exampleDone(this, gameId)
+        RuleCard.maybeShow(this, gameId)
         pen = PenSession(this, board)
-        pen.chrome = listOfNotNull(status, timing)
+        pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onPenDown = { send(FlowEvent.PenDown(now())) }
         pen.onPenLift = { stroke -> send(FlowEvent.PenUp(now(), stroke)) }
         pen.onRedrawn = { send(FlowEvent.FrameShown(now())) }
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         board.underlay = { canvas -> history?.let { painter.draw(canvas, it.state, paints) } }
+        // The dotted example of a move shows until the first valid move (guidance).
+        board.example = { canvas ->
+            val h = history
+            if (h != null && showExample()) painter.example(canvas, h.state, paints)
+        }
         board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             if (history == null && r - l > 0 && b - t > 0) begin()
         }
@@ -142,17 +163,53 @@ abstract class BoardGameActivity<S, M> : Activity() {
     }
 
     private fun buildUi(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        status = Ui.textView(this, 15f)
-        root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.GAP_DP))
+        }
+        val header = Design.header(
+            this,
+            getString(titleRes),
+            onBack = { finish() },
+            onHelp = null,
+            onRestart = { restartFromMenu() },
+            onRules = { RuleCard.show(this, gameId) },
+            onMenu = {
+                Design.gameMenu(
+                    this,
+                    pen,
+                    onRestart = { restartFromMenu() },
+                    onRules = { RuleCard.show(this, gameId) },
+                    onBack = { finish() },
+                )
+            },
+        )
+        root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        val cardHeight = Design.dp(this, 132)
+        for (player in 0..1) {
+            cards.add(PlayerCardView(this))
+        }
+        val playerRow = rowOf(this, cards[0], cards[1])
+        root.addView(playerRow, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
+
+        // The status line always keeps its height: showing a reason or a result must not resize
+        // the board (that would move the ink and reopen the pen).
+        status = Design.text(this, 23f, 500).apply {
+            gravity = Gravity.CENTER
+            tag = STATUS_TAG
+        }
+        root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
+
         board = InkBoardView(this)
         root.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
         undoButton = Ui.button(this, getString(R.string.button_undo)) { undo() }
         newGameButton = Ui.button(this, getString(R.string.button_new_game)) { confirmNewGame() }
         newGameButton.visibility = View.GONE
         val row = Ui.buttonRow(this, undoButton, newGameButton)
         extraButtons(row)
-        root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, 6) })
         timing = Ui.debugLabel(this)?.also { label ->
             root.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -198,14 +255,54 @@ abstract class BoardGameActivity<S, M> : Activity() {
     private fun confirmNewGame() {
         val h = history ?: return
         val finished = h.state
+        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
-        AlertDialog.Builder(this)
-            .setMessage(R.string.new_game_confirm)
-            .setCancelable(true)
-            .setOnCancelListener { dialogClosed(restarted = false, previous = null) }
-            .setPositiveButton(R.string.button_new_game) { _, _ -> dialogClosed(restarted = true, previous = finished) }
-            .setNegativeButton(R.string.button_cancel) { _, _ -> dialogClosed(restarted = false, previous = null) }
-            .show()
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.new_game_confirm).setCancelable(true),
+            positive = R.string.button_new_game,
+            onPositive = { dialogClosed(restarted = true, previous = finished) },
+            negative = R.string.button_cancel,
+            onNegative = { cancelDialog(penWasOn) },
+            onCancel = { cancelDialog(penWasOn) },
+        )
+    }
+
+    /** Restart from the header menu: at any moment; asks only when something has been drawn. */
+    private fun restartFromMenu() {
+        if (history == null) return
+        if (board.strokeCount == 0) {
+            startFresh()
+            return
+        }
+        val penWasOn = !pen.paused
+        send(FlowEvent.DialogOpened(now()))
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.restart_confirm).setCancelable(true),
+            positive = R.string.menu_restart,
+            onPositive = { startFresh() },
+            negative = R.string.button_cancel,
+            onNegative = { cancelDialog(penWasOn) },
+            onCancel = { cancelDialog(penWasOn) },
+        )
+    }
+
+    /** A cancelled dialog: a game still in play keeps the pen (on only after the board refreshed). */
+    private fun cancelDialog(penWasOn: Boolean) {
+        val over = history?.let { resultText(it.state) != null } ?: false
+        send(FlowEvent.DialogClosed(now(), false, over = over))
+        if (penWasOn && !over) pen.resumeAfterRedraw()
+    }
+
+    /** A new game at once: the board is cleared and the old game cannot come back. */
+    private fun startFresh() {
+        if (history == null) return
+        board.clearStrokes()
+        history = UndoHistory(newState(area()), 0)
+        // The queue is in order: whatever save was still waiting is followed by the fresh state.
+        send(FlowEvent.DialogClosed(now(), true))
+        saveNow()
     }
 
     private fun dialogClosed(restarted: Boolean, previous: S?) {
@@ -220,7 +317,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun apply(effect: FlowEffect) {
         when (effect) {
-            is FlowEffect.SetPen -> pen.setPaused(!effect.on)
+            // A dialog is up: nothing (not even a restored Start) may switch the pen on behind it.
+            is FlowEffect.SetPen -> pen.setPaused(!effect.on || pen.dialogDepth > 0)
             is FlowEffect.Redraw -> {
                 syncUi()
                 pen.requestRedraw(effect.full, effect.region?.toRect())
@@ -235,23 +333,52 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun runnableFor(timer: FlowTimer): Runnable = if (timer == FlowTimer.REDRAW) redrawDue else resultDue
 
-    /** Texts, buttons and live ink; the pen pause and the redraws are the flow's effects. */
+    /**
+     * Cards, status, buttons and live ink; the pen pause and the redraws are the flow's effects.
+     * The active player's card is black and carries the instruction of this turn.
+     */
     private fun syncUi() {
         val h = history ?: return
         val s = h.state
         val final = resultText(s)
         val over = final != null
-        // A refused stroke's reason stays in the status line until the next accepted stroke, Undo,
-        // new game or restart (the flow keeps it); a shown result wins over it.
-        status.text = when {
+        // A refused stroke's reason and an effect callout ("Box! Go again") stay in the status
+        // line until the next accepted stroke, Undo, new game or restart (the flow keeps them);
+        // a shown result wins over them.
+        val note = flow.reason
+        val line = when {
             over && flow.resultVisible -> final
-            flow.reason != null -> flow.reason
-            over -> status.text // the result still waits: keep what the line says
+            note != null -> note
+            over -> status.text.toString()
             else -> defaultStatus(s)
+        }
+        status.text = line
+        val big = (over && flow.resultVisible) || (note != null && flow.callout)
+        status.typeface = Design.typeface(this, if (big) 700 else 500)
+        status.textSize = if (big) 32f else 23f
+        val active = if (over) -1 else turn(s)
+        for (player in 0..1) {
+            val yours = player == active
+            cards[player].bind(
+                player = player,
+                active = yours,
+                turnLine = if (yours) getString(R.string.your_turn, instruction(s)) else "",
+                badgeText = badge(s, player),
+            )
         }
         newGameButton.visibility = if (over && flow.resultVisible) View.VISIBLE else View.GONE
         undoButton.isEnabled = h.canUndo
         board.liveStyle = styleFor(turn(s))
+    }
+
+    /** True while the dotted example move is on the board (no move played yet). */
+    val showingExample: Boolean get() = showExample()
+
+    /** The dotted example move shows on the first open of a game until its first valid move. */
+    private fun showExample(): Boolean {
+        if (!exampleActive) return false
+        val h = history ?: return false
+        return h.snapshots.isEmpty() && resultText(h.state) == null
     }
 
     /** Played by the flow for every lift that drew ink: rules, ink, undo history, changed area. */
@@ -273,7 +400,16 @@ abstract class BoardGameActivity<S, M> : Activity() {
                     extra == null -> strokeArea
                     else -> strokeArea.union(extra)
                 }
-                StrokeOutcome.Accepted(moved, resultText(next) != null, changed)
+                // The first valid move clears the dotted example: refresh the whole board once so
+                // the example cannot stay behind as a ghost.
+                var shown = changed
+                if (exampleActive) {
+                    exampleActive = false
+                    RuleCard.markExampleDone(this, gameId)
+                    // Whole-board partial refresh once, so the cleared example leaves no ghost.
+                    shown = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+                }
+                StrokeOutcome.Accepted(moved, resultText(next) != null, shown, effectText(s, next, result.move))
             }
             is MoveResult.Rejected -> StrokeOutcome.Refused(result.message, strokeArea)
         }
@@ -281,6 +417,11 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun saveNow() {
         val h = history ?: return
+        // Never write an empty game (nothing drawn and nothing to undo).
+        if (board.strokeCount == 0 && h.snapshots.isEmpty()) {
+            saver.post { store.clearSession(sessionKey) }
+            return
+        }
         saver.save(
             Session(
                 sessionKey,
@@ -310,8 +451,11 @@ abstract class BoardGameActivity<S, M> : Activity() {
     /** The board view rectangle; a fresh game insets this, a restored one has to match it. */
     protected fun area(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
 
-    private companion object {
+    companion object {
+        /** Test tag of the status line. */
+        const val STATUS_TAG = "inkduo.status"
+
         /** Padding around a stroke's bounds so its own width is inside the refreshed region. */
-        const val STROKE_PAD_DP = 24f
+        private const val STROKE_PAD_DP = 24f
     }
 }

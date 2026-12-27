@@ -104,6 +104,10 @@ object DotsAndBoxes : Game<DotsAndBoxesState, Edge> {
     /** The session file a board of [size] dots uses; the 6 x 6 and the quick 4 x 4 game keep separate saves. */
     fun sessionKey(size: Int): String = "dotsAndBoxes-$size"
 
+    /** How many boxes [after] has claimed that [before] did not: 0, 1 or 2 for one line. */
+    fun newBoxes(before: DotsAndBoxesState, after: DotsAndBoxesState): Int =
+        after.owners.count { it != null } - before.owners.count { it != null }
+
     /** A rematch of [state] on [area]: same board size, the other player starts. */
     fun rematch(state: DotsAndBoxesState, area: Area): DotsAndBoxesState = start(
         GameOptions(area, mapOf("size" to state.size.toString(), "starter" to (1 - state.starter).toString())),
