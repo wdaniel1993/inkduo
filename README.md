@@ -59,7 +59,21 @@ with the right player to move.
 - **Gallery** keeps every finished picture; tap one to share it as a PNG, rename it, or delete it
   (with a confirmation).
 
-The pen plays and the finger navigates.
+The pen plays and the finger navigates. On a device without a pen (a phone or tablet with the
+MotionEvent fallback) fingers draw instead; finger drawing is on by default there. On a Samsung
+Galaxy Tab S6, the S Pen's side button and its eraser tip erase in the games that have an
+Eraser, like the pen's own eraser on a BOOX (the side button never erases in a duel without an
+Eraser, and the eraser tip never lays ink).
+
+## Devices
+
+- **Onyx BOOX** (tested on the Note Air6 C): raw pen input and live ink through the Onyx Pen
+  SDK 1.5.4.4; the pen's side button and eraser erase where the game has an Eraser.
+- **Samsung Galaxy Tab S6** (Android 10+ S Pen): the MotionEvent fallback; the S Pen draws,
+  the side button and eraser tip erase where the game has an Eraser, and fingers navigate
+  (finger drawing can be turned on in Settings).
+- **Phones and emulators**: the MotionEvent fallback with finger drawing on; the layout for
+  phones (from 360 dp) is v0.4.0 work in [docs/backlog.md](docs/backlog.md).
 
 ## Install on the tablet
 

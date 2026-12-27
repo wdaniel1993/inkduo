@@ -14,6 +14,12 @@ import io.github.wdaniel1993.inkduo.core.ink.StrokeTracker
  * finger draws too once finger drawing is on (the default where there is no pen); otherwise
  * fingers are left to the UI. The view forwards its touch events here via [onTouchEvent].
  *
+ * A Galaxy Tab S6 S Pen reports its eraser tip as [MotionEvent.TOOL_TYPE_ERASER] and its side
+ * button in [MotionEvent.getButtonState] ([MotionEvent.BUTTON_STYLUS_PRIMARY] /
+ * [MotionEvent.BUTTON_STYLUS_SECONDARY]); both become erase gestures through
+ * [StrokeListener.onEraseStroke] (the side button only where the game has an Eraser, exactly
+ * like the BOOX pen's own eraser), never ink. An eraser tip never lays ink in any game.
+ *
  * Every gesture is consumed, so the board keeps receiving events when a palm rests down first
  * and a pen arrives second; the pointer rules live in [StrokeTracker] and are unit tested.
  * shortcut: no area/excluded clipping — the board view is the only input surface in this app.
@@ -23,6 +29,8 @@ class BasicInkSurface(private val view: View) : InkSurface {
     private var listener: StrokeListener? = null
     private var enabled = false
     private var fingerDrawing = false
+    private var sideErase = false
+    private var eraseGesture = false
     private val tracker = StrokeTracker()
     private var downReported = false
 
@@ -32,6 +40,7 @@ class BasicInkSurface(private val view: View) : InkSurface {
     /** Leaves input disabled until the caller enables it (see [setInputEnabled]). */
     override fun open(area: Rect, excluded: List<Rect>, listener: StrokeListener) {
         this.listener = listener
+        eraseGesture = false
         tracker.cancel()
     }
 
@@ -39,6 +48,7 @@ class BasicInkSurface(private val view: View) : InkSurface {
         this.enabled = enabled
         if (!enabled) {
             if (downReported) reportUp() // a pause mid-stroke ends it: the caller loses nothing else
+            eraseGesture = false
             tracker.cancel()
         }
     }
@@ -49,6 +59,11 @@ class BasicInkSurface(private val view: View) : InkSurface {
         fingerDrawing = enabled
     }
 
+    /** The pen's own eraser / side button erases only where the game has an Eraser. */
+    override fun setSideButtonErase(enabled: Boolean) {
+        sideErase = enabled
+    }
+
     /** The caller has already redrawn its own copy; a full refresh is that draw again. */
     override fun refresh(full: Boolean, region: Rect?) {
         if (full) view.invalidate()
@@ -57,6 +72,7 @@ class BasicInkSurface(private val view: View) : InkSurface {
     override fun close() {
         listener = null
         enabled = false
+        eraseGesture = false
         tracker.cancel()
     }
 
@@ -64,22 +80,28 @@ class BasicInkSurface(private val view: View) : InkSurface {
         if (!enabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                tracker.down(event.getPointerId(0), draws(event.getToolType(0)), event.getX(0), event.getY(0), event.getPressure(0))
-                if (tracker.active != null) reportDown()
+                eraseGesture = erases(event, 0)
+                tracker.down(event.getPointerId(0), draws(event, 0), event.getX(0), event.getY(0), event.getPressure(0))
+                if (tracker.active == null) eraseGesture = false
+                else if (!eraseGesture) reportDown()
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex
+                val starting = tracker.active == null
+                if (starting) eraseGesture = erases(event, i)
                 tracker.pointerDown(
-                    event.getPointerId(i), draws(event.getToolType(i)),
+                    event.getPointerId(i), draws(event, i),
                     event.getX(i), event.getY(i), event.getPressure(i),
                 )
-                if (tracker.active != null) reportDown()
+                if (tracker.active == null) eraseGesture = false
+                else if (!eraseGesture) reportDown()
             }
             MotionEvent.ACTION_MOVE -> {
                 val id = tracker.active ?: return true // a finger-only gesture: consumed and ignored
                 val index = event.findPointerIndex(id)
                 if (index < 0) {
                     tracker.cancel()
+                    eraseGesture = false
                 } else {
                     val history = ArrayList<InkPoint>(event.historySize)
                     for (h in 0 until event.historySize) {
@@ -99,23 +121,26 @@ class BasicInkSurface(private val view: View) : InkSurface {
                 if (id != null) {
                     val index = event.findPointerIndex(id)
                     if (index >= 0) {
-                        reportUp()
+                        if (!eraseGesture) reportUp()
                         emit(tracker.up(event.getX(index), event.getY(index), event.getPressure(index)))
                     } else {
-                        reportUp()
+                        if (!eraseGesture) reportUp()
                         tracker.cancel()
                     }
                 }
+                eraseGesture = false
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 val id = tracker.active
                 val stroke = tracker.pointerUp(event.getPointerId(event.actionIndex))
-                if (id != null && tracker.active == null) reportUp()
+                if (id != null && tracker.active == null && !eraseGesture) reportUp()
                 emit(stroke)
+                if (tracker.active == null) eraseGesture = false
             }
             MotionEvent.ACTION_CANCEL -> {
                 if (downReported) reportUp()
                 tracker.cancel()
+                eraseGesture = false
             }
             else -> return false
         }
@@ -136,8 +161,18 @@ class BasicInkSurface(private val view: View) : InkSurface {
     }
 
     private fun emit(stroke: Stroke?) {
-        if (stroke != null) listener?.onStroke(stroke)
+        if (stroke == null) return
+        if (eraseGesture) listener?.onEraseStroke(stroke) else listener?.onStroke(stroke)
     }
 
-    private fun draws(toolType: Int) = toolType != MotionEvent.TOOL_TYPE_FINGER || fingerDrawing
+    /** An eraser tip always erases; a held side button erases where the game has an Eraser. */
+    private fun erases(event: MotionEvent, index: Int): Boolean {
+        if (event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER) return true
+        if (!sideErase) return false
+        val buttons = event.buttonState
+        return (buttons and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY)) != 0
+    }
+
+    private fun draws(event: MotionEvent, index: Int): Boolean =
+        erases(event, index) || event.getToolType(index) != MotionEvent.TOOL_TYPE_FINGER || fingerDrawing
 }
