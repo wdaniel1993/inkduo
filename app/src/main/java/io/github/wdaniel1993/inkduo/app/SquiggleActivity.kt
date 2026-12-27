@@ -17,6 +17,7 @@ import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
@@ -389,7 +390,7 @@ class SquiggleActivity : Activity() {
             SquigglePhase.ADD -> {
                 // Scribble to erase (setting): a tight zigzag over this turn's additions erases
                 // what it touches; on empty paper it is ordinary ink.
-                if (Settings.isEraseScribble(this, stroke) && addTools.erase(stroke, strokePad())) {
+                if (Settings.isEraseScribble(this, stroke) && addTools.erase(stroke, strokePad(), ScribbleErase.MIN_CROSSINGS)) {
                     state = s.copy(additions = addTools.strokes().map { it.stroke })
                     rebuildInk()
                     updateTools()

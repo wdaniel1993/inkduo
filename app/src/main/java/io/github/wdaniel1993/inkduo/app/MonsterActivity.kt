@@ -20,6 +20,7 @@ import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
@@ -388,7 +389,7 @@ class MonsterActivity : Activity() {
         }
         // Scribble to erase (setting): a tight zigzag over this part's lines erases what it
         // touches; on empty paper it is ordinary ink.
-        if (s.phase == MonsterPhase.DRAWING && Settings.isEraseScribble(this, stroke) && tools.erase(stroke, strokePad())) {
+        if (s.phase == MonsterPhase.DRAWING && Settings.isEraseScribble(this, stroke) && tools.erase(stroke, strokePad(), ScribbleErase.MIN_CROSSINGS)) {
             rebuildInk()
             setTools(tools.canUndo(), tools.canRedo())
             queueSave(s)

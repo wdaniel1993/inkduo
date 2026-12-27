@@ -7,6 +7,7 @@ import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesSnapshot
+import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.LineTools
@@ -189,7 +190,7 @@ class TwoHalvesActivity : TogetherActivity() {
         val board = screen.board
         // Scribble to erase (setting): a tight zigzag over this turn's lines erases what it
         // touches; on empty paper it is ordinary ink.
-        if (Settings.isEraseScribble(this, stroke) && tools.erase(stroke, 24f * resources.displayMetrics.density)) {
+        if (Settings.isEraseScribble(this, stroke) && tools.erase(stroke, 24f * resources.displayMetrics.density, ScribbleErase.MIN_CROSSINGS)) {
             rebuildBoard()
             save()
             screen.setTools(tools.canUndo(), tools.canRedo())

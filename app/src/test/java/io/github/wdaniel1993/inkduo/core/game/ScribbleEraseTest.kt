@@ -92,6 +92,37 @@ class ScribbleEraseTest {
 
     // ---------- helpers ----------
 
+    @Test
+    fun aZigzagThatReallyCrossesALineThreeTimesIsScribbledOut() {
+        val outline = Stroke(listOf(InkPoint(100f, 200f, 1f), InkPoint(400f, 200f, 1f)))
+        // A rub that goes back and forth across the line: every sweep crosses it.
+        val pts = (0..24).map { i -> InkPoint(150f + i * 8f, if (i % 2 == 0) 170f else 230f, 1f) }
+        val across = Stroke(pts)
+        assertTrue("crosses the line at least three times, got ${StrokeHit.crossings(across, listOf(outline))} pts=${across.points.size}", StrokeHit.crossings(across, listOf(outline)) >= 3)
+        val tools = LineTools()
+        tools.startTurn(0, 1)
+        tools.add(InkLine(listOf(outline), 0, 1))
+        assertTrue("the scribble erases the crossed line", tools.erase(across, 24f, ScribbleErase.MIN_CROSSINGS))
+        assertTrue("the line is gone", tools.lines.isEmpty())
+    }
+
+    @Test
+    fun shortDenseFurAlongAnOutlineStaysInkAndTheOutlineStays() {
+        val outline = Stroke(listOf(InkPoint(100f, 200f, 1f), InkPoint(400f, 200f, 1f)))
+        // Short dense fur: a tight zigzag running along the outline, 6 to 20 px above it, never across.
+        val pts = (0..20).map { i -> InkPoint(120f + i * 5f, if (i % 2 == 0) 180f else 194f, 1f) }
+        val fur = Stroke(pts)
+        assertEquals0(StrokeHit.crossings(fur, listOf(outline)))
+        val tools = LineTools()
+        tools.startTurn(0, 1)
+        tools.add(InkLine(listOf(outline), 0, 1))
+        assertFalse("being close is not enough: no erase without three crossings", tools.erase(fur, 24f, ScribbleErase.MIN_CROSSINGS))
+        org.junit.Assert.assertEquals("the outline stays", 1, tools.lines.size)
+        assertTrue("the fur was not erased either, so it stays ink", tools.lines.single().pieces.contains(outline))
+    }
+
+    private fun assertEquals0(n: Int) = org.junit.Assert.assertEquals("the fur runs along the outline, not across it", 0, n)
+
     private fun stroke(pts: List<Pair<Float, Float>>): Stroke = Stroke(pts.map { InkPoint(it.first, it.second, 1f) })
 
     private fun scaled(stroke: Stroke, k: Float): Stroke =

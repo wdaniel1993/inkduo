@@ -29,6 +29,9 @@ object ScribbleErase {
     /** The whole scrub must be deliberate, not one small flick; in dp of path length. */
     const val MIN_LENGTH_DP = 120f
 
+    /** A line is only scribbled out when the zigzag really crosses it at least this many times. */
+    const val MIN_CROSSINGS = 3
+
     /** Pen jitter under this step does not move the direction. */
     private const val STEP_DP = 3f
 
