@@ -60,6 +60,7 @@ android {
         // Robolectric needs the merged resources to open real Activities on the JVM.
         unitTests {
             isIncludeAndroidResources = true
+            all { it.maxHeapSize = "1500m" }
         }
     }
     packaging {

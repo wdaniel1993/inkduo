@@ -55,12 +55,11 @@ class ButtonRowTest {
     @Test
     fun everyTwoButtonRowOnTheRulesAndGameScreensKeepsItsButtonsInside() {
         Store(app).clearSession("paperSoccer")
-        val rules = Robolectric.buildActivity(
-            RulesActivity::class.java,
-            android.content.Intent(app, RulesActivity::class.java).putExtra(RulesActivity.EXTRA_GAME, "dotsAndBoxes"),
-        ).setup()
+        // The Settings backup row (Export pictures / Import pictures) is the app's two-button row;
+        // the dots rule card now stacks Start and Quick one above the other.
+        val rules = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         try {
-            assertRowsAreWhole(rules.get(), "dots rule card")
+            assertRowsAreWhole(rules.get(), "settings backup row")
         } finally {
             rules.pause().stop().destroy()
             shadowOf(android.os.Looper.getMainLooper()).idle()

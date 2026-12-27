@@ -5,6 +5,7 @@ import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -159,8 +160,60 @@ class BackupTest {
 
     @Test
     fun anOversizedFileIsReportedAsTooBigNotAsNotABackup() {
-        val big = "x".repeat(5000)
+        val rnd = java.util.Random(5)
+        val big = Backup.encode((1..5).map { id ->
+            picture(id.toLong(), "P$id").copy(layers = listOf(DrawnStroke(InkStyle.SOLID, Stroke((1..200).map { InkPoint(rnd.nextFloat() * 900f, rnd.nextFloat() * 1200f, 1f) }))))
+        })
         val tooBig = runCatching { Backup.read(java.io.StringReader(big), maxChars = 1000) }.exceptionOrNull()
         assertTrue("too big throws TooBigException", tooBig is Backup.TooBigException)
+    }
+
+    @Test
+    fun theExportWritesCleanDecimalTextSoAPointTakesAboutTwentyCharacters() {
+        val p = picture(1L, "Cat").let { pic ->
+            pic.copy(layers = listOf(DrawnStroke(InkStyle.SOLID, Stroke(listOf(InkPoint(512.3456f, 1024.2749f, 0.98765f), InkPoint(1.004f, 0.5f, 1f))))))
+        }
+        val text = Backup.encode(listOf(p))
+        assertTrue("clean decimals, no float noise: ${text.take(320)}", text.contains("512.35") && text.contains("1024.27"))
+        assertFalse("never 512.3400268554688", text.contains("512.34002") || text.contains("E-") || text.contains("E4"))
+        // The per-point budget is measured on a real export of detailed pictures.
+        val rnd = java.util.Random(3)
+        val detailed = (1..20).map { id ->
+            picture(id.toLong(), "P$id").copy(layers = listOf(DrawnStroke(InkStyle.SOLID, Stroke((1..2000).map { InkPoint(rnd.nextFloat() * 900f, rnd.nextFloat() * 1200f, 0.2f + rnd.nextFloat() * 0.8f) }))))
+        }
+        val big = Backup.encode(detailed)
+        val perPoint = big.length.toDouble() / (20.0 * 2000.0)
+        assertTrue("a point takes at most 25 characters on average (was $perPoint)", perPoint <= 25.0)
+    }
+
+    @Test
+    fun threeHundredPicturesOfEightThousandPointsEachExportUnderTheLimitAndImportTwice() {
+        val rnd = java.util.Random(11)
+        val pictures = (1..300).map { id ->
+            val pts = (1..8000).map { InkPoint(rnd.nextFloat() * 900f, rnd.nextFloat() * 1200f, 0.2f + rnd.nextFloat() * 0.8f) }
+            GalleryPicture(
+                id = id.toLong(), game = "squiggle", title = "Big $id", createdAt = 1_766_700_000_000L + id,
+                width = 900f, height = 1200f, layers = listOf(DrawnStroke(InkStyle.SOLID, Stroke(pts))),
+            )
+        }
+        val file = java.io.File.createTempFile("inkduo-big-backup", ".json")
+        try {
+            file.bufferedWriter(Charsets.UTF_8).use { w -> Backup.write(pictures, w) }
+            val chars = file.length()
+            assertTrue("the file fits under the 64 MB read cap ($chars chars)", chars < Backup.MAX_CHARS)
+            val perPoint = chars.toDouble() / (300.0 * 8000.0)
+            assertTrue("at most 25 characters per point on average (was $perPoint)", perPoint <= 25.0)
+            val imported = file.bufferedReader(Charsets.UTF_8).use { Backup.read(it) }
+            assertNotNull("the big export is importable", imported)
+            assertEquals(300, imported!!.size)
+            assertEquals("all 8000 points survive", 8000, imported[0].layers[0].stroke.points.size)
+            val first = Backup.merge(emptyList(), imported)
+            assertEquals("first import takes all 300", 300, first.second)
+            val second = Backup.merge(first.first, imported)
+            assertEquals("second import adds nothing", 0, second.second)
+            assertEquals(300, second.first.size)
+        } finally {
+            file.delete()
+        }
     }
 }

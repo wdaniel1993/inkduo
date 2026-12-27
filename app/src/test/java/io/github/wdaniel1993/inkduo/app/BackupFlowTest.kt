@@ -73,6 +73,7 @@ class BackupFlowTest {
         val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         try {
             val activity = c.get()
+            activity.backupWork = { it.run() } // run the backup inline for this flow test
             frame(activity)
             clickButton(activity, app.getString(R.string.backup_export))
             idle()
@@ -192,5 +193,37 @@ class BackupFlowTest {
         assertNotNull("button '$label'", button)
         button!!.performClick()
         idle()
+    }
+
+    @Test
+    fun theBackupRunsOffTheMainThreadAndShowsWorkingUntilItIsDone() {
+        Store(app).addPicture(picture(21L, "Slow Cat"))
+        val file = File(app.filesDir, "inkduo-backup-async-test.json")
+        file.delete()
+        val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        try {
+            val activity = c.get()
+            val queued = ArrayList<Runnable>()
+            activity.backupWork = { r -> queued.add(r) } // hold the background work back
+            frame(activity)
+            clickButton(activity, app.getString(R.string.backup_export))
+            idle()
+            val exportIntent = shadowOf(activity).nextStartedActivityForResult!!.intent
+            // The dialog result comes back: the main thread only shows "Working…" and returns.
+            shadowOf(activity).receiveResult(exportIntent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(file)))
+            idle()
+            assertFalse("nothing is written on the main thread", file.exists())
+            assertTrue("the page says it is working", statusText(activity).contains("Working"))
+            assertEquals("one piece of background work was queued", 1, queued.size)
+            // Now the background work runs and posts the result back.
+            queued.removeAt(0).run()
+            idle()
+            assertTrue("the file is written off the main thread", file.exists())
+            assertTrue("and the page then confirms it", statusText(activity).contains("Backup saved: 1 picture."))
+            c.pause().stop()
+        } finally {
+            runCatching { c.destroy() }
+            file.delete()
+        }
     }
 }

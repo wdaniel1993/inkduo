@@ -32,6 +32,9 @@ import io.github.wdaniel1993.inkduo.core.data.Store
  */
 class SettingsActivity : Activity() {
 
+    /** Runs the backup work off the main thread; tests replace it with a synchronous or gated runner. */
+    internal var backupWork: (Runnable) -> Unit = { work -> Thread(work, "inkduo-backup").start() }
+
     private val fields = ArrayList<EditText>()
     private lateinit var backupStatus: TextView
 
@@ -266,45 +269,56 @@ class SettingsActivity : Activity() {
         val uri = data?.data ?: return
         when (requestCode) {
             REQUEST_EXPORT -> {
-                val store = Store(this)
-                val gallery = store.loadGallery()
-                val written = runCatching {
-                    val out = contentResolver.openOutputStream(uri) ?: error("no output stream")
-                    out.use { Backup.write(gallery, it.bufferedWriter(Charsets.UTF_8)) }
-                    true
-                }.getOrDefault(false)
-                val exported = gallery.size
-                showBackupStatus(
-                    if (written) resources.getQuantityString(R.plurals.backup_exported, exported, exported)
-                    else getString(R.string.backup_failed),
-                )
+                val gallery = Store(this).loadGallery()
+                showBackupStatus(getString(R.string.backup_working))
+                backupWork {
+                    val written = runCatching {
+                        val out = contentResolver.openOutputStream(uri) ?: error("no output stream")
+                        out.use { Backup.write(gallery, it.bufferedWriter(Charsets.UTF_8)) }
+                        true
+                    }.getOrDefault(false)
+                    runOnUiThread {
+                        showBackupStatus(
+                            if (written) resources.getQuantityString(R.plurals.backup_exported, gallery.size, gallery.size)
+                            else getString(R.string.backup_failed),
+                        )
+                    }
+                }
             }
             REQUEST_IMPORT -> {
-                val pictures = try {
-                    contentResolver.openInputStream(uri)?.use { Backup.read(it.bufferedReader(Charsets.UTF_8)) }
-                } catch (e: Backup.TooBigException) {
-                    showBackupStatus(getString(R.string.backup_too_big))
-                    return
-                } catch (e: Throwable) {
-                    null
+                showBackupStatus(getString(R.string.backup_working))
+                backupWork {
+                    val result = runCatching {
+                        val pictures = contentResolver.openInputStream(uri)?.use { Backup.read(it.bufferedReader(Charsets.UTF_8)) }
+                        if (pictures == null) {
+                            ImportOutcome.Message(R.string.backup_invalid)
+                        } else if (pictures.isEmpty()) {
+                            ImportOutcome.Message(R.string.backup_empty)
+                        } else {
+                            val before = Store(this).loadGallery().size
+                            val added = Store(this).importPictures(pictures)
+                            if (added > 0) ImportOutcome.Added(added)
+                            else ImportOutcome.NothingNew(before)
+                        }
+                    }.getOrElse { e ->
+                        if (e is Backup.TooBigException) ImportOutcome.Message(R.string.backup_too_big) else ImportOutcome.Message(R.string.backup_invalid)
+                    }
+                    runOnUiThread {
+                        when (result) {
+                            is ImportOutcome.Message -> showBackupStatus(getString(result.id))
+                            is ImportOutcome.Added -> showBackupStatus(resources.getQuantityString(R.plurals.backup_imported, result.count, result.count))
+                            is ImportOutcome.NothingNew -> showBackupStatus(resources.getQuantityString(R.plurals.backup_imported_none, result.count, result.count))
+                        }
+                    }
                 }
-                if (pictures == null) {
-                    showBackupStatus(getString(R.string.backup_invalid))
-                    return
-                }
-                if (pictures.isEmpty()) {
-                    showBackupStatus(getString(R.string.backup_empty))
-                    return
-                }
-                val store = Store(this)
-                val before = store.loadGallery().size
-                val added = store.importPictures(pictures)
-                showBackupStatus(
-                    if (added > 0) resources.getQuantityString(R.plurals.backup_imported, added, added)
-                    else resources.getQuantityString(R.plurals.backup_imported_none, before, before),
-                )
             }
         }
+    }
+
+    private sealed class ImportOutcome {
+        class Message(val id: Int) : ImportOutcome()
+        class Added(val count: Int) : ImportOutcome()
+        class NothingNew(val count: Int) : ImportOutcome()
     }
 
     private fun showBackupStatus(message: String) {

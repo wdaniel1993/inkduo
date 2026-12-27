@@ -3,6 +3,7 @@ package io.github.wdaniel1993.inkduo.app
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -49,33 +50,51 @@ object Ui {
         var primary: Boolean = false
         private var fixed = false
 
+        /** An icon drawn centred in the button (undo/redo); tinted black, grey when disabled. */
+        var centerIcon: Drawable? = null
+        var iconSize: Int = 0
+        private val lines: List<String> get() = text?.toString()?.split('\n') ?: emptyList()
+        private fun labelWidth(): Float = lines.maxOfOrNull { paint.measureText(it) } ?: 0f
+
         fun shrinkTo(sp: Float) {
             fittedSp = sp
             fixed = true
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
         }
 
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val d = centerIcon ?: return
+            d.setTint(if (isEnabled) Design.INK else Color.GRAY)
+            val left = (width - iconSize) / 2
+            val top = (height - iconSize) / 2
+            d.setBounds(left, top, left + iconSize, top + iconSize)
+            d.draw(canvas)
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             // maxLines, never isSingleLine: a single-line TextView ignores minHeight.
-            maxLines = 1
+            val explicitLines = text?.contains('\n') == true
+            maxLines = if (explicitLines) 2 else 1
             if (!fixed) {
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, baseSp)
                 fittedSp = baseSp
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (centerIcon != null || text.isNullOrEmpty()) return
             val avail = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
-            if (avail <= 0 || text.isNullOrEmpty()) return
-            if (paint.measureText(text.toString()) <= avail) return
+            if (avail <= 0) return
+            if (labelWidth() <= avail) return
             if (!fixed) {
                 var sp = baseSp
-                while (sp > MIN_LABEL_SP && paint.measureText(text.toString()) > avail) {
+                while (sp > MIN_LABEL_SP && labelWidth() > avail) {
                     sp = maxOf(MIN_LABEL_SP, sp - 1f)
                     setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
                 }
                 fittedSp = sp
             }
-            if (paint.measureText(text.toString()) > avail) {
-                maxLines = 2
+            if (labelWidth() > avail) {
+                maxLines = if (explicitLines) 3 else 2
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
@@ -160,16 +179,8 @@ object Ui {
             minHeight = dp(context, CONTROL_DP)
             minWidth = dp(context, CONTROL_DP)
             background = outlineBackground(context)
-            val icon = context.getDrawable(iconRes)!!.mutate()
-            val size = dp(context, 40)
-            icon.setBounds(0, 0, size, size)
-            icon.setTintList(
-                ColorStateList(
-                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                    intArrayOf(Color.GRAY, Design.INK),
-                ),
-            )
-            setCompoundDrawables(icon, null, null, null)
+            centerIcon = context.getDrawable(iconRes)!!.mutate()
+            iconSize = dp(context, 40)
             gravity = Gravity.CENTER
             isClickable = true
             stateListAnimator = null

@@ -42,7 +42,7 @@
     <string name="rules_onelineeach">Beide bekommen dieselbe Aufgabe und ergänzen abwechselnd eine Linie, ohne zu reden. Nach zwölf Linien wird das Bild gezeigt, benannt und gespeichert.</string>
 
     <string name="button_start">Start</string>
-    <string name="button_quick">Schnelles Spiel (4 × 4 Punkte)</string>
+    <string name="button_quick">Schnelles Spiel\n4 × 4 Punkte</string>
     <string name="button_done">Fertig</string>
     <string name="button_undo">Rückgängig</string>
     <string name="button_redraw">Rückgängig</string>
@@ -180,6 +180,7 @@
         <item quantity="one">Nichts Neues: %1$d Bild ist bereits in der Galerie.</item>
         <item quantity="other">Nichts Neues: Alle %1$d Bilder sind bereits in der Galerie.</item>
     </plurals>
+    <string name="backup_working">Arbeitet…</string>
     <string name="backup_too_big">Diese Datei ist zu groß zum Importieren.</string>
     <string name="backup_invalid">Diese Datei ist keine inkduo-Sicherung.</string>
     <string name="backup_empty">Diese Sicherung enthält keine Bilder.</string>

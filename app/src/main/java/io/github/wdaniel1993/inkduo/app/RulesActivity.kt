@@ -51,6 +51,7 @@ class RulesActivity : Activity() {
             if (!returning) startActivity(Intent(this, info.activity))
             finish()
         }
+        column.addView(start, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (info.id == DotsAndBoxesCodec.gameId) {
             val quick = Ui.button(this, getString(R.string.button_quick)) {
                 startActivity(
@@ -59,11 +60,9 @@ class RulesActivity : Activity() {
                 finish()
             }
             column.addView(
-                Ui.buttonRow(this, 120, start, quick),
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+                quick,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@RulesActivity, Design.GAP_DP) },
             )
-        } else {
-            column.addView(start, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
 
         setContentView(column)

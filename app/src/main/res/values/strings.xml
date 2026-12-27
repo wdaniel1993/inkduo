@@ -42,7 +42,7 @@
     <string name="rules_onelineeach">Both get the same prompt and take turns adding one line, without talking. After twelve lines it is revealed, named and saved.</string>
 
     <string name="button_start">Start</string>
-    <string name="button_quick">Quick game (4 × 4 dots)</string>
+    <string name="button_quick">Quick game\n4 × 4 dots</string>
     <string name="button_done">Done</string>
     <string name="button_undo">Undo</string>
     <string name="button_redraw">Undo</string>
@@ -180,6 +180,7 @@
         <item quantity="one">Nothing new: %1$d picture is already in the gallery.</item>
         <item quantity="other">Nothing new: all %1$d pictures are already in the gallery.</item>
     </plurals>
+    <string name="backup_working">Working…</string>
     <string name="backup_too_big">This file is too big to import.</string>
     <string name="backup_invalid">That file is not an inkduo backup.</string>
     <string name="backup_empty">That backup has no pictures.</string>
