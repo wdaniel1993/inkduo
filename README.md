@@ -1,34 +1,77 @@
 # inkduo
 
-A small open source collection of pen games for two people sharing one Onyx Boox tablet.
-Fully offline: no account, no server, no tracking, no permissions.
+Ten pen games for two people sharing one Onyx Boox tablet. Lift the pen to play: every move is
+drawn by hand and accepted the moment the pen leaves the screen. Fully offline: no account, no
+server, no tracking, no permissions.
 
 Two players always share one tablet — passed back and forth. A round takes 2 to 15 minutes.
 The design and the full backlog live in [docs/spec.md](docs/spec.md); the rule details that the
 spec left open are written down in [docs/rules-notes.md](docs/rules-notes.md).
 
-## The games (version 1)
+<p>
+  <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with five games">
+  <img src="docs/design/screens/game-tictactoe-win.png" width="250" alt="Tic Tac Toe duel on the tablet">
+  <img src="docs/design/screens/monster-drawing.png" width="250" alt="Folded Monster with Undo, Redo, Eraser and Done">
+</p>
 
-- **Squiggle** (co-op) — A draws one squiggle, B turns it into a picture and titles it; then swap.
-- **Tic Tac Toe** (duel) — marks are hand-drawn; the cell holding most of the stroke counts.
-- **Folded Monster** (co-op) — head, body, legs, one equal zone each, with only the fold strip above your zone visible.
-- **Dots and Boxes** (duel) — 6 × 6 dots (25 boxes) or a quick 4 × 4 board; closing a box gives a turn.
-- **Paper Soccer** (duel) — draw from the ball to a neighbour; landing on a line or the border bounces.
+## The games
 
-Every game opens with a one-screen rule card (one picture, at most three sentences), autosaves
-after every committed move, and survives sleep, app switching and restart. The pen plays and the
-finger navigates: moves are drawn and committed with **Done**; ink can be redrawn until then.
+The menu has two tabs, **Duel** and **Together**, five games each plus the Gallery.
 
-Finished pictures (Squiggle, Folded Monster) go to the in-app **Gallery**, where they can be
-exported and shared as PNG through Android's share sheet.
+**Duel** — two players compete on one board.
 
-## Install
+- **Tic Tac Toe** — marks are hand-drawn (an X takes two strokes); the cell holding most of the
+  stroke counts.
+- **Ultimate Tic Tac Toe** — nine small boards in one big one; your cell decides which board the
+  other player plays in next.
+- **Dots and Boxes** — 6 × 6 dots (25 boxes) or a quick 4 × 4 board; closing a box gives a turn.
+- **Paper Soccer** — draw from the ball to a neighbour; landing on a line or the border bounces.
+- **Sim** — join two dots at a time; whoever completes a triangle loses.
 
-Download `inkduo-<version>.apk` from a release or the `inkduo-debug-apk` artifact of a CI run:
+**Together** — both players work on the same picture.
 
-```sh
-adb install -r inkduo-<version>.apk
-```
+- **Squiggle** — A draws one squiggle, B turns it into a picture and titles it; then swap.
+- **Folded Monster** — head, body, legs, one equal zone each, with only the fold strip above your
+  zone visible.
+- **Two Halves** — both draw the same prompt, Fox the left half and Owl the right; a line may
+  cross the seam and the halves meet at the fold.
+- **Blind Portrait** — draw each other; the ink stays hidden until both are done, then both
+  portraits are revealed.
+- **One Line Each** — take turns, one line each, twelve lines, then title and save the picture.
+
+Every game shows whose turn it is and what to do, plays a short "rule card" the first time it is
+opened, and **autosaves after every stroke** — sleep, app switching, closing and reopening all
+bring the game back mid-turn. **Keep playing** on the menu returns to the game you played last,
+with the right player to move.
+
+## Drawing tools and the menu
+
+- **Lift the pen to play.** Moves are committed when the pen leaves the screen; there is no
+  confirm step.
+- **Undo** and **Redo** in every drawing game, walking back through all lines of the current
+  turn. **Eraser** (Squiggle, Folded Monster, Two Halves): stroke over lines to remove whole
+  lines — one Undo brings them back; the pen's own eraser or side button does the same.
+- **Done** on drawing games that have a handover, and **Back to drawing** on the handover page if
+  the tablet was passed too early.
+- **Menu** in the header of every game: Restart, Rules, Back to games — at any moment, including
+  handover, naming and the reveal. It asks only when something has been drawn.
+- **Gallery** keeps every finished picture; tap one to share it as a PNG, rename it, or delete it
+  (with a confirmation).
+
+The pen plays and the finger navigates.
+
+## Install on the tablet
+
+1. On the tablet, open the [latest release](https://github.com/wdaniel1993/inkduo/releases/latest)
+   in the browser.
+2. Under **Assets**, tap `inkduo-<version>.apk` to download it.
+3. Open the downloaded file (from the notification or the Downloads app) and confirm the install.
+   Android may ask you to allow installing apps from this source, and Play Protect may warn about
+   an app from outside the Play Store — choose to install anyway.
+4. Open **inkduo** from the app drawer. No account, no permissions, no internet needed.
+
+For a connected device, `adb install -r inkduo-<version>.apk` works as well. Debug builds from CI
+install beside the real app as **Inkduo Test**.
 
 ## Build and test
 
@@ -49,22 +92,23 @@ Needs JDK 17+ and Android SDK platform 35 (`ANDROID_HOME` set).
 
 ## Code layout
 
-One app module, the three layers of the spec:
+One app module, the layers of the spec:
 
 - `core/ink` — `InkSurface`, `Stroke`, the fold-strip geometry (`MaskGeometry`) and the two
   surfaces: `core/ink/onyx` (Onyx Pen SDK) and `core/ink/basic` (MotionEvent fallback, with the
   pointer rules in the tested `StrokeTracker`).
-- `core/game` — the `Game<S, M>` interface, `Area`, `MoveResult`, `Outcome`, `InkStyle`.
+- `core/game` — the `Game<S, M>` interface, `Area`, `MoveResult`, `Outcome`, `InkStyle`, the
+  pen-driven `GridFlow` and the shared `LineTools` (Undo, Redo, Eraser).
 - `core/snap` — shared snapping to a cell (share of the drawn length, 60% minimum) or a node.
 - `core/data` — a tiny JSON tree, versioned sessions and the gallery, and the `Store` files.
 - `games/*` — one package per game: pure Kotlin state, rules, codec and tests.
-- `app` — menu, rule cards, the game screens, the ink board view, the pen session, the gallery
-  and PNG export.
+- `app` — menu, rule cards, the game screens, the ink board view, the pen session, dialogs, the
+  gallery and PNG export.
 
 Game rules are plain Kotlin with no Android or Onyx imports, so they run as fast JVM unit tests
-(`app/src/test`): snapping, Tic Tac Toe (60% cell, taken cells, draw, multi-stroke marks), Dots and
-Boxes (extra turns, double boxes, final score), Paper Soccer (bounce chains, dead ends, own
-goals), the Squiggle and Folded Monster flows, and the JSON codecs.
+(`app/src/test`): snapping, Tic Tac Toe and Ultimate, Dots and Boxes, Paper Soccer, Sim, the
+drawing games' state and tools, the JSON codecs, and screen-level Robolectric tests that reopen
+games mid-phase and drive strokes through the pen listener.
 
 ## Test builds
 
@@ -79,9 +123,11 @@ the PR number (or `main`) and the short commit; the release notes carry the comm
 1. The signing keystore stays off the repository. Its four secrets live in the GitHub environment
    `release`, which only accepts `v*` tags: `INKDUO_KEYSTORE_BASE64` (base64 of the `.p12`),
    `INKDUO_KEYSTORE_PASSWORD`, `INKDUO_KEY_ALIAS` (`inkduo`), `INKDUO_KEY_PASSWORD`.
-2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-3. The `Release` workflow runs the unit tests, builds a signed release APK, verifies the
-   signature, writes `SHA256SUMS` and publishes a GitHub release.
+2. Write the release notes in `docs/release-notes/v<version>.md` (e.g. `v0.2.0.md`). The workflow
+   publishes exactly this file as the release body and **fails if it is missing**.
+3. Commit the notes, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+4. The `Release` workflow checks the notes file, runs the unit tests, builds a signed release APK,
+   verifies the signature, writes `SHA256SUMS` and publishes a GitHub release.
 
 Release certificate (SHA-256 fingerprint, RSA 4096, valid until 2054-05-12):
 
