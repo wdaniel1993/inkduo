@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
@@ -54,15 +55,19 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w992dp-h1323dp-300dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ScreenshotTest {
+open class ScreenshotTest {
 
     private val app get() = RuntimeEnvironment.getApplication()
-    private val outDir = File("build/screens").apply { mkdirs() }
+    protected open val outDir = File("build/screens").apply { mkdirs() }
+    /** Set by the phone runs: the screen's real width in dp (the app is scaled to 600 dp). */
+    protected open val realWidthDp: Float? = null
     private val pageWidth get() = app.resources.displayMetrics.widthPixels
     private val pageHeight get() = app.resources.displayMetrics.heightPixels
 
     private fun shot(name: String, activity: Activity) {
         frame(activity)
+        val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp)
+        assertTrue("$name must fit its screen: $issues", issues.isEmpty())
         val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
         activity.window.decorView.draw(Canvas(bitmap))
         FileOutputStream(File(outDir, "$name.png")).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
@@ -71,6 +76,8 @@ class ScreenshotTest {
 
     /** A dialog is its own window: draw it centred over the game screen it opened on. */
     private fun shotDialog(name: String, activity: Activity, dialog: android.app.AlertDialog) {
+        val dialogIssues = LayoutAudit.check("dialog:$name", dialog.window!!.decorView, realWidthDp)
+        assertTrue("dialog $name must fit: $dialogIssues", dialogIssues.isEmpty())
         frame(activity)
         val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -97,6 +104,38 @@ class ScreenshotTest {
         canvas.restore()
         FileOutputStream(File(outDir, "$name.png")).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         bitmap.recycle()
+    }
+
+    @Test
+    fun settingsAndRulesList() {
+        val prefs = app.getSharedPreferences("inkduo", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        open(SettingsActivity::class.java).let { c ->
+            shot("settings", c.get())
+            c.pause().stop().destroy()
+        }
+        open(RulesListActivity::class.java).let { c ->
+            shot("rules-list", c.get())
+            c.pause().stop().destroy()
+        }
+        open(LicencesActivity::class.java).let { c ->
+            shot("licences", c.get())
+            c.pause().stop().destroy()
+        }
+        // Two long names in the settings fields and in a game screen: nothing may wrap or clip.
+        prefs.edit().putString("playerName0", "Alexandria-Mar").putString("playerName1", "Bo").commit()
+        open(SettingsActivity::class.java).let { c ->
+            val a = c.get()
+            frame(a)
+            clickText(a, app.getString(R.string.settings_save_names))
+            shot("settings-saved", a)
+            c.pause().stop().destroy()
+        }
+        open(TicTacToeActivity::class.java).let { c ->
+            shot("names-long", c.get())
+            c.pause().stop().destroy()
+        }
+        prefs.edit().clear().commit()
     }
 
     private fun <T : Activity> open(cls: Class<T>, intent: Intent = Intent()): ActivityController<T> {
@@ -132,7 +171,8 @@ class ScreenshotTest {
     private fun clickText(activity: Activity, label: String) {
         fun walk(v: View): View? {
             if (v.visibility != View.VISIBLE) return null
-            if (v is Button && v.text.toString() == label) return v
+            if (v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label)) return v
+            if (v is Button && v.contentDescription?.toString() == label) return v
             if (v is TextView && v.text.toString() == label) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null
@@ -397,7 +437,7 @@ class ScreenshotTest {
             clickText(activity, "Eraser")
             frame(activity)
             shot("squiggle-eraser", activity)
-            clickText(activity, "Eraser on")
+            clickText(activity, "Eraser")
             frame(activity)
             c.pause().stop().destroy()
         }
@@ -416,7 +456,7 @@ class ScreenshotTest {
             clickText(activity, "Eraser")
             frame(activity)
             shot("monster-eraser", activity)
-            clickText(activity, "Eraser on")
+            clickText(activity, "Eraser")
             frame(activity)
             clickText(activity, "Done")
             frame(activity)
@@ -472,6 +512,55 @@ class ScreenshotTest {
     }
 
     @Test
+    fun dialogScreens() {
+        // The restart confirm over a Two Halves drawing.
+        Store(app).clearSession("twoHalves")
+        open(TwoHalvesActivity::class.java).let { c ->
+            val activity = c.get()
+            clickText(activity, "I'm ready")
+            frame(activity)
+            val board = findBoard(activity.window.decorView)!!
+            stroke(board, board.width * 0.1f, board.height * 0.3f, board.width * 0.3f, board.height * 0.5f)
+            frame(activity)
+            clickText(activity, "≡")
+            val menu = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotNull("the header menu opens", menu)
+            shadowOf(menu).clickOnItem(0) // Restart
+            shadowOf(Looper.getMainLooper()).idle()
+            val confirm = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotNull("Restart asks because something was drawn", confirm)
+            shotDialog("restart-confirm", activity, confirm!!)
+            confirm.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+            frame(activity)
+            c.pause().stop().destroy()
+        }
+        // The naming dialog of Squiggle: title for the picture.
+        Store(app).clearSession("squiggle")
+        open(SquiggleActivity::class.java).let { c ->
+            val activity = c.get()
+            val board = findBoard(activity.window.decorView)!!
+            stroke(board, board.width * 0.2f, board.height * 0.4f, board.width * 0.6f, board.height * 0.55f)
+            advance(450)
+            frame(activity)
+            clickText(activity, "Done")
+            frame(activity)
+            clickText(activity, "I'm ready")
+            frame(activity)
+            clickText(activity, "Done") // opens the title dialog
+            shadowOf(Looper.getMainLooper()).idle()
+            val naming = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotNull("the naming dialog opens", naming)
+            shotDialog("squiggle-name", activity, naming!!)
+            naming.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+            c.pause().stop().destroy()
+        }
+        Store(app).clearSession("squiggle")
+        Store(app).clearSession("twoHalves")
+    }
+
+    @Test
     fun togetherScreens() {
         Store(app).clearGallery()
         // Two Halves: handover, Owl's seam view, reveal.
@@ -500,7 +589,7 @@ class ScreenshotTest {
         clickText(a, "Eraser")
         frame(a)
         shot("twohalves-eraser", a)
-        clickText(a, "Eraser on")
+        clickText(a, "Eraser")
         frame(a)
         clickText(a, "Done")
         clickText(a, "I'm ready")

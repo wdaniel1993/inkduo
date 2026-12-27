@@ -18,14 +18,15 @@ and in which order.
 - [ ] Running score in the duels
 - [ ] Backup: export and import all pictures
 - [ ] German translation
+- [ ] Language setting (System, English, Deutsch)
 - [ ] README: updates with Obtainium
 - [ ] Tests for the dialog look, screenshots of the restart and
       naming dialogs
+- [ ] Phones, from 360 dp. First Tic Tac Toe, Dots and Boxes, Sim
+      and Paper Soccer. Try Ultimate and the drawing games
 
 ## v0.4.0
 
-- [ ] Phones, from 360 dp. First Tic Tac Toe, Dots and Boxes, Sim
-      and Paper Soccer. Try Ultimate and the drawing games
 - [ ] Bridge Builders: build a bridge together with limited ink
 - [ ] Picture Telephone: draw, describe, draw again
 
@@ -38,6 +39,8 @@ and in which order.
 - [ ] Growing Map
 - [ ] Racetrack
 - [ ] Sprouts
+- [ ] Check the orientation lock on large screens before raising
+      targetSdk (Android 16 / targetSdk 36)
 
 ## Ideas, not decided
 

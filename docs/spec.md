@@ -24,7 +24,12 @@ A small open source collection of pen games for two people on Onyx Boox tablets.
 ## 2. Design rules
 
 1. **The pen plays, the finger navigates.** Moves are drawn. Menus are tapped.
-2. **Your ink stays.** The app snaps a move to the board logically but keeps the hand-drawn stroke.
+2. **Your ink stays — in the drawing games.** The app snaps a move to the board logically and
+   keeps the hand-drawn stroke in Squiggle, Folded Monster, Two Halves, Blind Portrait and One
+   Line Each. The duels tidy the lines: an accepted line is drawn as a straight line between its
+   two dots, an accepted mark as a clean X or O centred in its cell (the first stroke is enough,
+   more strokes in that cell are absorbed and never count). Fox stays solid, Owl stays dashed;
+   the original strokes stay in the saved game, tidying happens only when drawing.
 3. **No colour needed.** Players differ by solid and dashed lines, or by shape.
 4. **No animation needed.** Every state must read clearly as a still image.
 5. **Lift to play, undo if wrong.** Lifting the pen plays the move; Undo takes back the last move. Squiggle and Folded Monster keep Done for multi-stroke turns.

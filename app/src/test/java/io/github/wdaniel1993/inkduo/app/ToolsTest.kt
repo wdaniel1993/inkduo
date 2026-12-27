@@ -91,7 +91,8 @@ class ToolsTest {
             assertNotNull("the eraser button is there", eraser)
             eraser!!.performClick()
             frame(activity)
-            assertEquals("the eraser shows it is on", "Eraser on", eraser.text.toString())
+            assertTrue("the eraser shows it is on (black pill)", Ui.isOn(eraser))
+            assertEquals("the eraser label stays the same", "Eraser", eraser.text.toString())
             // One stroke across the first line erases that whole line.
             line(board, w * 0.08f, h * 0.45f, w * 0.35f, h * 0.35f)
             frame(activity)
@@ -246,7 +247,7 @@ class ToolsTest {
 
     private fun button(activity: Activity, text: String): Button? {
         fun walk(v: View): Button? {
-            if (v is Button && v.text.toString() == text) return v
+            if (v is Button && (v.text.toString() == text || v.contentDescription?.toString() == text)) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null
         }

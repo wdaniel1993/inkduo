@@ -142,9 +142,12 @@ class LineTools {
      * One eraser swipe removes every line of the current player of this turn that it touches;
      * one Undo brings all of them back. False when nothing is hit.
      */
-    fun erase(hitStroke: Stroke, threshold: Float): Boolean {
+    fun erase(hitStroke: Stroke, threshold: Float, minCrossings: Int = 0): Boolean {
         val taken = list.withIndex()
-            .filter { (index, line) -> index >= turnStart && line.owner == owner && StrokeHit.hits(hitStroke, line.pieces, threshold) }
+            .filter { (index, line) ->
+                index >= turnStart && line.owner == owner && StrokeHit.hits(hitStroke, line.pieces, threshold) &&
+                    (minCrossings <= 0 || StrokeHit.crossings(hitStroke, line.pieces) >= minCrossings)
+            }
         if (taken.isEmpty()) return false
         val indices = taken.map { it.index }.sorted()
         val lines = indices.map { list.removeAt(it - shift(indices, it)) }
@@ -168,6 +171,27 @@ class LineTools {
 
 /** Does an erase gesture touch a line? Distance from the gesture's points to the line's ink. */
 object StrokeHit {
+
+    /** How many of the hit stroke's segments really cross the line's ink (not mere nearness). */
+    fun crossings(hit: Stroke, pieces: List<Stroke>): Int {
+        val hitSegs = segments(hit)
+        if (hitSegs.isEmpty()) return 0
+        var count = 0
+        for ((a, b) in hitSegs) {
+            var crossesInk = false
+            outer@ for (piece in pieces) {
+                val pts = piece.points
+                for (i in 1 until pts.size) {
+                    if (crosses(a, b, pts[i - 1], pts[i])) {
+                        crossesInk = true
+                        break@outer
+                    }
+                }
+            }
+            if (crossesInk) count++
+        }
+        return count
+    }
 
     fun hits(hit: Stroke, pieces: List<Stroke>, threshold: Float): Boolean {
         if (hit.points.isEmpty()) return false

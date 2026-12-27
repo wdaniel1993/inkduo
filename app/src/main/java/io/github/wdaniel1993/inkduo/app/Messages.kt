@@ -1,0 +1,43 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.content.Context
+import io.github.wdaniel1993.inkduo.R
+
+/**
+ * The game rules return their refusal reasons as English text (pure Kotlin, no Android there).
+ * The screens show them in the device language through these strings; an unknown reason falls
+ * through unchanged, and so does every language without a translation (English fallback).
+ */
+object Messages {
+
+    private val byText: Map<String, Int> = mapOf(
+        "That cell is taken" to R.string.msg_cell_taken,
+        "The game is over" to R.string.msg_game_over,
+        "Draw your mark inside one cell" to R.string.msg_mark_in_cell,
+        "That board is finished" to R.string.msg_board_finished,
+        "Play in the framed board" to R.string.msg_play_framed_board,
+        "Draw a line between two dots" to R.string.msg_line_between_dots,
+        "Start the line on a dot" to R.string.msg_start_on_dot,
+        "End the line on a dot" to R.string.msg_end_on_dot,
+        "Join two neighbouring dots" to R.string.msg_neighbour_dots,
+        "That line is already drawn" to R.string.msg_line_already_drawn,
+        "Draw from the ball to a neighbouring point" to R.string.msg_soccer_from_ball,
+        "Start the line at the ball" to R.string.msg_soccer_start_on_ball,
+        "End the line on a point" to R.string.msg_soccer_end_on_point,
+        "Draw to a neighbouring point" to R.string.msg_soccer_to_neighbour,
+        "Move to one of the 8 neighbouring points" to R.string.msg_soccer_eight_neighbours,
+        "You cannot move along the border" to R.string.msg_soccer_no_border,
+        "That line is already used" to R.string.msg_soccer_line_used,
+        "Draw a line from one dot to another" to R.string.msg_sim_line_dots,
+        "Join two different dots" to R.string.msg_sim_two_dots,
+        "It is not time for a new squiggle" to R.string.msg_squiggle_not_time,
+        "One line only — Undo or Done" to R.string.msg_squiggle_one_line,
+        "Go a bit wilder" to R.string.msg_squiggle_wilder,
+        "Draw one squiggle first" to R.string.msg_squiggle_first,
+        "No part is being drawn" to R.string.msg_monster_no_part,
+        "Stay inside your part of the page" to R.string.msg_monster_stay_zone,
+    )
+
+    fun localize(context: Context, message: String): String =
+        byText[message]?.let { context.getString(it) } ?: message
+}

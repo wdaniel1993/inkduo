@@ -17,6 +17,7 @@ import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
@@ -35,7 +36,7 @@ import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleState
  * title; then the roles swap. After two pictures both are shown side by side.
  * Every phase is part of the saved state, so a restart also restores a pending handover.
  */
-class SquiggleActivity : Activity() {
+class SquiggleActivity : InkActivity() {
 
     private lateinit var board: InkBoardView
     private lateinit var pen: PenSession
@@ -147,8 +148,8 @@ class SquiggleActivity : Activity() {
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@SquiggleActivity, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        undoBtn = Ui.button(this, getString(R.string.button_undo)) { undoPressed() }
-        redoBtn = Ui.button(this, getString(R.string.button_redo)) { redoPressed() }
+        undoBtn = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { undoPressed() }
+        redoBtn = Ui.iconButton(this, R.drawable.ic_redo, getString(R.string.button_redo)) { redoPressed() }
         eraserBtn = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
         column.addView(Ui.buttonRow(this, undoBtn, redoBtn, eraserBtn, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -318,7 +319,7 @@ class SquiggleActivity : Activity() {
     /** The eraser shows clearly when it is on and hides the live ink while it is. */
     private fun setErasing(on: Boolean) {
         erasing = on
-        eraserBtn.text = getString(if (on) R.string.button_eraser_on else R.string.button_eraser)
+        Ui.setOn(eraserBtn, on)
         eraserBtn.setBackground(Design.rounded(this, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
         eraserBtn.setTextColor(if (on) Design.PAPER else Design.INK)
         pen.setInkVisible(!on)
@@ -381,12 +382,22 @@ class SquiggleActivity : Activity() {
                         showPhase()
                     }
                     is MoveResult.Rejected -> {
-                        status.text = result.message
+                        status.text = Messages.localize(this, result.message)
                         pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
                     }
                 }
             }
             SquigglePhase.ADD -> {
+                // Scribble to erase (setting): a tight zigzag over this turn's additions erases
+                // what it touches; on empty paper it is ordinary ink.
+                if (Settings.isEraseScribble(this, stroke) && addTools.erase(stroke, strokePad(), ScribbleErase.MIN_CROSSINGS)) {
+                    state = s.copy(additions = addTools.strokes().map { it.stroke })
+                    rebuildInk()
+                    updateTools()
+                    save()
+                    pen.requestRedraw(full = false, region = null)
+                    return
+                }
                 val next = Squiggle.add(s, stroke)
                 addTools.add(InkLine(listOf(stroke), owner = s.partner, turn = 2))
                 state = next.copy(additions = addTools.strokes().map { it.stroke })
@@ -423,17 +434,17 @@ class SquiggleActivity : Activity() {
                     save()
                     showPhase()
                 }
-                is MoveResult.Rejected -> status.text = result.message
+                is MoveResult.Rejected -> status.text = Messages.localize(this, result.message)
             }
             return
         }
         if (s.phase != SquigglePhase.ADD) return
         // The dialog covers the board: GameDialogs switches the pen off while it is up.
         val suggested = getString(R.string.squiggle_untitled)
-        val input = EditText(this).apply { setText(suggested); setSelection(text.length) }
+        val input = Design.dialogField(this).apply { setText(suggested); setSelection(text.length) }
         GameDialogs.alert(
             pen,
-            AlertDialog.Builder(this).setTitle(R.string.squiggle_title_prompt).setView(input).setCancelable(false),
+            AlertDialog.Builder(this).setTitle(R.string.squiggle_title_prompt).setView(Design.wrapDialogField(this, input)).setCancelable(false),
             positive = R.string.button_ok,
             onPositive = { finishPicture(input.text.toString().ifBlank { suggested }) },
             neutral = R.string.button_skip,

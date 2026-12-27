@@ -21,7 +21,7 @@ import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry
 /**
  * One-screen rules (design rule 6): a title, one picture and at most three sentences, then Start.
  */
-class RulesActivity : Activity() {
+class RulesActivity : InkActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +41,7 @@ class RulesActivity : Activity() {
         column.addView(picture, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         val rules = Design.text(this, 27f, 500).apply {
-            text = getString(info.rules)
+            text = getString(info.rules, Ui.playerName(this@RulesActivity, 0), Ui.playerName(this@RulesActivity, 1))
             gravity = Gravity.START
             setPadding(Design.dp(this@RulesActivity, 12), Design.dp(this@RulesActivity, 20), Design.dp(this@RulesActivity, 12), Design.dp(this@RulesActivity, 24))
         }
@@ -51,6 +51,7 @@ class RulesActivity : Activity() {
             if (!returning) startActivity(Intent(this, info.activity))
             finish()
         }
+        column.addView(start, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (info.id == DotsAndBoxesCodec.gameId) {
             val quick = Ui.button(this, getString(R.string.button_quick)) {
                 startActivity(
@@ -59,11 +60,9 @@ class RulesActivity : Activity() {
                 finish()
             }
             column.addView(
-                Ui.buttonRow(this, 120, start, quick),
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+                quick,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@RulesActivity, Design.GAP_DP) },
             )
-        } else {
-            column.addView(start, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
 
         setContentView(column)
@@ -355,7 +354,7 @@ class RulesView : View {
     private fun drawOneLineEach(canvas: Canvas, w: Float, h: Float) {
         wash(canvas, art.leaf(2), w * 0.1f, h * 0.2f, w * 0.9f, h * 0.7f)
         canvas.drawLine(w * 0.18f, h * 0.62f, w * 0.38f, h * 0.36f, heavy)
-        canvas.drawLine(w * 0.38f, h * 0.36f, w * 0.56f, h * 0.6f, dash)
+        canvas.drawLine(w * 0.38f, h * 0.36f, w * 0.56f, h * 0.6f, heavy)
         canvas.drawLine(w * 0.56f, h * 0.6f, w * 0.82f, h * 0.42f, heavy)
     }
 }

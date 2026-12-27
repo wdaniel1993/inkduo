@@ -37,5 +37,8 @@ interface InkSurface {
     /** Enables the pen's own eraser / side button to report erase gestures (where the game has one). */
     fun setSideButtonErase(enabled: Boolean) = Unit
 
+    /** Lets a finger draw too (on by default only without a pen; see Settings). */
+    fun setFingerDrawing(enabled: Boolean) = Unit
+
     fun close()
 }

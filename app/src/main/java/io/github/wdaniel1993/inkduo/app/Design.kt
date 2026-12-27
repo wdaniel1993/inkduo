@@ -77,9 +77,53 @@ object Design {
      * The inkduo look for every dialog: Outfit type, a rounded paper card with the ink border and
      * large rows/buttons, like the screens behind it.
      */
+    /** The rounded text field of the naming dialogs: Outfit about 28 sp, like the Settings names. */
+    fun dialogField(context: Context): android.widget.EditText = android.widget.EditText(context).apply {
+        textSize = 28f
+        typeface = typeface(context, 600)
+        setTextColor(INK)
+        setHintTextColor(INK)
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        isSingleLine = true
+        background = rounded(context, fill = PAPER, stroke = INK, radiusDp = 20)
+        setPadding(dp(context, 20), dp(context, 14), dp(context, 20), dp(context, 14))
+    }
+
+    /** Wraps a dialog field so it lines up with the dialog title and message. */
+    fun wrapDialogField(context: Context, field: android.view.View): android.view.View =
+        android.widget.FrameLayout(context).apply {
+            setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 8))
+            addView(field, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+    /** A pill button for dialogs: the filled black one for the main action, outlined for the others. */
+    private fun stylePillButton(button: Button, filled: Boolean) {
+        val context = button.context
+        button.typeface = typeface(context, 600)
+        button.textSize = 28f
+        button.isAllCaps = false
+        button.setTextColor(if (filled) PAPER else INK)
+        button.minHeight = dp(context, 88)
+        button.minWidth = dp(context, 132)
+        button.setPadding(dp(context, 26), dp(context, 14), dp(context, 26), dp(context, 14))
+        button.background = rounded(context, fill = if (filled) INK else PAPER, stroke = INK, radiusDp = 44)
+        (button.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = dp(context, GAP_DP)
+            button.layoutParams = lp
+        }
+    }
+
     fun styleDialog(dialog: android.app.AlertDialog) {
+        applyDialogStyle(dialog)
+        // The platform applies its own title appearance while the window comes up, after the
+        // show listener; apply ours again once the decor is attached so it sticks.
+        dialog.window?.decorView?.post { applyDialogStyle(dialog) }
+    }
+
+    private fun applyDialogStyle(dialog: android.app.AlertDialog) {
         val context = dialog.context
-        val extra = dp(context, 24)
+        val narrowDialog = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
+        val extra = dp(context, if (narrowDialog) 16 else 24)
         dialog.window?.setBackgroundDrawable(rounded(context, fill = PAPER, stroke = INK, radiusDp = RADIUS_DP))
         val decor = dialog.window?.decorView ?: return
         if (decor.paddingLeft != extra) decor.setPadding(extra, extra, extra, extra)
@@ -96,15 +140,69 @@ object Design {
             message.setTextColor(INK)
             message.setPadding(extra, extra / 2, extra, extra / 2)
         }
-        for (id in intArrayOf(android.R.id.button1, android.R.id.button2, android.R.id.button3)) {
-            dialog.findViewById<Button>(id)?.let { button ->
-                button.typeface = typeface(context, 600)
-                button.textSize = 28f
-                button.isAllCaps = false
-                button.setTextColor(INK)
-                button.minHeight = dp(context, 88)
-                button.setPadding(dp(context, 20), dp(context, 20), dp(context, 20), dp(context, 20))
+        dialog.findViewById<Button>(android.R.id.button1)?.let { stylePillButton(it, filled = true) }
+        for (id in intArrayOf(android.R.id.button2, android.R.id.button3)) {
+            dialog.findViewById<Button>(id)?.let { stylePillButton(it, filled = false) }
+        }
+        if (narrowDialog) layoutDialogButtons(dialog)
+    }
+
+    /**
+     * The dialog's pill buttons: one row when all labels fit side by side (English and German),
+     * otherwise stacked with 12 dp between them — never touching.
+     */
+    internal fun layoutDialogButtons(dialog: android.app.AlertDialog) {
+        val context = dialog.context
+        val buttons = listOfNotNull(android.R.id.button1, android.R.id.button2, android.R.id.button3)
+            .mapNotNull { dialog.findViewById<Button>(it) }
+            .filter { it.visibility == View.VISIBLE }
+        if (buttons.size < 2) return
+        val oldParent = buttons[0].parent as? android.view.ViewGroup ?: return
+        val gapTag = "inkduo.dialogButtons"
+        // The platform's button bar (ButtonBarLayout) packs the buttons and can stack them
+        // touching: swap it for our own row, laid out here on every style pass.
+        val row: LinearLayout = if (oldParent.tag == gapTag) oldParent as LinearLayout else {
+            val grandParent = oldParent.parent as? android.view.ViewGroup ?: return
+            val index = grandParent.indexOfChild(oldParent)
+            val oldParams = oldParent.layoutParams
+            val container = LinearLayout(context).apply {
+                tag = gapTag
+                isBaselineAligned = false
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = oldParams
             }
+            for (b in buttons) {
+                oldParent.removeView(b)
+                container.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            grandParent.removeView(oldParent)
+            grandParent.addView(container, index, oldParams)
+            container
+        }
+        val narrow = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
+        val side = dp(context, if (narrow) 16 else 24)
+        val decorW = dialog.window?.decorView?.width ?: 0
+        val available = if (decorW > 0) decorW - 2 * side
+        else context.resources.displayMetrics.widthPixels - 4 * side
+        val gap = dp(context, GAP_DP)
+        val minGap = dp(context, 12)
+        val needed = buttons.sumOf { b ->
+            val text = b.paint.measureText(b.text.toString()).toInt() + b.paddingLeft + b.paddingRight
+            maxOf(b.minWidth, text)
+        } + gap * (buttons.size - 1)
+        val fitsRow = needed <= available
+        row.orientation = if (fitsRow) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        row.gravity = if (fitsRow) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
+        buttons.forEach { b ->
+            val lp = (b.layoutParams as? LinearLayout.LayoutParams) ?: LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            if (fitsRow) {
+                lp.marginStart = gap
+                lp.topMargin = 0
+            } else {
+                lp.marginStart = 0
+                lp.topMargin = minGap
+            }
+            b.layoutParams = lp
         }
     }
 
@@ -144,7 +242,7 @@ object Design {
     }
 
     /** The game menu in the header: Restart, Rules, Back to games; the pen is off while it is open. */
-    fun gameMenu(context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?) {
+    fun gameMenu(context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?, onResetScore: (() -> Unit)? = null) {
         val items = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
         if (onRestart != null) {
@@ -154,6 +252,10 @@ object Design {
         if (onRules != null) {
             items.add(context.getString(R.string.menu_rules))
             actions.add(onRules)
+        }
+        if (onResetScore != null) {
+            items.add(context.getString(R.string.menu_reset_score))
+            actions.add(onResetScore)
         }
         items.add(context.getString(R.string.menu_back_to_games))
         actions.add({ onBack?.invoke() ?: (context as? Activity)?.finish() })
@@ -179,16 +281,17 @@ object Design {
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false
         }
-        val size = dp(context, 84)
+        val size = dp(context, 88)
         if (onBack != null) {
             row.addView(circleButton(context, "←", onBack), LinearLayout.LayoutParams(size, size))
         } else {
             row.addView(View(context), LinearLayout.LayoutParams(size, size))
         }
-        val label = text(context, 40f, 700).apply {
+        val narrowHeader = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < 680f
+        val label = FitLabel(context, 40f, 700).apply {
             text = title
             gravity = Gravity.CENTER
-            maxLines = 1
+            if (narrowHeader) setPadding(dp(context, 8), 0, dp(context, 8), 0)
         }
         row.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (onMenu != null) {
@@ -266,17 +369,43 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         private set
 
     private val token = ImageView(context)
-    private val name = Design.text(context, 32f, 600)
+    /** A 600 dp screen gives each of the two cards ~240 dp: the chrome tightens a little. */
+    private val narrow = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < 680f
+    private val name: TextView = if (narrow) {
+        // Narrow: shrink to fit on one line inside the room the tighter chrome made.
+        FitLabel(context, 32f, 600).apply { wrapAtFloor = false }
+    } else {
+        Design.text(context, 32f, 600).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setAutoSizeTextTypeUniformWithConfiguration(21, 32, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+    }
     private val line = Design.text(context, 23f, 500)
     private val badge = Design.text(context, 68f, 700)
 
     init {
+        // The design tokens are sized for the 992 dp tablet. A narrower screen (750 dp) scales
+        // the card's chrome and text with its width; the instruction keeps its 21 sp floor and
+        // wraps to two lines, never shortened. On the 600 dp narrow card the chrome tightens so
+        // the instruction still reads at its 21 sp floor.
+        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+        val scale = minOf(1f, widthDp / 992f)
+        val tokenDp = if (narrow) 36 else maxOf(56, Math.round(92 * scale).toInt())
+        val padStart = if (narrow) 6 else maxOf(10, Math.round(18 * scale).toInt())
+        val padEnd = if (narrow) 8 else maxOf(14, Math.round(28 * scale).toInt())
+        line.textSize = maxOf(21f, 23f * scale)
+        badge.textSize = if (narrow) 26f else maxOf(28f, 68f * scale)
+        // An instruction is never shortened: a long one ("Choose any board") wraps, up to three
+        // lines on a narrow card.
+        line.maxLines = if (narrow) 4 else 2
+
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(Design.dp(context, 18), 0, Design.dp(context, 28), 0)
-        addView(token, LayoutParams(Design.dp(context, 92), Design.dp(context, 92)))
+        setPadding(Design.dp(context, padStart), 0, Design.dp(context, padEnd), 0)
+        addView(token, LayoutParams(Design.dp(context, tokenDp), Design.dp(context, tokenDp)))
         val column = LinearLayout(context).apply { orientation = VERTICAL }
-        column.addView(name)
+        if (narrow) column.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) else column.addView(name)
         column.addView(line)
         addView(column, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(badge)

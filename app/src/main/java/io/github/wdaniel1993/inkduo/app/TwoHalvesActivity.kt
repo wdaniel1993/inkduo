@@ -7,6 +7,7 @@ import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesSnapshot
+import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.LineTools
@@ -27,15 +28,26 @@ class TwoHalvesActivity : TogetherActivity() {
 
     private lateinit var screen: TogetherScreen
     private lateinit var prompt: String
+    /** The prompt of the running game (for tests: it must stay through a language switch). */
+    internal val currentPrompt: String get() = prompt
+    /** The device language: German prompts on a German device, English everywhere else. */
+    private val deviceLanguage: String get() = resources.configuration.locales[0].language
     private var phase = Phase.FOX_DRAW
     private var tools = LineTools().apply { startTurn(0, 1) }
     private var leftCount = 0
     private val random = Random()
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::prompt.isInitialized) outState.putString(KEY_PROMPT, prompt)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startSession()
-        prompt = Prompts.next(random)
+        // A recreate (e.g. after the language setting changed) keeps the running game's prompt;
+        // only the next prompt is drawn in the new language.
+        prompt = savedInstanceState?.getString(KEY_PROMPT) ?: Prompts.next(random, deviceLanguage)
         screen = TogetherScreen(
             this,
             getString(R.string.title_twohalves),
@@ -185,6 +197,15 @@ class TwoHalvesActivity : TogetherActivity() {
     private fun onStroke(stroke: Stroke) {
         if (phase == Phase.REVEAL) return
         val board = screen.board
+        // Scribble to erase (setting): a tight zigzag over this turn's lines erases what it
+        // touches; on empty paper it is ordinary ink.
+        if (Settings.isEraseScribble(this, stroke) && tools.erase(stroke, 24f * resources.displayMetrics.density, ScribbleErase.MIN_CROSSINGS)) {
+            rebuildBoard()
+            save()
+            screen.setTools(tools.canUndo(), tools.canRedo())
+            screen.pen.requestRedraw(full = false, region = null)
+            return
+        }
         val seam = board.width / 2f
         val fox = phase == Phase.FOX_DRAW
         val start = stroke.points.first()
@@ -294,7 +315,7 @@ class TwoHalvesActivity : TogetherActivity() {
     /** Another prompt before the first line: nothing is drawn yet, so nothing to save. */
     private fun anotherPrompt() {
         if (tools.lines.isNotEmpty() || phase == Phase.REVEAL) return
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen.setPrompt(getString(R.string.prompt_line, prompt))
     }
 
@@ -302,7 +323,7 @@ class TwoHalvesActivity : TogetherActivity() {
         tools = LineTools().apply { startTurn(0, 1) }
         leftCount = 0
         phase = Phase.FOX_DRAW
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen.hideReveal()
         screen.board.clearStrokes()
         screen.board.revealStrip = null
@@ -331,6 +352,9 @@ class TwoHalvesActivity : TogetherActivity() {
     }
 
     companion object {
+        private const val KEY_PROMPT = "inkduo.prompt"
+
+
         const val GAME_ID = "twoHalves"
     }
 }

@@ -23,16 +23,27 @@ class OneLineEachActivity : TogetherActivity() {
 
     private lateinit var screen: TogetherScreen
     private lateinit var prompt: String
+    /** The prompt of the running game (for tests: it must stay through a language switch). */
+    internal val currentPrompt: String get() = prompt
+    /** The device language: German prompts on a German device, English everywhere else. */
+    private val deviceLanguage: String get() = resources.configuration.locales[0].language
     private val strokes = ArrayList<DrawnStroke>()
     private val undone = ArrayList<Stroke>()
     private var asking = false
     private val random = Random()
     private var finished = false
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::prompt.isInitialized) outState.putString(KEY_PROMPT, prompt)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startSession()
-        prompt = Prompts.next(random)
+        // A recreate (e.g. after the language setting changed) keeps the running game's prompt;
+        // only the next prompt is drawn in the new language.
+        prompt = savedInstanceState?.getString(KEY_PROMPT) ?: Prompts.next(random, deviceLanguage)
         screen = TogetherScreen(
             this,
             getString(R.string.title_onelineeach),
@@ -111,7 +122,7 @@ class OneLineEachActivity : TogetherActivity() {
     /** Another prompt before the first line: nothing is drawn yet. */
     private fun anotherPrompt() {
         if (strokes.isNotEmpty() || finished) return
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen.setPrompt(getString(R.string.prompt_line, prompt))
     }
 
@@ -208,13 +219,13 @@ class OneLineEachActivity : TogetherActivity() {
         // and after Cancel, so nothing can be drawn until Undo takes a line back.
         asking = true
         screen.pen.setPaused(true)
-        val input = EditText(this).apply {
+        val input = Design.dialogField(this).apply {
             setText(prompt)
             setSelection(text.length)
         }
         GameDialogs.alert(
             screen.pen,
-            AlertDialog.Builder(this).setTitle(R.string.oneline_name_prompt).setView(input).setCancelable(false),
+            AlertDialog.Builder(this).setTitle(R.string.oneline_name_prompt).setView(Design.wrapDialogField(this, input)).setCancelable(false),
             positive = R.string.button_name,
             onPositive = { reveal(input.text.toString().ifBlank { prompt }) },
             neutral = R.string.button_skip,
@@ -252,7 +263,7 @@ class OneLineEachActivity : TogetherActivity() {
         undone.clear()
         asking = false
         finished = false
-        prompt = Prompts.next(random)
+        prompt = Prompts.next(random, deviceLanguage)
         screen.hideReveal()
         screen.board.clearStrokes()
         screen.setPrompt(getString(R.string.prompt_line, prompt))
@@ -283,6 +294,9 @@ class OneLineEachActivity : TogetherActivity() {
     }
 
     companion object {
+        private const val KEY_PROMPT = "inkduo.prompt"
+
+
         const val TOTAL_LINES = 12
         const val GAME_ID = "oneLineEach"
     }

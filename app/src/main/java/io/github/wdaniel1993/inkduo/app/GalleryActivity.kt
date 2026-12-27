@@ -15,7 +15,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /** The in-app gallery: every finished picture, newest first; tap to view and export as PNG. */
-class GalleryActivity : Activity() {
+class GalleryActivity : InkActivity() {
 
     private lateinit var root: LinearLayout
 
@@ -74,7 +74,7 @@ class GalleryActivity : Activity() {
                 }
                 val thumb = PictureView(this).apply { this.picture = picture }
                 card.addView(thumb, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-                card.addView(Design.text(this, 26f, 600).apply { text = picture.title; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                card.addView(FitLabel(this, 26f, 600).apply { text = picture.title })
                 card.addView(Design.text(this, 21f, 500).apply { text = format.format(Date(picture.createdAt)) })
                 val params = android.widget.GridLayout.LayoutParams(
                     android.widget.GridLayout.spec(index / 2, 1f),
@@ -103,7 +103,7 @@ class GalleryActivity : Activity() {
 }
 
 /** One picture full screen, with the PNG export and Android share. */
-class PictureActivity : Activity() {
+class PictureActivity : InkActivity() {
 
     private lateinit var picture: GalleryPicture
 
@@ -137,13 +137,13 @@ class PictureActivity : Activity() {
             else Toast.makeText(this, R.string.share_failed, Toast.LENGTH_SHORT).show()
         }
         val rename = Ui.button(this, getString(R.string.button_rename)) {
-            val input = android.widget.EditText(this).apply {
+            val input = Design.dialogField(this).apply {
                 setText(picture.title)
                 setSelection(text.length)
             }
             GameDialogs.alert(
                 null,
-                android.app.AlertDialog.Builder(this).setTitle(R.string.picture_rename_prompt).setView(input),
+                android.app.AlertDialog.Builder(this).setTitle(R.string.picture_rename_prompt).setView(Design.wrapDialogField(this, input)),
                 positive = R.string.button_rename,
                 onPositive = {
                     val title = input.text.toString().trim().ifBlank { picture.title }

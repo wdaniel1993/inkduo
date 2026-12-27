@@ -101,7 +101,7 @@ class TogetherScreen(
             another = Ui.button(activity, activity.getString(R.string.button_another_prompt)) { onAnother?.invoke() }
             promptRow.addView(
                 another,
-                LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(activity, 76)).apply { marginStart = Design.dp(activity, Design.GAP_DP / 2) },
+                LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(activity, 88)).apply { marginStart = Design.dp(activity, Design.GAP_DP / 2) },
             )
             column.addView(promptRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(activity, Design.GAP_DP) })
         } else {
@@ -115,8 +115,8 @@ class TogetherScreen(
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 56)))
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = if (showDone) Ui.button(activity, doneLabel ?: activity.getString(R.string.button_done)) { onDone() } else null
-        undo = if (onUndo != null) Ui.button(activity, activity.getString(R.string.button_undo)) { onUndo() } else null
-        redo = if (onRedo != null) Ui.button(activity, activity.getString(R.string.button_redo)) { onRedo() } else null
+        undo = if (onUndo != null) Ui.iconButton(activity, R.drawable.ic_undo, activity.getString(R.string.button_undo)) { onUndo() } else null
+        redo = if (onRedo != null) Ui.iconButton(activity, R.drawable.ic_redo, activity.getString(R.string.button_redo)) { onRedo() } else null
         eraser = if (showEraser) Ui.button(activity, activity.getString(R.string.button_eraser)) { setErasing(!erasing) } else null
         val buttons = listOfNotNull(undo, redo, eraser, done)
         if (buttons.isNotEmpty()) {
@@ -173,7 +173,7 @@ class TogetherScreen(
     fun setErasing(on: Boolean) {
         erasing = on
         val e = eraser ?: return
-        e.text = activity.getString(if (on) R.string.button_eraser_on else R.string.button_eraser)
+        Ui.setOn(e, on)
         e.setBackground(Design.rounded(activity, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
         e.setTextColor(if (on) Design.PAPER else Design.INK)
         // While the eraser is on the live ink is hidden: an erasing stroke never shows as ink.
@@ -303,7 +303,7 @@ class RevealView(
 }
 
 /** Shared bits of the Together Activities: the store, the saver and the reveal picture builder. */
-abstract class TogetherActivity : Activity() {
+abstract class TogetherActivity : InkActivity() {
 
     protected lateinit var store: Store
     protected lateinit var saver: SessionSaver

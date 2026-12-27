@@ -25,9 +25,9 @@ class StrokeTrackerTest {
 
     @Test
     fun fingerFirstThenPenPointerDownStartsTheStroke() {
-        tracker.down(0, false, 10f, 10f, 1f) // palm rests first
+        tracker.down(0, false, 10f, 10f, 1f) // palm rests first, finger drawing off
         assertFalse(tracker.tracking)
-        tracker.pointerDown(1, true, 20f, 20f, 0.5f) // pen arrives
+        assertEquals(StrokeTracker.PointerResult.STARTED, tracker.pointerDown(1, true, 20f, 20f, 0.5f, pen = true))
         assertTrue(tracker.tracking)
         assertEquals(1, tracker.active)
         tracker.move(emptyList(), 21f, 20f, 0.5f)
@@ -37,9 +37,64 @@ class StrokeTrackerTest {
     }
 
     @Test
-    fun secondPointerIsIgnoredWhileAStrokeIsActive() {
+    fun aPenCancelsAFingerStrokeAndTakesOver() {
+        tracker.down(0, true, 1f, 1f, 1f) // a finger draws (finger drawing on)
+        tracker.move(emptyList(), 2f, 2f, 1f)
+        assertEquals(StrokeTracker.PointerResult.REPLACED, tracker.pointerDown(5, true, 30f, 30f, 0.6f, pen = true))
+        assertEquals("the pen pointer is active", 5, tracker.active)
+        assertEquals("the finger samples are gone", listOf(30f), tracker.live.map { it.x })
+        tracker.move(emptyList(), 31f, 30f, 0.6f)
+        val stroke = tracker.up(32f, 30f, 0.6f)
+        assertEquals("only the pen's stroke is produced", listOf(30f, 31f, 32f), stroke?.points?.map { it.x })
+    }
+
+    @Test
+    fun aRestingPalmFollowedByThePenDrawsOnlyThePenStroke() {
+        // With finger drawing on, the palm landing first starts a finger stroke ...
+        tracker.down(0, true, 5f, 5f, 1f)
+        assertTrue(tracker.tracking)
+        // ... which the pen cancels and replaces.
+        assertEquals(StrokeTracker.PointerResult.REPLACED, tracker.pointerDown(1, true, 40f, 40f, 0.5f, pen = true))
+        tracker.move(emptyList(), 41f, 40f, 0.5f)
+        val stroke = tracker.up(42f, 40f, 0.5f)
+        assertEquals(listOf(40f, 41f, 42f), stroke?.points?.map { it.x })
+    }
+
+    @Test
+    fun aSecondFingerCancelsTheFingerStrokeAndFurtherFingersAreIgnored() {
         tracker.down(0, true, 1f, 1f, 1f)
-        tracker.pointerDown(1, true, 9f, 9f, 1f) // a second pen/finger mid-stroke
+        tracker.move(emptyList(), 2f, 2f, 1f)
+        assertEquals(StrokeTracker.PointerResult.CANCELLED, tracker.pointerDown(1, true, 9f, 9f, 1f))
+        assertFalse("the finger stroke is cancelled", tracker.tracking)
+        assertTrue("its samples are dropped", tracker.live.isEmpty())
+        assertNull("lifting the cancelled stroke yields nothing", tracker.pointerUp(1))
+        assertEquals(
+            "a third finger of the same gesture is ignored",
+            StrokeTracker.PointerResult.IGNORED,
+            tracker.pointerDown(2, true, 10f, 10f, 1f),
+        )
+        assertFalse(tracker.tracking)
+        // The gesture ends with ACTION_UP; a new gesture may draw again.
+        assertNull(tracker.up(0f, 0f, 0f))
+        tracker.down(3, true, 20f, 20f, 1f)
+        assertTrue(tracker.tracking)
+    }
+
+    @Test
+    fun aPalmOrFingerDoesNotDisturbThePenStroke() {
+        tracker.down(0, true, 1f, 1f, 1f, pen = true)
+        tracker.move(emptyList(), 2f, 2f, 1f)
+        assertEquals(StrokeTracker.PointerResult.IGNORED, tracker.pointerDown(1, true, 9f, 9f, 1f))
+        assertEquals("the pen pointer keeps drawing", 0, tracker.active)
+        tracker.move(emptyList(), 3f, 3f, 1f)
+        val stroke = tracker.up(4f, 4f, 1f)
+        assertEquals(listOf(1f, 2f, 3f, 4f), stroke?.points?.map { it.x })
+    }
+
+    @Test
+    fun aSecondPenPointerIsIgnoredWhileAPenStrokeIsActive() {
+        tracker.down(0, true, 1f, 1f, 1f, pen = true)
+        assertEquals(StrokeTracker.PointerResult.IGNORED, tracker.pointerDown(1, true, 9f, 9f, 1f, pen = true))
         tracker.move(emptyList(), 2f, 2f, 1f)
         val stroke = tracker.up(3f, 3f, 1f)
         assertEquals(listOf(1f, 2f, 3f), stroke?.points?.map { it.x })
@@ -48,7 +103,7 @@ class StrokeTrackerTest {
     @Test
     fun pointerUpOnlyEndsTheStrokesOwnPointer() {
         tracker.down(0, false, 0f, 0f, 0f)
-        tracker.pointerDown(7, true, 1f, 1f, 1f)
+        tracker.pointerDown(7, true, 1f, 1f, 1f, pen = true)
         assertNull("another pointer lifting does not end the stroke", tracker.pointerUp(0))
         assertTrue(tracker.tracking)
         val stroke = tracker.pointerUp(7)

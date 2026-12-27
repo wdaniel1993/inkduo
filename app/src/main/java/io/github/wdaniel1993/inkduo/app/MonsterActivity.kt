@@ -20,6 +20,7 @@ import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
@@ -44,7 +45,7 @@ import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterState
  * takes every line it touches). The flow state (phases, masking, handovers) is saved, so a
  * restart restores the same moment.
  */
-class MonsterActivity : Activity() {
+class MonsterActivity : InkActivity() {
 
     private lateinit var board: InkBoardView
     private lateinit var pen: PenSession
@@ -176,8 +177,8 @@ class MonsterActivity : Activity() {
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        undoButton = Ui.button(this, getString(R.string.button_undo)) { undo() }
-        redoButton = Ui.button(this, getString(R.string.button_redo)) { redo() }
+        undoButton = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { undo() }
+        redoButton = Ui.iconButton(this, R.drawable.ic_redo, getString(R.string.button_redo)) { redo() }
         eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
         column.addView(Ui.buttonRow(this, undoButton, redoButton, eraserButton, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -282,7 +283,7 @@ class MonsterActivity : Activity() {
     /** The eraser shows clearly when it is on and hides the live ink while it is. */
     private fun setErasing(on: Boolean) {
         erasing = on
-        eraserButton.text = getString(if (on) R.string.button_eraser_on else R.string.button_eraser)
+        Ui.setOn(eraserButton, on)
         eraserButton.setBackground(Design.rounded(this, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
         eraserButton.setTextColor(if (on) Design.PAPER else Design.INK)
         pen.setInkVisible(!on)
@@ -386,6 +387,15 @@ class MonsterActivity : Activity() {
             eraseGesture(stroke)
             return
         }
+        // Scribble to erase (setting): a tight zigzag over this part's lines erases what it
+        // touches; on empty paper it is ordinary ink.
+        if (s.phase == MonsterPhase.DRAWING && Settings.isEraseScribble(this, stroke) && tools.erase(stroke, strokePad(), ScribbleErase.MIN_CROSSINGS)) {
+            rebuildInk()
+            setTools(tools.canUndo(), tools.canRedo())
+            queueSave(s)
+            pen.requestRedraw(full = false, region = null)
+            return
+        }
         when (val result = FoldedMonster.readStroke(s, stroke)) {
             is MoveResult.Accepted -> {
                 tools.add(InkLine(listOf(stroke), owner = s.drawer, turn = s.partIndex + 1))
@@ -403,7 +413,7 @@ class MonsterActivity : Activity() {
             }
             is MoveResult.Rejected -> {
                 // Ink outside the zone is refused: the app's own copy never had it, the redraw clears it.
-                status.text = result.message
+                status.text = Messages.localize(this, result.message)
                 pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
             }
         }
@@ -457,6 +467,13 @@ class MonsterActivity : Activity() {
         for (fold in 1 until MonsterGeometry.ZONES) {
             val y = MaskGeometry.foldRow(h.toInt(), fold).toFloat()
             canvas.drawLine(0f, y, w, y, foldPaint)
+        }
+        val narrow = resources.displayMetrics.widthPixels / resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
+        // A tall phone board: all three zones are outlined, sharing the full height.
+        val active = if (s.phase == MonsterPhase.DRAWING) s.partIndex else -1
+        for (index in MonsterGeometry.outlinedZones(narrow, active)) {
+            val z = MonsterGeometry.zone(index, h)
+            canvas.drawRect(1f, z.top + 1f, w - 1f, z.bottom - 1f, foldPaint)
         }
         if (s.phase == MonsterPhase.DRAWING) {
             val zone = MonsterGeometry.zone(s.partIndex, h)
@@ -530,7 +547,7 @@ class MonsterActivity : Activity() {
 
     private fun askName(s: MonsterState) {
         val suggested = getString(R.string.monster_unnamed)
-        val input = EditText(this).apply { setText(suggested); setSelection(text.length) }
+        val input = Design.dialogField(this).apply { setText(suggested); setSelection(text.length) }
         fun name(title: String) {
             val named = FoldedMonster.name(s, title.ifBlank { suggested })
             val entry = toGallery(store.nextPictureId(), named.creatures.last())
@@ -544,7 +561,7 @@ class MonsterActivity : Activity() {
         }
         GameDialogs.alert(
             pen,
-            AlertDialog.Builder(this).setTitle(R.string.monster_name_prompt).setView(input).setCancelable(false),
+            AlertDialog.Builder(this).setTitle(R.string.monster_name_prompt).setView(Design.wrapDialogField(this, input)).setCancelable(false),
             positive = R.string.button_ok,
             onPositive = { name(input.text.toString()) },
             neutral = R.string.button_skip,

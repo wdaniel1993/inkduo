@@ -5,8 +5,9 @@ drawn by hand and accepted the moment the pen leaves the screen. Fully offline: 
 server, no tracking, no permissions.
 
 Two players always share one tablet — passed back and forth. A round takes 2 to 15 minutes.
-The design and the full backlog live in [docs/spec.md](docs/spec.md); the rule details that the
-spec left open are written down in [docs/rules-notes.md](docs/rules-notes.md).
+The design lives in [docs/spec.md](docs/spec.md) and what is still open or unbuilt in
+[docs/backlog.md](docs/backlog.md); the rule details that the spec left open are written
+down in [docs/rules-notes.md](docs/rules-notes.md).
 
 <p>
   <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with five games">
@@ -48,9 +49,19 @@ with the right player to move.
 
 - **Lift the pen to play.** Moves are committed when the pen leaves the screen; there is no
   confirm step.
+- **Tidy lines in the duels** (on by default, switchable in Settings): straight lines between
+  dots and clean X and O marks in their cells, Fox solid and Owl dashed. The hand-drawn
+  strokes are kept — the switch only changes what is shown.
+- **Running score** in each duel (for example "Fox 3 : 2 Owl"): a win counts once its result
+  shows, Undo takes the point back, and the header menu can reset the score to 0 : 0.
 - **Undo** and **Redo** in every drawing game, walking back through all lines of the current
   turn. **Eraser** (Squiggle, Folded Monster, Two Halves): stroke over lines to remove whole
   lines — one Undo brings them back; the pen's own eraser or side button does the same.
+- **Scribble to erase** (off by default, switchable in Settings): in Squiggle's add phase,
+  Folded Monster and Two Halves a tight back-and-forth zigzag over the lines of this turn
+  rubs them out like a finger on paper — the zigzag itself never stays as ink, Undo brings the
+  lines back, and on empty paper the zigzag is ordinary ink. Shading, hatching and fur strokes
+  are longer sweeps, so they stay ink.
 - **Done** on drawing games that have a handover, and **Back to drawing** on the handover page if
   the tablet was passed too early.
 - **Menu** in the header of every game: Restart, Rules, Back to games — at any moment during
@@ -58,9 +69,66 @@ with the right player to move.
 - **Gallery** keeps every finished picture; tap one to share it as a PNG, rename it, or delete it
   (with a confirmation).
 
-The pen plays and the finger navigates.
+## Settings
+
+The menu's Settings page holds everything that is not a game:
+
+- **Player names** — Fox and Owl (Fuchs and Eule in German) stay the default; the names appear
+  everywhere in the app, capped at 14 characters so a long name cannot break a card.
+- **Tidy lines in duels** (on by default), **finger drawing** (on by default only without a
+  pen) and **scribble to erase** (off by default) — each applies as soon as it is flipped.
+- **Show all rules** opens every game's rule card in one list.
+- **Backup**: export all pictures with their titles to one file and import them again through
+  the Android file picker — no storage permission needed. Importing the same file twice adds
+  no duplicates, and an existing gallery is kept.
+- **About**: version and build number, the licences, and **Copy problem report** — version,
+  package, device model, Android version and pen state only, no personal data.
+- The app follows the device language: English and German, with English as the fallback.
+
+The pen plays and the finger navigates. On a device without a pen (a phone or tablet with the
+MotionEvent fallback) fingers draw instead; finger drawing is on by default there. A device with
+a pen — a BOOX, a stylus digitizer or a Samsung S Pen — starts with finger drawing off and a palm
+never draws; it can be switched on in Settings, and once a pen has been used the default stays
+off. On a Samsung Galaxy Tab S6, the S Pen's side button and its eraser tip erase in the games
+that have an Eraser, like the pen's own eraser on a BOOX; in a game without one (the duels,
+Blind Portrait, One Line Each) they do nothing.
+
+## Devices
+
+- **Onyx BOOX** (tested on the Note Air6 C): raw pen input and live ink through the Onyx Pen
+  SDK 1.5.4.4; the pen's side button and eraser erase where the game has an Eraser.
+- **Samsung Galaxy Tab S6** (Android 10+ S Pen): supported, not yet tested on the device. The
+  MotionEvent fallback; the S Pen draws, and its side button and eraser tip erase where the game
+  has an Eraser (and do nothing in the duels and the other games without one); fingers navigate,
+  finger drawing can be turned on in Settings.
+- **Other tablets with a pen** may work through the same fallback — the stylus draws and, where
+  the system reports the eraser or side button, erases the same way; only the BOOX Note Air6 C is
+  tested so far.
+- **Phones**: phones work with a finger. Below 600 dp the app scales itself evenly to its
+  600 dp layout, so every screen fits from 360 dp up; phones stay in portrait.
 
 ## Install on the tablet
+
+Either install the APK by hand from the release page, or let **Obtainium** handle installs and
+updates for you.
+
+### With Obtainium (updates automatically)
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs apps directly from their GitHub
+releases and tells you when a newer one ships.
+
+1. Install Obtainium on the tablet (from [F-Droid](https://f-droid.org/packages/dev.imranr.obtainium.fdroid/)
+   or the Obtainium GitHub releases).
+2. In Obtainium tap **Add App** and paste the repository address:
+   `https://github.com/wdaniel1993/inkduo`
+3. Add it; Obtainium picks the release APK asset `inkduo-<version>.apk`. Leave **include
+   prereleases** off unless you want the rolling **Test build** (`Inkduo Test`, installs beside
+   the real app). Check the version it offers (currently 0.3.x) and tap **Install**; Android may
+   ask to allow installing apps from Obtainium.
+4. From then on Obtainium shows a new version when a release is tagged and updates the app in
+   place — same signing key, so your gallery and settings stay.
+
+### By hand
 
 1. On the tablet, open the [latest release](https://github.com/wdaniel1993/inkduo/releases/latest)
    in the browser.

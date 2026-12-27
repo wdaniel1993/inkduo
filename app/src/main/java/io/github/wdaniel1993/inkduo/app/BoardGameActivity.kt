@@ -28,6 +28,7 @@ import io.github.wdaniel1993.inkduo.core.game.FlowTimer
 import io.github.wdaniel1993.inkduo.core.game.Game
 import io.github.wdaniel1993.inkduo.core.game.GridFlow
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.game.Outcome
 import io.github.wdaniel1993.inkduo.core.game.StrokeOutcome
 import io.github.wdaniel1993.inkduo.core.game.UndoHistory
 import io.github.wdaniel1993.inkduo.core.game.styleFor
@@ -40,7 +41,7 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
  * in the pure [GridFlow] state machine. This class only forwards events to the flow and carries
  * out the effects it returns — it keeps no timing state of its own.
  */
-abstract class BoardGameActivity<S, M> : Activity() {
+abstract class BoardGameActivity<S, M> : InkActivity() {
 
     protected abstract val gameId: String
     protected abstract val titleRes: Int
@@ -98,6 +99,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
         private set
 
     private lateinit var status: TextView
+    private lateinit var scoreLine: TextView
+    /** The winner whose point is currently counted for the finished position, if any. */
+    private var scoredWinner: Int? = null
     private val cards = ArrayList<PlayerCardView>()
     private var timing: TextView? = null
     private lateinit var undoButton: Button
@@ -175,23 +179,35 @@ abstract class BoardGameActivity<S, M> : Activity() {
             onRestart = { restartFromMenu() },
             onRules = { RuleCard.show(this, gameId) },
             onMenu = {
+                val wins = store.duelWins(gameId)
                 Design.gameMenu(
                     this,
                     pen,
                     onRestart = { restartFromMenu() },
                     onRules = { RuleCard.show(this, gameId) },
                     onBack = { finish() },
+                    onResetScore = if (wins.first + wins.second > 0) ({ confirmResetScore() }) else null,
                 )
             },
         )
         root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        val cardHeight = Design.dp(this, 132)
+        // The running score of this duel ("Fox 3 : 2 Owl"): a fixed line so the board never resizes.
+        scoreLine = Design.text(this, 23f, 600).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            tag = SCORE_TAG
+        }
+        root.addView(scoreLine, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 44)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP / 2) })
+
+        val narrowScreen = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 680f
+        val cardHeight = Design.dp(this, if (narrowScreen) 152 else 132)
         for (player in 0..1) {
             cards.add(PlayerCardView(this))
         }
         val playerRow = rowOf(this, cards[0], cards[1])
-        root.addView(playerRow, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
+        root.addView(playerRow, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP / 2) })
 
         // The status line always keeps its height: showing a reason or a result must not resize
         // the board (that would move the ink and reopen the pen).
@@ -231,6 +247,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
         } else {
             history = UndoHistory(newState(area()), 0)
         }
+        // A restored finished position counts only when it was saved as counted (leaving before
+        // the result showed must not lose the point).
+        scoredWinner = if (restored != null && resultText(restored) != null && session?.winCounted == true) winnerOf(restored) else null
         startEvent()
     }
 
@@ -288,6 +307,42 @@ abstract class BoardGameActivity<S, M> : Activity() {
         )
     }
 
+    /** The winner of a finished game (0 or 1), or null for a draw or a game still running. */
+    private fun winnerOf(state: S): Int? = when (val outcome = game.outcome(state)) {
+        is Outcome.Winner -> outcome.player
+        is Outcome.Scored -> {
+            val first = outcome.scores.getOrNull(0) ?: 0
+            val second = outcome.scores.getOrNull(1) ?: 0
+            if (first > second) 0 else if (second > first) 1 else null
+        }
+        else -> null
+    }
+
+    /** Reset score from the header menu: asks first, then clears this game's running score. */
+    private fun confirmResetScore() {
+        val penWasOn = !pen.paused
+        send(FlowEvent.DialogOpened(now()))
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.reset_score_confirm).setCancelable(true),
+            positive = R.string.menu_reset_score,
+            onPositive = {
+                store.resetDuelWins(gameId)
+                val h = history
+                val over = h != null && resultText(h.state) != null
+                // A finished position keeps its result on screen without counting the point again.
+                scoredWinner = if (over) winnerOf(h!!.state) else null
+                send(FlowEvent.DialogClosed(now(), false))
+                updateScreen()
+                // Mid-game the pen comes back after the refresh: the menu had already paused it.
+                if (!over) pen.resumeAfterRedraw()
+            },
+            negative = R.string.button_cancel,
+            onNegative = { cancelDialog(penWasOn) },
+            onCancel = { cancelDialog(penWasOn) },
+        )
+    }
+
     /** A cancelled dialog: a game still in play keeps the pen (on only after the board refreshed). */
     private fun cancelDialog(penWasOn: Boolean) {
         val over = history?.let { resultText(it.state) != null } ?: false
@@ -298,6 +353,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
     /** A new game at once: the board is cleared and the old game cannot come back. */
     private fun startFresh() {
         if (history == null) return
+        // A win already counted stays counted; a fresh game starts with no result to score.
+        scoredWinner = null
         board.clearStrokes()
         history = UndoHistory(newState(area()), 0)
         // The queue is in order: whatever save was still waiting is followed by the fresh state.
@@ -307,6 +364,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun dialogClosed(restarted: Boolean, previous: S?) {
         if (restarted && previous != null) {
+            // New game after a win: the point stays with the finished game.
+            scoredWinner = null
             board.clearStrokes()
             history = UndoHistory(rematch(previous), 0)
         }
@@ -348,14 +407,55 @@ abstract class BoardGameActivity<S, M> : Activity() {
         val note = flow.reason
         val line = when {
             over && flow.resultVisible -> final
-            note != null -> note
+            note != null -> Messages.localize(this, note)
             over -> status.text.toString()
             else -> defaultStatus(s)
         }
         status.text = line
         val big = (over && flow.resultVisible) || (note != null && flow.callout)
         status.typeface = Design.typeface(this, if (big) 700 else 500)
-        status.textSize = if (big) 32f else 23f
+        if (big) {
+            // The big result/callout keeps its 56 dp box: a long line (German results, long
+            // names) shrinks down to the 21 sp floor and may use two lines.
+            val boxW = (if (status.width > 0) status.width else resources.displayMetrics.widthPixels - 2 * Design.dp(this, Design.MARGIN_DP)).toFloat()
+            val boxH = Design.dp(this, 56).toFloat()
+            var sp = 32f
+            status.maxLines = 2
+            while (sp > 21f) {
+                status.textSize = sp
+                val fm = status.paint.fontMetrics
+                val lineH = fm.descent - fm.ascent + fm.leading
+                val lines = Math.ceil((status.paint.measureText(line) / boxW).toDouble()).toInt().coerceAtLeast(1)
+                if (lines <= 2 && (lines == 1 || 2 * lineH <= boxH)) break
+                sp -= 1f
+            }
+            status.textSize = sp
+        } else {
+            status.maxLines = 1
+            status.textSize = 23f
+        }
+        // Tidy lines: the duels show clean lines/marks instead of the hand-drawn ink; the original
+        // strokes stay in the session and in the undo counts. Off only when the switch says so.
+        val tidyOn = Settings.tidyLines(this)
+        board.tidy = if (tidyOn) painter.tidy(s, board.strokes()) else null
+
+        // Running score: a win is counted once its result is on screen; Undo takes the point back.
+        val winner = if (over) winnerOf(s) else null
+        val counted = scoredWinner
+        if (winner != null && flow.resultVisible) {
+            if (counted != winner) {
+                store.addDuelWin(gameId, winner)
+                scoredWinner = winner
+                saveNow()
+            }
+        } else if (!over && counted != null) {
+            store.addDuelWin(gameId, counted, -1)
+            scoredWinner = null
+            saveNow()
+        }
+        val wins = store.duelWins(gameId)
+        scoreLine.text = getString(R.string.duel_score, Ui.playerName(this, 0), wins.first, wins.second, Ui.playerName(this, 1))
+
         val active = if (over) -1 else turn(s)
         for (player in 0..1) {
             val yours = player == active
@@ -428,6 +528,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
                 codec.encode(h.state),
                 board.strokes(),
                 h.snapshots.map { snapshot -> UndoSnapshot(codec.encode(snapshot.state), snapshot.ink) },
+                // Whether this stored position's win point is already in the running score.
+                winCounted = scoredWinner != null,
             ),
         )
     }
@@ -454,6 +556,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
     companion object {
         /** Test tag of the status line. */
         const val STATUS_TAG = "inkduo.status"
+
+        /** Test tag of the running duel score line. */
+        const val SCORE_TAG = "inkduo.score"
 
         /** Padding around a stroke's bounds so its own width is inside the refreshed region. */
         private const val STROKE_PAD_DP = 24f

@@ -3,12 +3,9 @@ package io.github.wdaniel1993.inkduo.app
 import android.app.Activity
 import android.content.pm.ApplicationInfo
 import android.graphics.Rect
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
-import com.onyx.android.sdk.api.device.epd.EpdController
-import io.github.wdaniel1993.inkduo.InkduoApp
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.ink.InkSurface
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
@@ -101,7 +98,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     private val logTiming = (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     fun onCreate() {
-        onOnyx = InkduoApp.sdkReady && isOnyxTablet()
+        onOnyx = Settings.isOnyx()
         board.onFrameDrawn = { full, region -> onFrameDrawn(full, region) }
         board.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) openSurface()
@@ -111,6 +108,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
 
     fun onStart() {
         started = true
+        applyFingerDrawing() // the Settings page may have changed it while away
         if (surface != null) requestRedraw(full = true)
     }
 
@@ -350,7 +348,12 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
                 it.open(area, emptyList(), listener)
             }
         } else {
-            BasicInkSurface(board).also {
+            BasicInkSurface(board) {
+                // A pen was used here: remember it and re-read the finger-drawing default
+                // (the player's explicit switch still wins).
+                Settings.rememberPen(activity)
+                applyFingerDrawing()
+            }.also {
                 board.fallback = it
                 it.open(area, emptyList(), listener)
             }
@@ -359,6 +362,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         // Blind Portrait, or the side-button eraser of a drawing game, must survive it).
         surface?.setInkVisible(inkVisible)
         surface?.setSideButtonErase(sideButtonEraseOn)
+        applyFingerDrawing()
         if (started) requestRedraw(full = true) else surface?.setInputEnabled(false)
         listenerForTest = listener
     }
@@ -366,10 +370,14 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     /** The stroke listener this session handed to the surface (tests drive erase gestures through it). */
     internal var listenerForTest: StrokeListener? = null
 
-    private fun isOnyxTablet(): Boolean {
-        val id = "${Build.MANUFACTURER} ${Build.BRAND} ${Build.MODEL}".lowercase()
-        if ("onyx" in id || "boox" in id) return true
-        return runCatching { EpdController.getMaxTouchPressure() > 0 }.getOrDefault(false)
+    /** The last finger-drawing setting handed to the surface (mirror for tests). */
+    var fingerDrawing: Boolean = false
+        private set
+
+    /** Read the preference afresh and tell the surface; finger drawing is on by default without a pen. */
+    private fun applyFingerDrawing() {
+        fingerDrawing = Settings.fingerDrawing(activity)
+        surface?.setFingerDrawing(fingerDrawing)
     }
 
     companion object {

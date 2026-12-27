@@ -28,7 +28,7 @@ import io.github.wdaniel1993.inkduo.games.ultimate.UltimateCodec
  * The start screen (docs/design): no scrolling. Two large tabs, "Duel" and "Together", each with
  * its five games plus the Gallery card, and "Keep playing" when a game is saved.
  */
-class MenuActivity : Activity() {
+class MenuActivity : InkActivity() {
 
     enum class Group { DUEL, TOGETHER }
 
@@ -39,7 +39,12 @@ class MenuActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, Design.MARGIN_DP), Design.dp(this@MenuActivity, Design.GAP_DP))
+            setPadding(
+                Design.dp(this@MenuActivity, Design.MARGIN_DP),
+                Design.dp(this@MenuActivity, if (narrow) 32 else Design.MARGIN_DP),
+                Design.dp(this@MenuActivity, Design.MARGIN_DP),
+                Design.dp(this@MenuActivity, if (narrow) 16 else Design.GAP_DP),
+            )
         }
         root.addView(brandRow(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -56,17 +61,17 @@ class MenuActivity : Activity() {
                 setOnClickListener { selectTab(g) }
             }
             tabViews.add(tab)
-            val params = LinearLayout.LayoutParams(0, Design.dp(this, 76), 1f)
+            val params = LinearLayout.LayoutParams(0, Design.dp(this, if (narrow) 80 else 76), 1f)
             if (tabViews.size > 1) params.marginStart = Design.dp(this, Design.GAP_DP)
             tabRow.addView(tab, params)
         }
-        root.addView(tabRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@MenuActivity, Design.GAP_DP) })
+        root.addView(tabRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@MenuActivity, if (narrow) Design.GAP_DP / 2 else Design.GAP_DP) })
 
         grid = GridLayout(this).apply {
             columnCount = 2
             rowCount = 3
         }
-        root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@MenuActivity, Design.GAP_DP / 2) })
+        root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@MenuActivity, if (narrow) Design.GAP_DP / 2 else Design.GAP_DP / 2) })
 
         setContentView(root)
         insetScreen(root)
@@ -78,24 +83,55 @@ class MenuActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val title = Design.text(this, 72f, 700).apply {
+        val title = FitLabel(this, 72f, 700).apply {
             text = getString(R.string.app_name_lower)
             letterSpacing = -0.02f
         }
         row.addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        for (player in 0..1) {
-            val token = ImageView(this)
-            token.setImageResource(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)
-            row.addView(token, LinearLayout.LayoutParams(Design.dp(this, 92), Design.dp(this, 92)))
+        val settings = Ui.button(this, getString(R.string.title_settings)) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }.apply {
+            textSize = 26f
+            tag = SETTINGS_TAG
         }
+        settings.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val gap = Design.dp(this, Design.GAP_DP)
+        val tokenDp = Design.dp(this, 92)
+        val content = resources.displayMetrics.widthPixels - 2 * Design.dp(this, Design.MARGIN_DP)
+        val titleText = getString(R.string.app_name_lower)
+        val titlePaint = title.paint
+        val titleNeed = titlePaint.measureText(titleText) / resources.displayMetrics.density
+        val settingsNeed = settings.measuredWidth / resources.displayMetrics.density
+        // The title always stays on one line; if the row is too narrow, the tokens go first.
+        val tokensFit = titleNeed + 2 * 92f + settingsNeed + gap / resources.displayMetrics.density <= content / resources.displayMetrics.density
+        if (tokensFit) {
+            for (player in 0..1) {
+                val token = ImageView(this)
+                token.setImageResource(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)
+                row.addView(token, LinearLayout.LayoutParams(tokenDp, tokenDp))
+            }
+        }
+        row.addView(settings, LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(this, 88)).apply {
+            marginStart = gap
+        })
         return row
     }
 
     private lateinit var root: LinearLayout
+    /** A phone-narrow width (600 dp): the menu tightens up so all six cards fit. */
+    private val narrow: Boolean get() = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 680f
     private var keepView: View? = null
 
     override fun onResume() {
         super.onResume()
+        // Returning from Settings with a new language: rebuild the menu in that language now.
+        if (languageChanged()) {
+            recreate()
+            return
+        }
         // Returning to the menu (e.g. from a game just started): the banner is rebuilt fresh.
         if (::root.isInitialized) refreshKeepPlaying()
     }
@@ -106,7 +142,7 @@ class MenuActivity : Activity() {
         keepView = null
         val saved = savedGame() ?: return
         val view = keepPlaying(saved)
-        val params = LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 120)).apply { topMargin = Design.dp(this@MenuActivity, Design.GAP_DP) }
+        val params = LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, if (narrow) 96 else 120)).apply { topMargin = Design.dp(this@MenuActivity, if (narrow) Design.GAP_DP / 2 else Design.GAP_DP) }
         root.addView(view, 1, params)
         keepView = view
     }
@@ -254,10 +290,11 @@ class MenuActivity : Activity() {
         val token = ImageView(this).apply {
             if (next != null) setImageResource(if (next == 1) R.drawable.token_owl else R.drawable.token_fox)
         }
-        card.addView(token, LinearLayout.LayoutParams(Design.dp(this, 80), Design.dp(this, 80)))
+        val tokenDp = if (narrow) 56 else 80
+        card.addView(token, LinearLayout.LayoutParams(Design.dp(this, tokenDp), Design.dp(this, tokenDp)))
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(Design.text(this, 32f, 600, Design.PAPER).apply { text = getString(R.string.keep_playing) })
-        column.addView(Design.text(this, 23f, 500, Design.PAPER).apply { text = keepPlayingLine(game) })
+        column.addView(Design.text(this, if (narrow) 26f else 32f, 600, Design.PAPER).apply { text = getString(R.string.keep_playing) })
+        column.addView(Design.text(this, if (narrow) 21f else 23f, 500, Design.PAPER).apply { text = keepPlayingLine(game); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         val columnParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         columnParams.marginStart = Design.dp(this, 24)
         card.addView(column, columnParams)
@@ -278,7 +315,7 @@ class MenuActivity : Activity() {
     private fun fillGrid(g: Group) {
         grid.removeAllViews()
         val cards = gamesIn(g).map { gameCard(it) } + galleryCard()
-        val gap = Design.dp(this, Design.GAP_DP) / 2
+        val gap = Design.dp(this, if (narrow) 16 else Design.GAP_DP) / 2
         cards.forEachIndexed { index, card ->
             val params = GridLayout.LayoutParams(
                 GridLayout.spec(index / 2, 1f),
@@ -312,16 +349,26 @@ class MenuActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Design.rounded(this@MenuActivity, dashed = dashed)
-            setPadding(Design.dp(this@MenuActivity, 28), Design.dp(this@MenuActivity, 16), Design.dp(this@MenuActivity, 28), Design.dp(this@MenuActivity, 22))
+            setPadding(
+                Design.dp(this@MenuActivity, if (narrow) 14 else 28),
+                Design.dp(this@MenuActivity, if (narrow) 12 else 16),
+                Design.dp(this@MenuActivity, if (narrow) 14 else 28),
+                Design.dp(this@MenuActivity, if (narrow) 12 else 22),
+            )
             isClickable = true
             setOnClickListener { onClick() }
         }
         val art = MenuArtView(this)
         art.tag = artTag
         card.addView(art, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // Narrow cards show the title alone: the tab above already says Duel or Together.
         val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-        footer.addView(Design.text(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        footer.addView(Design.text(this, 21f, 500).apply { text = tag })
+        if (narrow) {
+            footer.addView(FitLabel(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            footer.addView(Design.text(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            footer.addView(Design.text(this, 21f, 500).apply { text = tag })
+        }
         card.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         return card
     }
@@ -342,6 +389,8 @@ class MenuActivity : Activity() {
     data class GameInfo(val id: String, val title: Int, val rules: Int, val activity: Class<*>, val group: Group)
 
     companion object {
+        const val SETTINGS_TAG = "menuSettings"
+
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
             GameInfo("ultimate", R.string.title_ultimate, R.string.rules_ultimate, UltimateActivity::class.java, Group.DUEL),
@@ -625,7 +674,7 @@ class MenuArtView(context: Context) : View(context) {
     private fun oneLineEach(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         wash(canvas, art.leaf(2), cx - s * 0.4f, cy - s * 0.3f, cx + s * 0.4f, cy + s * 0.3f)
         canvas.drawLine(cx - s * 0.3f, cy + s * 0.1f, cx - s * 0.1f, cy - s * 0.2f, line)
-        canvas.drawLine(cx - s * 0.1f, cy - s * 0.2f, cx + s * 0.1f, cy + s * 0.16f, dash)
+        canvas.drawLine(cx - s * 0.1f, cy - s * 0.2f, cx + s * 0.1f, cy + s * 0.16f, line)
         canvas.drawLine(cx + s * 0.1f, cy + s * 0.16f, cx + s * 0.3f, cy - s * 0.08f, line)
     }
 }
