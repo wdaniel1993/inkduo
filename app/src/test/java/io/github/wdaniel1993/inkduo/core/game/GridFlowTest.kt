@@ -193,7 +193,7 @@ class GridFlowTest {
         rig.fire(FlowEvent.Start(0, finished = true))
         assertTrue(rig.flow.resultVisible)
         assertEquals(listOf(FlowEffect.SetPen(false)), rig.fire(FlowEvent.DialogOpened(10)))
-        val cancelled = rig.fire(FlowEvent.DialogClosed(20, restarted = false))
+        val cancelled = rig.fire(FlowEvent.DialogClosed(20, restarted = false, over = true))
         assertEquals(listOf(FlowEffect.SetPen(false), FlowEffect.Redraw(false, null)), cancelled)
         assertFalse("the pen is never switched back on for a finished game", cancelled.contains(FlowEffect.SetPen(true)))
         val restarted = rig.fire(FlowEvent.DialogClosed(30, restarted = true))
@@ -201,6 +201,15 @@ class GridFlowTest {
         assertTrue(restarted.contains(FlowEffect.Redraw(true, null)))
         assertTrue(restarted.contains(FlowEffect.ShowResult(false)))
         assertEquals(listOf(FlowEffect.Save), rig.fire(FlowEvent.FrameShown(40)))
+    }
+
+    @Test
+    fun cancelMidGameGivesThePenBackAndRedrawsTheBoard() {
+        val rig = Rig()
+        rig.fire(FlowEvent.Start(0))
+        rig.fire(FlowEvent.DialogOpened(10))
+        val cancelled = rig.fire(FlowEvent.DialogClosed(20, restarted = false, over = false))
+        assertEquals("a cancelled Restart mid-game must not freeze the pen", listOf(FlowEffect.SetPen(true), FlowEffect.Redraw(false, null)), cancelled)
     }
 
     @Test

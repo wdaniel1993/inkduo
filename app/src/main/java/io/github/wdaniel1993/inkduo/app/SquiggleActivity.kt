@@ -175,7 +175,9 @@ class SquiggleActivity : Activity() {
         finished.addView(pairView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         val again = Ui.primaryButton(this, getString(R.string.reveal_play_again)) { restartSquiggle() }
         val menu = Ui.button(this, getString(R.string.button_menu)) {
-            store.clearSession(SquiggleCodec.gameId)
+            pendingSession = null
+            savePending = false
+            saver.post { store.clearSession(SquiggleCodec.gameId) }
             finish()
         }
         finished.addView(Ui.buttonRow(this, 120, again, menu), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -521,6 +523,13 @@ class SquiggleActivity : Activity() {
     /** Queue the session; it is written once the frame showing it is on screen. */
     private fun save() {
         val s = state ?: return
+        if (s.phase == SquigglePhase.DONE) {
+            // A finished game is not a session: drop any waiting save and clear the file in order.
+            pendingSession = null
+            savePending = false
+            saver.post { store.clearSession(SquiggleCodec.gameId) }
+            return
+        }
         if (s.phase == SquigglePhase.SQUIGGLE && s.squiggle == null && s.pictures.isEmpty()) {
             // Nothing is drawn (e.g. after Undo): no session is kept for an empty board.
             pendingSession = null

@@ -107,7 +107,7 @@ class MonsterActivity : Activity() {
         pen = PenSession(this, board)
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onStroke = { stroke -> onStroke(stroke) }
-        pen.onEraseStroke = { stroke -> onStroke(stroke) }
+        pen.onEraseStroke = { stroke -> eraseGesture(stroke) }
         pen.onRedrawn = { flushPendingSave() }
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
@@ -204,7 +204,9 @@ class MonsterActivity : Activity() {
         finished.addView(pairView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         val again = Ui.primaryButton(this, getString(R.string.reveal_play_again)) { restartMonster() }
         val menu = Ui.button(this, getString(R.string.button_menu)) {
-            store.clearSession(FoldedMonsterCodec.gameId)
+            pendingSession = null
+            savePending = false
+            saver.post { store.clearSession(FoldedMonsterCodec.gameId) }
             finish()
         }
         finished.addView(Ui.buttonRow(this, 120, again, menu), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -381,14 +383,7 @@ class MonsterActivity : Activity() {
     private fun onStroke(stroke: Stroke) {
         val s = state ?: return
         if (erasing) {
-            // The eraser: one swipe takes every line of this turn it touches; one Undo brings them back.
-            if (s.phase == MonsterPhase.DRAWING && tools.erase(stroke, strokePad())) {
-                rebuildInk()
-                setTools(tools.canUndo(), tools.canRedo())
-                queueSave(s)
-            }
-            // The eraser stroke itself is never ink on the page.
-            pen.requestRedraw(full = false, region = null)
+            eraseGesture(stroke)
             return
         }
         when (val result = FoldedMonster.readStroke(s, stroke)) {
@@ -412,6 +407,20 @@ class MonsterActivity : Activity() {
                 pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
             }
         }
+    }
+
+    /**
+     * The eraser gesture (Erase button or the pen's own eraser / side button): one swipe takes
+     * every line of this turn it touches; one Undo brings them back. It never becomes ink itself.
+     */
+    private fun eraseGesture(stroke: Stroke) {
+        val s = state ?: return
+        if (s.phase == MonsterPhase.DRAWING && tools.erase(stroke, strokePad())) {
+            rebuildInk()
+            setTools(tools.canUndo(), tools.canRedo())
+            queueSave(s)
+        }
+        pen.requestRedraw(full = false, region = null)
     }
 
     /** Undo: back through the lines of this part's turn. */
@@ -558,6 +567,13 @@ class MonsterActivity : Activity() {
     /** Queue the session; it is written once the frame showing it is on screen. */
     private fun save() {
         val s = state ?: return
+        if (s.phase == MonsterPhase.DONE) {
+            // A finished game is not a session: drop any waiting save and clear the file in order.
+            pendingSession = null
+            savePending = false
+            saver.post { store.clearSession(FoldedMonsterCodec.gameId) }
+            return
+        }
         queueSave(s)
     }
 

@@ -45,6 +45,14 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     /** An erase gesture from the pen's own eraser or side button. */
     var onEraseStroke: ((io.github.wdaniel1993.inkduo.core.ink.Stroke) -> Unit)? = null
 
+    /** The last side-button eraser setting: re-applied whenever a new surface is opened. */
+    var sideButtonEraseOn: Boolean = false
+        private set
+
+    /** How many GameDialogs are open on this screen, and the pen state before the first one. */
+    internal var dialogDepth: Int = 0
+    internal var dialogOuterPaused: Boolean? = null
+
     /** Called after every presented frame (e.g. to update a redraw counter). */
     var onRedrawn: (() -> Unit)? = null
 
@@ -173,7 +181,13 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
 
     /** Turns the pen's own eraser / side button on for the games that have an Eraser. */
     fun setSideButtonErase(enabled: Boolean) {
+        sideButtonEraseOn = enabled
         surface?.setSideButtonErase(enabled)
+    }
+
+    /** Test hook: an erase gesture as the pen's own eraser / side button reports it. */
+    internal fun eraseGestureForTest(stroke: io.github.wdaniel1993.inkduo.core.ink.Stroke) {
+        if (!paused) onEraseStroke?.invoke(stroke)
     }
 
     fun setInkVisible(visible: Boolean) {
@@ -341,6 +355,10 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
                 it.open(area, emptyList(), listener)
             }
         }
+        // A new surface starts with the settings this screen already asked for (hiding the ink of
+        // Blind Portrait, or the side-button eraser of a drawing game, must survive it).
+        surface?.setInkVisible(inkVisible)
+        surface?.setSideButtonErase(sideButtonEraseOn)
         if (started) requestRedraw(full = true) else surface?.setInputEnabled(false)
     }
 

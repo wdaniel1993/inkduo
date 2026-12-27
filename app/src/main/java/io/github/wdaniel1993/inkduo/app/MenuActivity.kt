@@ -111,24 +111,36 @@ class MenuActivity : Activity() {
         keepView = view
     }
 
-    /** The most recently played game whose saved position is unfinished and not empty. */
+    /** The game saved most recently (by play time, then file time) that is unfinished and not empty. */
     private fun savedGame(): GameInfo? {
         val store = Store(this)
-        val last = store.lastPlayed()
-        val ordered = all.sortedByDescending { if (it.id == last) 1 else 0 }
-        for (game in ordered) {
-            val session = sessionFor(game.id, store) ?: continue
-            if (isContinuable(game.id, session)) return game
+        var best: GameInfo? = null
+        var bestAt = -1L
+        for (game in all) {
+            val found = savedKey(game.id, store) ?: continue
+            if (!isContinuable(game.id, found.second)) continue
+            val at = maxOf(store.playedAt(game.id), store.sessionSavedAt(found.first))
+            if (at > bestAt) {
+                bestAt = at
+                best = game
+                keepKey = found.first
+            }
         }
-        return null
+        return best
     }
 
-    /** The saved session of a game (Dots and Boxes has a 4x4 and a 6x6 board). */
-    private fun sessionFor(gameId: String, store: Store): io.github.wdaniel1993.inkduo.core.data.Session? {
-        val keys = if (gameId == "dotsAndBoxes") listOf("dotsAndBoxes-6", "dotsAndBoxes-4") else listOf(gameId)
-        return keys.firstNotNullOfOrNull { key ->
-            store.loadSession(key)?.takeIf { it.game == key && runCatching { it.state}.isSuccess }
+    /** The board the Keep playing banner resumed (a quick 4x4 Dots and Boxes must reopen as 4x4). */
+    private var keepKey: String? = null
+
+    /** The saved session of a game with its key: Dots and Boxes has a 4x4 and a 6x6 board. */
+    private fun savedKey(gameId: String, store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? {
+        val keys = if (gameId == DotsAndBoxesActivity.GAME_ID) listOf("dotsAndBoxes-4", "dotsAndBoxes-6") else listOf(gameId)
+        val found = keys.mapNotNull { key ->
+            store.loadSession(key)?.takeIf { it.game == key }?.let { key to it }
         }
+        if (found.isEmpty()) return null
+        // The board written last wins: an old 6x6 session must not hide a fresh 4x4 game.
+        return found.maxByOrNull { store.sessionSavedAt(it.first) }
     }
 
     /** True when the saved position has something drawn and the game is not over. */
@@ -190,9 +202,9 @@ class MenuActivity : Activity() {
             line.all { s.boards[it] == 0 || s.boards[it] == 1 } && line.map { s.boards[it] }.distinct().size == 1
         } || s.cells.none { it == null }
 
-    /** The player whose turn it is (0 Fox, 1 Owl), or null when the game is over or naming. */
+    /** The player whose turn it is (0 Fox, 1 Owl), or null when the game is over or waiting for a name. */
     private fun playerToMove(gameId: String, store: Store): Int? {
-        val session = sessionFor(gameId, store) ?: return null
+        val session = savedKey(gameId, store)?.second ?: return null
         return runCatching {
             when (gameId) {
                 "ticTacToe" -> io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec.decode(session.state).let { if (tttOver(it)) null else it.turn }
@@ -218,7 +230,8 @@ class MenuActivity : Activity() {
                 }
                 "twoHalves" -> io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec.decode(session.state).let { if (it.phase == 0) 0 else 1 }
                 "blindPortrait" -> io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(session.state).let { if (it.phase == 0) 0 else 1 }
-                "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state).let { it.lines.size % 2 }
+                // Twelve lines wait for a name, not for a player.
+                "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state).let { if (it.lines.size >= 12) null else it.lines.size % 2 }
                 else -> null
             }
         }.getOrNull()
@@ -230,7 +243,7 @@ class MenuActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             background = Design.rounded(this@MenuActivity, fill = Design.INK, stroke = Design.INK)
             setPadding(Design.dp(this@MenuActivity, 24), 0, Design.dp(this@MenuActivity, 32), 0)
-            setOnClickListener { open(game) }
+            setOnClickListener { open(game, keepKey) }
         }
         // The icon of the player to move, not always Fox.
         val token = ImageView(this).apply {
@@ -308,9 +321,14 @@ class MenuActivity : Activity() {
         return card
     }
 
-    private fun open(game: GameInfo) {
+    private fun open(game: GameInfo, key: String? = null) {
         Store(this).recordPlayed(game.id)
-        startActivity(Intent(this, game.activity))
+        val intent = Intent(this, game.activity)
+        // Resuming a quick 4x4 Dots and Boxes opens that board, not the 6x6 one.
+        if (game.id == DotsAndBoxesActivity.GAME_ID && key == "dotsAndBoxes-4") {
+            intent.putExtra(DotsAndBoxesActivity.EXTRA_QUICK, true)
+        }
+        startActivity(intent)
     }
 
     private fun gamesIn(g: Group): List<GameInfo> = all.filter { it.group == g }

@@ -220,6 +220,8 @@ class TogetherScreen(
 
     fun hideHandover() {
         handover.hide()
+        // Drawing again: the pen's own side-button eraser works where the game has an Eraser.
+        pen.setSideButtonErase(eraserAllowed)
         pen.setPaused(false)
         pen.requestRedraw(full = false, region = null)
     }

@@ -41,6 +41,9 @@ object TwoHalvesCodec : StateCodec<TwoHalvesSnapshot> {
         require(snapshot.phase in 0..1) { "two halves phase out of range: ${snapshot.phase}" }
         require(snapshot.foxGroups in 0..groups.size) { "foxGroups out of range" }
         require(snapshot.leftLayers in 0..snapshot.layers.size) { "leftLayers out of range" }
+        // Phase 0 is Fox's turn: every group must be Fox's. Phase 1 needs at least one Fox group first.
+        require(snapshot.phase != 0 || snapshot.foxGroups == groups.size) { "Fox's turn has only Fox groups" }
+        require(snapshot.phase != 1 || snapshot.foxGroups >= 1) { "Owl's turn needs Fox groups first" }
         require(snapshot.prompt.isNotBlank()) { "a two halves session needs a prompt" }
         return snapshot
     }

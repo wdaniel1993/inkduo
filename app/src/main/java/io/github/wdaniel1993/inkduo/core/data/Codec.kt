@@ -86,13 +86,16 @@ fun Json.toSession(): Session {
     val o = this as Json.Obj
     val version = o.int("version")
     require(version == SESSION_VERSION) { "unsupported session version $version" }
-    // A snapshot that does not decode is dropped, not fatal: the session itself is still good.
+    val game = o.str("game")
+    val ink = solidInDrawingGames(game, o.arr("ink").toDrawnStrokes())
+    // A snapshot that does not decode (or whose ink count is out of range) is dropped, not fatal.
     val undo = (o.fields["undo"] as? Json.Arr)?.items?.mapNotNull { item ->
         val entry = item as? Json.Obj ?: return@mapNotNull null
-        runCatching { UndoSnapshot(entry.obj("state"), entry.int("ink")) }.getOrNull()
+        runCatching { UndoSnapshot(entry.obj("state"), entry.int("ink")) }
+            .getOrNull()
+            ?.takeIf { it.ink in 0..ink.size }
     } ?: emptyList()
-    val game = o.str("game")
-    return Session(game, o.obj("state"), solidInDrawingGames(game, o.arr("ink").toDrawnStrokes()), undo)
+    return Session(game, o.obj("state"), ink, undo)
 }
 
 /**

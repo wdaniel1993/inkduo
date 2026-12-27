@@ -43,7 +43,7 @@ sealed interface FlowEvent {
     data class Undo(override val atMs: Long) : FlowEvent
     data class DialogOpened(override val atMs: Long) : FlowEvent
     /** [restarted]: New game was confirmed; otherwise Cancel or Back. */
-    data class DialogClosed(override val atMs: Long, val restarted: Boolean) : FlowEvent
+    data class DialogClosed(override val atMs: Long, val restarted: Boolean, val over: Boolean = false) : FlowEvent
     data class Stop(override val atMs: Long) : FlowEvent
 }
 
@@ -95,7 +95,7 @@ class GridFlow(
         is FlowEvent.FrameShown -> frameShown()
         is FlowEvent.Undo -> undo()
         is FlowEvent.DialogOpened -> listOf(FlowEffect.SetPen(false))
-        is FlowEvent.DialogClosed -> dialogClosed(event.restarted)
+        is FlowEvent.DialogClosed -> dialogClosed(event.restarted, event.over)
         is FlowEvent.Stop -> stop()
     }
 
@@ -181,10 +181,11 @@ class GridFlow(
         )
     }
 
-    private fun dialogClosed(restarted: Boolean): List<FlowEffect> {
+    private fun dialogClosed(restarted: Boolean, over: Boolean): List<FlowEffect> {
         if (!restarted) {
-            // Cancel or Back: the finished result stays, the pen stays off, the board is redrawn.
-            return listOf(FlowEffect.SetPen(false), FlowEffect.Redraw(full = false, region = null))
+            // Cancel or Back: a finished game keeps its result and the pen stays off; a game still
+            // in play gets the pen back (a cancelled Restart mid-game must not freeze it).
+            return listOf(FlowEffect.SetPen(!over), FlowEffect.Redraw(full = false, region = null))
         }
         resultVisible = true
         resultPending = false

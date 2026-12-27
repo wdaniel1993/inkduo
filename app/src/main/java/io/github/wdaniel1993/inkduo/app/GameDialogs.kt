@@ -16,31 +16,30 @@ import android.content.DialogInterface
  */
 object GameDialogs {
 
-    /** The pen state before the first dialog of a burst; carried through nested dialogs. */
-    private var outerPaused: Boolean? = null
-
-    /** How many of our dialogs are open (a menu item may open a confirmation). */
-    private var depth = 0
-
     private fun enter(pen: PenSession?) {
-        if (outerPaused == null) outerPaused = pen?.paused ?: true
-        depth++
-        pen?.setPaused(true)
+        if (pen == null) return
+        if (pen.dialogOuterPaused == null) pen.dialogOuterPaused = pen.paused
+        pen.dialogDepth++
+        pen.setPaused(true)
     }
 
     /** The dialog closed: [restore] = cancelled/negative/picked; then the action decides further. */
     private fun afterClose(pen: PenSession?, restore: Boolean, action: (() -> Unit)?) {
-        val was = outerPaused ?: (pen?.paused ?: true)
-        depth--
+        if (pen == null) {
+            action?.invoke()
+            return
+        }
+        val was = pen.dialogOuterPaused ?: pen.paused
+        pen.dialogDepth--
         if (restore) {
-            if (was) pen?.setPaused(true) else pen?.resumeAfterRedraw()
+            if (was) pen.setPaused(true) else pen.resumeAfterRedraw()
         }
         // A dialog the action opens (Restart -> confirm) inherits was, so its cancel restores right.
-        outerPaused = was
+        pen.dialogOuterPaused = was
         action?.invoke()
-        if (depth <= 0) {
-            depth = 0
-            outerPaused = null
+        if (pen.dialogDepth <= 0) {
+            pen.dialogDepth = 0
+            pen.dialogOuterPaused = null
         }
     }
 

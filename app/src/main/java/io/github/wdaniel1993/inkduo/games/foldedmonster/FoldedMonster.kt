@@ -160,6 +160,19 @@ object FoldedMonsterCodec : StateCodec<MonsterState> {
         require(state.round in 0..1) { "round out of range: ${state.round}" }
         require(state.firstDrawer in 0..1) { "firstDrawer out of range: ${state.firstDrawer}" }
         require(state.parts.size <= MonsterPart.entries.size) { "too many parts: ${state.parts.size}" }
+        when (state.phase) {
+            MonsterPhase.DRAWING, MonsterPhase.HANDOVER ->
+                require(state.parts.size < MonsterPart.entries.size) { "only REVEAL has all three parts" }
+            MonsterPhase.REVEAL ->
+                require(state.parts.size == MonsterPart.entries.size) { "REVEAL needs all three parts" }
+            MonsterPhase.DONE ->
+                require(state.parts.isEmpty()) { "DONE keeps its monsters, not the parts" }
+        }
+        when (state.phase) {
+            MonsterPhase.REVEAL -> require(state.creatures.size == state.round) { "a monster is named once per round" }
+            MonsterPhase.DONE -> require(state.round == 1 && state.creatures.size == 2) { "DONE needs two named monsters" }
+            else -> require(state.creatures.size == state.round) { "creatures and round disagree" }
+        }
         return state
     }
 }

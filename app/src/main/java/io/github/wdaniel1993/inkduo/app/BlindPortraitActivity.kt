@@ -59,7 +59,7 @@ class BlindPortraitActivity : TogetherActivity() {
             snapshot.owl.map { InkLine(listOf(it), owner = 1, turn = 2) }
         tools = LineTools()
         tools.restore(lines, owner = if (phase == Phase.FOX_DRAW) 0 else 1, turn = if (phase == Phase.FOX_DRAW) 1 else 2)
-        if (phase == Phase.FOX_DRAW) handoverFox() else handoverOwl()
+        if (phase == Phase.FOX_DRAW) handoverFox() else handoverOwl(back = true)
         return true
     }
 

@@ -48,8 +48,18 @@ class Store(context: Context) {
 
     /** Records which game was played last (for "Keep playing"). */
     fun recordPlayed(game: String) {
-        appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().putString("lastPlayed", game).apply()
+        appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit()
+            .putString("lastPlayed", game)
+            .putLong("played_$game", System.currentTimeMillis())
+            .apply()
     }
+
+    /** When a game was last played (0 when never): Keep playing orders by this. */
+    fun playedAt(game: String): Long =
+        appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).getLong("played_$game", 0L)
+
+    /** When a session file was last written (0 when there is none). */
+    fun sessionSavedAt(key: String): Long = file("session-$key.json").let { if (it.exists()) it.lastModified() else 0L }
 
     fun lastPlayed(): String? = appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).getString("lastPlayed", null)
 

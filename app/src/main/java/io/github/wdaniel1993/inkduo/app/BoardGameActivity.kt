@@ -255,14 +255,17 @@ abstract class BoardGameActivity<S, M> : Activity() {
     private fun confirmNewGame() {
         val h = history ?: return
         val finished = h.state
+        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
-        AlertDialog.Builder(this)
-            .setMessage(R.string.new_game_confirm)
-            .setCancelable(true)
-            .setOnCancelListener { dialogClosed(restarted = false, previous = null) }
-            .setPositiveButton(R.string.button_new_game) { _, _ -> dialogClosed(restarted = true, previous = finished) }
-            .setNegativeButton(R.string.button_cancel) { _, _ -> dialogClosed(restarted = false, previous = null) }
-            .show()
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.new_game_confirm).setCancelable(true),
+            positive = R.string.button_new_game,
+            onPositive = { dialogClosed(restarted = true, previous = finished) },
+            negative = R.string.button_cancel,
+            onNegative = { cancelDialog(penWasOn) },
+            onCancel = { cancelDialog(penWasOn) },
+        )
     }
 
     /** Restart from the header menu: at any moment; asks only when something has been drawn. */
@@ -272,6 +275,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
             startFresh()
             return
         }
+        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
         GameDialogs.alert(
             pen,
@@ -279,9 +283,16 @@ abstract class BoardGameActivity<S, M> : Activity() {
             positive = R.string.menu_restart,
             onPositive = { startFresh() },
             negative = R.string.button_cancel,
-            onNegative = { send(FlowEvent.DialogClosed(now(), false)) },
-            onCancel = { send(FlowEvent.DialogClosed(now(), false)) },
+            onNegative = { cancelDialog(penWasOn) },
+            onCancel = { cancelDialog(penWasOn) },
         )
+    }
+
+    /** A cancelled dialog: a game still in play keeps the pen (on only after the board refreshed). */
+    private fun cancelDialog(penWasOn: Boolean) {
+        val over = history?.let { resultText(it.state) != null } ?: false
+        send(FlowEvent.DialogClosed(now(), false, over = over))
+        if (penWasOn && !over) pen.resumeAfterRedraw()
     }
 
     /** A new game at once: the board is cleared and the old game cannot come back. */
@@ -405,6 +416,11 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun saveNow() {
         val h = history ?: return
+        // Never write an empty game (nothing drawn and nothing to undo).
+        if (board.strokeCount == 0 && h.snapshots.isEmpty()) {
+            saver.post { store.clearSession(sessionKey) }
+            return
+        }
         saver.save(
             Session(
                 sessionKey,

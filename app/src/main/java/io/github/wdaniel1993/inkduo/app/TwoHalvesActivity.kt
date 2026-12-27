@@ -76,7 +76,7 @@ class TwoHalvesActivity : TogetherActivity() {
         rebuildBoard()
         screen.setPrompt(getString(R.string.prompt_line, prompt))
         screen.setAnotherVisible(false)
-        if (phase == Phase.FOX_DRAW) handoverFox() else handoverOwl()
+        if (phase == Phase.FOX_DRAW) handoverFox() else handoverOwl(back = true)
         return true
     }
 
