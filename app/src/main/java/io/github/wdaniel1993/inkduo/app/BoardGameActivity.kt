@@ -41,7 +41,7 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
  * in the pure [GridFlow] state machine. This class only forwards events to the flow and carries
  * out the effects it returns — it keeps no timing state of its own.
  */
-abstract class BoardGameActivity<S, M> : Activity() {
+abstract class BoardGameActivity<S, M> : InkActivity() {
 
     protected abstract val gameId: String
     protected abstract val titleRes: Int
@@ -201,7 +201,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
         }
         root.addView(scoreLine, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 44)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP / 2) })
 
-        val cardHeight = Design.dp(this, 132)
+        val narrowScreen = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 680f
+        val cardHeight = Design.dp(this, if (narrowScreen) 152 else 132)
         for (player in 0..1) {
             cards.add(PlayerCardView(this))
         }

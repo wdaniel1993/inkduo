@@ -12,7 +12,7 @@ import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 
 /** "Show all rules again": every game's rule card in one list, opened from Settings. */
-class RulesListActivity : Activity() {
+class RulesListActivity : InkActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

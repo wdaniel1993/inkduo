@@ -267,3 +267,41 @@ object Ui {
     /** The old call form: same height for every button. */
     fun buttonRow(context: Context, vararg buttons: Button): LinearLayout = buttonRow(context, CONTROL_DP, *buttons)
 }
+
+/**
+ * A single-line label (titles) that shrinks to fit its width instead of being ellipsised, down to
+ * [minSp]; at the floor it may wrap to two lines. Never cut off.
+ */
+class FitLabel(context: android.content.Context, private val startSp: Float, weight: Int = 600, color: Int = Design.INK) : TextView(context) {
+    var minSp: Float = 21f
+    /** When true (names) the label never wraps: at the floor it is ellipsised instead. */
+    var wrapAtFloor: Boolean = true
+        set(value) {
+            field = value
+            ellipsize = if (value) null else android.text.TextUtils.TruncateAt.END
+            maxLines = 1
+        }
+
+    init {
+        textSize = startSp
+        typeface = Design.typeface(context, weight)
+        setTextColor(color)
+        includeFontPadding = false
+        maxLines = 1
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val avail = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+        if (avail > 0 && text.isNotEmpty()) {
+            var sp = startSp
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
+            val need = { paint.measureText(text.toString()) }
+            while (sp > minSp && need() > avail) {
+                sp = maxOf(minSp, sp - 1f)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
+            }
+            maxLines = if (wrapAtFloor && need() > avail) 2 else 1
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}

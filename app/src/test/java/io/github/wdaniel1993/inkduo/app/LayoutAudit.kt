@@ -12,8 +12,10 @@ import android.widget.TextView
  */
 object LayoutAudit {
 
-    fun check(name: String, root: View): List<String> {
+    fun check(name: String, root: View, realWidthDp: Float? = null): List<String> {
         val issues = ArrayList<String>()
+        // A phone narrower than 600 dp is scaled up to 600 logical dp; limits hold on its real width.
+        val realFactor = if (realWidthDp == null || realWidthDp >= InkActivity.BASE_WIDTH_DP) 1f else realWidthDp / InkActivity.BASE_WIDTH_DP
         fun walk(v: View, scrollDepth: Int) {
             if (v.visibility != View.VISIBLE) return
             if (v is ScrollView) {
@@ -48,6 +50,9 @@ object LayoutAudit {
                 val hDp = v.height / v.resources.displayMetrics.density
                 if (hDp < 87.5f) {
                     issues.add("$name BUTTON HEIGHT ${"%.1f".format(hDp)} dp < 88 dp: '${v.text}'")
+                }
+                if (hDp * realFactor < 47.9f) {
+                    issues.add("$name PHONE BUTTON HEIGHT ${"%.1f".format(hDp * realFactor)} real dp < 48 dp: '${v.text}'")
                 }
             }
             if (v is TextView && v.layout != null && v.width > 0 && v.height > 0) {
@@ -90,6 +95,9 @@ object LayoutAudit {
                 val sp = v.textSize / v.resources.displayMetrics.scaledDensity
                 if (sp < 20.99f) {
                     issues.add("$name TEXT SIZE ${"%.1f".format(sp)} sp < 21 sp: '${v.text}'")
+                }
+                if (sp * realFactor < 12f) {
+                    issues.add("$name PHONE TEXT SIZE ${"%.1f".format(sp * realFactor)} real sp < 12 sp: '${v.text}'")
                 }
                 if ((ellipsis && !intentionalEllipsis) || shown < v.text.length) {
                     issues.add("$name TEXT ${if (ellipsis) "ELLIPSIS" else "CUT"} [${v.left},${v.top},${v.right},${v.bottom}] lines=$lastVisible/${l.lineCount} shown=$shown/${v.text.length} '${v.text}'")

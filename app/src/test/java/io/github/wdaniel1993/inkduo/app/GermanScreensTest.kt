@@ -32,6 +32,8 @@ import org.robolectric.annotation.GraphicsMode
 open class GermanScreensTest {
 
     protected open val app get() = RuntimeEnvironment.getApplication()
+    /** Set by the phone runs: the screen's real width in dp (the app is scaled to 600 dp). */
+    protected open val realWidthDp: Float? = null
     private val pageWidth get() = app.resources.displayMetrics.widthPixels
     private val pageHeight get() = app.resources.displayMetrics.heightPixels
 
@@ -104,7 +106,7 @@ open class GermanScreensTest {
             decor.layout(0, 0, pageWidth, pageHeight)
             decor.draw(Canvas(Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)))
             shadowOf(Looper.getMainLooper()).idle()
-            LayoutAudit.check("de:$name", decor).forEach(onIssue)
+            LayoutAudit.check("de:$name", decor, realWidthDp).forEach(onIssue)
             c.pause().stop()
         } finally {
             runCatching { c.destroy() }

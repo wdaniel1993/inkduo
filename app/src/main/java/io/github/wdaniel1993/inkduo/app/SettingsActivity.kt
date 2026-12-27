@@ -30,7 +30,7 @@ import io.github.wdaniel1993.inkduo.core.data.Store
  * Settings: names for the two players (Fox and Owl stay the default), show all rules again, the
  * version number and the licences. The names are stored by [PlayerNames] and read everywhere.
  */
-class SettingsActivity : Activity() {
+class SettingsActivity : InkActivity() {
 
     /** Runs the backup work off the main thread; tests replace it with a synchronous or gated runner. */
     internal var backupWork: (Runnable) -> Unit = { work -> Thread(work, "inkduo-backup").start() }

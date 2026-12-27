@@ -59,12 +59,14 @@ open class ScreenshotTest {
 
     private val app get() = RuntimeEnvironment.getApplication()
     protected open val outDir = File("build/screens").apply { mkdirs() }
+    /** Set by the phone runs: the screen's real width in dp (the app is scaled to 600 dp). */
+    protected open val realWidthDp: Float? = null
     private val pageWidth get() = app.resources.displayMetrics.widthPixels
     private val pageHeight get() = app.resources.displayMetrics.heightPixels
 
     private fun shot(name: String, activity: Activity) {
         frame(activity)
-        val issues = LayoutAudit.check(name, activity.window.decorView)
+        val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp)
         assertTrue("$name must fit its screen: $issues", issues.isEmpty())
         val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
         activity.window.decorView.draw(Canvas(bitmap))
@@ -74,7 +76,7 @@ open class ScreenshotTest {
 
     /** A dialog is its own window: draw it centred over the game screen it opened on. */
     private fun shotDialog(name: String, activity: Activity, dialog: android.app.AlertDialog) {
-        val dialogIssues = LayoutAudit.check("dialog:$name", dialog.window!!.decorView)
+        val dialogIssues = LayoutAudit.check("dialog:$name", dialog.window!!.decorView, realWidthDp)
         assertTrue("dialog $name must fit: $dialogIssues", dialogIssues.isEmpty())
         frame(activity)
         val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)

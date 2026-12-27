@@ -21,7 +21,7 @@ import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry
 /**
  * One-screen rules (design rule 6): a title, one picture and at most three sentences, then Start.
  */
-class RulesActivity : Activity() {
+class RulesActivity : InkActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

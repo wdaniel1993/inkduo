@@ -45,7 +45,7 @@ import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterState
  * takes every line it touches). The flow state (phases, masking, handovers) is saved, so a
  * restart restores the same moment.
  */
-class MonsterActivity : Activity() {
+class MonsterActivity : InkActivity() {
 
     private lateinit var board: InkBoardView
     private lateinit var pen: PenSession

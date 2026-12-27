@@ -114,6 +114,13 @@ object Design {
     }
 
     fun styleDialog(dialog: android.app.AlertDialog) {
+        applyDialogStyle(dialog)
+        // The platform applies its own title appearance while the window comes up, after the
+        // show listener; apply ours again once the decor is attached so it sticks.
+        dialog.window?.decorView?.post { applyDialogStyle(dialog) }
+    }
+
+    private fun applyDialogStyle(dialog: android.app.AlertDialog) {
         val context = dialog.context
         val extra = dp(context, 24)
         dialog.window?.setBackgroundDrawable(rounded(context, fill = PAPER, stroke = INK, radiusDp = RADIUS_DP))
@@ -219,11 +226,9 @@ object Design {
         } else {
             row.addView(View(context), LinearLayout.LayoutParams(size, size))
         }
-        val label = text(context, 40f, 700).apply {
+        val label = FitLabel(context, 40f, 700).apply {
             text = title
             gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         row.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (onMenu != null) {
@@ -301,35 +306,43 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         private set
 
     private val token = ImageView(context)
-    private val name = Design.text(context, 32f, 600)
+    /** A 600 dp screen gives each of the two cards ~240 dp: the chrome tightens a little. */
+    private val narrow = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < 680f
+    private val name: TextView = if (narrow) {
+        // Narrow: shrink to fit on one line inside the room the tighter chrome made.
+        FitLabel(context, 32f, 600).apply { wrapAtFloor = false }
+    } else {
+        Design.text(context, 32f, 600).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setAutoSizeTextTypeUniformWithConfiguration(21, 32, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+    }
     private val line = Design.text(context, 23f, 500)
     private val badge = Design.text(context, 68f, 700)
 
     init {
-        // A long player name from Settings never widens a card: one line, shrunk to fit down to
-        // the 21 sp floor, then ellipsised.
-        name.maxLines = 1
-        name.ellipsize = android.text.TextUtils.TruncateAt.END
-        name.setAutoSizeTextTypeUniformWithConfiguration(21, 32, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-
         // The design tokens are sized for the 992 dp tablet. A narrower screen (750 dp) scales
         // the card's chrome and text with its width; the instruction keeps its 21 sp floor and
-        // wraps to two lines, never shortened.
-        val scale = minOf(1f, resources.displayMetrics.widthPixels / resources.displayMetrics.density / 992f)
-        val tokenDp = maxOf(56, Math.round(92 * scale).toInt())
-        val padStart = maxOf(10, Math.round(18 * scale).toInt())
-        val padEnd = maxOf(14, Math.round(28 * scale).toInt())
+        // wraps to two lines, never shortened. On the 600 dp narrow card the chrome tightens so
+        // the instruction still reads at its 21 sp floor.
+        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+        val scale = minOf(1f, widthDp / 992f)
+        val tokenDp = if (narrow) 36 else maxOf(56, Math.round(92 * scale).toInt())
+        val padStart = if (narrow) 6 else maxOf(10, Math.round(18 * scale).toInt())
+        val padEnd = if (narrow) 8 else maxOf(14, Math.round(28 * scale).toInt())
         line.textSize = maxOf(21f, 23f * scale)
-        badge.textSize = maxOf(28f, 68f * scale)
-        // An instruction is never shortened: a long one ("Choose any board") wraps to two lines.
-        line.maxLines = 2
+        badge.textSize = if (narrow) 26f else maxOf(28f, 68f * scale)
+        // An instruction is never shortened: a long one ("Choose any board") wraps, up to three
+        // lines on a narrow card.
+        line.maxLines = if (narrow) 4 else 2
 
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(Design.dp(context, padStart), 0, Design.dp(context, padEnd), 0)
         addView(token, LayoutParams(Design.dp(context, tokenDp), Design.dp(context, tokenDp)))
         val column = LinearLayout(context).apply { orientation = VERTICAL }
-        column.addView(name)
+        if (narrow) column.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) else column.addView(name)
         column.addView(line)
         addView(column, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(badge)

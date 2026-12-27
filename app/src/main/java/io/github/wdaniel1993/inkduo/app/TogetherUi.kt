@@ -303,7 +303,7 @@ class RevealView(
 }
 
 /** Shared bits of the Together Activities: the store, the saver and the reveal picture builder. */
-abstract class TogetherActivity : Activity() {
+abstract class TogetherActivity : InkActivity() {
 
     protected lateinit var store: Store
     protected lateinit var saver: SessionSaver

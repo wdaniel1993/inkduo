@@ -9,7 +9,7 @@ import android.widget.ScrollView
 import io.github.wdaniel1993.inkduo.R
 
 /** The licences of everything shipped in the APK, read from res/raw. */
-class LicencesActivity : Activity() {
+class LicencesActivity : InkActivity() {
 
     private data class Entry(val title: Int, val raw: Int)
 

@@ -36,7 +36,7 @@ import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleState
  * title; then the roles swap. After two pictures both are shown side by side.
  * Every phase is part of the saved state, so a restart also restores a pending handover.
  */
-class SquiggleActivity : Activity() {
+class SquiggleActivity : InkActivity() {
 
     private lateinit var board: InkBoardView
     private lateinit var pen: PenSession
