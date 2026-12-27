@@ -23,6 +23,8 @@ class OneLineEachActivity : TogetherActivity() {
 
     private lateinit var screen: TogetherScreen
     private lateinit var prompt: String
+    /** The prompt of the running game (for tests: it must stay through a language switch). */
+    internal val currentPrompt: String get() = prompt
     /** The device language: German prompts on a German device, English everywhere else. */
     private val deviceLanguage: String get() = resources.configuration.locales[0].language
     private val strokes = ArrayList<DrawnStroke>()
@@ -31,10 +33,17 @@ class OneLineEachActivity : TogetherActivity() {
     private val random = Random()
     private var finished = false
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::prompt.isInitialized) outState.putString(KEY_PROMPT, prompt)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startSession()
-        prompt = Prompts.next(random, deviceLanguage)
+        // A recreate (e.g. after the language setting changed) keeps the running game's prompt;
+        // only the next prompt is drawn in the new language.
+        prompt = savedInstanceState?.getString(KEY_PROMPT) ?: Prompts.next(random, deviceLanguage)
         screen = TogetherScreen(
             this,
             getString(R.string.title_onelineeach),
@@ -285,6 +294,9 @@ class OneLineEachActivity : TogetherActivity() {
     }
 
     companion object {
+        private const val KEY_PROMPT = "inkduo.prompt"
+
+
         const val TOTAL_LINES = 12
         const val GAME_ID = "oneLineEach"
     }

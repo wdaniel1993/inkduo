@@ -38,8 +38,15 @@ class SettingsActivity : InkActivity() {
     private val fields = ArrayList<EditText>()
     private lateinit var backupStatus: TextView
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Typed but unsaved names survive the recreate when the language is switched.
+        if (fields.size == 2) outState.putStringArrayList(DRAFT_NAMES, arrayListOf(fields[0].text.toString(), fields[1].text.toString()))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val drafts = savedInstanceState?.getStringArrayList(DRAFT_NAMES)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
@@ -68,7 +75,7 @@ class SettingsActivity : InkActivity() {
             val token = ImageView(this).apply { setImageResource(if (player == 0) R.drawable.token_fox else R.drawable.token_owl) }
             row.addView(token, LinearLayout.LayoutParams(Design.dp(this, 68), Design.dp(this, 68)))
             val field = EditText(this).apply {
-                setText(PlayerNames.name(this@SettingsActivity, player))
+                setText(drafts?.getOrNull(player) ?: PlayerNames.name(this@SettingsActivity, player))
                 hint = PlayerNames.defaultName(this@SettingsActivity, player)
                 textSize = 31f
                 typeface = Design.typeface(this@SettingsActivity, 600)
@@ -101,12 +108,36 @@ class SettingsActivity : InkActivity() {
         content.addView(saved, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val save = Ui.primaryButton(this, getString(R.string.settings_save_names)) {
             for (player in 0..1) {
-                PlayerNames.set(this, player, fields[player].text.toString())
+                val typed = fields[player].text.toString().trim().take(PlayerNames.MAX_LEN)
+                // An unchanged default (Fox / Fuchs) stays the default: nothing is stored as an
+                // own name, so it follows the language.
+                val keepAsDefault = typed.isEmpty() || typed == PlayerNames.defaultName(this, player)
+                PlayerNames.set(this, player, if (keepAsDefault) "" else typed)
                 fields[player].setText(PlayerNames.name(this, player))
             }
             saved.visibility = View.VISIBLE
         }
         content.addView(save, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
+
+        // --- Language (System / English / Deutsch) ---------------------------------------------
+        content.addView(section(getString(R.string.settings_language)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
+        val languageRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
+        val built = ArrayList<Pair<Button, String>>()
+        listOf(
+            Settings.LANGUAGE_SYSTEM to R.string.language_system,
+            Settings.LANGUAGE_ENGLISH to R.string.language_english,
+            Settings.LANGUAGE_GERMAN to R.string.language_deutsch,
+        ).forEachIndexed { index, (value, labelRes) ->
+            val pill = Ui.button(this, getString(labelRes)) { chooseLanguage(value) }.apply { tag = LANGUAGE_TAG_PREFIX + value }
+            languageRow.addView(pill, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                if (index > 0) marginStart = Design.dp(this@SettingsActivity, Design.GAP_DP)
+            })
+            languageViews.add(pill)
+            built.add(pill to value)
+        }
+        languageChoices = built
+        paintLanguageRow()
+        content.addView(languageRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP / 2) })
 
         // --- Drawing ---------------------------------------------------------------------------
         content.addView(section(getString(R.string.settings_drawing)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
@@ -201,6 +232,24 @@ class SettingsActivity : InkActivity() {
     }
 
     /** A labelled switch: the setting applies as soon as it is flipped (no Save button). */
+    private var languageChoices: List<Pair<Button, String>>? = null
+    private val languageViews = ArrayList<Button>()
+
+    private fun paintLanguageRow() {
+        val current = Settings.language(this)
+        for ((pill, value) in languageChoices.orEmpty()) {
+            val active = value == current
+            pill.background = Design.rounded(this, fill = if (active) Design.INK else Design.PAPER, radiusDp = 32)
+            pill.setTextColor(if (active) Design.PAPER else Design.INK)
+        }
+    }
+
+    private fun chooseLanguage(value: String) {
+        if (Settings.language(this) == value) return
+        Settings.setLanguage(this, value)
+        recreate()
+    }
+
     private fun switchRow(key: String, title: String, hint: String, initial: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -332,6 +381,10 @@ class SettingsActivity : InkActivity() {
     }
 
     companion object {
+        private const val DRAFT_NAMES = "settingsDraftNames"
+        const val LANGUAGE_TAG_PREFIX = "lang_"
+
+
 
         const val TAG_PREFIX = "settingsName"
         const val VERSION_TAG = "settingsVersion"

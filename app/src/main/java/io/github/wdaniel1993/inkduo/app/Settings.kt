@@ -19,6 +19,18 @@ object Settings {
     /** Player preference for finger drawing; unset means "on only without a pen". */
     const val KEY_FINGER_DRAWING = "fingerDrawing"
 
+    /** The app language: "system" (default), "en" or "de". */
+    const val KEY_LANGUAGE = "language"
+    const val LANGUAGE_SYSTEM = "system"
+    const val LANGUAGE_ENGLISH = "en"
+    const val LANGUAGE_GERMAN = "de"
+
+    fun language(context: Context): String = prefs(context).getString(KEY_LANGUAGE, LANGUAGE_SYSTEM) ?: LANGUAGE_SYSTEM
+
+    fun setLanguage(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_LANGUAGE, value).apply()
+    }
+
     /** Tidy lines in the duels; unset means on. */
     const val KEY_TIDY_LINES = "tidyLines"
 

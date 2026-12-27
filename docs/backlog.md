@@ -18,6 +18,7 @@ and in which order.
 - [ ] Running score in the duels
 - [ ] Backup: export and import all pictures
 - [ ] German translation
+- [ ] Language setting (System, English, Deutsch)
 - [ ] README: updates with Obtainium
 - [ ] Tests for the dialog look, screenshots of the restart and
       naming dialogs

@@ -19,6 +19,18 @@ open class InkActivity : Activity() {
         val smallestPx = minOf(dm.widthPixels, dm.heightPixels)
         val smallestDp = smallestPx / dm.density
         val cfg = Configuration(newBase.resources.configuration)
+        // The chosen language (System / English / Deutsch), applied together with the scaling:
+        // all resources, dialogs, rules, prompts and the default locale (dates) follow it.
+        val systemLocale = newBase.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
+        val chosenLanguage = Settings.language(newBase)
+        val locale = when (chosenLanguage) {
+            Settings.LANGUAGE_ENGLISH -> java.util.Locale.ENGLISH
+            Settings.LANGUAGE_GERMAN -> java.util.Locale.GERMAN
+            else -> systemLocale
+        }
+        cfg.setLocale(locale)
+        java.util.Locale.setDefault(locale)
+        appliedLanguage = chosenLanguage
         // Narrow screens (phones, and 600-679 dp devices with the narrow chrome) keep the app's
         // own label sizes: an enlarged system font must not cut anything off.
         val narrow = smallestDp < NARROW_WIDTH_DP
@@ -39,6 +51,14 @@ open class InkActivity : Activity() {
             res.displayMetrics.densityDpi = Math.round(160f * scaledDensity)
             res.configuration.densityDpi = Math.round(160f * scaledDensity)
         }
+    }
+
+    /** The language value this activity was created with; a change recreates the screen. */
+    private var appliedLanguage: String = Settings.LANGUAGE_SYSTEM
+
+    override fun onResume() {
+        super.onResume()
+        if (Settings.language(this) != appliedLanguage) recreate()
     }
 
     companion object {

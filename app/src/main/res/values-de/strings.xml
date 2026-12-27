@@ -150,6 +150,10 @@
     <string name="title_licences">Lizenzen</string>
     <string name="settings_names">Spielernamen</string>
     <string name="settings_names_hint">Fuchs und Eule bleiben die Standardnamen. Die Namen erscheinen überall in der App.</string>
+    <string name="settings_language">Sprache</string>
+    <string name="language_system">System</string>
+    <string name="language_english">English</string>
+    <string name="language_deutsch">Deutsch</string>
     <string name="settings_save_names">Namen speichern</string>
     <string name="settings_names_saved">Gespeichert. Die neuen Namen gelten in jedem Spiel.</string>
     <string name="settings_rules">Regeln</string>

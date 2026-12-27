@@ -150,6 +150,10 @@
     <string name="title_licences">Licences</string>
     <string name="settings_names">Player names</string>
     <string name="settings_names_hint">Fox and Owl stay the default. The names appear everywhere in the app.</string>
+    <string name="settings_language">Language</string>
+    <string name="language_system">System</string>
+    <string name="language_english">English</string>
+    <string name="language_deutsch">Deutsch</string>
     <string name="settings_save_names">Save names</string>
     <string name="settings_names_saved">Saved. The new names are used in every game.</string>
     <string name="settings_rules">Rules</string>
