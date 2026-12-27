@@ -22,6 +22,9 @@ object Settings {
     /** Tidy lines in the duels; unset means on. */
     const val KEY_TIDY_LINES = "tidyLines"
 
+    /** Scribble to erase in the drawing games; unset means off. */
+    const val KEY_SCRIBBLE_ERASE = "scribbleToErase"
+
     /** A pen was used on this device once: remembered so the finger-drawing default stays off. */
     const val KEY_PEN_SEEN = "penSeen"
 
@@ -55,6 +58,20 @@ object Settings {
 
     fun setFingerDrawing(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_FINGER_DRAWING, on).apply()
+    }
+
+    /** Tidy lines in the duels: on by default, the original strokes stay saved. */
+    fun tidyLines(context: Context): Boolean = prefs(context).getBoolean(KEY_TIDY_LINES, true)
+
+    fun setTidyLines(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TIDY_LINES, on).apply()
+    }
+
+    /** Scribble to erase (Squiggle, Folded Monster, Two Halves): off by default. */
+    fun scribbleToErase(context: Context): Boolean = prefs(context).getBoolean(KEY_SCRIBBLE_ERASE, false)
+
+    fun setScribbleToErase(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SCRIBBLE_ERASE, on).apply()
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

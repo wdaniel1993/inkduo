@@ -2,16 +2,22 @@ package io.github.wdaniel1993.inkduo.app
 
 import io.github.wdaniel1993.inkduo.R
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Build
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Switch
 import android.widget.TextView
+import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.Store
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -181,6 +187,119 @@ class SettingsTest {
         } finally {
             runCatching { c.destroy() }
             idle()
+        }
+    }
+
+    @Test
+    fun theDrawingSwitchesShowTheDeviceDefaultsAndEveryFlipIsSavedAtOnce() {
+        // Robolectric has no pen: finger drawing on, tidy lines on, scribble to erase off.
+        assertTrue("tidy lines default on", Settings.tidyLines(app))
+        assertTrue("finger drawing defaults on without a pen", Settings.fingerDrawing(app))
+        assertFalse("scribble to erase defaults off", Settings.scribbleToErase(app))
+
+        val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        try {
+            val activity = c.get()
+            frame(activity)
+            val decor = activity.window.decorView
+            fun toggleSwitch(key: String) = tagged(decor, SettingsActivity.SWITCH_PREFIX + key) as Switch
+            val tidy = toggleSwitch(Settings.KEY_TIDY_LINES)
+            val finger = toggleSwitch(Settings.KEY_FINGER_DRAWING)
+            val scribble = toggleSwitch(Settings.KEY_SCRIBBLE_ERASE)
+            assertTrue("the tidy switch starts on", tidy.isChecked)
+            assertTrue("the finger switch starts on without a pen", finger.isChecked)
+            assertFalse("the scribble switch starts off", scribble.isChecked)
+            for (label in listOf("Tidy lines in duels", "Finger drawing", "Scribble to erase")) {
+                assertTrue("the row is labelled '$label'", hasText(activity, label))
+            }
+
+            tidy.performClick(); idle()
+            finger.performClick(); idle()
+            scribble.performClick(); idle()
+            val prefs = app.getSharedPreferences("inkduo", Context.MODE_PRIVATE)
+            assertFalse("tidy lines saved off", Settings.tidyLines(app))
+            assertFalse("finger drawing saved off", Settings.fingerDrawing(app))
+            assertTrue("scribble to erase saved on", Settings.scribbleToErase(app))
+            assertFalse(prefs.getBoolean(Settings.KEY_TIDY_LINES, true))
+            assertFalse(prefs.getBoolean(Settings.KEY_FINGER_DRAWING, true))
+            assertTrue(prefs.getBoolean(Settings.KEY_SCRIBBLE_ERASE, false))
+            c.pause().stop()
+        } finally {
+            runCatching { c.destroy() }
+            idle()
+        }
+        // Reopening shows the saved choice, not the device default.
+        val c2 = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        try {
+            val decor = c2.get().window.decorView
+            frame(c2.get())
+            assertFalse((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_TIDY_LINES) as Switch).isChecked)
+            assertFalse((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_FINGER_DRAWING) as Switch).isChecked)
+            assertTrue((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_SCRIBBLE_ERASE) as Switch).isChecked)
+            c2.pause().stop()
+        } finally {
+            runCatching { c2.destroy() }
+            idle()
+        }
+    }
+
+    @Test
+    fun theFingerSwitchDefaultsOffOnceAPenWasUsed() {
+        Settings.rememberPen(app)
+        assertFalse("a remembered pen turns the finger default off", Settings.fingerDrawing(app))
+        val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        try {
+            frame(c.get())
+            val finger = tagged(c.get().window.decorView, SettingsActivity.SWITCH_PREFIX + Settings.KEY_FINGER_DRAWING) as Switch
+            assertFalse("the switch shows the pen default", finger.isChecked)
+            // Turning it on is the player's choice and sticks.
+            finger.performClick(); idle()
+            assertTrue(Settings.fingerDrawing(app))
+            c.pause().stop()
+        } finally {
+            runCatching { c.destroy() }
+            idle()
+        }
+    }
+
+    @Test
+    fun theProblemReportCopiesVersionDeviceAndAndroidWithNoPersonalData() {
+        PlayerNames.set(app, 0, "Zaphod-Bee")
+        PlayerNames.set(app, 1, "Trillian")
+        Store(app).clearGallery()
+        Store(app).addPicture(GalleryPicture(9001L, "squiggle", "Private Monster Cat", 1_766_700_000_000L, 800f, 800f, emptyList()))
+        try {
+            val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+            try {
+                val activity = c.get()
+                frame(activity)
+                clickButton(activity, app.getString(R.string.settings_problem_report))
+                idle()
+                val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+                assertNotNull("the report is on the clipboard", text)
+                assertTrue("names the app and version: $text", text!!.startsWith("inkduo "))
+                assertTrue("carries the build number", text.contains("(build "))
+                assertTrue("carries the package", text.contains("Package: " + app.packageName))
+                assertTrue("carries the device model", text.contains("Device: ") && text.contains(Build.MODEL))
+                assertTrue(
+                    "carries the Android version and SDK",
+                    text.contains("Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"),
+                )
+                assertTrue("says whether a pen was found", text.contains("Pen: "))
+                assertTrue("no player name on it", !text.contains("Zaphod-Bee") && !text.contains("Trillian"))
+                assertTrue("no saved picture title on it", !text.contains("Private Monster Cat"))
+                assertTrue(
+                    "the page confirms the copy",
+                    tagged(activity.window.decorView, SettingsActivity.REPORT_COPIED_TAG)?.visibility == View.VISIBLE,
+                )
+                c.pause().stop()
+            } finally {
+                runCatching { c.destroy() }
+                idle()
+            }
+        } finally {
+            Store(app).clearGallery()
         }
     }
 

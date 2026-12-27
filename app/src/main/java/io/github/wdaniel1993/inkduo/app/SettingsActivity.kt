@@ -1,7 +1,12 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
@@ -15,6 +20,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 
@@ -96,25 +102,69 @@ class SettingsActivity : Activity() {
         }
         content.addView(save, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
 
+        // --- Drawing ---------------------------------------------------------------------------
+        content.addView(section(getString(R.string.settings_drawing)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
+        content.addView(
+            switchRow(
+                Settings.KEY_TIDY_LINES,
+                getString(R.string.settings_tidy_lines),
+                getString(R.string.settings_tidy_lines_hint),
+                Settings.tidyLines(this),
+            ) { on -> Settings.setTidyLines(this, on) },
+        )
+        content.addView(
+            switchRow(
+                Settings.KEY_FINGER_DRAWING,
+                getString(R.string.settings_finger_drawing),
+                getString(R.string.settings_finger_drawing_hint),
+                Settings.fingerDrawing(this),
+            ) { on -> Settings.setFingerDrawing(this, on) },
+        )
+        content.addView(
+            switchRow(
+                Settings.KEY_SCRIBBLE_ERASE,
+                getString(R.string.settings_scribble_erase),
+                getString(R.string.settings_scribble_erase_hint),
+                Settings.scribbleToErase(this),
+            ) { on -> Settings.setScribbleToErase(this, on) },
+        )
+
         // --- Rules ----------------------------------------------------------------------------
-        content.addView(section(getString(R.string.settings_rules)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP * 2) })
+        content.addView(section(getString(R.string.settings_rules)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
         val rules = Ui.button(this, getString(R.string.settings_show_all_rules)) {
             startActivity(Intent(this, RulesListActivity::class.java))
         }
         content.addView(rules, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP / 2) })
 
         // --- About ----------------------------------------------------------------------------
-        content.addView(section(getString(R.string.settings_about)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP * 2) })
+        content.addView(section(getString(R.string.settings_about)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
         val version = Design.text(this, 27f, 600).apply {
             text = versionLine()
             tag = VERSION_TAG
             setPadding(0, Design.dp(this@SettingsActivity, 12), 0, Design.dp(this@SettingsActivity, 12))
         }
         content.addView(version, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val copied = Design.text(this, 23f, 600).apply {
+            visibility = View.GONE
+            tag = REPORT_COPIED_TAG
+            setPadding(0, Design.dp(this@SettingsActivity, 8), 0, 0)
+        }
+        content.addView(copied, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val report = Ui.button(this, getString(R.string.settings_problem_report)) {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.settings_problem_report_clip), ProblemReport.text(this)))
+            copied.text = getString(R.string.settings_problem_report_copied)
+            copied.visibility = View.VISIBLE
+        }
+        content.addView(report, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP / 2) })
+        content.addView(
+            hint(getString(R.string.settings_problem_report_hint)),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP / 2) },
+        )
         val licences = Ui.button(this, getString(R.string.title_licences)) {
             startActivity(Intent(this, LicencesActivity::class.java))
         }
-        content.addView(licences, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP / 2) })
+        content.addView(licences, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) })
         content.addView(
             hint(getString(R.string.settings_offline)),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@SettingsActivity, Design.GAP_DP) },
@@ -123,6 +173,46 @@ class SettingsActivity : Activity() {
 
         setContentView(column)
         insetScreen(column)
+    }
+
+    /** A labelled switch: the setting applies as soon as it is flipped (no Save button). */
+    private fun switchRow(key: String, title: String, hint: String, initial: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(Design.text(this@SettingsActivity, 27f, 600).apply { text = title })
+        column.addView(
+            Design.text(this@SettingsActivity, 21f, 500).apply {
+                text = hint
+                setPadding(0, Design.dp(this@SettingsActivity, 4), 0, 0)
+            },
+        )
+        row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        val toggle = Switch(this).apply {
+            isChecked = initial
+            showText = false
+            tag = SWITCH_PREFIX + key
+            contentDescription = title
+            minHeight = Design.dp(this@SettingsActivity, Ui.CONTROL_DP)
+            minWidth = Design.dp(this@SettingsActivity, Ui.CONTROL_DP)
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Design.INK, Color.GRAY),
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.LTGRAY, Color.LTGRAY),
+            )
+            setOnCheckedChangeListener { _, on -> onChange(on) }
+        }
+        row.addView(
+            toggle,
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = Design.dp(this@SettingsActivity, Design.GAP_DP) },
+        )
+        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
+        return row
     }
 
     private fun section(title: String): TextView = Design.text(this, 23f, 600).apply {
@@ -143,5 +233,7 @@ class SettingsActivity : Activity() {
     companion object {
         const val TAG_PREFIX = "settingsName"
         const val VERSION_TAG = "settingsVersion"
+        const val SWITCH_PREFIX = "settingsSwitch:"
+        const val REPORT_COPIED_TAG = "settingsReportCopied"
     }
 }

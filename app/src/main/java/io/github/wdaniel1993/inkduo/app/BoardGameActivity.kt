@@ -416,7 +416,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
         status.textSize = if (big) 32f else 23f
         // Tidy lines: the duels show clean lines/marks instead of the hand-drawn ink; the original
         // strokes stay in the session and in the undo counts. Off only when the switch says so.
-        val tidyOn = getSharedPreferences("inkduo", MODE_PRIVATE).getBoolean("tidyLines", true)
+        val tidyOn = Settings.tidyLines(this)
         board.tidy = if (tidyOn) painter.tidy(s, board.strokes()) else null
 
         // Running score: a win is counted once its result is on screen; Undo takes the point back.
