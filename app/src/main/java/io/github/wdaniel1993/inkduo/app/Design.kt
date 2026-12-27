@@ -279,8 +279,8 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         // A long player name from Settings never widens a card: one line, ellipsised.
         name.maxLines = 1
         name.ellipsize = android.text.TextUtils.TruncateAt.END
-        line.maxLines = 1
-        line.ellipsize = android.text.TextUtils.TruncateAt.END
+        // An instruction is never shortened: a long one ("Choose any board") wraps to two lines.
+        line.maxLines = 2
     }
 
     init {

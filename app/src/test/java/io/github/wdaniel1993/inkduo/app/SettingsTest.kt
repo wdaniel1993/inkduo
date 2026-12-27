@@ -98,9 +98,15 @@ class SettingsTest {
     fun aLongNameStaysOnOneLineInThePlayerCardAndAppearsInTheTexts() {
         PlayerNames.set(app, 0, "Maximilian-Ale")
         PlayerNames.set(app, 1, "O")
-        assertTrue("the rule text uses the new name", PlayerNames.localize(app, app.getString(R.string.rules_squiggle)).startsWith("Maximilian-Ale draws"))
-        assertTrue("static labels too", PlayerNames.localize(app, "Draw Owl") == "Draw O")
-        assertTrue("and the reveal captions", PlayerNames.localize(app, app.getString(R.string.portrait_reveal_fox)) == "Maximilian-Ale, drawn by O")
+        // The texts name the players through placeholders, never by replacing "Fox" / "Owl".
+        assertTrue("the rule text uses the new names", app.getString(R.string.rules_squiggle, "Maximilian-Ale", "O").startsWith("Maximilian-Ale draws one continuous squiggle"))
+        assertEquals("static labels too", "Draw O", app.getString(R.string.how_portrait_owl, "O"))
+        assertEquals("and the reveal captions", "Maximilian-Ale, drawn by O", app.getString(R.string.portrait_reveal_fox, "Maximilian-Ale", "O"))
+        assertEquals(
+            "a name that contains a default name is not mangled",
+            "Owlbert is X, Bo is O. Three in a row wins.",
+            app.getString(R.string.rules_tictactoe, "Owlbert", "Bo").substringAfter("finish the mark. "),
+        )
 
         // The card: a narrow card must not grow a second line.
         val card = PlayerCardView(app)
@@ -116,6 +122,29 @@ class SettingsTest {
         assertEquals("ellipsised, not wrapped", android.text.TextUtils.TruncateAt.END, nameView.ellipsize)
         assertTrue("the name keeps its single line inside the card", nameView.lineCount <= 1)
         assertTrue("the card is no taller than the design card", card.measuredHeight <= Design.dp(app, 140))
+    }
+
+    @Test
+    fun theInstructionLineAllowsTwoLinesAndIsNeverShortened() {
+        val card = PlayerCardView(app)
+        card.bind(0, true, app.getString(R.string.your_turn, "Choose any board"), null)
+        // The card's real width in a duel: (992 dp - 2 * 48 dp margin - 24 dp gap) / 2, 132 dp high.
+        val widthPx = ((992 - 2 * Design.MARGIN_DP - Design.GAP_DP) / 2f * app.resources.displayMetrics.density).toInt()
+        val heightPx = Design.dp(app, 132)
+        card.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, widthPx, card.measuredHeight)
+        val line = textViews(card).firstOrNull { it.text.toString() == "Your turn: Choose any board" }
+        assertNotNull("the instruction is on the card", line)
+        assertEquals("it may use two lines", 2, line!!.maxLines)
+        assertTrue("it is not ellipsised", line.ellipsize == null)
+        val layout = line.layout
+        assertNotNull("the line is laid out", layout)
+        assertTrue("it uses at most two lines", line.lineCount <= 2)
+        assertEquals("the whole instruction is shown", line.text.length, layout!!.getLineEnd(line.lineCount - 1))
+        for (i in 0 until line.lineCount) {
+            assertEquals("no line is shortened", 0, layout.getEllipsisCount(i))
+        }
+        assertTrue("the card still fits its 132 dp height", card.measuredHeight <= heightPx)
     }
 
     @Test

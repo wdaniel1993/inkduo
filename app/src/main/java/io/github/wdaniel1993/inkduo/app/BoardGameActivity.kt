@@ -246,8 +246,9 @@ abstract class BoardGameActivity<S, M> : Activity() {
         } else {
             history = UndoHistory(newState(area()), 0)
         }
-        // A restored finished position already has its point counted: claim it, do not add again.
-        scoredWinner = history?.let { h -> if (resultText(h.state) != null) winnerOf(h.state) else null }
+        // A restored finished position counts only when it was saved as counted (leaving before
+        // the result showed must not lose the point).
+        scoredWinner = if (restored != null && resultText(restored) != null && session?.winCounted == true) winnerOf(restored) else null
         startEvent()
     }
 
@@ -327,10 +328,13 @@ abstract class BoardGameActivity<S, M> : Activity() {
             onPositive = {
                 store.resetDuelWins(gameId)
                 val h = history
+                val over = h != null && resultText(h.state) != null
                 // A finished position keeps its result on screen without counting the point again.
-                scoredWinner = h?.let { if (resultText(it.state) != null) winnerOf(it.state) else null }
+                scoredWinner = if (over) winnerOf(h!!.state) else null
                 send(FlowEvent.DialogClosed(now(), false))
                 updateScreen()
+                // Mid-game the pen comes back after the refresh: the menu had already paused it.
+                if (!over) pen.resumeAfterRedraw()
             },
             negative = R.string.button_cancel,
             onNegative = { cancelDialog(penWasOn) },
@@ -417,10 +421,12 @@ abstract class BoardGameActivity<S, M> : Activity() {
             if (counted != winner) {
                 store.addDuelWin(gameId, winner)
                 scoredWinner = winner
+                saveNow()
             }
         } else if (!over && counted != null) {
             store.addDuelWin(gameId, counted, -1)
             scoredWinner = null
+            saveNow()
         }
         val wins = store.duelWins(gameId)
         scoreLine.text = getString(R.string.duel_score, Ui.playerName(this, 0), wins.first, wins.second, Ui.playerName(this, 1))
@@ -497,6 +503,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
                 codec.encode(h.state),
                 board.strokes(),
                 h.snapshots.map { snapshot -> UndoSnapshot(codec.encode(snapshot.state), snapshot.ink) },
+                // Whether this stored position's win point is already in the running score.
+                winCounted = scoredWinner != null,
             ),
         )
     }

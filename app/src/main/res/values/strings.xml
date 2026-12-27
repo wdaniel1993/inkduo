@@ -30,14 +30,14 @@
     <string name="title_onelineeach">One Line Each</string>
     <string name="title_gallery">Gallery</string>
 
-    <string name="rules_squiggle">Fox draws one continuous squiggle and lifts the pen. Owl adds to it, then gives the picture a title.</string>
-    <string name="rules_tictactoe">Lift the pen to claim a cell with your mark; more strokes finish the mark. Fox is X, Owl is O. Three in a row wins.</string>
-    <string name="rules_monster">Fox draws the head, Owl the body, Fox the legs. You only see a thin strip at the fold above your zone. Then the monster is named.</string>
+    <string name="rules_squiggle">%1$s draws one continuous squiggle and lifts the pen. %2$s adds to it, then gives the picture a title.</string>
+    <string name="rules_tictactoe">Lift the pen to claim a cell with your mark; more strokes finish the mark. %1$s is X, %2$s is O. Three in a row wins.</string>
+    <string name="rules_monster">%1$s draws the head, %2$s the body, %1$s the legs. You only see a thin strip at the fold above your zone. Then the monster is named.</string>
     <string name="rules_dotsandboxes">Join two neighbouring dots with one line. Closing a box claims it and gives another turn. The most boxes wins.</string>
     <string name="rules_papersoccer">Draw from the ball to a neighbour and lift the pen. A border or taken point bounces the ball back to you. No legal move loses.</string>
     <string name="rules_ultimate">Your cell decides which board comes next. If that board is finished, they choose freely. Three won boards in a row win.</string>
     <string name="rules_sim">Six dots in a circle. Take turns joining any two dots that are not joined yet. Whoever completes a triangle with their own lines loses — the losing triangle is shown.</string>
-    <string name="rules_twohalves">Both get the same prompt. Fox draws the left half, Owl the right half, seeing only a strip at the seam. Then the two halves are revealed as one picture.</string>
+    <string name="rules_twohalves">Both get the same prompt. %1$s draws the left half, %2$s the right half, seeing only a strip at the seam. Then the two halves are revealed as one picture.</string>
     <string name="rules_blindportrait">Draw each other while the ink stays hidden: nothing shows until the end. Then both portraits are revealed side by side.</string>
     <string name="rules_onelineeach">Both get the same prompt and take turns adding one line, without talking. After twelve lines it is revealed, named and saved.</string>
 
@@ -88,8 +88,8 @@
     <string name="how_sim">Join two dots</string>
     <string name="how_twohalves_left">Draw the left half</string>
     <string name="how_twohalves_right">Draw the right half</string>
-    <string name="how_portrait_owl">Draw Owl</string>
-    <string name="how_portrait_fox">Draw Fox</string>
+    <string name="how_portrait_owl">Draw %1$s</string>
+    <string name="how_portrait_fox">Draw %1$s</string>
     <string name="how_oneline">Add one line</string>
     <string name="how_squiggle">Draw one squiggle</string>
     <string name="how_squiggle_add">Add to the squiggle</string>
@@ -131,8 +131,8 @@
     <string name="twohalves_untitled">Two Halves</string>
     <string name="portrait_handover_line">Draw %1$s. The ink stays hidden until the reveal.</string>
     <string name="portrait_status">%1$s: %2$s</string>
-    <string name="portrait_reveal_fox">Fox, drawn by Owl</string>
-    <string name="portrait_reveal_owl">Owl, drawn by Fox</string>
+    <string name="portrait_reveal_fox">%1$s, drawn by %2$s</string>
+    <string name="portrait_reveal_owl">%1$s, drawn by %2$s</string>
     <string name="portrait_reveal_title">Blind Portrait</string>
     <string name="oneline_status">%1$s: %2$s — “%3$s” (line %4$d of 12)</string>
     <string name="oneline_handover_line">Add one line to the drawing.</string>

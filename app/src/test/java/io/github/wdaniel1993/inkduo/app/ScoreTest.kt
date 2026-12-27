@@ -146,6 +146,84 @@ class ScoreTest {
         }
     }
 
+    @Test
+    fun resetScoreInTheMiddleOfAGameGivesThePenBackAfterTheRedraw() {
+        val store = Store(app)
+        store.addDuelWin("ticTacToe", 0)
+        val pen = PenSession.last
+        val c = Robolectric.buildActivity(TicTacToeActivity::class.java).setup()
+        try {
+            val activity = c.get()
+            frame(activity)
+            val board = board(activity)
+            xIn(board, 0, 0)
+            advance(450); frame(activity)
+            assertTrue("a mark was drawn", board.strokeCount > 0)
+            assertFalse("the pen is on mid-game", PenSession.last!!.paused)
+
+            clickButton(activity, "≡")
+            idle()
+            shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(2) // Reset score
+            idle()
+            ShadowAlertDialog.getLatestAlertDialog()!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            idle()
+            assertTrue("after confirming, the pen stays off until the board has refreshed", PenSession.last!!.paused)
+            frame(activity)
+            assertFalse("after that frame the pen is on again mid-game", PenSession.last!!.paused)
+            assertEquals("the score was reset", 0 to 0, store.duelWins("ticTacToe"))
+
+            // The next mark is accepted, so the game really is still playable.
+            val before = board.strokeCount
+            oIn(board, 1, 1)
+            advance(450); frame(activity)
+            assertTrue("the next player's mark is accepted", board.strokeCount > before)
+            c.pause().stop()
+        } finally {
+            runCatching { c.destroy() }
+            idle()
+        }
+    }
+
+    @Test
+    fun winningAndLeavingBeforeTheResultShowsKeepsThePointOnReopen() {
+        val store = Store(app)
+        var c = Robolectric.buildActivity(TicTacToeActivity::class.java).setup()
+        try {
+            val activity = c.get()
+            frame(activity)
+            val board = board(activity)
+            // The winning stroke lands, but the 1 s result delay has not elapsed yet.
+            xIn(board, 0, 0)
+            advance(450); frame(activity)
+            oIn(board, 1, 1)
+            advance(450); frame(activity)
+            xIn(board, 0, 1)
+            advance(450); frame(activity)
+            oIn(board, 2, 2)
+            advance(450); frame(activity)
+            xIn(board, 0, 2)
+            advance(450); frame(activity)
+            assertEquals("the result is not shown yet", 0 to 0, store.duelWins("ticTacToe"))
+            c.pause().stop().destroy()
+            idle()
+        } finally {
+            runCatching { c.destroy() }
+        }
+        // Reopen: the stored finished position was NOT counted, so the point is added now, once.
+        c = Robolectric.buildActivity(TicTacToeActivity::class.java).setup()
+        try {
+            val activity = c.get()
+            frame(activity)
+            advance(1200); frame(activity)
+            assertEquals("the win is counted on reopen", 1 to 0, store.duelWins("ticTacToe"))
+            assertEquals("Fox 1 : 0 Owl", scoreText(activity))
+            c.pause().stop()
+        } finally {
+            runCatching { c.destroy() }
+            idle()
+        }
+    }
+
     // ---------- helpers ----------
 
     private fun foxWins(activity: Activity, board: InkBoardView) {

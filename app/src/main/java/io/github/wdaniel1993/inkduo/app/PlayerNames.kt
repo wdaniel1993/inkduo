@@ -6,7 +6,8 @@ import io.github.wdaniel1993.inkduo.R
 /**
  * The two player names. Fox and Owl are the defaults; the Settings page can change them. Names are
  * trimmed and capped at [MAX_LEN] characters so a long name cannot break a card or a status line.
- * Rule texts that talk about "Fox" and "Owl" use [localize] so the current names appear there too.
+ * Rule texts and fixed labels name the players through string placeholders, never by replacing
+ * the words "Fox" and "Owl" in finished text.
  */
 object PlayerNames {
     const val MAX_LEN = 14
@@ -31,12 +32,5 @@ object PlayerNames {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             if (clean.isEmpty()) remove(key(player)) else putString(key(player), clean)
         }.apply()
-    }
-
-    /** Replaces the default names inside a rule text or a fixed label with the current names. */
-    fun localize(context: Context, text: String): String {
-        val a = name(context, 0)
-        val b = name(context, 1)
-        return text.replace("Fox", a).replace("Owl", b)
     }
 }

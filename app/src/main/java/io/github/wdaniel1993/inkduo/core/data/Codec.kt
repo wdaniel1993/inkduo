@@ -65,6 +65,8 @@ data class Session(
     val state: Json,
     val ink: List<DrawnStroke> = emptyList(),
     val undo: List<UndoSnapshot> = emptyList(),
+    /** True when the win point of this stored finished position is already in the running score. */
+    val winCounted: Boolean = false,
 )
 
 /** The drawing games: their ink is always solid (dashed lines belong to the duels only). */
@@ -80,6 +82,7 @@ fun Session.toJson(): Json = obj(
     "state" to state,
     "ink" to ink.toJson(),
     "undo" to arr(undo.map { obj("state" to it.state, "ink" to Json.Num(it.ink.toDouble())) }),
+    "winCounted" to Json.Bool(winCounted),
 )
 
 fun Json.toSession(): Session {
@@ -95,7 +98,8 @@ fun Json.toSession(): Session {
             .getOrNull()
             ?.takeIf { it.ink in 0..ink.size }
     } ?: emptyList()
-    return Session(game, o.obj("state"), ink, undo)
+    val winCounted = (o.fields["winCounted"] as? Json.Bool)?.value ?: false
+    return Session(game, o.obj("state"), ink, undo, winCounted)
 }
 
 /**
