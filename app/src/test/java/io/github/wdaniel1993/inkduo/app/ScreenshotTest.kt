@@ -69,6 +69,24 @@ class ScreenshotTest {
         bitmap.recycle()
     }
 
+    /** A dialog has its own window: measure, lay out and draw its decor on white. */
+    private fun shotDialog(name: String, dialog: android.app.AlertDialog) {
+        val decor = dialog.window!!.decorView
+        val w = pageWidth - 120
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.AT_MOST),
+        )
+        val h = maxOf(1, decor.measuredHeight)
+        decor.layout(0, 0, w, h)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        decor.draw(canvas)
+        FileOutputStream(File(outDir, "$name.png")).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        bitmap.recycle()
+    }
+
     private fun <T : Activity> open(cls: Class<T>, intent: Intent = Intent()): ActivityController<T> {
         intent.setClass(app, cls)
         val controller = Robolectric.buildActivity(cls, intent).setup()
@@ -355,6 +373,20 @@ class ScreenshotTest {
             advance(450)
             frame(activity)
             shot("squiggle-drawing", activity)
+            clickText(activity, "Done")
+            frame(activity)
+            shot("squiggle-handover", activity)
+            clickText(activity, "I'm ready")
+            frame(activity)
+            stroke(board, board.width * 0.2f, board.height * 0.2f, board.width * 0.35f, board.height * 0.3f)
+            advance(450)
+            frame(activity)
+            shot("squiggle-add", activity)
+            clickText(activity, "Eraser")
+            frame(activity)
+            shot("squiggle-eraser", activity)
+            clickText(activity, "Eraser on")
+            frame(activity)
             c.pause().stop().destroy()
         }
         Store(app).clearSession("squiggle")
@@ -363,9 +395,16 @@ class ScreenshotTest {
         open(MonsterActivity::class.java).let { c ->
             val activity = c.get()
             val board = findBoard(activity.window.decorView)!!
+            shot("monster-start", activity)
             // Draw the head, lift Done: the shot is the handover to Owl for the body.
             stroke(board, board.width * 0.36f, board.height * 0.1f, board.width * 0.64f, board.height * 0.16f)
             advance(450)
+            frame(activity)
+            shot("monster-drawing", activity)
+            clickText(activity, "Eraser")
+            frame(activity)
+            shot("monster-eraser", activity)
+            clickText(activity, "Eraser on")
             frame(activity)
             clickText(activity, "Done")
             frame(activity)
@@ -433,10 +472,23 @@ class ScreenshotTest {
         clickText(a, "I'm ready")
         frame(a)
         shot("twohalves-fox-drawing", a)
+        // The header menu: ≡ -> Restart, Rules, Back to games.
+        clickText(a, "≡")
+        val menu = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("the header menu opens", menu)
+        shotDialog("header-menu", menu!!)
+        menu.cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(a)
         // Fox's half: the left ear and the back of a cat.
         polyline(board, Pair(w * 0.14f, h * 0.42f), Pair(w * 0.18f, h * 0.3f), Pair(w * 0.3f, h * 0.26f), Pair(w * 0.44f, h * 0.34f))
         frame(a)
         polyline(board, Pair(w * 0.18f, h * 0.5f), Pair(w * 0.28f, h * 0.56f), Pair(w * 0.42f, h * 0.52f))
+        frame(a)
+        clickText(a, "Eraser")
+        frame(a)
+        shot("twohalves-eraser", a)
+        clickText(a, "Eraser on")
         frame(a)
         clickText(a, "Done")
         clickText(a, "I'm ready")
