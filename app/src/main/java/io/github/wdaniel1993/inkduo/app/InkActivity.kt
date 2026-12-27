@@ -53,15 +53,14 @@ open class InkActivity : Activity() {
         }
     }
 
-    /** The language value this activity was created with; a change recreates the screen. */
+    /** The language value this activity was created with. */
     private var appliedLanguage: String = Settings.LANGUAGE_SYSTEM
 
-    override fun onResume() {
-        super.onResume()
-        if (Settings.language(this) != appliedLanguage) recreate()
-    }
+    /** True when the saved language differs from the one this activity was created with. */
+    protected fun languageChanged(): Boolean = Settings.language(this) != appliedLanguage
 
     companion object {
+
         /** The narrowest width the design is built for; phones below it are scaled up to it. */
         const val BASE_WIDTH_DP = 600
         /** Below this width the tighter narrow chrome is used (phone and 600-679 dp devices). */

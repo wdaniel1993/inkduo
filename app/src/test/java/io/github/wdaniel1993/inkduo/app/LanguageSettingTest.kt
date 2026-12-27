@@ -66,6 +66,7 @@ open class LanguageSettingTest {
         assertNotNull("the header shows the title in the chosen language", findText(switched, title(other)))
         assertEquals("typed name kept", "Alex", byTag(switched, SettingsActivity.TAG_PREFIX + 0).let { (it as EditText).text.toString() })
         assertEquals("default names follow the language", names(other)[1], PlayerNames.name(switched, 1))
+        assertEquals("an untouched field shows the new default", names(other)[1], (byTag(switched, SettingsActivity.TAG_PREFIX + 1) as EditText).text.toString())
         // Dates follow the chosen language (DateFormat uses the default locale).
         val date = DateFormat.getDateInstance(DateFormat.LONG).format(Date(125, 2, 15))
         assertTrue("date in $other: $date", if (other == "de") date.contains("März") else date.contains("March"))
@@ -117,6 +118,10 @@ open class LanguageSettingTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val switched = c.get()
         assertEquals(names(other)[0], PlayerNames.name(switched, 0))
+        assertEquals("the field shows the new default", names(other)[0], (byTag(switched, SettingsActivity.TAG_PREFIX + 0) as EditText).text.toString())
+        // Saving untouched fields after the switch stores nothing either.
+        clickText(switched, switched.getString(R.string.settings_save_names))
+        assertFalse("untouched defaults not stored after a language switch", prefs.contains("playerName0") || prefs.contains("playerName1"))
         // A chosen name stays through a language switch.
         (byTag(switched, SettingsActivity.TAG_PREFIX + 0) as EditText).setText("Alex")
         clickText(switched, switched.getString(R.string.settings_save_names))
@@ -140,9 +145,18 @@ open class LanguageSettingTest {
         c.pause().resume()
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val resumed = c.get() as TwoHalvesActivity
-        assertEquals("the language itself is the new one", langOf(otherLang), resumed.resources.configuration.locales[0].language)
         assertEquals("the running game keeps its current prompt", firstPrompt, resumed.currentPrompt)
         c.pause().stop().destroy()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        // A game started after the switch is in the new language and draws its prompt from it.
+        val freshC = open(TwoHalvesActivity::class.java)
+        val fresh = freshC.get() as TwoHalvesActivity
+        assertEquals("a new game uses the chosen language", langOf(otherLang), fresh.resources.configuration.locales[0].language)
+        assertTrue(
+            "only new prompts use the new language",
+            if (otherLang == "de") Prompts.allDe.contains(fresh.currentPrompt) else Prompts.all.contains(fresh.currentPrompt),
+        )
+        freshC.pause().stop().destroy()
         shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 

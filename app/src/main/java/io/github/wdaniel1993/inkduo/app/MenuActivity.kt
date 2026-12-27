@@ -127,6 +127,11 @@ class MenuActivity : InkActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Returning from Settings with a new language: rebuild the menu in that language now.
+        if (languageChanged()) {
+            recreate()
+            return
+        }
         // Returning to the menu (e.g. from a game just started): the banner is rebuilt fresh.
         if (::root.isInitialized) refreshKeepPlaying()
     }

@@ -40,13 +40,19 @@ class SettingsActivity : InkActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        // Typed but unsaved names survive the recreate when the language is switched.
-        if (fields.size == 2) outState.putStringArrayList(DRAFT_NAMES, arrayListOf(fields[0].text.toString(), fields[1].text.toString()))
+        // Only names the player typed are kept through the recreate; an untouched field keeps
+        // following the default name (so Fox becomes Fuchs when switching to German).
+        if (fields.size == 2) {
+            for (player in 0..1) {
+                val typed = fields[player].text.toString()
+                if (typed != PlayerNames.name(this, player)) outState.putString(DRAFT_NAMES + player, typed)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val drafts = savedInstanceState?.getStringArrayList(DRAFT_NAMES)
+        val drafts = listOf(savedInstanceState?.getString(DRAFT_NAMES + 0), savedInstanceState?.getString(DRAFT_NAMES + 1))
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(
