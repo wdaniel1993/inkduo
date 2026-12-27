@@ -284,6 +284,7 @@ class SquiggleActivity : Activity() {
                 pen.setPaused(false)
             }
             SquigglePhase.DONE -> {
+                pen.setSideButtonErase(false)
                 pairView.pictures = s.pictures.map { picture -> toGallery(0L, picture) }
                 pairView.invalidate()
                 finished.visibility = View.VISIBLE

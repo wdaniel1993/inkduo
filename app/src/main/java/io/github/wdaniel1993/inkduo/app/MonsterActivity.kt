@@ -574,6 +574,12 @@ class MonsterActivity : Activity() {
             saver.post { store.clearSession(FoldedMonsterCodec.gameId) }
             return
         }
+        if (s.phase == MonsterPhase.DRAWING && s.parts.isEmpty() && board.strokeCount == 0 && s.creatures.isEmpty()) {
+            pendingSession = null
+            savePending = false
+            saver.post { store.clearSession(FoldedMonsterCodec.gameId) }
+            return
+        }
         queueSave(s)
     }
 

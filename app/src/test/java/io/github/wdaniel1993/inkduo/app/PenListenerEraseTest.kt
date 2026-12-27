@@ -63,7 +63,7 @@ class PenListenerEraseTest {
             assertEquals(2, board.strokeCount)
             assertFalse("the Eraser button is off", activity.window.decorView.findEraserText()?.contains("on") == true)
             // An erase gesture from the pen's own eraser: it must erase, never draw a line.
-            pen.eraseGestureForTest(Stroke(listOf(InkPoint(w * 0.3f, h * 0.2f, 1f), InkPoint(w * 0.7f, h * 0.05f, 1f))))
+            pen.listenerForTest!!.onEraseStroke(Stroke(listOf(InkPoint(w * 0.3f, h * 0.2f, 1f), InkPoint(w * 0.7f, h * 0.05f, 1f))))
             frame(activity)
             assertEquals("the pen eraser removed both lines and added none", 0, board.strokeCount)
             c.pause().stop()
@@ -91,7 +91,7 @@ class PenListenerEraseTest {
             line(board, w * 0.1f, h * 0.5f, w * 0.3f, h * 0.52f)
             frame(activity)
             assertEquals(2, board.strokeCount)
-            pen.eraseGestureForTest(Stroke(listOf(InkPoint(w * 0.05f, h * 0.2f, 1f), InkPoint(w * 0.35f, h * 0.6f, 1f))))
+            pen.listenerForTest!!.onEraseStroke(Stroke(listOf(InkPoint(w * 0.05f, h * 0.2f, 1f), InkPoint(w * 0.35f, h * 0.6f, 1f))))
             frame(activity)
             assertEquals("the pen's own eraser takes both lines", 0, board.strokeCount)
             button(activity, "Undo")!!.performClick()
@@ -167,6 +167,7 @@ class PenListenerEraseTest {
         assertNotNull("Restart asks because something was drawn", confirm)
         confirm!!.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("after Cancel the pen stays off until the board has refreshed", pen.paused)
         frame(activity)
     }
 

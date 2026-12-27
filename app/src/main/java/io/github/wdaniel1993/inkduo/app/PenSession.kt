@@ -302,7 +302,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
             s.refresh(full = false, region = region)
             if (onOnyx) for (view in chrome) refreshView(view)
         }
-        s.setInputEnabled(!paused)
+        s.setInputEnabled(!paused && dialogDepth == 0)
         reportPenOff(full, region)
         onRedrawn?.invoke()
         if (pendingResume) {
@@ -360,7 +360,11 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         surface?.setInkVisible(inkVisible)
         surface?.setSideButtonErase(sideButtonEraseOn)
         if (started) requestRedraw(full = true) else surface?.setInputEnabled(false)
+        listenerForTest = listener
     }
+
+    /** The stroke listener this session handed to the surface (tests drive erase gestures through it). */
+    internal var listenerForTest: StrokeListener? = null
 
     private fun isOnyxTablet(): Boolean {
         val id = "${Build.MANUFACTURER} ${Build.BRAND} ${Build.MODEL}".lowercase()

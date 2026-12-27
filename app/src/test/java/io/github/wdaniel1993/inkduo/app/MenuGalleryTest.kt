@@ -19,6 +19,7 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
 import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec
 import io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,7 +43,7 @@ class MenuGalleryTest {
     @Before
     fun setUp() {
         Store(app).clearGallery()
-        for (game in listOf("squiggle", "twoHalves", "ticTacToe")) Store(app).clearSession(game)
+        for (game in listOf("squiggle", "twoHalves", "ticTacToe", "dotsAndBoxes-4", "dotsAndBoxes-6", "dotsAndBoxes")) Store(app).clearSession(game)
     }
 
     @Test
@@ -139,6 +140,64 @@ class MenuGalleryTest {
             runCatching { c.destroy() }
             shadowOf(Looper.getMainLooper()).idle()
         }
+    }
+
+    @Test
+    fun keepPlayingPicksTheMostRecentContinuableGameAndResumesTheQuickDots() {
+        val line = Stroke(listOf(InkPoint(100f, 200f, 1f), InkPoint(300f, 260f, 1f)))
+        // A finished quick 4x4 Dots session and an older unfinished 6x6: the 6x6 is offered.
+        val q4 = io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxes.start(
+            io.github.wdaniel1993.inkduo.core.game.GameOptions(Area(0f, 0f, 400f, 400f), mapOf("size" to "4")),
+        )
+        val q6 = io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxes.start(
+            io.github.wdaniel1993.inkduo.core.game.GameOptions(Area(0f, 0f, 600f, 600f), mapOf("size" to "6")),
+        )
+        Store(app).saveSession(Session("dotsAndBoxes-4", io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec.encode(q4)))
+        Store(app).saveSession(Session("dotsAndBoxes-6", io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec.encode(q6)))
+        // The 4x4 session has ink, the 6x6 none: only the 4x4 is continuable.
+        Store(app).saveSession(
+            Session(
+                "dotsAndBoxes-4",
+                io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec.encode(q4),
+                listOf(DrawnStroke(InkStyle.SOLID, line)),
+            ),
+        )
+        Store(app).recordPlayed("dotsAndBoxes")
+        val c = Robolectric.buildActivity(MenuActivity::class.java).setup()
+        try {
+            val activity = c.get()
+            frame(activity)
+            assertTrue("the continuable 4x4 is offered", hasText(activity, "Keep playing"))
+            assertTrue("with the player to move", hasText(activity, "Dots and Boxes"))
+            // Tapping the banner opens the quick 4x4 board.
+            fun findKeep(v: View): View? {
+                if (v is ViewGroup && v.background != null && v.childCount >= 2) {
+                    for (i in 0 until v.childCount) {
+                        val child = v.getChildAt(i)
+                        if (child is ViewGroup && hasDescendantText(child, "Keep playing")) return v
+                    }
+                }
+                if (v is ViewGroup) for (i in 0 until v.childCount) findKeep(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            val banner = findKeep(activity.window.decorView)
+            assertTrue("the banner is a clickable card", banner != null)
+            banner!!.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val started = shadowOf(app).nextStartedActivity
+            assertEquals("the quick board opens", DotsAndBoxesActivity::class.java.name, started.component?.className)
+            assertTrue("with the quick 4x4 extra", started.getBooleanExtra(DotsAndBoxesActivity.EXTRA_QUICK, false))
+            c.pause().stop()
+        } finally {
+            runCatching { c.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun hasDescendantText(view: View, text: String): Boolean {
+        if (view is TextView && view.text.toString().contains(text)) return true
+        if (view is ViewGroup) for (i in 0 until view.childCount) if (hasDescendantText(view.getChildAt(i), text)) return true
+        return false
     }
 
     // ---------- helpers ----------

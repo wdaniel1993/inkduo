@@ -168,6 +168,11 @@ object FoldedMonsterCodec : StateCodec<MonsterState> {
             MonsterPhase.DONE ->
                 require(state.parts.isEmpty()) { "DONE keeps its monsters, not the parts" }
         }
+        for (creature in state.creatures) {
+            require(creature.firstDrawer in 0..1) { "creature firstDrawer out of range" }
+            require(creature.parts.size == MonsterPart.entries.size) { "a named monster has three parts" }
+            require(creature.parts.all { it.isNotEmpty() }) { "a named monster has no empty part" }
+        }
         when (state.phase) {
             MonsterPhase.REVEAL -> require(state.creatures.size == state.round) { "a monster is named once per round" }
             MonsterPhase.DONE -> require(state.round == 1 && state.creatures.size == 2) { "DONE needs two named monsters" }

@@ -77,10 +77,17 @@ class ScreenshotTest {
         activity.window.decorView.draw(canvas)
         val decor = dialog.window!!.decorView
         val w = pageWidth - 160
-        // UNSPECIFIED height: the dialog's list has a weight, AT_MOST would stretch the card.
+        // The alert's list has a weight in its layout: let it wrap so every row is drawn.
+        dialog.listView?.let { list ->
+            val lp = list.layoutParams
+            if (lp != null) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                list.layoutParams = lp
+            }
+        }
         decor.measure(
             View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.AT_MOST),
         )
         val h = maxOf(1, decor.measuredHeight)
         decor.layout(0, 0, w, h)

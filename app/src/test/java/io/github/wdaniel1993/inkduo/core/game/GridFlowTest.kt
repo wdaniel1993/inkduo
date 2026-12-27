@@ -209,7 +209,12 @@ class GridFlowTest {
         rig.fire(FlowEvent.Start(0))
         rig.fire(FlowEvent.DialogOpened(10))
         val cancelled = rig.fire(FlowEvent.DialogClosed(20, restarted = false, over = false))
-        assertEquals("a cancelled Restart mid-game must not freeze the pen", listOf(FlowEffect.SetPen(true), FlowEffect.Redraw(false, null)), cancelled)
+        assertEquals(
+            "a cancelled Restart mid-game redraws and emits no SetPen (the screen resumes the pen after the frame)",
+            listOf(FlowEffect.Redraw(false, null)),
+            cancelled,
+        )
+        assertFalse("no immediate SetPen(true) before the refresh", cancelled.contains(FlowEffect.SetPen(true)))
     }
 
     @Test

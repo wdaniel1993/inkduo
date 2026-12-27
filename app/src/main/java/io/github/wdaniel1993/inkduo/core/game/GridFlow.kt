@@ -185,7 +185,11 @@ class GridFlow(
         if (!restarted) {
             // Cancel or Back: a finished game keeps its result and the pen stays off; a game still
             // in play gets the pen back (a cancelled Restart mid-game must not freeze it).
-            return listOf(FlowEffect.SetPen(!over), FlowEffect.Redraw(full = false, region = null))
+            // No SetPen(true) here: the screen switches the pen on only after this redraw is on the
+            // panel (BoardGameActivity.cancelDialog -> PenSession.resumeAfterRedraw), a finished game
+            // keeps the pen off.
+            return if (over) listOf(FlowEffect.SetPen(false), FlowEffect.Redraw(full = false, region = null))
+            else listOf(FlowEffect.Redraw(full = false, region = null))
         }
         resultVisible = true
         resultPending = false

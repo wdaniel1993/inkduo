@@ -91,6 +91,9 @@ object BlindPortraitCodec : StateCodec<PortraitSnapshot> {
             owl = o.arr("owl").items.map { it.toStroke() },
         )
         require(snapshot.phase in 0..1) { "blind portrait phase out of range: ${snapshot.phase}" }
+        // Phase 1 is Owl's turn: Fox must have drawn. Phase 0 means Owl has not drawn yet.
+        require(snapshot.phase != 1 || snapshot.fox.isNotEmpty()) { "Owl's turn needs Fox's portrait first" }
+        require(snapshot.phase != 0 || snapshot.owl.isEmpty()) { "Fox's turn has no Owl portrait yet" }
         return snapshot
     }
 }

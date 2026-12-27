@@ -117,8 +117,7 @@ class MenuActivity : Activity() {
         var best: GameInfo? = null
         var bestAt = -1L
         for (game in all) {
-            val found = savedKey(game.id, store) ?: continue
-            if (!isContinuable(game.id, found.second)) continue
+            val found = continuableKey(game.id, store) ?: continue
             val at = maxOf(store.playedAt(game.id), store.sessionSavedAt(found.first))
             if (at > bestAt) {
                 bestAt = at
@@ -132,16 +131,21 @@ class MenuActivity : Activity() {
     /** The board the Keep playing banner resumed (a quick 4x4 Dots and Boxes must reopen as 4x4). */
     private var keepKey: String? = null
 
-    /** The saved session of a game with its key: Dots and Boxes has a 4x4 and a 6x6 board. */
-    private fun savedKey(gameId: String, store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? {
+    /** The saved sessions of a game, newest first: Dots and Boxes has a 4x4 and a 6x6 board. */
+    private fun savedSessions(gameId: String, store: Store): List<Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>> {
         val keys = if (gameId == DotsAndBoxesActivity.GAME_ID) listOf("dotsAndBoxes-4", "dotsAndBoxes-6") else listOf(gameId)
-        val found = keys.mapNotNull { key ->
+        return keys.mapNotNull { key ->
             store.loadSession(key)?.takeIf { it.game == key }?.let { key to it }
-        }
-        if (found.isEmpty()) return null
-        // The board written last wins: an old 6x6 session must not hide a fresh 4x4 game.
-        return found.maxByOrNull { store.sessionSavedAt(it.first) }
+        }.sortedByDescending { store.sessionSavedAt(it.first) }
     }
+
+    /** The newest saved session of a game. */
+    private fun savedKey(gameId: String, store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? =
+        savedSessions(gameId, store).firstOrNull()
+
+    /** The newest session of a game that is unfinished and not empty (a finished 4x4 must not hide a 6x6). */
+    private fun continuableKey(gameId: String, store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? =
+        savedSessions(gameId, store).firstOrNull { isContinuable(gameId, it.second) }
 
     /** True when the saved position has something drawn and the game is not over. */
     private fun isContinuable(gameId: String, session: io.github.wdaniel1993.inkduo.core.data.Session): Boolean {
@@ -177,7 +181,7 @@ class MenuActivity : Activity() {
                 "foldedMonster" -> {
                     val s = io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonsterCodec.decode(state)
                     s.phase != io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterPhase.DONE &&
-                        (s.parts.isNotEmpty() || session.ink.isNotEmpty())
+                        (s.parts.isNotEmpty() || session.ink.isNotEmpty() || s.creatures.isNotEmpty())
                 }
                 "twoHalves" -> io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec.decode(state).let { it.groups.isNotEmpty() || it.phase == 1 }
                 "blindPortrait" -> io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(state).let { it.fox.isNotEmpty() || it.owl.isNotEmpty() }
@@ -200,7 +204,7 @@ class MenuActivity : Activity() {
     private fun ultimateOver(s: io.github.wdaniel1993.inkduo.games.ultimate.UltimateState): Boolean =
         WIN_LINES.any { line ->
             line.all { s.boards[it] == 0 || s.boards[it] == 1 } && line.map { s.boards[it] }.distinct().size == 1
-        } || s.cells.none { it == null }
+        } || s.boards.all { it != null }
 
     /** The player whose turn it is (0 Fox, 1 Owl), or null when the game is over or waiting for a name. */
     private fun playerToMove(gameId: String, store: Store): Int? {
@@ -245,9 +249,10 @@ class MenuActivity : Activity() {
             setPadding(Design.dp(this@MenuActivity, 24), 0, Design.dp(this@MenuActivity, 32), 0)
             setOnClickListener { open(game, keepKey) }
         }
-        // The icon of the player to move, not always Fox.
+        // The icon of the player to move; no token while the game waits for a name.
+        val next = playerToMove(game.id, Store(this@MenuActivity))
         val token = ImageView(this).apply {
-            setImageResource(if (playerToMove(game.id, Store(this@MenuActivity)) == 1) R.drawable.token_owl else R.drawable.token_fox)
+            if (next != null) setImageResource(if (next == 1) R.drawable.token_owl else R.drawable.token_fox)
         }
         card.addView(token, LinearLayout.LayoutParams(Design.dp(this, 80), Design.dp(this, 80)))
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

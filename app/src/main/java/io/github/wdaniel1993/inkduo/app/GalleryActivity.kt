@@ -141,27 +141,30 @@ class PictureActivity : Activity() {
                 setText(picture.title)
                 setSelection(text.length)
             }
-            android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.picture_rename_prompt)
-                .setView(input)
-                .setPositiveButton(R.string.button_rename) { _, _ ->
+            GameDialogs.alert(
+                null,
+                android.app.AlertDialog.Builder(this).setTitle(R.string.picture_rename_prompt).setView(input),
+                positive = R.string.button_rename,
+                onPositive = {
                     val title = input.text.toString().trim().ifBlank { picture.title }
                     Store(this).renamePicture(picture.id, title)
                     picture = picture.copy(title = title)
                     (header.getChildAt(1) as? android.widget.TextView)?.text = title
-                }
-                .setNegativeButton(R.string.button_cancel, null)
-                .show()
+                },
+                negative = R.string.button_cancel,
+            )
         }
         val delete = Ui.button(this, getString(R.string.button_delete)) {
-            android.app.AlertDialog.Builder(this)
-                .setMessage(R.string.picture_delete_confirm)
-                .setPositiveButton(R.string.button_delete) { _, _ ->
+            GameDialogs.alert(
+                null,
+                android.app.AlertDialog.Builder(this).setMessage(R.string.picture_delete_confirm),
+                positive = R.string.button_delete,
+                onPositive = {
                     Store(this).deletePicture(picture.id)
                     finish()
-                }
-                .setNegativeButton(R.string.button_cancel, null)
-                .show()
+                },
+                negative = R.string.button_cancel,
+            )
         }
         column.addView(
             Ui.buttonRow(this, 120, share, rename, delete),

@@ -317,7 +317,8 @@ abstract class BoardGameActivity<S, M> : Activity() {
 
     private fun apply(effect: FlowEffect) {
         when (effect) {
-            is FlowEffect.SetPen -> pen.setPaused(!effect.on)
+            // A dialog is up: nothing (not even a restored Start) may switch the pen on behind it.
+            is FlowEffect.SetPen -> pen.setPaused(!effect.on || pen.dialogDepth > 0)
             is FlowEffect.Redraw -> {
                 syncUi()
                 pen.requestRedraw(effect.full, effect.region?.toRect())
