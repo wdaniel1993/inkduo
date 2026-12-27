@@ -122,7 +122,8 @@ object Design {
 
     private fun applyDialogStyle(dialog: android.app.AlertDialog) {
         val context = dialog.context
-        val extra = dp(context, 24)
+        val narrowDialog = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
+        val extra = dp(context, if (narrowDialog) 16 else 24)
         dialog.window?.setBackgroundDrawable(rounded(context, fill = PAPER, stroke = INK, radiusDp = RADIUS_DP))
         val decor = dialog.window?.decorView ?: return
         if (decor.paddingLeft != extra) decor.setPadding(extra, extra, extra, extra)
@@ -142,6 +143,66 @@ object Design {
         dialog.findViewById<Button>(android.R.id.button1)?.let { stylePillButton(it, filled = true) }
         for (id in intArrayOf(android.R.id.button2, android.R.id.button3)) {
             dialog.findViewById<Button>(id)?.let { stylePillButton(it, filled = false) }
+        }
+        if (narrowDialog) layoutDialogButtons(dialog)
+    }
+
+    /**
+     * The dialog's pill buttons: one row when all labels fit side by side (English and German),
+     * otherwise stacked with 12 dp between them — never touching.
+     */
+    internal fun layoutDialogButtons(dialog: android.app.AlertDialog) {
+        val context = dialog.context
+        val buttons = listOfNotNull(android.R.id.button1, android.R.id.button2, android.R.id.button3)
+            .mapNotNull { dialog.findViewById<Button>(it) }
+            .filter { it.visibility == View.VISIBLE }
+        if (buttons.size < 2) return
+        val oldParent = buttons[0].parent as? android.view.ViewGroup ?: return
+        val gapTag = "inkduo.dialogButtons"
+        // The platform's button bar (ButtonBarLayout) packs the buttons and can stack them
+        // touching: swap it for our own row, laid out here on every style pass.
+        val row: LinearLayout = if (oldParent.tag == gapTag) oldParent as LinearLayout else {
+            val grandParent = oldParent.parent as? android.view.ViewGroup ?: return
+            val index = grandParent.indexOfChild(oldParent)
+            val oldParams = oldParent.layoutParams
+            val container = LinearLayout(context).apply {
+                tag = gapTag
+                isBaselineAligned = false
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = oldParams
+            }
+            for (b in buttons) {
+                oldParent.removeView(b)
+                container.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            grandParent.removeView(oldParent)
+            grandParent.addView(container, index, oldParams)
+            container
+        }
+        val narrow = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
+        val side = dp(context, if (narrow) 16 else 24)
+        val decorW = dialog.window?.decorView?.width ?: 0
+        val available = if (decorW > 0) decorW - 2 * side
+        else context.resources.displayMetrics.widthPixels - 4 * side
+        val gap = dp(context, GAP_DP)
+        val minGap = dp(context, 12)
+        val needed = buttons.sumOf { b ->
+            val text = b.paint.measureText(b.text.toString()).toInt() + b.paddingLeft + b.paddingRight
+            maxOf(b.minWidth, text)
+        } + gap * (buttons.size - 1)
+        val fitsRow = needed <= available
+        row.orientation = if (fitsRow) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        row.gravity = if (fitsRow) Gravity.END or Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL
+        buttons.forEach { b ->
+            val lp = (b.layoutParams as? LinearLayout.LayoutParams) ?: LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            if (fitsRow) {
+                lp.marginStart = gap
+                lp.topMargin = 0
+            } else {
+                lp.marginStart = 0
+                lp.topMargin = minGap
+            }
+            b.layoutParams = lp
         }
     }
 
@@ -226,9 +287,11 @@ object Design {
         } else {
             row.addView(View(context), LinearLayout.LayoutParams(size, size))
         }
+        val narrowHeader = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < 680f
         val label = FitLabel(context, 40f, 700).apply {
             text = title
             gravity = Gravity.CENTER
+            if (narrowHeader) setPadding(dp(context, 8), 0, dp(context, 8), 0)
         }
         row.addView(label, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         if (onMenu != null) {

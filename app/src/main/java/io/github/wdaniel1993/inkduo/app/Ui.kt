@@ -199,7 +199,7 @@ object Ui {
         setTextColor(Design.INK)
         minHeight = dp(context, CONTROL_DP)
         minWidth = dp(context, CONTROL_DP)
-        val narrowSide = if (context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < 680f) 8 else 23
+        val narrowSide = if (context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < 680f) 16 else 23
         setPadding(dp(context, narrowSide), 0, dp(context, narrowSide), 0)
         background = outlineBackground(context)
         setTextColor(inkColors(context))
@@ -254,6 +254,9 @@ object Ui {
     /** A row of equally wide, equally tall buttons with the design gap between them. */
     fun buttonRow(context: Context, heightDp: Int = CONTROL_DP, vararg buttons: Button): LinearLayout =
         EqualRow(context).apply {
+            // The four-button tool rows (undo, redo, Eraser, Done) keep the tighter 8 dp side padding.
+            val narrowRow = context.resources.displayMetrics.widthPixels / context.resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
+            if (narrowRow && buttons.size >= 4) buttons.forEach { b -> b.setPadding(dp(context, 8), b.paddingTop, dp(context, 8), b.paddingBottom) }
             orientation = LinearLayout.HORIZONTAL
             // Buttons of different text sizes must share the row height exactly, not their baselines.
             isBaselineAligned = false

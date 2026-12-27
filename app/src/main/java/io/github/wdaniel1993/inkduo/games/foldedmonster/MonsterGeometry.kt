@@ -23,6 +23,14 @@ object MonsterGeometry {
     }
 
     /**
+     * The zones that get the thin fold outline around the board while [active] is the one being
+     * drawn. On a narrow screen (a phone) all three zones are outlined so they visibly share the
+     * full height; on a tablet only the active zone carries an outline.
+     */
+    fun outlinedZones(narrow: Boolean, active: Int): List<Int> =
+        if (!narrow) emptyList() else (0 until ZONES).filter { it != active }
+
+    /**
      * The zone plus the overlap at the folds it touches: all the ink allowed while drawing [index].
      * The overlap edges are the visible strip's own pixel rows, so allowed ink never reaches past
      * what the player sees (the strip is rounded to whole pixels by [MaskGeometry.foldStrip]).

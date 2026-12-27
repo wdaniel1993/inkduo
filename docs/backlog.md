@@ -38,6 +38,8 @@ and in which order.
 - [ ] Growing Map
 - [ ] Racetrack
 - [ ] Sprouts
+- [ ] Check the orientation lock on large screens before raising
+      targetSdk (Android 16 / targetSdk 36)
 
 ## Ideas, not decided
 

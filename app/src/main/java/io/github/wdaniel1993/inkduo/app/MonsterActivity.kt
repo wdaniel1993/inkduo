@@ -468,14 +468,12 @@ class MonsterActivity : InkActivity() {
             val y = MaskGeometry.foldRow(h.toInt(), fold).toFloat()
             canvas.drawLine(0f, y, w, y, foldPaint)
         }
-        val narrow = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 680f
-        if (narrow) {
-            // A tall phone board: all three zones are outlined, sharing the full height.
-            for (index in 0 until MonsterGeometry.ZONES) {
-                if (index == s.partIndex && s.phase == MonsterPhase.DRAWING) continue
-                val z = MonsterGeometry.zone(index, h)
-                canvas.drawRect(1f, z.top + 1f, w - 1f, z.bottom - 1f, foldPaint)
-            }
+        val narrow = resources.displayMetrics.widthPixels / resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
+        // A tall phone board: all three zones are outlined, sharing the full height.
+        val active = if (s.phase == MonsterPhase.DRAWING) s.partIndex else -1
+        for (index in MonsterGeometry.outlinedZones(narrow, active)) {
+            val z = MonsterGeometry.zone(index, h)
+            canvas.drawRect(1f, z.top + 1f, w - 1f, z.bottom - 1f, foldPaint)
         }
         if (s.phase == MonsterPhase.DRAWING) {
             val zone = MonsterGeometry.zone(s.partIndex, h)
