@@ -284,8 +284,9 @@ class SettingsActivity : Activity() {
                     out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                     true
                 }.getOrDefault(false)
+                val exported = store.loadGallery().size
                 showBackupStatus(
-                    if (written) getString(R.string.backup_exported, store.loadGallery().size)
+                    if (written) resources.getQuantityString(R.plurals.backup_exported, exported, exported)
                     else getString(R.string.backup_failed),
                 )
             }
@@ -306,8 +307,8 @@ class SettingsActivity : Activity() {
                 val before = store.loadGallery().size
                 val added = store.importPictures(pictures)
                 showBackupStatus(
-                    if (added > 0) getString(R.string.backup_imported, added)
-                    else getString(R.string.backup_imported_none, before),
+                    if (added > 0) resources.getQuantityString(R.plurals.backup_imported, added, added)
+                    else resources.getQuantityString(R.plurals.backup_imported_none, before, before),
                 )
             }
         }

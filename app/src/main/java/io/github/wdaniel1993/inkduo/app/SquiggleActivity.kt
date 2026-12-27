@@ -381,7 +381,7 @@ class SquiggleActivity : Activity() {
                         showPhase()
                     }
                     is MoveResult.Rejected -> {
-                        status.text = result.message
+                        status.text = Messages.localize(this, result.message)
                         pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
                     }
                 }
@@ -433,7 +433,7 @@ class SquiggleActivity : Activity() {
                     save()
                     showPhase()
                 }
-                is MoveResult.Rejected -> status.text = result.message
+                is MoveResult.Rejected -> status.text = Messages.localize(this, result.message)
             }
             return
         }

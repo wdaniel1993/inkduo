@@ -412,7 +412,7 @@ class MonsterActivity : Activity() {
             }
             is MoveResult.Rejected -> {
                 // Ink outside the zone is refused: the app's own copy never had it, the redraw clears it.
-                status.text = result.message
+                status.text = Messages.localize(this, result.message)
                 pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
             }
         }

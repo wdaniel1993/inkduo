@@ -167,10 +167,19 @@
     <string name="backup_import">Import pictures</string>
     <string name="backup_file_name">inkduo-pictures</string>
     <string name="backup_nothing_to_export">Nothing to export yet. Finish a picture first.</string>
-    <string name="backup_exported">Backup saved: %1$d pictures.</string>
     <string name="backup_failed">Could not write the backup file.</string>
-    <string name="backup_imported">Imported %1$d new pictures.</string>
-    <string name="backup_imported_none">Nothing new: all %1$d pictures are already in the gallery.</string>
+    <plurals name="backup_exported">
+        <item quantity="one">Backup saved: %1$d picture.</item>
+        <item quantity="other">Backup saved: %1$d pictures.</item>
+    </plurals>
+    <plurals name="backup_imported">
+        <item quantity="one">Imported %1$d new picture.</item>
+        <item quantity="other">Imported %1$d new pictures.</item>
+    </plurals>
+    <plurals name="backup_imported_none">
+        <item quantity="one">Nothing new: %1$d picture is already in the gallery.</item>
+        <item quantity="other">Nothing new: all %1$d pictures are already in the gallery.</item>
+    </plurals>
     <string name="backup_invalid">That file is not an inkduo backup.</string>
     <string name="backup_empty">That backup has no pictures.</string>
     <string name="settings_about">About</string>
@@ -187,4 +196,31 @@
     <string name="licence_outfit_title">Outfit typeface — SIL Open Font License 1.1</string>
     <string name="licence_onyx_title">Onyx Pen SDK — BSD 3-Clause</string>
     <string name="licence_hiddenapi_title">hiddenapibypass — Apache License 2.0</string>
+
+    <!-- Refusal reasons from the game rules (English; the screens show them in the device language). -->
+    <string name="msg_cell_taken">That cell is taken</string>
+    <string name="msg_game_over">The game is over</string>
+    <string name="msg_mark_in_cell">Draw your mark inside one cell</string>
+    <string name="msg_board_finished">That board is finished</string>
+    <string name="msg_play_framed_board">Play in the framed board</string>
+    <string name="msg_line_between_dots">Draw a line between two dots</string>
+    <string name="msg_start_on_dot">Start the line on a dot</string>
+    <string name="msg_end_on_dot">End the line on a dot</string>
+    <string name="msg_neighbour_dots">Join two neighbouring dots</string>
+    <string name="msg_line_already_drawn">That line is already drawn</string>
+    <string name="msg_soccer_from_ball">Draw from the ball to a neighbouring point</string>
+    <string name="msg_soccer_start_on_ball">Start the line at the ball</string>
+    <string name="msg_soccer_end_on_point">End the line on a point</string>
+    <string name="msg_soccer_to_neighbour">Draw to a neighbouring point</string>
+    <string name="msg_soccer_eight_neighbours">Move to one of the 8 neighbouring points</string>
+    <string name="msg_soccer_no_border">You cannot move along the border</string>
+    <string name="msg_soccer_line_used">That line is already used</string>
+    <string name="msg_sim_line_dots">Draw a line from one dot to another</string>
+    <string name="msg_sim_two_dots">Join two different dots</string>
+    <string name="msg_squiggle_not_time">It is not time for a new squiggle</string>
+    <string name="msg_squiggle_one_line">One line only — Undo or Done</string>
+    <string name="msg_squiggle_wilder">Go a bit wilder</string>
+    <string name="msg_squiggle_first">Draw one squiggle first</string>
+    <string name="msg_monster_no_part">No part is being drawn</string>
+    <string name="msg_monster_stay_zone">Stay inside your part of the page</string>
 </resources>

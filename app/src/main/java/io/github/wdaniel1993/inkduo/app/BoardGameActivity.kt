@@ -406,7 +406,7 @@ abstract class BoardGameActivity<S, M> : Activity() {
         val note = flow.reason
         val line = when {
             over && flow.resultVisible -> final
-            note != null -> note
+            note != null -> Messages.localize(this, note)
             over -> status.text.toString()
             else -> defaultStatus(s)
         }
