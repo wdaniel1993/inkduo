@@ -77,6 +77,42 @@ object Design {
      * The inkduo look for every dialog: Outfit type, a rounded paper card with the ink border and
      * large rows/buttons, like the screens behind it.
      */
+    /** The rounded text field of the naming dialogs: Outfit about 28 sp, like the Settings names. */
+    fun dialogField(context: Context): android.widget.EditText = android.widget.EditText(context).apply {
+        textSize = 28f
+        typeface = typeface(context, 600)
+        setTextColor(INK)
+        setHintTextColor(INK)
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        isSingleLine = true
+        background = rounded(context, fill = PAPER, stroke = INK, radiusDp = 20)
+        setPadding(dp(context, 20), dp(context, 14), dp(context, 20), dp(context, 14))
+    }
+
+    /** Wraps a dialog field so it lines up with the dialog title and message. */
+    fun wrapDialogField(context: Context, field: android.view.View): android.view.View =
+        android.widget.FrameLayout(context).apply {
+            setPadding(dp(context, 24), dp(context, 20), dp(context, 24), dp(context, 8))
+            addView(field, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+    /** A pill button for dialogs: the filled black one for the main action, outlined for the others. */
+    private fun stylePillButton(button: Button, filled: Boolean) {
+        val context = button.context
+        button.typeface = typeface(context, 600)
+        button.textSize = 28f
+        button.isAllCaps = false
+        button.setTextColor(if (filled) PAPER else INK)
+        button.minHeight = dp(context, 88)
+        button.minWidth = dp(context, 132)
+        button.setPadding(dp(context, 26), dp(context, 14), dp(context, 26), dp(context, 14))
+        button.background = rounded(context, fill = if (filled) INK else PAPER, stroke = INK, radiusDp = 44)
+        (button.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = dp(context, GAP_DP)
+            button.layoutParams = lp
+        }
+    }
+
     fun styleDialog(dialog: android.app.AlertDialog) {
         val context = dialog.context
         val extra = dp(context, 24)
@@ -96,15 +132,9 @@ object Design {
             message.setTextColor(INK)
             message.setPadding(extra, extra / 2, extra, extra / 2)
         }
-        for (id in intArrayOf(android.R.id.button1, android.R.id.button2, android.R.id.button3)) {
-            dialog.findViewById<Button>(id)?.let { button ->
-                button.typeface = typeface(context, 600)
-                button.textSize = 28f
-                button.isAllCaps = false
-                button.setTextColor(INK)
-                button.minHeight = dp(context, 88)
-                button.setPadding(dp(context, 20), dp(context, 20), dp(context, 20), dp(context, 20))
-            }
+        dialog.findViewById<Button>(android.R.id.button1)?.let { stylePillButton(it, filled = true) }
+        for (id in intArrayOf(android.R.id.button2, android.R.id.button3)) {
+            dialog.findViewById<Button>(id)?.let { stylePillButton(it, filled = false) }
         }
     }
 

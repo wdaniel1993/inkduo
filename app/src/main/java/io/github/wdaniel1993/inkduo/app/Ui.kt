@@ -37,27 +37,79 @@ object Ui {
      * snappiness target: the panel must not redraw a pressed state or a shadow).
      */
     /**
-     * A button whose label shrinks to fit one line, so a long German label ("Rückgängig",
-     * "Wiederholen") never clips and never breaks mid-word inside a narrow pill.
+     * A button whose label shrinks to fit one line, never below the 21 sp floor: at the floor a
+     * still-too-long label wraps to two lines rather than clip. [fittedSp] is the size it chose,
+     * so a row can give every label the same size.
      */
     private class FitButton(context: Context) : Button(context) {
+        var fittedSp: Float = 26f
+        private var fixed = false
+        /** The size the label starts at before it shrinks to fit. */
+        var baseSp: Float = 26f
+
+        fun shrinkTo(sp: Float) {
+            fittedSp = sp
+            fixed = true
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (!fixed) {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 26f)
+                fittedSp = 26f
+            }
+            maxLines = 1
+            isSingleLine = true
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val avail = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
-            if (avail > 0 && !text.isNullOrEmpty() && paint.measureText(text.toString()) > avail) {
-                var sp = 26f
-                while (sp > 12f) {
-                    sp -= 1f
+            if (avail <= 0 || text.isNullOrEmpty()) return
+            if (paint.measureText(text.toString()) <= avail) return
+            if (!fixed) {
+                var sp = baseSp
+                while (sp > MIN_LABEL_SP && paint.measureText(text.toString()) > avail) {
+                    sp = maxOf(MIN_LABEL_SP, sp - 1f)
                     setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
-                    if (paint.measureText(text.toString()) <= avail) break
                 }
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                fittedSp = sp
             }
+            if (paint.measureText(text.toString()) > avail) {
+                maxLines = 2
+                isSingleLine = false
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        companion object {
+            /** The smallest label size anywhere in the app. */
+            const val MIN_LABEL_SP = 21f
         }
     }
 
-    fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = FitButton(context).apply {
+    /** A row of buttons that gives every label in it the same text size (never below 21 sp). */
+    private class EqualRow(context: Context) : LinearLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            var minSp = Float.MAX_VALUE
+            for (i in 0 until childCount) {
+                val b = getChildAt(i) as? FitButton ?: continue
+                if (b.visibility != GONE && b.fittedSp < minSp) minSp = b.fittedSp
+            }
+            if (minSp == Float.MAX_VALUE) return
+            var changed = false
+            for (i in 0 until childCount) {
+                val b = getChildAt(i) as? FitButton ?: continue
+                if (b.visibility != GONE && b.fittedSp != minSp) {
+                    b.shrinkTo(minSp)
+                    changed = true
+                }
+            }
+            if (changed) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
+    fun button(context: Context, label: CharSequence, contentDescription: CharSequence? = null, onClick: () -> Unit): Button = FitButton(context).apply {
         text = label
+        if (contentDescription != null) this.contentDescription = contentDescription
         textSize = 26f
         isSingleLine = true
         maxLines = 1
@@ -92,9 +144,9 @@ object Ui {
      * The one solid black button of a screen (design: one solid black element per area marks what
      * matters now): white on black, pill shape, no ripple or shadow.
      */
-    fun primaryButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
+    fun primaryButton(context: Context, label: CharSequence, onClick: () -> Unit): Button = FitButton(context).apply {
         text = label
-        textSize = 38f
+        textSize = 26f
         isAllCaps = false
         gravity = Gravity.CENTER
         typeface = Design.typeface(context, 600)
@@ -131,7 +183,7 @@ object Ui {
 
     /** A row of equally wide, equally tall buttons with the design gap between them. */
     fun buttonRow(context: Context, heightDp: Int = CONTROL_DP, vararg buttons: Button): LinearLayout =
-        LinearLayout(context).apply {
+        EqualRow(context).apply {
             orientation = LinearLayout.HORIZONTAL
             // Buttons of different text sizes must share the row height exactly, not their baselines.
             isBaselineAligned = false

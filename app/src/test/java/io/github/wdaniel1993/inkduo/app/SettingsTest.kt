@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
-import android.widget.Switch
 import android.widget.TextView
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Store
@@ -202,7 +201,7 @@ class SettingsTest {
             val activity = c.get()
             frame(activity)
             val decor = activity.window.decorView
-            fun toggleSwitch(key: String) = tagged(decor, SettingsActivity.SWITCH_PREFIX + key) as Switch
+            fun toggleSwitch(key: String) = tagged(decor, SettingsActivity.SWITCH_PREFIX + key) as InkSwitch
             val tidy = toggleSwitch(Settings.KEY_TIDY_LINES)
             val finger = toggleSwitch(Settings.KEY_FINGER_DRAWING)
             val scribble = toggleSwitch(Settings.KEY_SCRIBBLE_ERASE)
@@ -233,9 +232,9 @@ class SettingsTest {
         try {
             val decor = c2.get().window.decorView
             frame(c2.get())
-            assertFalse((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_TIDY_LINES) as Switch).isChecked)
-            assertFalse((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_FINGER_DRAWING) as Switch).isChecked)
-            assertTrue((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_SCRIBBLE_ERASE) as Switch).isChecked)
+            assertFalse((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_TIDY_LINES) as InkSwitch).isChecked)
+            assertFalse((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_FINGER_DRAWING) as InkSwitch).isChecked)
+            assertTrue((tagged(decor, SettingsActivity.SWITCH_PREFIX + Settings.KEY_SCRIBBLE_ERASE) as InkSwitch).isChecked)
             c2.pause().stop()
         } finally {
             runCatching { c2.destroy() }
@@ -250,7 +249,7 @@ class SettingsTest {
         val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         try {
             frame(c.get())
-            val finger = tagged(c.get().window.decorView, SettingsActivity.SWITCH_PREFIX + Settings.KEY_FINGER_DRAWING) as Switch
+            val finger = tagged(c.get().window.decorView, SettingsActivity.SWITCH_PREFIX + Settings.KEY_FINGER_DRAWING) as InkSwitch
             assertFalse("the switch shows the pen default", finger.isChecked)
             // Turning it on is the player's choice and sticks.
             finger.performClick(); idle()

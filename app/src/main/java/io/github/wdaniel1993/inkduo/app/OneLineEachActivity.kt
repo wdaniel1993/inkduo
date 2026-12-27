@@ -210,13 +210,13 @@ class OneLineEachActivity : TogetherActivity() {
         // and after Cancel, so nothing can be drawn until Undo takes a line back.
         asking = true
         screen.pen.setPaused(true)
-        val input = EditText(this).apply {
+        val input = Design.dialogField(this).apply {
             setText(prompt)
             setSelection(text.length)
         }
         GameDialogs.alert(
             screen.pen,
-            AlertDialog.Builder(this).setTitle(R.string.oneline_name_prompt).setView(input).setCancelable(false),
+            AlertDialog.Builder(this).setTitle(R.string.oneline_name_prompt).setView(Design.wrapDialogField(this, input)).setCancelable(false),
             positive = R.string.button_name,
             onPositive = { reveal(input.text.toString().ifBlank { prompt }) },
             neutral = R.string.button_skip,

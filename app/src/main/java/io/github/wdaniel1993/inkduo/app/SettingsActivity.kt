@@ -212,22 +212,11 @@ class SettingsActivity : Activity() {
             },
         )
         row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        val toggle = Switch(this).apply {
+        val toggle = InkSwitch(this).apply {
             isChecked = initial
-            showText = false
             tag = SWITCH_PREFIX + key
             contentDescription = title
-            minHeight = Design.dp(this@SettingsActivity, Ui.CONTROL_DP)
-            minWidth = Design.dp(this@SettingsActivity, Ui.CONTROL_DP)
-            thumbTintList = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Design.INK, Color.GRAY),
-            )
-            trackTintList = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Color.LTGRAY, Color.LTGRAY),
-            )
-            setOnCheckedChangeListener { _, on -> onChange(on) }
+            setOnCheckedChangeListener { on -> onChange(on) }
         }
         row.addView(
             toggle,

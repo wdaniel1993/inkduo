@@ -148,8 +148,8 @@ class SquiggleActivity : Activity() {
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@SquiggleActivity, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        undoBtn = Ui.button(this, getString(R.string.button_undo)) { undoPressed() }
-        redoBtn = Ui.button(this, getString(R.string.button_redo)) { redoPressed() }
+        undoBtn = Ui.button(this, "↶", getString(R.string.button_undo)) { undoPressed() }
+        redoBtn = Ui.button(this, "↷", getString(R.string.button_redo)) { redoPressed() }
         eraserBtn = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
         column.addView(Ui.buttonRow(this, undoBtn, redoBtn, eraserBtn, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -441,10 +441,10 @@ class SquiggleActivity : Activity() {
         if (s.phase != SquigglePhase.ADD) return
         // The dialog covers the board: GameDialogs switches the pen off while it is up.
         val suggested = getString(R.string.squiggle_untitled)
-        val input = EditText(this).apply { setText(suggested); setSelection(text.length) }
+        val input = Design.dialogField(this).apply { setText(suggested); setSelection(text.length) }
         GameDialogs.alert(
             pen,
-            AlertDialog.Builder(this).setTitle(R.string.squiggle_title_prompt).setView(input).setCancelable(false),
+            AlertDialog.Builder(this).setTitle(R.string.squiggle_title_prompt).setView(Design.wrapDialogField(this, input)).setCancelable(false),
             positive = R.string.button_ok,
             onPositive = { finishPicture(input.text.toString().ifBlank { suggested }) },
             neutral = R.string.button_skip,

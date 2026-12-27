@@ -115,8 +115,8 @@ class TogetherScreen(
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 56)))
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         done = if (showDone) Ui.button(activity, doneLabel ?: activity.getString(R.string.button_done)) { onDone() } else null
-        undo = if (onUndo != null) Ui.button(activity, activity.getString(R.string.button_undo)) { onUndo() } else null
-        redo = if (onRedo != null) Ui.button(activity, activity.getString(R.string.button_redo)) { onRedo() } else null
+        undo = if (onUndo != null) Ui.button(activity, "↶", activity.getString(R.string.button_undo)) { onUndo() } else null
+        redo = if (onRedo != null) Ui.button(activity, "↷", activity.getString(R.string.button_redo)) { onRedo() } else null
         eraser = if (showEraser) Ui.button(activity, activity.getString(R.string.button_eraser)) { setErasing(!erasing) } else null
         val buttons = listOfNotNull(undo, redo, eraser, done)
         if (buttons.isNotEmpty()) {

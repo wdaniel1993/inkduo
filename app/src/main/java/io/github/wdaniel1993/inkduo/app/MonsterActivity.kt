@@ -177,8 +177,8 @@ class MonsterActivity : Activity() {
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        undoButton = Ui.button(this, getString(R.string.button_undo)) { undo() }
-        redoButton = Ui.button(this, getString(R.string.button_redo)) { redo() }
+        undoButton = Ui.button(this, "↶", getString(R.string.button_undo)) { undo() }
+        redoButton = Ui.button(this, "↷", getString(R.string.button_redo)) { redo() }
         eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
         column.addView(Ui.buttonRow(this, undoButton, redoButton, eraserButton, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -540,7 +540,7 @@ class MonsterActivity : Activity() {
 
     private fun askName(s: MonsterState) {
         val suggested = getString(R.string.monster_unnamed)
-        val input = EditText(this).apply { setText(suggested); setSelection(text.length) }
+        val input = Design.dialogField(this).apply { setText(suggested); setSelection(text.length) }
         fun name(title: String) {
             val named = FoldedMonster.name(s, title.ifBlank { suggested })
             val entry = toGallery(store.nextPictureId(), named.creatures.last())
@@ -554,7 +554,7 @@ class MonsterActivity : Activity() {
         }
         GameDialogs.alert(
             pen,
-            AlertDialog.Builder(this).setTitle(R.string.monster_name_prompt).setView(input).setCancelable(false),
+            AlertDialog.Builder(this).setTitle(R.string.monster_name_prompt).setView(Design.wrapDialogField(this, input)).setCancelable(false),
             positive = R.string.button_ok,
             onPositive = { name(input.text.toString()) },
             neutral = R.string.button_skip,

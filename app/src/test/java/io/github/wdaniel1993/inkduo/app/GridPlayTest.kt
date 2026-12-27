@@ -415,7 +415,7 @@ class GridPlayTest {
     private fun button(activity: Activity, label: String): Button? {
         fun walk(v: View): Button? {
             if (v.visibility != View.VISIBLE) return null
-            if (v is Button && v.text.toString() == label) return v
+            if (v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label)) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null
         }

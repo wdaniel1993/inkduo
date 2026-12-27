@@ -137,13 +137,13 @@ class PictureActivity : Activity() {
             else Toast.makeText(this, R.string.share_failed, Toast.LENGTH_SHORT).show()
         }
         val rename = Ui.button(this, getString(R.string.button_rename)) {
-            val input = android.widget.EditText(this).apply {
+            val input = Design.dialogField(this).apply {
                 setText(picture.title)
                 setSelection(text.length)
             }
             GameDialogs.alert(
                 null,
-                android.app.AlertDialog.Builder(this).setTitle(R.string.picture_rename_prompt).setView(input),
+                android.app.AlertDialog.Builder(this).setTitle(R.string.picture_rename_prompt).setView(Design.wrapDialogField(this, input)),
                 positive = R.string.button_rename,
                 onPositive = {
                     val title = input.text.toString().trim().ifBlank { picture.title }

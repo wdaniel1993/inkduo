@@ -117,10 +117,13 @@ class DialogLookTest {
             for (b in listOf(positive, negative)) {
                 assertEquals("the button is 28 sp", 28f, spOf(activity, b), 0.01f)
                 assertEquals("the button has Outfit 600 weight", expectedWeight(activity, 600), b.typeface.weight)
-                assertEquals("the button is ink", Design.INK, b.currentTextColor)
                 assertFalse("the label keeps its case", b.isAllCaps)
                 assertEquals("the button is 88 dp high", Design.dp(activity, 88), b.minHeight)
+                assertTrue("the button is a pill", b.background is GradientDrawable)
             }
+            // The main action is the filled black pill (white text), the other the outlined one.
+            assertEquals("the positive button reads white on black", Design.PAPER, positive.currentTextColor)
+            assertEquals("the negative button reads ink on paper", Design.INK, negative.currentTextColor)
             assertEquals("positive reads Restart", app.getString(R.string.menu_restart), positive.text.toString())
             assertEquals("negative reads Cancel", app.getString(R.string.button_cancel), negative.text.toString())
             negative.performClick()
@@ -157,6 +160,27 @@ class DialogLookTest {
             assertEquals("the title is 34 sp", 34f, spOf(activity, title), 0.01f)
             assertEquals("the title has Outfit 700 weight", expectedWeight(activity, 700), title.typeface.weight)
             assertEquals("the title is ink", Design.INK, title.currentTextColor)
+            val field = naming.findViewById<android.widget.EditText>(android.R.id.edit) ?: (0 until 0).firstOrNull()?.let { null }
+            val input = field ?: naming.window!!.decorView.let { root ->
+                fun walk(v: android.view.View): android.widget.EditText? {
+                    if (v is android.widget.EditText) return v
+                    if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
+                    return null
+                }
+                walk(root)
+            }
+            assertNotNull("the naming dialog has a text field", input)
+            assertEquals("the field text is 28 sp", 28f, spOf(activity, input!!), 0.01f)
+            assertEquals("the field uses Outfit 600", expectedWeight(activity, 600), input.typeface.weight)
+            assertTrue("the field is rounded with ink border", input.background is GradientDrawable)
+            // Lined up with the title: the field's left edge sits on the title's left edge.
+            fun leftInWindow(v: View): Int {
+                val loc = IntArray(2)
+                v.getLocationInWindow(loc)
+                return loc[0]
+            }
+            assertEquals("the field lines up with the title (title=${leftInWindow(title!!)} field=${leftInWindow(input)} skip=${leftInWindow(naming.getButton(DialogInterface.BUTTON_NEUTRAL))})",
+                leftInWindow(title!!).toDouble(), leftInWindow(input).toDouble(), 2.0)
             assertEquals("the positive button is Name it", app.getString(R.string.button_ok), naming.getButton(DialogInterface.BUTTON_POSITIVE).text.toString())
             assertEquals("there is a Skip", app.getString(R.string.button_skip), naming.getButton(DialogInterface.BUTTON_NEUTRAL).text.toString())
             naming.cancel()
@@ -209,7 +233,7 @@ class DialogLookTest {
 
     private fun button(activity: Activity, text: String): Button? {
         fun walk(v: View): Button? {
-            if (v is Button && v.text.toString() == text) return v
+            if (v is Button && (v.text.toString() == text || v.contentDescription?.toString() == text)) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null
         }

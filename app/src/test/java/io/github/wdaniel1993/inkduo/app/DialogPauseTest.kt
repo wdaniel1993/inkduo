@@ -286,7 +286,7 @@ class DialogPauseTest {
 
     private fun button(activity: Activity, text: String): Button? {
         fun walk(v: View): Button? {
-            if (v is Button && v.text.toString() == text) return v
+            if (v is Button && (v.text.toString() == text || v.contentDescription?.toString() == text)) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null
         }

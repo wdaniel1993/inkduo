@@ -167,7 +167,8 @@ open class ScreenshotTest {
     private fun clickText(activity: Activity, label: String) {
         fun walk(v: View): View? {
             if (v.visibility != View.VISIBLE) return null
-            if (v is Button && v.text.toString() == label) return v
+            if (v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label)) return v
+            if (v is Button && v.contentDescription?.toString() == label) return v
             if (v is TextView && v.text.toString() == label) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null

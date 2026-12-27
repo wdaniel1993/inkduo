@@ -127,7 +127,7 @@ object Prompts {
         "Ein Igel, der eine Lampe trägt",
         "Eine Uhr mit einem Geheimnis",
         "Ein Kaktus auf einer Party",
-        "Ein Schlüssel irgendwohin, wo es komisch ist",
+        "Ein Schlüssel zu einem seltsamen Ort",
         "Hochzeit zweier Drachen",
         "Ein Wal, der Oper singt",
         "Ein Korb voller Seemannsgarn",

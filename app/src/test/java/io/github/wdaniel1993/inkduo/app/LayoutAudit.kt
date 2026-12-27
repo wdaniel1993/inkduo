@@ -20,6 +20,18 @@ object LayoutAudit {
                 for (i in 0 until v.childCount) walk(v.getChildAt(i), scrollDepth + 1)
                 return
             }
+            if (v is android.widget.LinearLayout && v.orientation == android.widget.LinearLayout.HORIZONTAL) {
+                val sizes = ArrayList<Float>()
+                for (i in 0 until v.childCount) {
+                    val c = v.getChildAt(i)
+                    if (c.visibility == View.VISIBLE && c is android.widget.Button && c.text.isNotEmpty()) {
+                        sizes.add(c.textSize)
+                    }
+                }
+                if (sizes.size >= 2 && sizes.max() - sizes.min() > 0.5f) {
+                    issues.add("$name ROW SIZES differ in one button row: " + sizes.joinToString(", ") { "%.1f".format(it) } + " px")
+                }
+            }
             if (v is ViewGroup) {
                 for (i in 0 until v.childCount) {
                     val c = v.getChildAt(i)
@@ -44,6 +56,10 @@ object LayoutAudit {
                 val shown = if (lastVisible < 0) 0 else l.getLineEnd(lastVisible)
                 // A single-line ellipsised player name is a deliberate design choice, not a defect.
                 val intentionalEllipsis = v.maxLines == 1 && v.ellipsize != null && v.text.length > 0 && v.id == 0
+                val sp = v.textSize / v.resources.displayMetrics.scaledDensity
+                if (sp < 20.99f) {
+                    issues.add("$name TEXT SIZE ${"%.1f".format(sp)} sp < 21 sp: '${v.text}'")
+                }
                 if ((ellipsis && !intentionalEllipsis) || shown < v.text.length) {
                     issues.add("$name TEXT ${if (ellipsis) "ELLIPSIS" else "CUT"} [${v.left},${v.top},${v.right},${v.bottom}] lines=$lastVisible/${l.lineCount} shown=$shown/${v.text.length} '${v.text}'")
                 }
