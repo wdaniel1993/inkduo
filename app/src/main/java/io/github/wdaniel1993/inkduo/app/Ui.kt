@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
+import android.view.View.MeasureSpec
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -35,9 +36,31 @@ object Ui {
      * A still button: white with a black outline, no ripple and no shadow (design rule 4 and the
      * snappiness target: the panel must not redraw a pressed state or a shadow).
      */
-    fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = Button(context).apply {
+    /**
+     * A button whose label shrinks to fit one line, so a long German label ("Rückgängig",
+     * "Wiederholen") never clips and never breaks mid-word inside a narrow pill.
+     */
+    private class FitButton(context: Context) : Button(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val avail = MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+            if (avail > 0 && !text.isNullOrEmpty() && paint.measureText(text.toString()) > avail) {
+                var sp = 26f
+                while (sp > 12f) {
+                    sp -= 1f
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp)
+                    if (paint.measureText(text.toString()) <= avail) break
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }
+    }
+
+    fun button(context: Context, label: CharSequence, onClick: () -> Unit): Button = FitButton(context).apply {
         text = label
         textSize = 26f
+        isSingleLine = true
+        maxLines = 1
         isAllCaps = false
         gravity = Gravity.CENTER
         typeface = Design.typeface(context, 600)
