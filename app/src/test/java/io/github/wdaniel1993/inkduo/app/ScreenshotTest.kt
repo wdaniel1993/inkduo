@@ -507,6 +507,55 @@ open class ScreenshotTest {
     }
 
     @Test
+    fun dialogScreens() {
+        // The restart confirm over a Two Halves drawing.
+        Store(app).clearSession("twoHalves")
+        open(TwoHalvesActivity::class.java).let { c ->
+            val activity = c.get()
+            clickText(activity, "I'm ready")
+            frame(activity)
+            val board = findBoard(activity.window.decorView)!!
+            stroke(board, board.width * 0.1f, board.height * 0.3f, board.width * 0.3f, board.height * 0.5f)
+            frame(activity)
+            clickText(activity, "≡")
+            val menu = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotNull("the header menu opens", menu)
+            shadowOf(menu).clickOnItem(0) // Restart
+            shadowOf(Looper.getMainLooper()).idle()
+            val confirm = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotNull("Restart asks because something was drawn", confirm)
+            shotDialog("restart-confirm", activity, confirm!!)
+            confirm.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+            frame(activity)
+            c.pause().stop().destroy()
+        }
+        // The naming dialog of Squiggle: title for the picture.
+        Store(app).clearSession("squiggle")
+        open(SquiggleActivity::class.java).let { c ->
+            val activity = c.get()
+            val board = findBoard(activity.window.decorView)!!
+            stroke(board, board.width * 0.2f, board.height * 0.4f, board.width * 0.6f, board.height * 0.55f)
+            advance(450)
+            frame(activity)
+            clickText(activity, "Done")
+            frame(activity)
+            clickText(activity, "I'm ready")
+            frame(activity)
+            clickText(activity, "Done") // opens the title dialog
+            shadowOf(Looper.getMainLooper()).idle()
+            val naming = ShadowAlertDialog.getLatestAlertDialog()
+            assertNotNull("the naming dialog opens", naming)
+            shotDialog("squiggle-name", activity, naming!!)
+            naming.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+            c.pause().stop().destroy()
+        }
+        Store(app).clearSession("squiggle")
+        Store(app).clearSession("twoHalves")
+    }
+
+    @Test
     fun togetherScreens() {
         Store(app).clearGallery()
         // Two Halves: handover, Owl's seam view, reveal.
