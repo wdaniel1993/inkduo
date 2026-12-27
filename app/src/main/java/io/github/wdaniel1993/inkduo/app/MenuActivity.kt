@@ -61,7 +61,7 @@ class MenuActivity : InkActivity() {
                 setOnClickListener { selectTab(g) }
             }
             tabViews.add(tab)
-            val params = LinearLayout.LayoutParams(0, Design.dp(this, if (narrow) 64 else 76), 1f)
+            val params = LinearLayout.LayoutParams(0, Design.dp(this, if (narrow) 80 else 76), 1f)
             if (tabViews.size > 1) params.marginStart = Design.dp(this, Design.GAP_DP)
             tabRow.addView(tab, params)
         }

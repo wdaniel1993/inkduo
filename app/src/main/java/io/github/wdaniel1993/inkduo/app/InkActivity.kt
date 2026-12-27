@@ -19,12 +19,15 @@ open class InkActivity : Activity() {
         val smallestPx = minOf(dm.widthPixels, dm.heightPixels)
         val smallestDp = smallestPx / dm.density
         val cfg = Configuration(newBase.resources.configuration)
+        // Narrow screens (phones, and 600-679 dp devices with the narrow chrome) keep the app's
+        // own label sizes: an enlarged system font must not cut anything off.
+        val narrow = smallestDp < NARROW_WIDTH_DP
+        if (narrow) cfg.fontScale = minOf(cfg.fontScale, 1f)
         if (smallestDp < BASE_WIDTH_DP) {
             val scaledDensity = smallestPx / BASE_WIDTH_DP.toFloat()
             cfg.densityDpi = Math.round(160f * scaledDensity)
-            // A phone's enlarged system font must not cut labels off: the app keeps its own sizes.
-            cfg.fontScale = minOf(cfg.fontScale, 1f)
         }
+        val fontScale = cfg.fontScale
         applyOverrideConfiguration(cfg)
         super.attachBaseContext(newBase)
         if (smallestDp < BASE_WIDTH_DP) {
@@ -32,7 +35,7 @@ open class InkActivity : Activity() {
             // Some platforms keep the display density in the base context; pin the app's density.
             val res = resources
             res.displayMetrics.density = scaledDensity
-            res.displayMetrics.scaledDensity = scaledDensity
+            res.displayMetrics.scaledDensity = scaledDensity * fontScale
             res.displayMetrics.densityDpi = Math.round(160f * scaledDensity)
             res.configuration.densityDpi = Math.round(160f * scaledDensity)
         }
@@ -41,5 +44,7 @@ open class InkActivity : Activity() {
     companion object {
         /** The narrowest width the design is built for; phones below it are scaled up to it. */
         const val BASE_WIDTH_DP = 600
+        /** Below this width the tighter narrow chrome is used (phone and 600-679 dp devices). */
+        const val NARROW_WIDTH_DP = 680
     }
 }

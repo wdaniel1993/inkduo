@@ -414,7 +414,26 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         status.text = line
         val big = (over && flow.resultVisible) || (note != null && flow.callout)
         status.typeface = Design.typeface(this, if (big) 700 else 500)
-        status.textSize = if (big) 32f else 23f
+        if (big) {
+            // The big result/callout keeps its 56 dp box: a long line (German results, long
+            // names) shrinks down to the 21 sp floor and may use two lines.
+            val boxW = (if (status.width > 0) status.width else resources.displayMetrics.widthPixels - 2 * Design.dp(this, Design.MARGIN_DP)).toFloat()
+            val boxH = Design.dp(this, 56).toFloat()
+            var sp = 32f
+            status.maxLines = 2
+            while (sp > 21f) {
+                status.textSize = sp
+                val fm = status.paint.fontMetrics
+                val lineH = fm.descent - fm.ascent + fm.leading
+                val lines = Math.ceil((status.paint.measureText(line) / boxW).toDouble()).toInt().coerceAtLeast(1)
+                if (lines <= 2 && (lines == 1 || 2 * lineH <= boxH)) break
+                sp -= 1f
+            }
+            status.textSize = sp
+        } else {
+            status.maxLines = 1
+            status.textSize = 23f
+        }
         // Tidy lines: the duels show clean lines/marks instead of the hand-drawn ink; the original
         // strokes stay in the session and in the undo counts. Off only when the switch says so.
         val tidyOn = Settings.tidyLines(this)
