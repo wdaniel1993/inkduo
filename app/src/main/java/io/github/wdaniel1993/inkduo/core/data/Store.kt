@@ -61,6 +61,25 @@ class Store(context: Context) {
     /** When a session file was last written (0 when there is none). */
     fun sessionSavedAt(key: String): Long = file("session-$key.json").let { if (it.exists()) it.lastModified() else 0L }
 
+    /** The running duel score of a game: wins for player 0 and player 1 (a draw counts for nobody). */
+    fun duelWins(game: String): Pair<Int, Int> {
+        val prefs = appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE)
+        return prefs.getInt("duelWins_${game}_0", 0) to prefs.getInt("duelWins_${game}_1", 0)
+    }
+
+    /** Adds a win for [player]; a negative [delta] takes the point back (never below zero). */
+    fun addDuelWin(game: String, player: Int, delta: Int = 1) {
+        val prefs = appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE)
+        val key = "duelWins_${game}_${if (player == 0) 0 else 1}"
+        prefs.edit().putInt(key, maxOf(0, prefs.getInt(key, 0) + delta)).apply()
+    }
+
+    /** Clears the running score of one duel game. */
+    fun resetDuelWins(game: String) {
+        appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit()
+            .remove("duelWins_${game}_0").remove("duelWins_${game}_1").apply()
+    }
+
     fun lastPlayed(): String? = appContext.getSharedPreferences("inkduo", Context.MODE_PRIVATE).getString("lastPlayed", null)
 
     /** Drops the whole gallery (the tests' reset; the app never calls this). */
