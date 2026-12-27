@@ -10,8 +10,9 @@ import io.github.wdaniel1993.inkduo.core.ink.StrokeListener
 import io.github.wdaniel1993.inkduo.core.ink.StrokeTracker
 
 /**
- * MotionEvent fallback for the emulator and non-BOOX devices: stylus and mouse draw, fingers
- * are left to the UI. The view forwards its touch events here via [onTouchEvent].
+ * MotionEvent fallback for the emulator and non-BOOX devices: stylus and mouse draw, and a
+ * finger draws too once finger drawing is on (the default where there is no pen); otherwise
+ * fingers are left to the UI. The view forwards its touch events here via [onTouchEvent].
  *
  * Every gesture is consumed, so the board keeps receiving events when a palm rests down first
  * and a pen arrives second; the pointer rules live in [StrokeTracker] and are unit tested.
@@ -21,6 +22,7 @@ class BasicInkSurface(private val view: View) : InkSurface {
 
     private var listener: StrokeListener? = null
     private var enabled = false
+    private var fingerDrawing = false
     private val tracker = StrokeTracker()
     private var downReported = false
 
@@ -42,6 +44,10 @@ class BasicInkSurface(private val view: View) : InkSurface {
     }
 
     override fun setInkVisible(visible: Boolean) = Unit // the app's own copy is the only thing drawn
+
+    override fun setFingerDrawing(enabled: Boolean) {
+        fingerDrawing = enabled
+    }
 
     /** The caller has already redrawn its own copy; a full refresh is that draw again. */
     override fun refresh(full: Boolean, region: Rect?) {
@@ -133,5 +139,5 @@ class BasicInkSurface(private val view: View) : InkSurface {
         if (stroke != null) listener?.onStroke(stroke)
     }
 
-    private fun draws(toolType: Int) = toolType != MotionEvent.TOOL_TYPE_FINGER
+    private fun draws(toolType: Int) = toolType != MotionEvent.TOOL_TYPE_FINGER || fingerDrawing
 }

@@ -33,6 +33,7 @@ class OnyxInkSurface(
     private var erasePoints = ArrayList<InkPoint>()
     private var inkVisible = true
     private var sideErase = false
+    private var fingerDrawing = false
 
     /** Leaves input disabled until the caller enables it (see [setInputEnabled]). */
     override fun open(area: Rect, excluded: List<Rect>, listener: StrokeListener) {
@@ -44,7 +45,7 @@ class OnyxInkSurface(
             openRawDrawing()
             setStrokeStyle(TouchHelper.STROKE_STYLE_FOUNTAIN)
             setStrokeColor(Color.BLACK)
-            enableFingerTouch(false) // palm and finger never draw
+            enableFingerTouch(fingerDrawing) // off by default: palm and finger never draw
             enableSideBtnErase(sideErase)
         }
     }
@@ -63,6 +64,11 @@ class OnyxInkSurface(
     override fun setSideButtonErase(enabled: Boolean) {
         sideErase = enabled
         helper?.enableSideBtnErase(enabled)
+    }
+
+    override fun setFingerDrawing(enabled: Boolean) {
+        fingerDrawing = enabled
+        helper?.enableFingerTouch(enabled)
     }
 
         /**
