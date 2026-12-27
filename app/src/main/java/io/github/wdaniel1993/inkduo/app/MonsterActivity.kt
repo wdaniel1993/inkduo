@@ -22,9 +22,10 @@ import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.LineTools
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
-import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.foldedmonster.FoldedMonster
@@ -38,7 +39,10 @@ import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterState
 /**
  * Spec 4.3: A draws the head, B the body, A the legs; after every part everything except a strip
  * at the fold is hidden, and the next round starts with B. At the end a full reveal and a name.
- * The flow state (phases, masking, handovers) is saved, so a restart restores the same moment.
+ * The part being drawn is edited through LineTools: Undo and Redo walk through its lines of this
+ * turn and the Eraser removes whole lines of the current player (Undo brings them back, one swipe
+ * takes every line it touches). The flow state (phases, masking, handovers) is saved, so a
+ * restart restores the same moment.
  */
 class MonsterActivity : Activity() {
 
@@ -46,7 +50,9 @@ class MonsterActivity : Activity() {
     private lateinit var pen: PenSession
     private lateinit var status: TextView
     private lateinit var done: Button
-    private lateinit var redraw: Button
+    private lateinit var undoButton: Button
+    private lateinit var redoButton: Button
+    private lateinit var eraserButton: Button
     private lateinit var handover: HandoverView
     private val cards = ArrayList<PlayerCardView>()
     private lateinit var finished: LinearLayout
@@ -59,6 +65,12 @@ class MonsterActivity : Activity() {
     private var strokesSinceFull = 0
     private var state: MonsterState? = null
     private var uncommitted = 0
+
+    /** The lines of the part being drawn (the current turn only). */
+    private var tools = LineTools()
+
+    /** True while the eraser is on: strokes erase whole lines instead of drawing ink. */
+    private var erasing = false
 
     // Lazy: an Activity's fields are initialised before attachBaseContext(), so `resources` is
     // still null there and reading it in a field initialiser crashes on open.
@@ -160,12 +172,14 @@ class MonsterActivity : Activity() {
             gravity = Gravity.CENTER
             tag = BoardGameActivity.STATUS_TAG
         }
-        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this@MonsterActivity, 56)))
+        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
         board = InkBoardView(this)
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        undoButton = Ui.button(this, getString(R.string.button_undo)) { undo() }
+        redoButton = Ui.button(this, getString(R.string.button_redo)) { redo() }
+        eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
         done = Ui.button(this, getString(R.string.button_done)) { onDone() }
-        redraw = Ui.button(this, getString(R.string.button_redraw)) { redrawLast() }
-        column.addView(Ui.buttonRow(this, done, redraw), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(Ui.buttonRow(this, undoButton, redoButton, eraserButton, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         timing = Ui.debugLabel(this)?.also { label ->
             column.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -205,28 +219,41 @@ class MonsterActivity : Activity() {
             ?.takeIf { it.area.isCloseTo(boardArea()) }
         state = restored ?: FoldedMonster.start(boardArea())
         lastRestored = restored != null
-        rebuildInk()
         // The strokes drawn since the last Done come back too (they are the tail of the saved ink).
         val committed = state!!.parts.sumOf { it.size }
         val extra = session?.ink?.drop(committed)?.map { it.stroke }.orEmpty()
-        for (stroke in extra) board.add(DrawnStroke(InkStyle.SOLID, stroke))
-        uncommitted = extra.size
+        val s = state!!
+        if (s.phase == MonsterPhase.DRAWING && extra.isNotEmpty()) restorePartTurn(s, extra) else tools = LineTools()
+        rebuildInk()
         applyPhase()
     }
 
     private fun boardArea(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
 
-    /** Draw every completed part of the current monster, each in its drawer's style. */
+    /** A fresh turn for the part about to be drawn. */
+    private fun startPartTurn(s: MonsterState) {
+        tools = LineTools()
+        tools.startTurn(s.drawer, s.partIndex + 1)
+    }
+
+    /** Restores the lines of the part being drawn; they stay editable (Undo, eraser). */
+    private fun restorePartTurn(s: MonsterState, strokes: List<Stroke>) {
+        tools = LineTools()
+        val lines = strokes.map { InkLine(listOf(it), owner = s.drawer, turn = s.partIndex + 1) }
+        tools.restore(lines, owner = s.drawer, turn = s.partIndex + 1)
+    }
+
+    /** Draw every completed part of the current monster and the lines of the part being drawn. */
     private fun rebuildInk() {
         val s = state ?: return
         board.clearStrokes()
         for (i in s.parts.indices) addPart(i, s.parts[i])
+        for (drawn in tools.strokes()) board.add(drawn)
+        uncommitted = tools.strokes().size
     }
 
     private fun addPart(partIndex: Int, strokes: List<Stroke>) {
-        val s = state ?: return
-        val style = InkStyle.SOLID
-        for (stroke in strokes) board.add(DrawnStroke(style, stroke))
+        for (stroke in strokes) board.add(DrawnStroke(InkStyle.SOLID, stroke))
     }
 
     /** The duel turn cards: the active player's card is black and says what to draw. */
@@ -240,6 +267,22 @@ class MonsterActivity : Activity() {
                 badgeText = null,
             )
         }
+    }
+
+    private fun setTools(canUndo: Boolean, canRedo: Boolean) {
+        undoButton.isEnabled = canUndo
+        undoButton.alpha = if (canUndo) 1f else 0.35f
+        redoButton.isEnabled = canRedo
+        redoButton.alpha = if (canRedo) 1f else 0.35f
+    }
+
+    /** The eraser shows clearly when it is on and hides the live ink while it is. */
+    private fun setErasing(on: Boolean) {
+        erasing = on
+        eraserButton.text = getString(if (on) R.string.button_eraser_on else R.string.button_eraser)
+        eraserButton.setBackground(Design.rounded(this, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
+        eraserButton.setTextColor(if (on) Design.PAPER else Design.INK)
+        pen.setInkVisible(!on)
     }
 
     private fun applyPhase() {
@@ -261,14 +304,20 @@ class MonsterActivity : Activity() {
                 turn(s.drawer, getString(R.string.how_monster, partLabel(s.part)))
                 done.text = getString(R.string.button_done)
                 done.visibility = View.VISIBLE
-                redraw.visibility = View.VISIBLE
+                undoButton.visibility = View.VISIBLE
+                redoButton.visibility = View.VISIBLE
+                eraserButton.visibility = View.VISIBLE
+                setTools(tools.canUndo(), tools.canRedo())
                 pen.setPaused(false)
             }
             MonsterPhase.HANDOVER -> {
+                if (erasing) setErasing(false)
                 board.visibleFrom = board.strokeCount
                 status.text = ""
                 done.visibility = View.GONE
-                redraw.visibility = View.GONE
+                undoButton.visibility = View.GONE
+                redoButton.visibility = View.GONE
+                eraserButton.visibility = View.GONE
                 val canGoBack = s.parts.isNotEmpty()
                 handover.onBack = if (canGoBack) ({ backToDrawing() }) else null
                 handover.show(
@@ -281,17 +330,21 @@ class MonsterActivity : Activity() {
                 pen.setPaused(true)
             }
             MonsterPhase.REVEAL -> {
+                if (erasing) setErasing(false)
                 board.visibleFrom = 0
                 // The pen is off and nobody's turn: both cards go white.
                 turn(-1, "")
                 status.text = getString(R.string.monster_status_reveal)
                 done.text = getString(R.string.button_name)
                 done.visibility = View.VISIBLE
-                redraw.visibility = View.GONE
+                undoButton.visibility = View.GONE
+                redoButton.visibility = View.GONE
+                eraserButton.visibility = View.GONE
                 // Naming only: the pen stays off so no stroke sneaks onto a finished monster.
                 pen.setPaused(true)
             }
             MonsterPhase.DONE -> {
+                if (erasing) setErasing(false)
                 finished.visibility = View.VISIBLE
                 pairView.pictures = s.creatures.mapIndexed { index, creature -> toGallery(System.currentTimeMillis() + index, creature) }
                 pairView.invalidate()
@@ -312,19 +365,36 @@ class MonsterActivity : Activity() {
         return GalleryPicture(id, FoldedMonsterCodec.gameId, creature.name, System.currentTimeMillis(), area.width, area.height, FoldedMonster.layers(creature))
     }
 
+    private fun queueSave(s: MonsterState) {
+        pendingSession = Session(
+            FoldedMonsterCodec.gameId,
+            FoldedMonsterCodec.encode(s),
+            board.strokes().map { DrawnStroke(InkStyle.SOLID, it.stroke) },
+        )
+        savePending = true
+    }
+
     private fun onStroke(stroke: Stroke) {
         val s = state ?: return
+        if (erasing) {
+            // The eraser: one swipe takes every line of this turn it touches; one Undo brings them back.
+            if (s.phase == MonsterPhase.DRAWING && tools.erase(stroke, strokePad())) {
+                rebuildInk()
+                setTools(tools.canUndo(), tools.canRedo())
+                queueSave(s)
+            }
+            // The eraser stroke itself is never ink on the page.
+            pen.requestRedraw(full = false, region = null)
+            return
+        }
         when (val result = FoldedMonster.readStroke(s, stroke)) {
             is MoveResult.Accepted -> {
+                tools.add(InkLine(listOf(stroke), owner = s.drawer, turn = s.partIndex + 1))
                 board.add(DrawnStroke(InkStyle.SOLID, stroke))
-                uncommitted++
+                uncommitted = tools.strokes().size
                 // Save after every stroke, not only on Done: the lines of this part go in as ink.
-                pendingSession = Session(
-                    FoldedMonsterCodec.gameId,
-                    FoldedMonsterCodec.encode(s),
-                    board.strokes().map { DrawnStroke(InkStyle.SOLID, it.stroke) },
-                )
-                savePending = true
+                queueSave(s)
+                setTools(tools.canUndo(), tools.canRedo())
                 status.text = ""
                 turn(s.drawer, getString(R.string.how_monster, partLabel(s.part)))
                 strokesSinceFull++
@@ -338,6 +408,27 @@ class MonsterActivity : Activity() {
                 pen.requestRedraw(full = false, region = stroke.bounds(strokePad()))
             }
         }
+    }
+
+    /** Undo: back through the lines of this part's turn. */
+    private fun undo() {
+        val s = state ?: return
+        if (s.phase != MonsterPhase.DRAWING || !tools.canUndo()) return
+        tools.undo()
+        rebuildInk()
+        setTools(tools.canUndo(), tools.canRedo())
+        queueSave(s)
+        pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun redo() {
+        val s = state ?: return
+        if (s.phase != MonsterPhase.DRAWING || !tools.canRedo()) return
+        tools.redo()
+        rebuildInk()
+        setTools(tools.canUndo(), tools.canRedo())
+        queueSave(s)
+        pen.requestRedraw(full = false, region = null)
     }
 
     /**
@@ -381,41 +472,27 @@ class MonsterActivity : Activity() {
     /** Play again from the finished monster: a new monster, Fox starts. */
     private fun restartMonster() {
         state = FoldedMonster.start(boardArea())
+        tools = LineTools()
         uncommitted = 0
         lastRestored = false
         pendingSession = null
         savePending = false
+        if (erasing) setErasing(false)
         saver.post { store.clearSession(FoldedMonsterCodec.gameId) }
         rebuildInk()
         applyPhase()
     }
 
-    /** "Back to drawing": the part just committed becomes the current turn again. */
+    /** "Back to drawing": the part just committed becomes the current turn again, its lines editable. */
     private fun backToDrawing() {
         val s = state ?: return
         if (s.phase != MonsterPhase.HANDOVER || s.parts.isEmpty()) return
         val last = s.parts.last()
         state = FoldedMonster.back(s)
+        restorePartTurn(state!!, last)
         rebuildInk()
-        for (stroke in last) board.add(DrawnStroke(InkStyle.SOLID, stroke))
-        uncommitted = last.size
-        save()
+        queueSave(state!!)
         applyPhase()
-    }
-
-    private fun redrawLast() {
-        val s = state ?: return
-        if (s.phase != MonsterPhase.DRAWING || uncommitted == 0) return
-        board.truncate(board.strokeCount - 1)
-        uncommitted--
-        // Undo is saved too: the session keeps exactly the lines that are still on the board.
-        pendingSession = Session(
-            FoldedMonsterCodec.gameId,
-            FoldedMonsterCodec.encode(s),
-            board.strokes().map { DrawnStroke(InkStyle.SOLID, it.stroke) },
-        )
-        savePending = true
-        pen.requestRedraw(full = false, region = null)
     }
 
     private fun strokePad(): Float = 24f * resources.displayMetrics.density
@@ -425,9 +502,11 @@ class MonsterActivity : Activity() {
         when (s.phase) {
             MonsterPhase.DRAWING -> {
                 if (uncommitted == 0) return
-                val partStrokes = board.strokes().takeLast(uncommitted).map { it.stroke }
+                val partStrokes = tools.strokes().map { it.stroke }
                 state = FoldedMonster.commitPart(s, partStrokes)
+                tools = LineTools()
                 uncommitted = 0
+                if (erasing) setErasing(false)
                 save()
                 applyPhase()
             }
@@ -444,6 +523,7 @@ class MonsterActivity : Activity() {
             val entry = toGallery(store.nextPictureId(), named.creatures.last())
             saver.post { store.addPicture(entry) }
             state = named
+            tools = LineTools()
             save()
             rebuildInk()
             // A second monster comes back as HANDOVER (B starts), the end as DONE.
@@ -457,7 +537,6 @@ class MonsterActivity : Activity() {
             neutral = R.string.button_skip,
             onNeutral = { name(suggested) },
             negative = R.string.button_cancel,
-            onNegative = { pen.requestRedraw(full = false) },
         )
     }
 
@@ -466,6 +545,7 @@ class MonsterActivity : Activity() {
         val s = state ?: return
         if (s.phase == MonsterPhase.HANDOVER) {
             state = FoldedMonster.handOver(s)
+            startPartTurn(state!!)
             save()
         }
         applyPhase()
@@ -474,12 +554,7 @@ class MonsterActivity : Activity() {
     /** Queue the session; it is written once the frame showing it is on screen. */
     private fun save() {
         val s = state ?: return
-        pendingSession = Session(
-            FoldedMonsterCodec.gameId,
-            FoldedMonsterCodec.encode(s),
-            board.strokes().map { DrawnStroke(InkStyle.SOLID, it.stroke) },
-        )
-        savePending = true
+        queueSave(s)
     }
 
     private fun flushPendingSave() {
@@ -502,5 +577,4 @@ class MonsterActivity : Activity() {
         /** True when the last open restored a saved session (for the smoke test). */
         var lastRestored: Boolean = false
     }
-
 }

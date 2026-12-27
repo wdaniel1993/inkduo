@@ -7,11 +7,42 @@ import android.content.DialogInterface
 /**
  * Every dialog of the ten games goes through here. While a dialog is up the pen is switched off:
  * a Boox does not refresh its screen while raw drawing is on, so the dialog could stay invisible
- * or ink could land behind it. Cancel, tapping outside or Back restore the pen state from before
- * the dialog; a positive answer runs its own handler (handover, naming and reveal keep the pen
- * off themselves).
+ * or ink could land behind it. Cancelling, tapping outside, Back or picking a menu item restores
+ * the pen state from before the dialog — but never before the screen has refreshed: the pen stays
+ * off, the whole board is redrawn, and the pen switches on only after that frame
+ * ([PenSession.resumeAfterRedraw]). A dialog opened right after (a menu item that asks for
+ * confirmation) keeps the state from before the first dialog. Positive answers run their own
+ * handler, which decides (handover, naming and reveal keep the pen off).
  */
 object GameDialogs {
+
+    /** The pen state before the first dialog of a burst; carried through nested dialogs. */
+    private var outerPaused: Boolean? = null
+
+    /** How many of our dialogs are open (a menu item may open a confirmation). */
+    private var depth = 0
+
+    private fun enter(pen: PenSession?) {
+        if (outerPaused == null) outerPaused = pen?.paused ?: true
+        depth++
+        pen?.setPaused(true)
+    }
+
+    /** The dialog closed: [restore] = cancelled/negative/picked; then the action decides further. */
+    private fun afterClose(pen: PenSession?, restore: Boolean, action: (() -> Unit)?) {
+        val was = outerPaused ?: (pen?.paused ?: true)
+        depth--
+        if (restore) {
+            if (was) pen?.setPaused(true) else pen?.resumeAfterRedraw()
+        }
+        // A dialog the action opens (Restart -> confirm) inherits was, so its cancel restores right.
+        outerPaused = was
+        action?.invoke()
+        if (depth <= 0) {
+            depth = 0
+            outerPaused = null
+        }
+    }
 
     fun alert(
         pen: PenSession?,
@@ -24,8 +55,7 @@ object GameDialogs {
         onNegative: (() -> Unit)? = null,
         onCancel: (() -> Unit)? = null,
     ): AlertDialog {
-        val wasPaused = pen?.paused ?: true
-        pen?.setPaused(true)
+        enter(pen)
         if (positive != null) builder.setPositiveButton(positive, null)
         if (neutral != null) builder.setNeutralButton(neutral, null)
         if (negative != null) builder.setNegativeButton(negative, null)
@@ -33,21 +63,19 @@ object GameDialogs {
         dialog.setOnShowListener {
             dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setOnClickListener {
                 dialog.dismiss()
-                onPositive?.invoke()
+                afterClose(pen, restore = false, action = onPositive)
             }
             dialog.getButton(DialogInterface.BUTTON_NEUTRAL)?.setOnClickListener {
                 dialog.dismiss()
-                onNeutral?.invoke()
+                afterClose(pen, restore = false, action = onNeutral)
             }
             dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.setOnClickListener {
                 dialog.dismiss()
-                pen?.setPaused(wasPaused)
-                onNegative?.invoke()
+                afterClose(pen, restore = true, action = onNegative)
             }
         }
         dialog.setOnCancelListener {
-            pen?.setPaused(wasPaused)
-            onCancel?.invoke()
+            afterClose(pen, restore = true, action = onCancel)
         }
         dialog.show()
         return dialog
@@ -55,17 +83,15 @@ object GameDialogs {
 
     /** A one-item-per-row menu (the header menu): the pen is off while it is open, restored after a pick or cancel. */
     fun items(pen: PenSession?, context: Context, items: Array<CharSequence>, onPick: (Int) -> Unit): AlertDialog {
-        val wasPaused = pen?.paused ?: true
-        pen?.setPaused(true)
+        enter(pen)
         val dialog = AlertDialog.Builder(context).setItems(items, null).create()
         dialog.setOnShowListener {
             dialog.listView.setOnItemClickListener { _, _, position, _ ->
                 dialog.dismiss()
-                pen?.setPaused(wasPaused)
-                onPick(position)
+                afterClose(pen, restore = true, action = { onPick(position) })
             }
         }
-        dialog.setOnCancelListener { pen?.setPaused(wasPaused) }
+        dialog.setOnCancelListener { afterClose(pen, restore = true, action = null) }
         dialog.show()
         return dialog
     }

@@ -144,7 +144,11 @@ class OneLineEachActivity : TogetherActivity() {
     }
 
     private fun onStroke(stroke: Stroke) {
-        if (finished || asking || strokes.size >= TOTAL_LINES) return
+        if (finished || asking || strokes.size >= TOTAL_LINES) {
+            // At the line limit nothing is drawn; a whole-board refresh clears any ink that slipped in.
+            if (strokes.size >= TOTAL_LINES) screen.pen.requestRedraw(full = false, region = null)
+            return
+        }
         val exampleShown = !RuleCard.exampleDone(this, "oneLineEach")
         // Fox's lines are solid, Owl's dashed — the cards and the saved picture say whose is whose.
         val drawn = DrawnStroke(InkStyle.SOLID, stroke)
@@ -200,7 +204,10 @@ class OneLineEachActivity : TogetherActivity() {
     private fun askName() {
         // Nothing may reach the board behind the dialog: GameDialogs switches the pen off while
         // the dialog is up and restores it on Cancel; naming or Skip reveal the picture (pen off).
+        // The pen is already off at twelve lines (onStroke refuses); keep it off through the dialog
+        // and after Cancel, so nothing can be drawn until Undo takes a line back.
         asking = true
+        screen.pen.setPaused(true)
         val input = EditText(this).apply {
             setText(prompt)
             setSelection(text.length)

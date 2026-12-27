@@ -59,7 +59,9 @@ class DialogPauseTest {
             assertTrue("while the menu is open the pen is off", pen.paused)
             menu!!.cancel()
             shadowOf(Looper.getMainLooper()).idle()
-            assertFalse("after cancelling the menu the pen is on again", pen.paused)
+            assertTrue("after cancelling the pen stays off until the board has refreshed", pen.paused)
+            frame(activity)
+            assertFalse("after that frame the pen is on again", pen.paused)
             controller.pause().stop()
         } finally {
             runCatching { controller.destroy() }
@@ -88,8 +90,10 @@ class DialogPauseTest {
             assertTrue("while the confirm is open the pen is off", pen.paused)
             confirm!!.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
-            assertFalse("cancel restores the pen", pen.paused)
-            assertEquals("and the drawing is untouched", 1, board.strokeCount)
+            assertTrue("cancel keeps the pen off until the board has refreshed", pen.paused)
+            frame(activity)
+            assertFalse("and switches it on after that frame", pen.paused)
+            assertEquals("the drawing is untouched", 1, board.strokeCount)
             // Positive: the game restarts, the handover keeps the pen off.
             button(activity, "≡")!!.performClick()
             shadowOf(Looper.getMainLooper()).idle()
@@ -126,7 +130,17 @@ class DialogPauseTest {
             assertTrue("the pen is off while naming", pen.paused)
             ShadowAlertDialog.getLatestAlertDialog()!!.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
-            assertFalse("cancel restores the state from before the dialog", pen.paused)
+            assertTrue("at twelve lines the pen stays off after Cancel (until Undo)", pen.paused)
+            frame(activity)
+            assertTrue("and still off after the refresh: nothing can be drawn until Undo", pen.paused)
+            val board = board(activity)
+            line(board, board.width * 0.6f, board.height * 0.7f, board.width * 0.65f, board.height * 0.75f)
+            frame(activity)
+            assertEquals("no ink lands while the pen is off at twelve lines", 12, board.strokeCount)
+            button(activity, "Undo")!!.performClick()
+            frame(activity)
+            assertFalse("Undo takes a line back and turns the pen on again", pen.paused)
+            assertEquals(11, board.strokeCount)
             controller.pause().stop()
         } finally {
             runCatching { controller.destroy() }

@@ -113,6 +113,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
     }
 
     fun onDestroy() {
+        if (last === this) last = null
         surface?.close()
         surface = null
         penOffAt = 0L
@@ -137,7 +138,22 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
      * switches input; the caller asks for the redraw that shows what is under the sheet. A pause
      * that arrives while the pen is down takes effect when the pen lifts.
      */
+    /** Set by resumeAfterRedraw(): the pen switches on once the next frame is on the screen. */
+    private var pendingResume = false
+
+    /**
+     * Keeps the pen off, refreshes the whole board and switches the pen on only after that frame:
+     * a Boox does not refresh while raw drawing is on, so enabling the pen before the refresh
+     * can leave a closed dialog or a new page visible on the panel.
+     */
+    fun resumeAfterRedraw() {
+        setPaused(true)
+        pendingResume = true
+        requestRedraw(full = false, region = null)
+    }
+
     fun setPaused(on: Boolean) {
+        if (on) pendingResume = false
         if (paused == on) return
         paused = on
         if (on) {
@@ -267,6 +283,10 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         s.setInputEnabled(!paused)
         reportPenOff(full, region)
         onRedrawn?.invoke()
+        if (pendingResume) {
+            pendingResume = false
+            setPaused(false)
+        }
     }
 
     /** Debug/test builds: how long the pen was off for this frame (the deliberate wait excluded). */
