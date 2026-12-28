@@ -64,7 +64,7 @@ class BridgeProofTest {
     fun tryingAllSmallerDesignsNeverWinsForTheFirstBridges() {
         // Exhaustive enumeration is kept to the two small bridges (the later ones blow up in
         // connected-extension count); bridges 3 and 4 are covered by the seeded search plus the
-        // pinned smallest designs and the bridge 3 exhaustive probe below.
+        // pinned smallest-known designs (attainability only, not minimality).
         val expectedTried = listOf(3, 42)
         for (i in 0..1) {
             val limit = requiredPieces[i] - 1
@@ -137,6 +137,15 @@ class BridgeProofTest {
             assertEquals("bridge ${i + 1} wood-only holds", e[5], woodHolds)
             assertEquals("bridge ${i + 1} wood-only ink star", e[6], woodInkStar)
             assertEquals("bridge ${i + 1} recipes", e[7], recipes)
+            if (i == 2) {
+                assertEquals("bridge 3 wood-only holders", 24, st.woodOnly!!.passed)
+                assertEquals("bridge 3 ink-star winners", 49, st.inkStar)
+                assertEquals("bridge 3 bonus failures", 227, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+            }
+            if (i == 3) {
+                assertEquals("bridge 4 ink-star winners", 2, st.inkStar)
+                assertEquals("bridge 4 bonus failures", 10, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+            }
             println(
                 "TABLE | ${i + 1} | ${st.passed} | $recipes | ${String.format(Locale.ROOT, "%.1f", share)}% | $woodHolds | $woodInkStar | $minPieces | $minRopes | ${st.complete}",
             )

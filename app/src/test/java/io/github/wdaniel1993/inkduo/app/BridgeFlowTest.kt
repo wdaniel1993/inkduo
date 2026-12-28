@@ -126,6 +126,7 @@ class BridgeFlowTest {
         assertFalse("choosing bridge 1 opens the board", a.showingStartForTest)
         assertEquals("the bonus goal is visible before building", "Bonus: Bicycle", a.goalForTest())
         assertEquals("the ink star target is the level's", 120f, a.inkBarTargetForTest(0), 0f)
+        assertEquals("the ink bar shows the star threshold", 120f / 850f, a.inkBarTargetFractionForTest, 1e-4f)
         assertEquals("the bonus offer names the vehicle in small letters inside the sentence", "Send the bicycle, too?", a.bonusOfferForTest(0))
         assertTrue("the start card text has the bridge number", a.startCard(0).text.toString().contains("1"))
         c.pause().stop().destroy()
@@ -532,5 +533,60 @@ class BridgeFlowTest {
         assertNotNull("button $label", found)
         found!!.performClick()
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun aBonusSuccessReopensWithTheVehicleOnTheRightCliff() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        for (beam in BridgeSolutions.allStar(0)!!) { draw(a, board, beam.a, beam.b); frame(a) }
+        runTest(a)
+        assertTrue("main passes", a.phasePassedForTest)
+        clickText(a, a.bonusOfferForTest(0))
+        frame(a)
+        assertEquals("bonus success text", a.getString(R.string.bridge_bonus_ok_bicycle), status(a))
+        assertTrue("bonus picture is the bicycle across", a.pictureForTest?.vehicle == VehicleKind.BICYCLE)
+        c.pause().stop().destroy()
+        val c2 = open()
+        val a2 = c2.get()
+        assertEquals("reopened bonus status", a2.getString(R.string.bridge_bonus_ok_bicycle), status(a2))
+        assertTrue("reopened bonus still shows the bicycle on the right", a2.pictureForTest?.vehicle == VehicleKind.BICYCLE && a2.pictureForTest!!.axleXs.first() >= 250f)
+        c2.pause().stop().destroy()
+    }
+
+    @Test
+    fun bonusOnBridgesThreeAndFourPutsTheBusOnTheRightCliff() {
+        for (level in listOf(2, 3)) {
+            app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
+            Store(app).clearSession(BridgeActivity.GAME_ID)
+            val c = openAtStart()
+            val a = c.get()
+            for (j in 0..level) a.unlockForTest(j)
+            a.showStartPageForTest()
+            frame(a)
+            a.startCard(level).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            frame(a)
+            assertEquals("opened bridge ${level + 1}", level, a.levelForTest)
+            val board = findBoard(a)
+            for (beam in BridgeSolutions.allStar(level)!!) {
+                var guard = 0
+                while (BridgeRules.materialFor(level, a.turnForTest) != beam.material && guard++ < 4) {
+                    clickText(a, a.getString(R.string.bridge_skip)); frame(a)
+                }
+                draw(a, board, beam.a, beam.b); frame(a)
+            }
+            runTest(a)
+            assertTrue("bridge ${level + 1} passes", a.phasePassedForTest)
+            clickText(a, a.bonusOfferForTest(level))
+            frame(a)
+            assertEquals("bus bonus ok on bridge ${level + 1}", a.getString(R.string.bridge_bonus_ok_bus), status(a))
+            val pic = a.pictureForTest
+            assertTrue("bus shown across on bridge ${level + 1}", pic != null && pic.vehicle == VehicleKind.BUS)
+            val gap = BridgeLevels.level(level).gap
+            assertTrue("bus stands on the right cliff of bridge ${level + 1}", pic!!.axleXs.first() >= gap)
+            c.pause().stop().destroy()
+        }
     }
 }

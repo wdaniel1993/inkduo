@@ -164,8 +164,9 @@ change them deliberately.
   bonus bus.
 - **Goals visible before building:** the ink bar has a tick where the ink-star threshold ends
   (`BridgeInkBar.update(..., target)`); a centered "Bonus: Bus" line names the bonus vehicle.
-  Start page: two-column sketch cards (gap, towers, boat, rock) with number and stars, rows
-  weighted to fit ten cards without scrolling at every size. After "Bicycle crossed too!" the
+  Start page: two-column sketch cards (gap, towers, boat, rock) with a single-line number + stars
+  and a larger boat; rows are weighted to fit ten cards without scrolling (pinned by
+  `BridgeStartLayoutTest` at 600 × 800 dp). After "Bicycle crossed too!" the
   bonus vehicle is drawn on the right cliff (last bonus picture), not Fox and Owl on the left.
   Texts: EN "Send the bicycle, too?" (small letter); DE per-vehicle articles ("Das Fahrrad auch
   hinüberschicken?", "Der Bus ist auch drüben!"), plural "Fuchs und Eule sollen hinüber".
@@ -173,15 +174,18 @@ change them deliberately.
   (`BridgeSolutions.smallest(2)`, main only; pinned 9-piece all-star leaves 61.6 ink); wood-only
   designs may hold (24) but never reach the ink star (best wood-only leaves 58.6 of 650). 234 of
   5953 seeded bridges hold (3.9%), 227/234 fail the bus bonus; 49 ink-star winners.
-- **Bridge 4 tuning:** cart 78, ink 900, target 80, lower cliff anchors. Smallest pinned winning
-  design 9 pieces (`BridgeSolutions.smallest(3)`, main only; pinned 11-piece all-star leaves
+- **Bridge 4 tuning:** cart 78, ink 900, target 80, lower cliff anchors. Smallest known winning
+  design 9 pieces, pinned (`BridgeSolutions.smallest(3)`, main only; pinned 11-piece all-star leaves
   124.6); 12 of 7778 seeded hold (0.2%), 10/12 fail the bus bonus; wood-only holds 0. Seeded
-  search minimum is 13 because the 9-piece design is a new pattern; the pinned 9-piece design
-  proves the minimum, and no smaller design was found in 60,000 random connected designs.
+  search minimum is 13 because the 9-piece design is a new pattern; the pin proves attainability,
+  not minimality: no smaller design was found in an offline 100,000-design random probe, but an
+  8-piece or smaller design is not excluded by an exhaustive walk.
 - **Proofs/tests:** `BridgeProofTest` exhaustive only for bridges 1 and 2 (3 / 42 designs, 0
   wins; larger exhaustive walks blow up: bridge 3 limit 6 tried 1,527,820 in ~6 min); bridges 3
-  and 4 have pinned smallest designs (8 / 9) and seeded search minima >= target; a 60,000-sample
-  random probe found no design below 8 on bridge 3 and no 8-10 on bridge 4 before lower anchors.
+  and 4 have pinned smallest-known designs (8 / 9) and seeded search minima >= target. The 7-piece
+  gap on bridge 3 and the 8-piece gap on bridge 4 are NOT excluded exhaustively; offline probes
+  (60,000 random connected designs on bridge 3, 100,000 on bridge 4 before/after the lower-anchor
+  change) found no smaller design, and those probes are not checked in.
   Table: B1 266 solutions, 5.5%, 4 pieces/0 ropes; B2 886, 10.9%, 5/2; B3 234, 3.9%, seed min
   10 (pinned 8)/0, wood-only holds + never ink star, recipe wooden frame above; B4 12, 0.2%, seed
   min 13 (pinned 9)/4, wood-only 0/0. No seeded winner wins another bridge; same-cliff refused;

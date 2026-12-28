@@ -37,6 +37,39 @@ import io.github.wdaniel1993.inkduo.games.bridge.Pt
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules.Picture
 import io.github.wdaniel1993.inkduo.games.bridge.TestResult
 
+
+internal fun bonusOfferRes(kind: VehicleKind): Int = when (kind) {
+    VehicleKind.ON_FOOT -> R.string.bridge_bonus_offer_foot
+    VehicleKind.BICYCLE -> R.string.bridge_bonus_offer_bicycle
+    VehicleKind.CART -> R.string.bridge_bonus_offer_cart
+    VehicleKind.BUS -> R.string.bridge_bonus_offer_bus
+    VehicleKind.ELEPHANT -> R.string.bridge_bonus_offer_elephant
+}
+
+internal fun bonusOkRes(kind: VehicleKind): Int = when (kind) {
+    VehicleKind.ON_FOOT -> R.string.bridge_bonus_ok_foot
+    VehicleKind.BICYCLE -> R.string.bridge_bonus_ok_bicycle
+    VehicleKind.CART -> R.string.bridge_bonus_ok_cart
+    VehicleKind.BUS -> R.string.bridge_bonus_ok_bus
+    VehicleKind.ELEPHANT -> R.string.bridge_bonus_ok_elephant
+}
+
+internal fun bonusBrokeRes(kind: VehicleKind): Int = when (kind) {
+    VehicleKind.ON_FOOT -> R.string.bridge_bonus_broke_foot
+    VehicleKind.BICYCLE -> R.string.bridge_bonus_broke_bicycle
+    VehicleKind.CART -> R.string.bridge_bonus_broke_cart
+    VehicleKind.BUS -> R.string.bridge_bonus_broke_bus
+    VehicleKind.ELEPHANT -> R.string.bridge_bonus_broke_elephant
+}
+
+internal fun bonusGoalRes(kind: VehicleKind): Int = when (kind) {
+    VehicleKind.ON_FOOT -> R.string.bridge_bonus_goal_foot
+    VehicleKind.BICYCLE -> R.string.bridge_bonus_goal_bicycle
+    VehicleKind.CART -> R.string.bridge_bonus_goal_cart
+    VehicleKind.BUS -> R.string.bridge_bonus_goal_bus
+    VehicleKind.ELEPHANT -> R.string.bridge_bonus_goal_elephant
+}
+
 /**
  * Bridge Builders (Together): the two players build one bridge across a gap with a shared ink
  * budget. Every pen stroke becomes a straight beam between two snapped points (anchors on the
@@ -104,6 +137,8 @@ class BridgeActivity : TogetherActivity() {
     internal fun bonusOfferForTest(level: Int): String = bonusOfferText(BridgeLevels.level(level).bonus!!)
     internal fun goalForTest(): String = goalLabel.text.toString()
     internal fun inkBarTargetForTest(level: Int): Float = BridgeLevels.level(level).inkTarget
+    internal val inkBarTargetFractionForTest: Float get() = inkBar.targetFractionForTest
+    internal fun unlockForTest(level: Int) { progress.award(level, 1 or 2) }
     internal fun starsForTest(level: Int) = progress.stars(level)
     internal fun failsForTest(level: Int) = progress.fails(level)
     internal fun showStartPageForTest() = showStartPage()
@@ -323,45 +358,10 @@ class BridgeActivity : TogetherActivity() {
 
     private fun vehicleName(): String = vehicleName(BridgeRules.level(state).vehicle)
 
-    private fun bonusOfferText(kind: VehicleKind): String = getString(
-        when (kind) {
-            VehicleKind.ON_FOOT -> R.string.bridge_bonus_offer_foot
-            VehicleKind.BICYCLE -> R.string.bridge_bonus_offer_bicycle
-            VehicleKind.CART -> R.string.bridge_bonus_offer_cart
-            VehicleKind.BUS -> R.string.bridge_bonus_offer_bus
-            VehicleKind.ELEPHANT -> R.string.bridge_bonus_offer_elephant
-        },
-    )
-
-    private fun bonusOkText(kind: VehicleKind): String = getString(
-        when (kind) {
-            VehicleKind.ON_FOOT -> R.string.bridge_bonus_ok_foot
-            VehicleKind.BICYCLE -> R.string.bridge_bonus_ok_bicycle
-            VehicleKind.CART -> R.string.bridge_bonus_ok_cart
-            VehicleKind.BUS -> R.string.bridge_bonus_ok_bus
-            VehicleKind.ELEPHANT -> R.string.bridge_bonus_ok_elephant
-        },
-    )
-
-    private fun bonusBrokeText(kind: VehicleKind): String = getString(
-        when (kind) {
-            VehicleKind.ON_FOOT -> R.string.bridge_bonus_broke_foot
-            VehicleKind.BICYCLE -> R.string.bridge_bonus_broke_bicycle
-            VehicleKind.CART -> R.string.bridge_bonus_broke_cart
-            VehicleKind.BUS -> R.string.bridge_bonus_broke_bus
-            VehicleKind.ELEPHANT -> R.string.bridge_bonus_broke_elephant
-        },
-    )
-
-    private fun bonusGoalText(kind: VehicleKind): String = getString(
-        when (kind) {
-            VehicleKind.ON_FOOT -> R.string.bridge_bonus_goal_foot
-            VehicleKind.BICYCLE -> R.string.bridge_bonus_goal_bicycle
-            VehicleKind.CART -> R.string.bridge_bonus_goal_cart
-            VehicleKind.BUS -> R.string.bridge_bonus_goal_bus
-            VehicleKind.ELEPHANT -> R.string.bridge_bonus_goal_elephant
-        },
-    )
+    private fun bonusOfferText(kind: VehicleKind): String = getString(bonusOfferRes(kind))
+    private fun bonusOkText(kind: VehicleKind): String = getString(bonusOkRes(kind))
+    private fun bonusBrokeText(kind: VehicleKind): String = getString(bonusBrokeRes(kind))
+    private fun bonusGoalText(kind: VehicleKind): String = getString(bonusGoalRes(kind))
 
     private fun isGerman(): Boolean = resources.configuration.locales[0].language.startsWith("de")
 
@@ -1285,6 +1285,7 @@ class BridgeInkBar(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private var fraction = 1f
     private var targetFraction = 0f
+    internal val targetFractionForTest: Float get() = targetFraction
 
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 2.5f * density
@@ -1412,7 +1413,7 @@ class BridgeSketchView(context: Context, private val level: BridgeLevel) : View(
                 // Boat below the road, centred under its block.
                 val cx = (x0 + x1) / 2f
                 val by = (roadY + h) / 2f + 3f * density
-                val bw = (x1 - x0).coerceAtMost(18f * density)
+                val bw = minOf((x1 - x0) * 0.5f, h * 0.42f, 44f * density).coerceAtLeast(14f * density)
                 val path = android.graphics.Path().apply {
                     moveTo(cx - bw / 2, by)
                     lineTo(cx + bw / 2, by)
@@ -1421,8 +1422,9 @@ class BridgeSketchView(context: Context, private val level: BridgeLevel) : View(
                     close()
                 }
                 canvas.drawPath(path, ink)
-                canvas.drawLine(cx, by, cx, by - 8f * density, ink)
-                canvas.drawLine(cx, by - 8f * density, cx + 6f * density, by - 3f * density, ink)
+                val mast = minOf(h * 0.32f, 18f * density)
+                canvas.drawLine(cx, by, cx, by - mast, ink)
+                canvas.drawLine(cx, by - mast, cx + bw * 0.35f, by - mast * 0.4f, ink)
             } else {
                 // Overhanging rock above the road: a hatched mass with a jagged lower edge.
                 val top = 2f * density
