@@ -12,7 +12,8 @@ class BridgeGeometry(val level: BridgeLevel, val width: Float, val height: Float
     val boxHeight: Float get() = level.depth + TOP + BOTTOM
     val scale: Float = minOf(width / boxWidth, height / boxHeight)
     val originX: Float = (width - boxWidth * scale) / 2f
-    val originY: Float = (height - boxHeight * scale) / 2f
+    // Tall screens have vertical slack: put the bridge near the top instead of a big empty sky.
+    val originY: Float = (height - boxHeight * scale) * 0.08f
 
     /** World point to view pixels. */
     fun toView(p: Pt): Pt = Pt(originX + (p.x + CLIFF) * scale, originY + (p.y + TOP) * scale)
@@ -25,9 +26,9 @@ class BridgeGeometry(val level: BridgeLevel, val width: Float, val height: Float
 
     companion object {
         /** Cliff body drawn on each side of the gap, in world units. */
-        const val CLIFF = 45f
+        const val CLIFF = 32f
         /** Space above the road and below the valley floor, in world units. */
-        const val TOP = 18f
-        const val BOTTOM = 16f
+        const val TOP = 10f
+        const val BOTTOM = 12f
     }
 }

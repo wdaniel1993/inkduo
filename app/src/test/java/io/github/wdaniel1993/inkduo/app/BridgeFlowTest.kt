@@ -65,6 +65,8 @@ class BridgeFlowTest {
         frame(a)
         assertEquals(listOf(Beam.of(Pt(0f, 0f), Pt(50f, 0f))), a.beamsForTest)
         assertEquals("a 50 unit beam uses 50 ink of 400", 350f, a.inkLeftForTest, 0.01f)
+        assertEquals("the other player is next", 1, a.turnForTest)
+        assertEquals("two player cards like the other games", 2, a.cardCountForTest)
         assertEquals("one beam is not a road yet", "", status(a))
         draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
         frame(a)
@@ -129,6 +131,7 @@ class BridgeFlowTest {
         frame(a)
         assertEquals("Undo takes the last beam back", 1, a.beamsForTest.size)
         assertEquals(350f, a.inkLeftForTest, 0.01f)
+        assertEquals("Undo gives the turn back", 1, a.turnForTest)
         clickText(a, a.getString(R.string.button_eraser))
         frame(a)
         assertTrue("the eraser is on", Ui.isOn(button(a, a.getString(R.string.button_eraser))))
@@ -136,6 +139,7 @@ class BridgeFlowTest {
         frame(a)
         assertTrue("the beam is erased", a.beamsForTest.isEmpty())
         assertEquals("its ink came back", 400f, a.inkLeftForTest, 0.01f)
+        assertEquals("erasing is free: the turn stays", 1, a.turnForTest)
         clickText(a, a.getString(R.string.button_undo))
         frame(a)
         assertEquals("Undo brings the erased beam back", 1, a.beamsForTest.size)
@@ -188,6 +192,7 @@ class BridgeFlowTest {
         assertTrue("a beam broke", a.brokenForTest.isNotEmpty())
         assertTrue("the weakest beam is marked", a.weakestForTest >= 0)
         assertEquals("the bridge is kept to brace", 3, a.beamsForTest.size)
+        assertEquals("after the failure the other player starts", 0, a.turnForTest)
         val splash = find(a.window.decorView) { it.tag == "bridgeSplash" }
         assertNotNull("the friendly splash is there", splash)
         assertEquals(View.VISIBLE, splash!!.visibility)
@@ -217,16 +222,21 @@ class BridgeFlowTest {
 
     // ---------- helpers ----------
 
-    /** Six taps: start the test, step through the five pictures, then apply the outcome. */
+    /** Taps Test, then Next until the walk ends (it stops early at a breaking picture). */
     private fun runTest(a: BridgeActivity) {
         clickText(a, a.getString(R.string.button_test))
         frame(a)
-        repeat(4) {
-            clickText(a, a.getString(R.string.bridge_next_picture))
+        var guard = 0
+        while (guard++ < 7) {
+            val st = status(a)
+            val stepping = st.startsWith("Picture ") || st.startsWith("Bild ")
+            if (!stepping) break
+            val next = button(a, a.getString(R.string.bridge_next_picture))
+            if (next.visibility != View.VISIBLE) break
+            next.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
             frame(a)
         }
-        clickText(a, a.getString(R.string.bridge_next_picture))
-        frame(a)
     }
 
     private fun draw(activity: BridgeActivity, board: InkBoardView, from: Pt, to: Pt) {

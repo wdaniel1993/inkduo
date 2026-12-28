@@ -40,9 +40,10 @@
     <string name="rules_twohalves">Both get the same prompt. %1$s draws the left half, %2$s the right half, seeing only a strip at the seam. Then the two halves are revealed as one picture.</string>
     <string name="rules_blindportrait">Draw each other while the ink stays hidden: nothing shows until the end. Then both portraits are revealed side by side.</string>
     <string name="title_bridge">Bridge Builders</string>
-    <string name="rules_bridge">Build one bridge together. Draw from dot to dot to add a beam; every beam uses ink. Close the road, then test it — unbraced beams wobble, so brace them into triangles.</string>
+    <string name="rules_bridge">Take turns drawing beams from dot to dot. Every beam uses ink. Close the road, support it well and send %1$s and %2$s across.</string>
     <string name="bridge_level">Bridge %1$d of %2$d</string>
     <string name="bridge_ink">Ink %1$d of %2$d</string>
+    <string name="bridge_turn_beam">Draw a beam</string>
     <string name="bridge_start_hint">Draw a road from cliff to cliff.</string>
     <string name="bridge_road_closed">The road is closed. Test it!</string>
     <string name="bridge_erasing">Swipe over a beam to erase it.</string>

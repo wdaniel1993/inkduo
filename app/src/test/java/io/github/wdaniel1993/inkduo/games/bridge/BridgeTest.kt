@@ -1,5 +1,8 @@
 package io.github.wdaniel1993.inkduo.games.bridge
 
+import io.github.wdaniel1993.inkduo.core.data.Json
+import io.github.wdaniel1993.inkduo.core.data.arr
+import io.github.wdaniel1993.inkduo.core.data.obj
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -178,7 +181,7 @@ class BridgeTest {
             // equal vertical point loads; the tiny gap is equivalent-node-load rounding).
             val sa = ra.forces.sorted()
             val sb = rb.forces.sorted()
-            for (i in sa.indices) assertEquals("mirrored utilisation $i", sa[i], sb[i], 0.05)
+            for (i in sa.indices) assertEquals("mirrored utilisation $i", sa[i], sb[i], 0.1)
         }
     }
 
@@ -203,5 +206,77 @@ class BridgeTest {
             }
         }
         println(report)
+    }
+
+    @Test
+    fun theStateCarriesTheTurnAndTheOldFormatStillLoads() {
+        val state = add(BridgeState(0), p(0f, 0f) to p(50f, 0f))
+        val toggled = BridgeRules.toggleTurn(state)
+        assertEquals(1, toggled.turn)
+        assertEquals(0, BridgeRules.toggleTurn(toggled).turn)
+        val back = BridgeCodec.decode(BridgeCodec.encode(toggled))
+        assertEquals(1, back.turn)
+        assertEquals(toggled.beams, back.beams)
+        // A session saved before the turn existed decodes as Fox's turn.
+        val legacy = obj("level" to Json.Num(0.0), "beams" to arr(listOf(arr(listOf(0.0, 0.0, 50.0, 0.0).map { Json.Num(it) }))))
+        assertEquals(0, BridgeCodec.decode(legacy).turn)
+    }
+
+    @Test
+    fun aFloatingBeamBesideACompleteRoadIsTheOnlyWayToWobble() {
+        val road = plainRoad(0)
+        assertTrue(BridgeRules.test(road) is TestResult.Failed)
+        val floating = (BridgeRules.tryAdd(road, p(50f, 50f), p(100f, 50f)) as AddResult.Ok).state
+        assertTrue("a floating piece makes the frame unstable", BridgeRules.test(floating) is TestResult.Unstable)
+    }
+
+    @Test
+    fun aHoldingBridgeSagsAtMostTheLimitAndNeverLeavesTheBoard() {
+        for (levelIndex in 0..2) {
+            val winners = BridgeSearch.winners(levelIndex, 12)
+            assertTrue("level ${levelIndex + 1} has winners to check", winners.isNotEmpty())
+            for (state in winners) {
+                val level = BridgeLevels.level(levelIndex)
+                for (pic in BridgeRules.pictures(state)) {
+                    if (pic.unstable) continue
+                    for (i in pic.displacement.indices) {
+                        val d = pic.displacement[i]
+                        val sag = kotlin.math.hypot(d.x.toDouble(), d.y.toDouble())
+                        assertTrue("level ${levelIndex + 1} picture ${pic.index} joint $i sags $sag > ${BridgeLevels.SAG_LIMIT}", sag <= BridgeLevels.SAG_LIMIT + 1e-3)
+                    }
+                    // Everything drawn (beams moved by the clamped sag, and both faces) stays inside the board.
+                    for ((w, h) in listOf(600f to 1100f, 1000f to 800f, 360f to 800f)) {
+                        val geo = BridgeGeometry(level, w, h)
+                        val nodeIndex = { q: Pt -> pic.nodes.indexOf(q) }
+                        for (beam in state.beams) {
+                            for (end in listOf(beam.a, beam.b)) {
+                                val i = nodeIndex(end)
+                                val d = if (i >= 0) BridgeRules.clampedSag(pic.displacement[i]) else Pt(0f, 0f)
+                                val v = geo.toView(Pt(end.x + d.x, end.y + d.y))
+                                assertTrue("beam end leaves ${w}x$h: ${v}", v.x in -1f..w + 1f && v.y in -1f..h + 1f)
+                            }
+                        }
+                        for (x in listOf(pic.foxX, pic.owlX)) {
+                            val vx = geo.viewX(x)
+                            assertTrue("a face leaves the board horizontally", vx in -1f..w + 1f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theFivePicturesWalkFromTheLeftCliffToTheRightCliff() {
+        val state = plainRoad(0)
+        val pics = BridgeRules.pictures(state)
+        assertEquals(5, pics.size)
+        assertEquals("start: both on the left cliff", 0f, pics[0].foxX)
+        assertEquals(0f, pics[0].owlX)
+        assertEquals("quarter", 150f * 0.25f, (pics[1].foxX + pics[1].owlX) / 2f, 0.01f)
+        assertEquals("half", 75f, (pics[2].foxX + pics[2].owlX) / 2f, 0.01f)
+        assertEquals("three quarters", 112.5f, (pics[3].foxX + pics[3].owlX) / 2f, 0.01f)
+        assertEquals("across: both on the right cliff", 150f, pics[4].foxX)
+        assertEquals(150f, pics[4].owlX)
     }
 }

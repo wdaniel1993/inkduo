@@ -61,24 +61,52 @@ open class GermanBridgeTest {
             drawWorld(a, board, beam.a, beam.b)
             frame(a)
         }
-        shot("${namePrefix}bridge-closed", a)
+        shot("${namePrefix}bridge-road", a)
         clickText(a, a.getString(R.string.button_test))
         frame(a)
+        shot("${namePrefix}bridge-test-start", a)
         clickText(a, a.getString(R.string.bridge_next_picture))
         frame(a)
-        shot("${namePrefix}bridge-test", a)
-        repeat(3) {
-            clickText(a, a.getString(R.string.bridge_next_picture))
-            frame(a)
-        }
+        shot("${namePrefix}bridge-quarter", a)
+        clickText(a, a.getString(R.string.bridge_next_picture))
+        frame(a)
+        shot("${namePrefix}bridge-half", a)
+        clickText(a, a.getString(R.string.bridge_next_picture))
+        frame(a)
+        shot("${namePrefix}bridge-threequarters", a)
+        clickText(a, a.getString(R.string.bridge_next_picture))
+        frame(a)
+        shot("${namePrefix}bridge-across", a)
         clickText(a, a.getString(R.string.bridge_next_picture))
         frame(a)
         assertEqualsText(a, a.getString(R.string.bridge_holds))
         shot("${namePrefix}bridge-passed", a)
         clickText(a, a.getString(R.string.button_next_bridge))
         frame(a)
-        shot("${namePrefix}bridge-level2", a)
+        // A plain road on the second bridge breaks: the walk stops there with the splash.
+        drawWorld(a, board, Pt(0f, 0f), Pt(50f, 0f))
+        frame(a)
+        drawWorld(a, board, Pt(50f, 0f), Pt(100f, 0f))
+        frame(a)
+        drawWorld(a, board, Pt(100f, 0f), Pt(150f, 0f))
+        frame(a)
+        drawWorld(a, board, Pt(150f, 0f), Pt(200f, 0f))
+        frame(a)
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        var guard = 0
+        while (guard++ < 6 && statusOf(a).startsWith("Bild ")) {
+            clickText(a, a.getString(R.string.bridge_next_picture))
+            frame(a)
+        }
+        assertEqualsText(a, a.getString(R.string.bridge_broke))
+        shot("${namePrefix}bridge-break", a)
         c.pause().stop().destroy()
+    }
+
+    private fun statusOf(activity: Activity): String {
+        val view = find(activity.window.decorView) { it.tag == BoardGameActivity.STATUS_TAG } as? android.widget.TextView
+        return view?.text?.toString() ?: ""
     }
 
     private fun assertEqualsText(activity: Activity, expected: String) {

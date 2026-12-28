@@ -632,40 +632,53 @@ open class ScreenshotTest {
         val board = findBoard(a.window.decorView)!!
         frame(a)
         shot("bridge-start", a)
-        // Pass bridge 1 with its single road beam, then go on to bridge 2 (gap 200):
-        // one road beam, the closed road, the wobble, the brace, the passing test.
-        val geo0 = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
-            io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(0), board.width.toFloat(), board.height.toFloat(),
+        fun geo(level: Int) = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
+            io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(level), board.width.toFloat(), board.height.toFloat(),
         )
-        fun draw(geo: io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry, from: io.github.wdaniel1993.inkduo.games.bridge.Pt, to: io.github.wdaniel1993.inkduo.games.bridge.Pt) {
-            val p0 = geo.toView(from)
-            val p1 = geo.toView(to)
+        fun drawWorld(g: io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry, from: io.github.wdaniel1993.inkduo.games.bridge.Pt, to: io.github.wdaniel1993.inkduo.games.bridge.Pt) {
+            val p0 = g.toView(from); val p1 = g.toView(to)
             stroke(board, p0.x, p0.y, p1.x, p1.y)
             frame(a)
         }
-        draw(geo0, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
-        shot("bridge-level1-closed", a)
+        val winner = io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winner(0)
+        assertNotNull("a winning bridge exists", winner)
+        val g0 = geo(0)
+        for (beam in winner!!.beams) drawWorld(g0, beam.a, beam.b)
+        shot("bridge-road", a)
         clickText(a, "Test")
         frame(a)
-        shot("bridge-level1-holds", a)
-        clickText(a, "Next bridge")
+        shot("bridge-test-start", a)
+        clickText(a, "Next")
         frame(a)
-        val geo = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
-            io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(1), board.width.toFloat(), board.height.toFloat(),
-        )
-        shot("bridge-level2-start", a)
-        draw(geo, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
         shot("bridge-quarter", a)
-        draw(geo, io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(200f, 0f))
-        shot("bridge-half", a)
-        clickText(a, "Test")
+        clickText(a, "Next")
         frame(a)
-        shot("bridge-wobbles", a)
-        draw(geo, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 50f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
+        shot("bridge-half", a)
+        clickText(a, "Next")
+        frame(a)
         shot("bridge-threequarters", a)
-        clickText(a, "Test")
+        clickText(a, "Next")
         frame(a)
         shot("bridge-across", a)
+        clickText(a, "Next")
+        frame(a)
+        shot("bridge-passed", a)
+        clickText(a, "Next bridge")
+        frame(a)
+        // A plain road on level 2 breaks: the walk stops at that picture with the splash.
+        val g1 = geo(1)
+        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(50f, 0f))
+        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(50f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
+        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(150f, 0f))
+        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(150f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(200f, 0f))
+        clickText(a, "Test")
+        frame(a)
+        var guard = 0
+        while (guard++ < 6 && statusOf(a).startsWith("Picture ")) {
+            clickText(a, "Next")
+            frame(a)
+        }
+        shot("bridge-break", a)
         c.pause().stop().destroy()
         Store(app).clearSession(BridgeActivity.GAME_ID)
     }

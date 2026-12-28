@@ -149,34 +149,46 @@ change them deliberately.
 
 ## Bridge Builders (v0.4.0)
 
-- One bridge is built together with a shared ink budget (`BridgeLevels.all`: gap 100 with 200 ink,
-  gap 200 with 350 ink, gap 250 with 480 ink; anchors on both cliff faces every 50 units down to
-  the 100 deep valley, a light 50 grid in the gap). Shared state is `BridgeState(level, beams)`;
-  new session key "bridgeBuilders" (`BridgeCodec`), a beam is only stored between two snap
-  targets of the level and never twice.
-- A pen stroke becomes one beam between the snapped first and last point (`BridgeRules.snap`,
-  34 units around an anchor or grid dot). Every refusal is a status line, no dialog: off the dots,
-  two equal ends, a beam already there, longer than 130, or more than the ink left. Ink is the sum
-  of the beam lengths; Undo and the eraser give it back (the eraser swipe, and the pen's own
-  eraser/side button, removes every beam it touches). Undo takes beams back one at a time, also
-  across a reopen; erased beams of the previous session are not restored to Undo.
-- A bridge is tested when the road — beams at road height joining the two cliffs — is closed (the
-  **Test** button appears with it). `BridgeRules.test` loads every free road joint with the road
-  load and every free joint with the dead weight of its beams (0.2 per unit) and solves the truss
-  with the stiffness method (`Physics.kt`; plain Kotlin, no Android). A mechanism (no triangles)
-  is `Unstable`: "It wobbles — brace it with triangles." A beam over 250 tension or compression
-  is `Failed`: the broken beams are drawn bold and the weakest beam carries the target mark.
-  A holding bridge also marks its weakest beam (the one closest to its limit) before the next
-  bridge starts.
-- `BridgeLevels.ROAD_LOAD` is 40 per road joint: at the tuned level inks every stable bridge stays
-  below about 64% of the limit, so a break needs a heavier load and is proven in `BridgeTest` with
-  `roadLoad = 2000` rather than reached in play; the collapse path (a wobbling unbraced road) is
-  what the three levels show.
-- Passing a bridge offers **Next bridge** (the third: **Play again**, which returns to the first);
-  Restart clears the beams of the current bridge after a confirm. Start, quarter, half, three
-  quarters and across are the five stills in `ScreenshotTest.bridgeScreens`.
-- The board is `InkBoardView` with a painter underlay: hatched cliff blocks,
-  hollow grid rings, solid anchors, the dashed road guide, the beams and the marks; the pen's raw
-  stroke is never kept (the page is redrawn from the model after every stroke, as everywhere).
-- The ink bar is `BridgeInkBar` (fill = ink left) with the numbers as a `TextView` next to the
-  level label; no text is drawn inside the bar.
+- One bridge is built together with a shared ink budget (`BridgeLevels.all`: gap 150 with 400 ink,
+  gap 200 with 460 ink, gap 250 with 560 ink; 100 deep valley, light 50 grid, max beam length 112,
+  snap radius 34). State is `BridgeState(level, beams, turn)` under the new session key
+  "bridgeBuilders" (`BridgeCodec`); a beam is stored only between two snap targets and never twice.
+- A pen stroke becomes one beam between its snapped first and last point (`BridgeRules.snap`,
+  `BridgeRules.tryAdd`): refusals for a point off the grid, the same point, a duplicate, a beam
+  longer than 112 or more ink than is left. The eraser swipe removes crossed beams and gives their
+  ink back, Undo restores it, the eraser is free for both players.
+- **Turns**: `BridgeState.turn` is the player to place the next beam; every accepted beam flips it
+  (`BridgeRules.toggleTurn`), Undo restores the previous turn with the previous state, erasing
+  does not change the turn, and after a failed test the other player starts. The two cards show
+  whose turn it is ("Your turn: Draw a beam").
+- **Physics** (plain Kotlin, `Physics.kt` `Frame`): a 2D rigid frame, three values per joint
+  (x, y, rotation), solved with the stiffness method (EA/L axial, 12EI/L³ shear, 6EI/L² and 4EI/L
+  bending; Gaussian elimination with partial pivoting). Anchors on the cliff walls are **pinned**
+  (position fixed, rotation free). EA = 800 000 and EI = 400 000 (scaled by 200 from the first
+  tuning so forces stay the same and the sag is small: a holding bridge sags at most 15 units;
+  `SAG_LIMIT`; the drawings clamp displacements to it so nothing leaves the board).
+- **Connections**: every beam is split at every anchor or grid point it ends on or passes over
+  (`subdivide`), and the pieces meet there as rigid joints — a support under the middle of a long
+  road beam holds.
+- **Test**: the load walks. Five pictures (start, quarter, half, three quarters, across) are
+  solved with Fox and Owl standing at that position (two point loads of 12 each, 20 apart; both on
+  the left cliff at the start and on the right cliff across), plus each bar's dead weight of 0.06
+  per unit. A bar breaks when `axial / 320 + bending / 480 > 1` (axial force plus the largest
+  internal bending moment, found at the ends and under every point load from statics). The walk
+  stops at the first picture where a beam breaks; a fully floating piece of frame makes the
+  stiffness singular and is reported as unstable ("It wobbles").
+- **Tuning** (`BridgeTest.theEnumerationFindsEnoughWinningBridgesAndMostFailuresAreBrokenBeams`):
+  the seeded enumeration of road partitions with one or two braces per interior joint finds:
+  level 1 (150, ink 400): 154 complete roads, 116 winners, 38 broken, 0 collapsed;
+  level 2 (200, ink 460): 467 complete, 151 winners, 316 broken, 0 collapsed;
+  level 3 (250, ink 560): 1493 complete, 139 winners, 1354 broken, 0 collapsed.
+  A plain road fails on all three levels (a broken beam, not a collapse); level 1 winners need at
+  least 3 beams. Hand-calculated tests: a beam with a load in the middle (PL³/48EI, P/2
+  reactions, pins carry no moment), a single beam with a midspan point load (end slopes PL²/16EI),
+  a cantilever (PL³/3EI tip, root moment PL), a floating frame is unstable, mirrored bridges give
+  the same utilisation.
+- **UI**: the five pictures are stepped by tapping Test/Next (no animation); the bridge bends by
+  the solved displacements with Fox's and Owl's faces on the road; a broken beam is drawn as two
+  heavy halves with a gap, then the friendly splash appears and the bridge is kept with the
+  weakest beam marked so players can erase and brace. Passing a level moves to the next (playing
+  again after the third).

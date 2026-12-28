@@ -324,7 +324,7 @@ class MenuActivity : InkActivity() {
     /** Six cards in three rows of two: five games of the tab and the Gallery; no scrolling. */
     private fun fillGrid(g: Group) {
         grid.removeAllViews()
-        val threeColumns = g == Group.TOGETHER && resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 750f
+        val threeColumns = g == Group.TOGETHER && resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 749f
         val columns = if (threeColumns) 3 else 2
         grid.columnCount = columns
         val cards = gamesIn(g).map { gameCard(it) } + galleryCard(showTag = g == Group.DUEL)
