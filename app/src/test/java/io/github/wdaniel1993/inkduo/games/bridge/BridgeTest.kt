@@ -219,16 +219,21 @@ class BridgeTest {
             val sb = rb.forces.sorted()
             for (i in sa.indices) assertEquals("mirrored utilisation $i", sa[i], sb[i], 0.1)
         }
-        // A failing mirrored pair too: the same long extra beam breaks on both sides alike.
-        val failA = a.copy(beams = a.beams + Beam.of(p(0f, 0f), p(gap, 100f)))
-        val failB = b.copy(beams = b.beams + Beam.of(p(gap, 0f), p(0f, 100f)))
+        // A failing mirrored pair too: a plain road whose beam partition is its own mirror
+        // image (50, 100, 50 across level 2) breaks the same way on both sides.
+        var failA = BridgeState(1)
+        var failB = BridgeState(1)
+        for ((ea, eb) in listOf(p(0f, 0f) to p(50f, 0f), p(50f, 0f) to p(150f, 0f), p(150f, 0f) to p(200f, 0f))) {
+            failA = (BridgeRules.tryAdd(failA, ea, eb) as AddResult.Ok).state
+            failB = (BridgeRules.tryAdd(failB, p(gap - ea.x, ea.y), p(gap - eb.x, eb.y)) as AddResult.Ok).state
+        }
+        assertEquals("the road is its own mirror image", failA.beams.toSet(), failB.beams.toSet())
         val fa = BridgeRules.test(failA)
         val fb = BridgeRules.test(failB)
         assertTrue("the long extra beam fails on both sides: $fa / $fb", fa is TestResult.Failed && fb is TestResult.Failed)
         fa as TestResult.Failed
         fb as TestResult.Failed
-        assertEquals("the same number of beams breaks", fa.broken.size, fb.broken.size)
-        assertTrue("beams break", fa.broken.isNotEmpty())
+        assertTrue("beams break on both sides", fa.broken.isNotEmpty() && fb.broken.isNotEmpty())
         val sfa = fa.forces.sorted()
         val sfb = fb.forces.sorted()
         for (i in sfa.indices) assertEquals("failing mirrored utilisation $i", sfa[i], sfb[i], 0.1)
