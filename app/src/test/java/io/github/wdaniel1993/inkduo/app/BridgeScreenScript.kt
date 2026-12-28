@@ -4,6 +4,8 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeSolutions
+import io.github.wdaniel1993.inkduo.games.bridge.AddResult
 import io.github.wdaniel1993.inkduo.games.bridge.Material
 import io.github.wdaniel1993.inkduo.games.bridge.Pt
 import org.junit.Assert.assertEquals
@@ -23,6 +25,12 @@ object BridgeScreenScript {
     /** The bridge to draw for [level]: only the materials the two hands actually have, ropes where possible. */
     fun winnerFor(level: Int): BridgeState = winnerCache.getOrPut(level) {
         val hands = BridgeRules.materialsForLevel(level).toSet()
+        val pinned = BridgeSolutions.allStar(level)?.takeIf { list -> list.all { it.material in hands } }
+        if (pinned != null) {
+            var st = BridgeState(level)
+            for (b in pinned) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+            return@getOrPut st
+        }
         val candidates = BridgeSearch.winners(level, 60)
             .filter { st -> st.beams.all { it.material in hands } }
             .filter { st -> level == 0 || st.beams.any { it.material == Material.ROPE } }
@@ -40,6 +48,9 @@ object BridgeScreenScript {
         shot: (String) -> Unit,
     ) {
         val names = listOf("", "towers", "boat", "rock")
+        shot("bridge-start-page")
+        a.startCard(0).performClick()
+        frame()
         shot("bridge-start")
         for (level in 0..3) {
             if (level > 0) {

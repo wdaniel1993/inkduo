@@ -16,6 +16,7 @@ import io.github.wdaniel1993.inkduo.games.bridge.Beam
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeSolutions
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
 import io.github.wdaniel1993.inkduo.games.bridge.Pt
@@ -52,8 +53,89 @@ class BridgeFlowTest {
     private fun open(): ActivityController<BridgeActivity> {
         val c = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         shadowOf(Looper.getMainLooper()).idle()
+        val a = c.get()
+        frame(a)
+        if (a.showingStartForTest) {
+            a.startCard(0).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            frame(a)
+        }
+        return c
+    }
+
+    private fun openAtStart(): ActivityController<BridgeActivity> {
+        val c = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        shadowOf(Looper.getMainLooper()).idle()
         frame(c.get())
         return c
+    }
+
+    @Test
+    fun theStartPageShowsTheBridgesWithStarsAndLocks() {
+        val c = openAtStart()
+        val a = c.get()
+        assertTrue("a fresh open shows the start page", a.showingStartForTest)
+        assertTrue("bridge 1 is open", a.startCard(0).isEnabled)
+        assertFalse("bridge 2 is locked until a star or three fails", a.startCard(1).isEnabled)
+        assertTrue("bridge 1 shows three empty stars", a.startCard(0).text.toString().contains("☆☆☆"))
+        a.startCard(0).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(a)
+        assertFalse("choosing bridge 1 opens the board", a.showingStartForTest)
+        assertTrue("the start card text has the bridge number", a.startCard(0).text.toString().contains("1"))
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun threeFailedTestsOfferAHintThatMarksAGoodPiece() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        // A plain road breaks under the load; repeat the failed test three times.
+        draw(a, board, Pt(0f, 0f), Pt(100f, 0f)); frame(a)
+        draw(a, board, Pt(100f, 0f), Pt(200f, 0f)); frame(a)
+        draw(a, board, Pt(200f, 0f), Pt(250f, 0f)); frame(a)
+        assertFalse("no hint before three failed tests", a.hintVisibleForTest)
+        repeat(3) {
+            runTest(a)
+            assertFalse("still building after a failure", a.phasePassedForTest)
+        }
+        assertEquals("three failed tests are counted", 3, a.failsForTest(0))
+        assertEquals("a failed hint costs no star", 0, a.starsForTest(0))
+        assertTrue("after three failures the hint is offered", a.hintVisibleForTest)
+        clickText(a, a.getString(R.string.bridge_hint))
+        frame(a)
+        val hint = a.hintForTest
+        assertNotNull("the hint marks two dots", hint)
+        assertEquals("the hint changes no pieces", 3, a.beamsForTest.size)
+        assertEquals("the hint costs no star", 0, a.starsForTest(0))
+        val level = BridgeLevels.level(a.levelForTest)
+        assertTrue("hint dot 1 is a dot", hint!!.first in BridgeRules.snapTargets(level))
+        assertTrue("hint dot 2 is a dot", hint.second in BridgeRules.snapTargets(level))
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun aPassedBridgeOffersTheBonusVehicleAndSavesBestStars() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val design = BridgeSolutions.allStar(0)!!
+        for (beam in design) {
+            draw(a, board, beam.a, beam.b)
+            frame(a)
+        }
+        runTest(a)
+        assertTrue("the pinned all-star design passes bridge 1", a.phasePassedForTest)
+        assertTrue("main vehicle + ink star are saved", a.starsForTest(0) and 3 == 3)
+        assertTrue("the bonus vehicle is offered", a.bonusVisibleForTest)
+        val bonusLabel = a.getString(R.string.bridge_bonus_offer, a.getString(R.string.bridge_vehicle_bicycle))
+        clickText(a, bonusLabel)
+        frame(a)
+        assertTrue("the bonus vehicle crosses too", a.starsForTest(0) and 4 == 4)
+        assertEquals("all three stars", 7, a.starsForTest(0))
+        assertFalse("the bonus offer is gone after it crossed", a.bonusVisibleForTest)
+        c.pause().stop().destroy()
     }
 
     @Test

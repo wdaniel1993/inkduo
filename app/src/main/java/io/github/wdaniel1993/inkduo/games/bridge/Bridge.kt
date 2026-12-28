@@ -30,7 +30,7 @@ enum class VehicleKind { ON_FOOT, BICYCLE, CART, BUS, ELEPHANT }
 data class Vehicle(val kind: VehicleKind, val weight: Float, val length: Float)
 
 object Vehicles {
-    val foot = Vehicle(VehicleKind.ON_FOOT, weight = 42f, length = 20f)
+    val foot = Vehicle(VehicleKind.ON_FOOT, weight = 24f, length = 20f)
     val bicycle = Vehicle(VehicleKind.BICYCLE, weight = 36f, length = 18f)
     val cart = Vehicle(VehicleKind.CART, weight = 78f, length = 24f)
     val bus = Vehicle(VehicleKind.BUS, weight = 96f, length = 46f)
@@ -94,10 +94,8 @@ object BridgeLevels {
     const val BENDING_MAX = 768.0
     const val ROPE_MAX = 300.0
 
-    /** Dead weight per unit of wood; ropes are light. One person's weight and their gap. */
+    /** Dead weight per unit of wood; ropes are light. */
     const val WEIGHT_PER_UNIT = 0.06
-    const val PEOPLE_LOAD = 12.0
-    const val PEOPLE_GAP = 20.0
 
     /** Rope iterations: solve, switch off ropes under pressure, solve again. */
     const val ROPE_ROUNDS = 16
@@ -112,10 +110,10 @@ object BridgeLevels {
      * 4 overhanging rock, build only below.
      */
     val all: List<BridgeLevel> = listOf(
-        BridgeLevel(0, cells = 5, depthCells = 2, aboveCells = 0, ink = 620f, towers = false, vehicle = VehicleKind.ON_FOOT, inkTarget = 120f),
-        BridgeLevel(1, cells = 5, depthCells = 2, aboveCells = 3, ink = 560f, towers = true, vehicle = VehicleKind.BICYCLE, bonus = VehicleKind.CART, inkTarget = 70f),
-        BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 560f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.BUS, bonus = VehicleKind.ELEPHANT, inkTarget = 30f, belowAnchors = false),
-        BridgeLevel(3, cells = 5, depthCells = 2, aboveCells = 2, ink = 850f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.BUS, bonus = VehicleKind.ELEPHANT, inkTarget = 100f, belowAnchors = false),
+        BridgeLevel(0, cells = 5, depthCells = 2, aboveCells = 0, ink = 620f, towers = false, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 120f),
+        BridgeLevel(1, cells = 5, depthCells = 2, aboveCells = 3, ink = 560f, towers = true, vehicle = VehicleKind.BICYCLE, bonus = VehicleKind.ON_FOOT, inkTarget = 70f),
+        BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 560f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.BUS, bonus = VehicleKind.CART, inkTarget = 30f, belowAnchors = false),
+        BridgeLevel(3, cells = 5, depthCells = 2, aboveCells = 2, ink = 850f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.BUS, bonus = VehicleKind.BICYCLE, inkTarget = 100f, belowAnchors = false),
     )
 
     fun level(index: Int): BridgeLevel = all[index.coerceIn(0, all.lastIndex)]
@@ -257,6 +255,23 @@ object BridgeRules {
 
     fun inkLeft(state: BridgeState): Float = (level(state).ink - usedInk(state)).coerceAtLeast(0f)
 
+    fun inkStar(state: BridgeState): Boolean {
+        val target = level(state).inkTarget
+        return target <= 0f || inkLeft(state) + 1e-3f >= target
+    }
+
+    /** Two dots where one good piece fits: a missing piece of the pinned all-star design. */
+    fun hintPair(state: BridgeState): Pair<Pt, Pt>? {
+        val design = BridgeSolutions.allStar(state.level) ?: return null
+        val hand = allowedMaterial(state)
+        val missing = design.filter { b -> state.beams.none { it.a == b.a && it.b == b.b } }
+        val legal = missing.mapNotNull { b ->
+            if (tryAdd(state, b.a, b.b, b.material, enforceHand = false) is AddResult.Ok) b to (b.material == hand) else null
+        }
+        val pick = legal.firstOrNull { it.second }?.first ?: legal.firstOrNull()?.first ?: return null
+        return pick.a to pick.b
+    }
+
     fun tryAdd(
         state: BridgeState,
         from: Pt,
@@ -352,10 +367,10 @@ object BridgeRules {
         val axleXs: List<Float> = emptyList(),
     )
 
-    /** The five still pictures of the vehicle crossing. */
-    fun pictures(state: BridgeState): List<Picture> {
+    /** The five still pictures of a vehicle crossing (default: the bridge's main vehicle). */
+    fun pictures(state: BridgeState, kind: VehicleKind = level(state).vehicle): List<Picture> {
         val level = level(state)
-        val vehicle = Vehicles.of(level.vehicle)
+        val vehicle = Vehicles.of(kind)
         val out = ArrayList<Picture>()
         if (vehicle.kind == VehicleKind.ON_FOOT) {
             for ((i, frac) in BridgeLevels.pictureFractions.withIndex()) {
@@ -365,10 +380,12 @@ object BridgeRules {
                 if (i == 0) { fox = 0f; owl = 0f }
                 else if (i == 4) { fox = level.gap; owl = level.gap }
                 else {
-                    fox = (centre - BridgeLevels.PEOPLE_GAP / 2).toFloat()
-                    owl = (centre + BridgeLevels.PEOPLE_GAP / 2).toFloat()
+                    fox = (centre - vehicle.length / 2).toFloat()
+                    owl = (centre + vehicle.length / 2).toFloat()
                 }
-                val loads = listOf(fox to BridgeLevels.PEOPLE_LOAD, owl to BridgeLevels.PEOPLE_LOAD)
+                // One weight value per vehicle: the two on foot share Vehicles.foot.weight (24).
+                val halfWeight = vehicle.weight / 2.0
+                val loads = listOf(fox to halfWeight, owl to halfWeight)
                 out.add(solveAt(state, level, i, loadList = loads, clampLoads = true, vehicle = vehicle, foxX = fox, owlX = owl, axleXs = listOf(fox, owl)))
             }
             return out
@@ -609,8 +626,8 @@ object BridgeRules {
     }
 
     /** Solves the five pictures and reports the worst outcome. */
-    fun test(state: BridgeState): TestResult {
-        val pics = pictures(state)
+    fun test(state: BridgeState, kind: VehicleKind = level(state).vehicle): TestResult {
+        val pics = pictures(state, kind)
         val worst = DoubleArray(state.beams.size)
         var anyUnstable = false
         for (pic in pics) {
@@ -718,10 +735,7 @@ object BridgeSearch {
         val inkStarRope: Int = 0,
     )
 
-    fun inkStar(state: BridgeState): Boolean {
-        val target = BridgeRules.level(state).inkTarget
-        return target <= 0f || BridgeRules.inkLeft(state) + 1e-3f >= target
-    }
+    fun inkStar(state: BridgeState): Boolean = BridgeRules.inkStar(state)
 
     fun available(levelIndex: Int): Set<Material> = BridgeRules.materialsForLevel(levelIndex).toSet()
 

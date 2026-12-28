@@ -1,0 +1,19 @@
+package io.github.wdaniel1993.inkduo.games.bridge
+
+/** One pinned design per bridge that gets all three stars (vehicle, ink target, bonus vehicle). */
+object BridgeSolutions {
+    private fun beams(spec: String): List<Beam> = spec.split(';').filter { it.isNotBlank() }.map { s ->
+        val m = Material.valueOf(if (s[0] == 'R') "ROPE" else "WOOD")
+        val nums = Regex("-?\\d+").findAll(s).map { it.value.toFloat() }.toList()
+        Beam.of(Pt(nums[0], nums[1]), Pt(nums[2], nums[3]), m)
+    }
+
+    private val designs: Map<Int, List<Beam>> = mapOf(
+        0 to beams("W(0,0)-(100,0);W(100,0)-(200,0);W(200,0)-(250,0);W(0,50)-(100,0);W(150,0)-(250,0)"),
+        1 to beams("W(0,0)-(50,0);W(50,0)-(150,0);W(150,0)-(250,0);R(0,-150)-(50,0);R(200,0)-(250,-150)"),
+        2 to beams("W(0,0)-(50,0);W(50,0)-(100,0);W(100,0)-(200,0);W(0,0)-(50,-50);W(50,-50)-(100,-50);W(100,-50)-(150,-50);W(150,-50)-(200,0);R(50,-50)-(50,0);R(100,-50)-(100,0);R(150,-50)-(150,0)"),
+        3 to beams("W(0,0)-(50,0);W(50,0)-(150,0);W(150,0)-(250,0);W(50,0)-(50,50);R(0,0)-(50,50);W(150,0)-(150,50);R(0,0)-(150,50);R(150,50)-(250,0);R(50,50)-(150,50);W(150,50)-(200,0)"),
+    )
+
+    fun allStar(level: Int): List<Beam>? = designs[level]
+}

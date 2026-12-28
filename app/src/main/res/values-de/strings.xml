@@ -41,6 +41,15 @@
     <string name="rules_blindportrait">Zeichnet einander, während die Tinte verborgen bleibt: Bis zum Schluss ist nichts zu sehen. Dann erscheinen beide Porträts nebeneinander.</string>
     <string name="title_bridge">Brückenbauer</string>
     <string name="rules_bridge">Einer zeichnet Holz, der andere Seil: Holz trägt und stützt, Seil zieht nur. Schließt die Straße, spart Tinte und schickt das Fahrzeug hinüber. Nach jeder Brücke wird getauscht.</string>
+    <string name="bridge_choose">Wähle eine Brücke</string>
+    <string name="bridge_card">Brücke %1$d  %2$s</string>
+    <string name="bridge_locked">gesperrt</string>
+    <string name="bridge_bonus_offer">%1$s auch schicken?</string>
+    <string name="bridge_bonus_ok">%1$s ist auch hinüber! Drei Sterne.</string>
+    <string name="bridge_bonus_broke">%1$s bricht die Brücke. Deine Brücke zählt trotzdem.</string>
+    <string name="bridge_hint">Hinweis zeigen</string>
+    <string name="bridge_hint_status">Hinweis: Verbinde die zwei markierten Punkte.</string>
+    <string name="bridge_hint_none">Gerade kein Hinweis möglich.</string>
     <string name="bridge_level">Brücke %1$d von %2$d</string>
     <string name="bridge_turn_wood">Zeichne Holz</string>
     <string name="bridge_turn_rope">Zeichne Seil</string>
