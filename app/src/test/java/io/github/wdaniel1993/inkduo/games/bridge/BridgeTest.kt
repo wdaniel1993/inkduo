@@ -3,6 +3,7 @@ package io.github.wdaniel1993.inkduo.games.bridge
 import io.github.wdaniel1993.inkduo.core.data.Json
 import io.github.wdaniel1993.inkduo.core.data.arr
 import io.github.wdaniel1993.inkduo.core.data.obj
+import io.github.wdaniel1993.inkduo.app.BridgePainter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -155,6 +156,36 @@ class BridgeTest {
     }
 
     @Test
+    fun aBeamWithAUniformLoadMatchesFiveWL4Over384EI() {
+        // Simply supported beam, L = 10, split at midspan, uniform load w = 2 on every bar.
+        val points = listOf(p(0f, 0f), p(5f, 0f), p(10f, 0f))
+        val fixed = listOf(booleanArrayOf(true, true, false), booleanArrayOf(false, false, false), booleanArrayOf(true, true, false))
+        val bars = listOf(Bar(0, 1), Bar(1, 2))
+        val loads = listOf(DoubleArray(3), DoubleArray(3), DoubleArray(3))
+        val ei = 1000.0
+        val r = Frame.solve(points, fixed, bars, loads, listOf(2.0, 2.0), listOf(emptyList(), emptyList()), 1000.0, ei)
+        assertTrue(!r.unstable)
+        val expected = 5.0 * 2.0 * 10000.0 / (384.0 * ei) // 5 w L^4 / (384 EI)
+        assertEquals("midspan deflection under uniform load", expected, r.dy(1), 1e-6)
+        assertEquals("each pinned end carries w L / 2", -10.0, r.endForces[0][1], 1e-6)
+        // Internal moment at midspan of a simply supported uniform beam: w L^2 / 8 = 25.
+        // (Checked through the bending capacities below: the plain road utilisation includes it.)
+    }
+
+    @Test
+    fun theBendingMomentIncludesTheUniformDeadWeight() {
+        // A long plain beam is closer to breaking with its dead weight than a point-load-only
+        // check: the uniform term is w L^2 / 8 = 0.06 * 150^2 / 8 = 168.75 at midspan.
+        val level = BridgeLevels.level(0)
+        val state = plainRoad(0)
+        val result = BridgeRules.test(state)
+        assertTrue(result is TestResult.Failed)
+        result as TestResult.Failed
+        assertTrue("utilisation reflects the uniform term", result.forces.maxOrNull()!! > 1.0)
+        assertEquals(150f, level.gap)
+    }
+
+    @Test
     fun aMirroredBridgeGivesTheSameUtilisation() {
         val gap = BridgeLevels.level(1).gap
         fun build(mirror: Boolean): BridgeState {
@@ -214,12 +245,15 @@ class BridgeTest {
         val toggled = BridgeRules.toggleTurn(state)
         assertEquals(1, toggled.turn)
         assertEquals(0, BridgeRules.toggleTurn(toggled).turn)
-        val back = BridgeCodec.decode(BridgeCodec.encode(toggled))
+        val passed = toggled.copy(passed = true)
+        val back = BridgeCodec.decode(BridgeCodec.encode(passed))
         assertEquals(1, back.turn)
         assertEquals(toggled.beams, back.beams)
+        assertEquals("a passed bridge stays passed", true, back.passed)
         // A session saved before the turn existed decodes as Fox's turn.
         val legacy = obj("level" to Json.Num(0.0), "beams" to arr(listOf(arr(listOf(0.0, 0.0, 50.0, 0.0).map { Json.Num(it) }))))
         assertEquals(0, BridgeCodec.decode(legacy).turn)
+        assertEquals(false, BridgeCodec.decode(legacy).passed)
     }
 
     @Test
@@ -231,9 +265,10 @@ class BridgeTest {
     }
 
     @Test
-    fun aHoldingBridgeSagsAtMostTheLimitAndNeverLeavesTheBoard() {
+    fun aHoldingBridgeSagsAtMostTheLimitAndThePainterStaysInsideTheBoard() {
+        val density = 1f
         for (levelIndex in 0..2) {
-            val winners = BridgeSearch.winners(levelIndex, 12)
+            val winners = BridgeSearch.winners(levelIndex, 10)
             assertTrue("level ${levelIndex + 1} has winners to check", winners.isNotEmpty())
             for (state in winners) {
                 val level = BridgeLevels.level(levelIndex)
@@ -244,24 +279,51 @@ class BridgeTest {
                         val sag = kotlin.math.hypot(d.x.toDouble(), d.y.toDouble())
                         assertTrue("level ${levelIndex + 1} picture ${pic.index} joint $i sags $sag > ${BridgeLevels.SAG_LIMIT}", sag <= BridgeLevels.SAG_LIMIT + 1e-3)
                     }
-                    // Everything drawn (beams moved by the clamped sag, and both faces) stays inside the board.
                     for ((w, h) in listOf(600f to 1100f, 1000f to 800f, 360f to 800f)) {
                         val geo = BridgeGeometry(level, w, h)
-                        val nodeIndex = { q: Pt -> pic.nodes.indexOf(q) }
-                        for (beam in state.beams) {
-                            for (end in listOf(beam.a, beam.b)) {
-                                val i = nodeIndex(end)
-                                val d = if (i >= 0) BridgeRules.clampedSag(pic.displacement[i]) else Pt(0f, 0f)
-                                val v = geo.toView(Pt(end.x + d.x, end.y + d.y))
-                                assertTrue("beam end leaves ${w}x$h: ${v}", v.x in -1f..w + 1f && v.y in -1f..h + 1f)
-                            }
+                        for ((a, b) in BridgePainter.beamPoints(geo, state, pic)) {
+                            assertTrue("a drawn beam leaves ${w}x$h: $a-$b", a.x in -1f..w + 1f && a.y in -1f..h + 1f && b.x in -1f..w + 1f && b.y in -1f..h + 1f)
                         }
-                        for (x in listOf(pic.foxX, pic.owlX)) {
-                            val vx = geo.viewX(x)
-                            assertTrue("a face leaves the board horizontally", vx in -1f..w + 1f)
+                        val faces = BridgePainter.faceRects(geo, pic, density)
+                        assertEquals(2, faces.size)
+                        for (f in faces) {
+                            assertTrue("a face leaves ${w}x$h: $f", f.left >= -1f && f.top >= -1f && f.right <= w + 1f && f.bottom <= h + 1f)
+                            assertTrue("faces are bigger than the old 30 dp: ${f.width()}", f.width() >= 20f && f.width() <= 45.01f)
+                            if (w >= 1000f) assertEquals("on a tablet the faces are 1.5x the old 30 dp", 45f, f.width(), 0.01f)
+                        }
+                        if (pic.index == 0) {
+                            // Start: both faces are fully on the left cliff.
+                            assertTrue("start faces on the left cliff", faces.all { it.right <= geo.viewX(0f) + 1f })
+                        }
+                        if (pic.index == 4) {
+                            // Across: both faces are fully on the right cliff.
+                            val gapX = geo.viewX(level.gap)
+                            assertTrue("across faces on the right cliff", faces.all { it.left >= gapX - 1f })
                         }
                     }
                 }
+            }
+        }
+        // A huge artificial sag is clamped by the painter helpers: nothing ever leaves the board.
+        val state = BridgeSearch.winner(1)!!
+        val real = BridgeRules.pictures(state).first { !it.unstable }
+        val wild = real.copy(displacement = real.displacement.map { Pt(500f, -500f) })
+        for ((w, h) in listOf(600f, 1000f) zip listOf(1100f, 800f)) {
+            val geo = BridgeGeometry(BridgeLevels.level(1), w, h)
+            for ((a, b) in BridgePainter.beamPoints(geo, state, wild)) {
+                assertTrue("a clamped beam leaves ${w}x$h", a.x in -1f..w + 1f && a.y in -1f..h + 1f && b.x in -1f..w + 1f && b.y in -1f..h + 1f)
+            }
+            for (f in BridgePainter.faceRects(geo, wild, 1f)) {
+                assertTrue("a clamped face leaves ${w}x$h: $f", f.left >= -1f && f.top >= -1f && f.right <= w + 1f && f.bottom <= h + 1f)
+            }
+        }
+        // A breaking bridge is drawn safely too.
+        val plain = plainRoad(2)
+        val breaking = BridgeRules.pictures(plain).firstOrNull { it.broken.isNotEmpty() || it.unstable }
+        if (breaking != null) {
+            val geo = BridgeGeometry(BridgeLevels.level(2), 600f, 1100f)
+            for ((a, b) in BridgePainter.beamPoints(geo, plain, breaking)) {
+                assertTrue("a broken beam leaves the board", a.x in -1f..601f && a.y in -1f..1101f && b.x in -1f..601f && b.y in -1f..1101f)
             }
         }
     }

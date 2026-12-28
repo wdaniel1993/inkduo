@@ -321,22 +321,61 @@ class MenuActivity : InkActivity() {
         fillGrid(g)
     }
 
-    /** Six cards in three rows of two: five games of the tab and the Gallery; no scrolling. */
     private var threeColumnTab = false
 
+    /** Duel: six cards in three rows of two. Together from 750 dp: rows of three, Gallery fills the last two columns. */
     private fun fillGrid(g: Group) {
         grid.removeAllViews()
         threeColumnTab = g == Group.TOGETHER && resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 749f
-        val threeColumns = threeColumnTab
-        val columns = if (threeColumns) 3 else 2
-        grid.columnCount = columns
-        val cards = gamesIn(g).map { gameCard(it) } + galleryCard(showTag = g == Group.DUEL)
-        grid.rowCount = (cards.size + columns - 1) / columns
         val gap = Design.dp(this, if (narrow) 16 else Design.GAP_DP) / 2
+        if (threeColumnTab) {
+            val games = gamesIn(g).map { gameCard(it) }
+            val gallery = galleryCard(showTag = false)
+            grid.columnCount = 1
+            val rows = ArrayList<Pair<List<View>, List<Float>>>()
+            var at = 0
+            while (at < games.size) {
+                val left = games.size - at
+                if (left <= 3) {
+                    if (left == 1) rows.add(listOf(games[at]) to listOf(1f))
+                    else rows.add(games.subList(at, at + left) to List(left) { 1f })
+                    at = games.size
+                } else {
+                    rows.add(games.subList(at, at + 3) to listOf(1f, 1f, 1f))
+                    at += 3
+                }
+            }
+            // The Gallery fills the last two columns of the final row.
+            val last = rows.removeAt(rows.size - 1)
+            rows.add(listOf(last.first.first(), gallery) to listOf(1f, 2f))
+            grid.rowCount = rows.size
+            rows.forEachIndexed { r, (views, weights) ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(gap, gap, gap, gap)
+                }
+                views.forEachIndexed { ci, v ->
+                    val lp = LinearLayout.LayoutParams(0, MATCH_PARENT, weights[ci])
+                    if (ci > 0) lp.marginStart = gap * 2
+                    row.addView(v, lp)
+                }
+                val params = GridLayout.LayoutParams(
+                    GridLayout.spec(r, 1f),
+                    GridLayout.spec(0, 1f),
+                )
+                params.width = 0
+                params.height = 0
+                grid.addView(row, params)
+            }
+            return
+        }
+        grid.columnCount = 2
+        val cards = gamesIn(g).map { gameCard(it) } + galleryCard(showTag = g == Group.DUEL)
+        grid.rowCount = (cards.size + 1) / 2
         cards.forEachIndexed { index, card ->
             val params = GridLayout.LayoutParams(
-                GridLayout.spec(index / columns, 1f),
-                GridLayout.spec(index % columns, 1f),
+                GridLayout.spec(index / 2, 1f),
+                GridLayout.spec(index % 2, 1f),
             )
             params.setMargins(gap, gap, gap, gap)
             params.width = 0

@@ -105,9 +105,12 @@ object TelephoneCompose {
             // Each step is scaled to its own ink bounding box, so a sentence on two ruled lines
             // fills its band instead of shrinking with the empty board around it.
             val natural = pictureWidth / boardWidth
-            val scale = minOf(pictureWidth * 0.88f / bw, band * 0.88f / bh, 1.5f * natural)
+            // Each band keeps a caption line of its own at the top: the step sits below it.
+            val captionZone = band * 0.17f
+            val inkBand = band - captionZone
+            val scale = minOf(pictureWidth * 0.88f / bw, inkBand * 0.90f / bh, 1.5f * natural)
             val offsetX = (pictureWidth - bw * scale) / 2f
-            val offsetY = index * band + (band - bh * scale) / 2f
+            val offsetY = index * band + captionZone + (inkBand - bh * scale) / 2f
             source.forEach { stroke ->
                 val points = stroke.points.map { p ->
                     InkPoint(offsetX + (p.x - minX) * scale, offsetY + (p.y - minY) * scale, p.pressure)
@@ -148,7 +151,7 @@ object TelephonePrompts {
         "A mermaid with a broken phone",
         "A monster who loves vegetables",
         "A superhero afraid of cats",
-        "A rabbit as a short-order cook",
+        "A cactus who wants a hug",
         "An elephant in a phone booth",
         "A duck doing karate",
         "A squirrel on a diet",
@@ -191,7 +194,7 @@ object TelephonePrompts {
         "Eine Meerjungfrau mit kaputtem Handy",
         "Ein Monster, das Gemüse liebt",
         "Ein Superheld mit Angst vor Katzen",
-        "Ein Hase als Koch in der Imbissbude",
+        "Ein Kaktus, der eine Umarmung will",
         "Ein Elefant in der Telefonzelle",
         "Eine Ente macht Karate",
         "Ein Eichhörnchen auf Diät",

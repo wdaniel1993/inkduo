@@ -72,7 +72,7 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
     companion object {
         const val BOARD_INSET_DP = 48
         /** Goal box height in grid cells, above and below the pitch. */
-        const val GOAL_BOX_CELLS = 1.6f
+        const val GOAL_BOX_CELLS = 0.5f
 
         /**
          * The pitch rectangle inside [area], centred, leaving room above and below for the two

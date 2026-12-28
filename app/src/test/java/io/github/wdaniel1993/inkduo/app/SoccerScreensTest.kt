@@ -19,6 +19,9 @@ import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerCodec
+import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer
+import io.github.wdaniel1993.inkduo.core.game.GameOptions
+import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerState
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -64,24 +67,50 @@ open class SoccerScreensTest {
         val pitch = PaperSoccerActivity.pitchArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), density)
         c1.pause().stop().destroy()
 
-        // A played position: Fox's solid line, Owl's dashed line, the ball on top at their joint.
-        fun id(x: Int, y: Int) = y * PaperSoccerState.KEY_STRIDE + x
-        val centre = id(4, 5)
-        val right = id(5, 5)
-        val left = id(3, 5)
-        val state = PaperSoccerState(
-            pitch, 8, 10, ball = centre,
-            used = listOf(PaperSoccerState.key(centre, right), PaperSoccerState.key(left, centre)),
-            turn = 1, starter = 0,
-        )
-        val pc = state.point(centre)
-        val pr = state.point(right)
-        val pl = state.point(left)
-        val ink = listOf(
-            DrawnStroke(InkStyle.SOLID, Stroke(listOf(InkPoint(pc.x, pc.y, 1f), InkPoint(pr.x, pr.y, 1f)))),
-            DrawnStroke(InkStyle.DASHED, Stroke(listOf(InkPoint(pl.x, pl.y, 1f), InkPoint(pc.x, pc.y, 1f)))),
-        )
-        Store(app).saveSession(Session("paperSoccer", PaperSoccerCodec.encode(state), ink = ink))
+        // A real game: at least eight moves by both players, including a bounce.
+        var st = PaperSoccer.start(GameOptions(pitch))
+        val strokes = ArrayList<DrawnStroke>()
+        var moved = 0
+        var bounced = false
+        val by = HashSet<Int>()
+        while (moved < 30 && PaperSoccer.outcome(st) == null) {
+            val legal = PaperSoccer.legalMoves(st)
+            if (legal.isEmpty()) break
+            val safe = legal.filter { !st.isGoalPoint(it.to) }.ifEmpty { legal }
+            var chosen: io.github.wdaniel1993.inkduo.games.papersoccer.SoccerMove? = null
+            if (!bounced) {
+                for (m in safe) {
+                    val nx = PaperSoccer.play(st, m)
+                    if (PaperSoccer.bounced(st, nx)) {
+                        chosen = m
+                        break
+                    }
+                }
+            }
+            val m = chosen ?: safe[(moved * 3 + 1) % safe.size]
+            val before = st
+            val after = PaperSoccer.play(before, m)
+            if (after == before) break
+            val p0 = before.point(m.from)
+            val p1 = before.point(m.to)
+            val player = before.turn
+            strokes.add(
+                DrawnStroke(
+                    styleFor(player),
+                    Stroke(listOf(InkPoint(p0.x, p0.y, 1f), InkPoint(p1.x, p1.y, 1f))),
+                ),
+            )
+            if (PaperSoccer.bounced(before, after)) bounced = true
+            by.add(player)
+            st = after
+            moved++
+            if (moved >= 10 && bounced && by.size == 2) break
+        }
+        assertTrue("at least eight moves in the soccer-play screenshot: $moved", moved >= 8)
+        assertTrue("both players moved in the screenshot: $by", by.size == 2)
+        assertTrue("the screenshot game includes a bounce", bounced)
+        assertTrue("the screenshot game is still running", PaperSoccer.outcome(st) == null)
+        Store(app).saveSession(Session("paperSoccer", PaperSoccerCodec.encode(st), ink = strokes))
         val c2 = Robolectric.buildActivity(PaperSoccerActivity::class.java).setup()
         shadowOf(Looper.getMainLooper()).idle()
         frame(c2.get())

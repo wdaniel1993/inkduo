@@ -20,7 +20,7 @@ data class Beam(val a: Pt, val b: Pt) {
 }
 
 /** Progress of one level: the beams laid so far. New storage key "bridgeBuilders" (v0.4.0). */
-data class BridgeState(val level: Int, val beams: List<Beam> = emptyList(), val turn: Int = 0)
+data class BridgeState(val level: Int, val beams: List<Beam> = emptyList(), val turn: Int = 0, val passed: Boolean = false)
 
 /** A level: the gap between the cliffs and the shared ink the two players may spend. */
 data class BridgeLevel(val index: Int, val gap: Float, val depth: Float, val ink: Float)
@@ -127,6 +127,15 @@ object BridgeRules {
 
     /** A beam was placed: it is the other player's turn. */
     fun toggleTurn(state: BridgeState): BridgeState = state.copy(turn = 1 - state.turn)
+
+    /** A point as the painter draws it: moved by the picture's clamped sag. */
+    fun drawnPoint(picture: Picture?, p: Pt): Pt {
+        if (picture == null) return p
+        val i = picture.nodes.indexOf(p)
+        if (i < 0) return p
+        val d = clampedSag(picture.displacement[i])
+        return Pt(p.x + d.x, p.y + d.y)
+    }
 
     /** A drawn displacement clamped to the sag limit so nothing ever leaves the board. */
     fun clampedSag(d: Pt): Pt {
@@ -247,12 +256,20 @@ object BridgeRules {
             val axial = abs(g[3])
             var bending = maxOf(abs(g[2]), abs(g[5]))
             val loads = pointLoads[bi]
-            // Exact statics: internal moment at a cut, from the left end forces and the loads
-            // to the left of the cut (local +y is the load direction; signs verified against
-            // the simply supported and cantilever hand calculations).
-            for (l in loads) {
-                var m = g[2] - g[1] * l.along
-                for (other in loads) if (other.along < l.along - 1e-9) m -= other.py * (l.along - other.along)
+            // Exact statics for a sub-beam: end forces, the point loads and the uniform dead
+            // weight (wy = weight per length times the bar's direction cosine; the -wy x (L-x)/2
+            // term is the simply supported moment of the uniform load), sampled at both ends,
+            // the midpoint and under every point load.
+            val dxs = (sub.b.x - sub.a.x).toDouble()
+            val dys = (sub.b.y - sub.a.y).toDouble()
+            val subLen = hypot(dxs, dys)
+            val wy = if (subLen > 1e-9) io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.WEIGHT_PER_UNIT * (dxs / subLen) else 0.0
+            val xs = ArrayList<Double>()
+            xs.add(0.0); xs.add(subLen / 2); xs.add(subLen)
+            for (l in loads) xs.add(l.along)
+            for (x in xs) {
+                var m = g[2] - g[1] * x - wy * x * (subLen - x) / 2
+                for (l in loads) if (l.along <= x + 1e-9) m -= l.py * (x - l.along)
                 bending = maxOf(bending, abs(m))
             }
             if (len < 1e-9) continue
@@ -353,6 +370,7 @@ object BridgeCodec : StateCodec<BridgeState> {
 
     override fun encode(state: BridgeState): Json = obj(
         "level" to Json.Num(state.level.toDouble()),
+        "passed" to Json.Bool(state.passed),
         "turn" to Json.Num(state.turn.toDouble()),
         "beams" to arr(state.beams.map { b ->
             arr(listOf(b.a.x, b.a.y, b.b.x, b.b.y).map { Json.Num(it.toDouble()) })
@@ -374,7 +392,8 @@ object BridgeCodec : StateCodec<BridgeState> {
         require(beams.distinct().size == beams.size) { "a beam appears twice" }
         val turn = o.fields["turn"]?.let { (it as Json.Num).value.toInt() } ?: 0
         require(turn in 0..1) { "bridge turn out of range: $turn" }
-        return BridgeState(level, beams, turn)
+        val passed = (o.fields["passed"] as? Json.Bool)?.value ?: false
+        return BridgeState(level, beams, turn, passed)
     }
 }
 

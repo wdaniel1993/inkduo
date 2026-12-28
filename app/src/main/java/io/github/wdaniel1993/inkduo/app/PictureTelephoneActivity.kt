@@ -343,7 +343,6 @@ class PictureTelephoneActivity : TogetherActivity() {
     }
 
     private fun setErasing(on: Boolean) {
-        if (kind() == Kind.SENTENCE && on) return
         erasing = on
         val e = eraserButton ?: return
         Ui.setOn(e, on)

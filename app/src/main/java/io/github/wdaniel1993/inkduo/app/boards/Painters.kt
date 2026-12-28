@@ -296,50 +296,57 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         }
     }
 
-    /** A goal box outside the pitch with the scorer's wash, face and caption. */
+    /** A goal box outside the pitch: white with a narrow strip of the player's colour at the goal
+     *  line; the face and the caption sit on white beside the goal (no text on colour). */
     private fun drawGoalBox(
         canvas: Canvas, paints: BoardPaints, state: PaperSoccerState, area: io.github.wdaniel1993.inkduo.core.game.Area,
         player: Int, top: Boolean, goalLeft: Float, goalRight: Float,
     ) {
         val d = paints.density
-        val spacing = area.height / state.rows
-        val boxH = spacing * PaperSoccerActivity.GOAL_BOX_CELLS
-        val boxW = maxOf(goalRight - goalLeft, boxH * 2.6f)
-        val cx = (goalLeft + goalRight) / 2f
-        val left = cx - boxW / 2f
+        val cell = area.height / state.rows
+        val boxH = cell * PaperSoccerActivity.GOAL_BOX_CELLS
         val boxTop = if (top) area.top - boxH else area.bottom
-        val box = io.github.wdaniel1993.inkduo.core.game.Area(left, boxTop, left + boxW, boxTop + boxH)
-        paints.art?.let { art -> paints.wash(canvas, art.playerFill(player, if (top) 0 else 1), box) }
-        val frame = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.BLACK
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = 2.6f * d
+        val boxBottom = boxTop + boxH
+        val white = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; style = android.graphics.Paint.Style.FILL
         }
-        canvas.drawRect(left, boxTop, left + boxW, boxTop + boxH, frame)
-        val inset = boxH * 0.14f
-        val faceSize = boxH * 0.66f
-        val face = paints.context?.resources?.getDrawable(
+        val frame = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK; style = android.graphics.Paint.Style.STROKE; strokeWidth = 2.4f * d
+        }
+        canvas.drawRect(goalLeft, boxTop, goalRight, boxBottom, white)
+        canvas.drawRect(goalLeft, boxTop, goalRight, boxBottom, frame)
+        // The player's colour: only this narrow strip at the goal, with nothing drawn on top of it.
+        val stripH = boxH * 0.28f
+        val strip = if (top) {
+            io.github.wdaniel1993.inkduo.core.game.Area(goalLeft + 1.5f * d, boxBottom - stripH - 1.5f * d, goalRight - 1.5f * d, boxBottom - 1.5f * d)
+        } else {
+            io.github.wdaniel1993.inkduo.core.game.Area(goalLeft + 1.5f * d, boxTop + 1.5f * d, goalRight - 1.5f * d, boxTop + stripH + 1.5f * d)
+        }
+        paints.art?.let { art -> paints.wash(canvas, art.playerFill(player, if (top) 0 else 1), strip) }
+        // Face and caption on white, next to the goal.
+        val ctx = paints.context ?: return
+        val inset = cell * 0.12f
+        val faceSize = boxH * 0.92f
+        val faceLeft = goalRight + cell * 0.30f
+        val faceTop = boxTop + (boxH - faceSize) / 2f
+        val face = ctx.resources.getDrawable(
             if (player == 0) io.github.wdaniel1993.inkduo.R.drawable.token_fox else io.github.wdaniel1993.inkduo.R.drawable.token_owl, null,
         )
-        if (face != null) {
-            val fLeft = left + inset
-            val fTop = boxTop + (boxH - faceSize) / 2f
-            face.setBounds(fLeft.toInt(), fTop.toInt(), (fLeft + faceSize).toInt(), (fTop + faceSize).toInt())
-            face.draw(canvas)
-        }
-        val ctx = paints.context ?: return
+        face.setBounds(faceLeft.toInt(), faceTop.toInt(), (faceLeft + faceSize).toInt(), (faceTop + faceSize).toInt())
+        face.draw(canvas)
         val name = io.github.wdaniel1993.inkduo.app.PlayerNames.name(ctx, player)
         val label = ctx.getString(io.github.wdaniel1993.inkduo.R.string.soccer_goal, name)
-        val textLeft = left + inset + faceSize + inset * 0.6f
-        val textWidth = (left + boxW - inset - textLeft).coerceAtLeast(10f)
+        val textLeft = faceLeft + faceSize + cell * 0.18f
+        val avail = (canvas.width.toFloat() - inset - textLeft).coerceAtLeast(10f)
+        val floor = 21f * d
         val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-            textSize = boxH * 0.30f
+            textSize = maxOf(floor, boxH * 0.60f)
         }
-        while (text.measureText(label) > textWidth && text.textSize > 7f * d) text.textSize *= 0.92f
+        while (text.measureText(label) > avail && text.textSize > floor) text.textSize = maxOf(floor, text.textSize * 0.94f)
         val fm = text.fontMetrics
-        val baseline = boxTop + boxH / 2f + (fm.ascent + fm.descent) / -2f
+        val baseline = boxTop + boxH / 2f - (fm.ascent + fm.descent) / 2f
         canvas.drawText(label, textLeft, baseline, text)
     }
 

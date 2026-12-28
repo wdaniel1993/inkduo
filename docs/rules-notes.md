@@ -173,15 +173,17 @@ change them deliberately.
 - **Test**: the load walks. Five pictures (start, quarter, half, three quarters, across) are
   solved with Fox and Owl standing at that position (two point loads of 12 each, 20 apart; both on
   the left cliff at the start and on the right cliff across), plus each bar's dead weight of 0.06
-  per unit. A bar breaks when `axial / 320 + bending / 480 > 1` (axial force plus the largest
-  internal bending moment, found at the ends and under every point load from statics). The walk
+  per unit. A bar breaks when `axial / 512 + bending / 768 > 1` (axial force plus the largest
+  internal bending moment from exact statics: sampled at both ends, the midpoint and under every
+  point load, including the uniform dead-weight term `-wy x (L-x) / 2`). The walk
   stops at the first picture where a beam breaks; a fully floating piece of frame makes the
   stiffness singular and is reported as unstable ("It wobbles").
 - **Tuning** (`BridgeTest.theEnumerationFindsEnoughWinningBridgesAndMostFailuresAreBrokenBeams`):
   the seeded enumeration of road partitions with one or two braces per interior joint finds:
   level 1 (150, ink 400): 154 complete roads, 116 winners, 38 broken, 0 collapsed;
-  level 2 (200, ink 460): 467 complete, 151 winners, 316 broken, 0 collapsed;
-  level 3 (250, ink 560): 1493 complete, 139 winners, 1354 broken, 0 collapsed.
+  level 2 (200, ink 460): 467 complete, 140 winners, 327 broken, 0 collapsed;
+  level 3 (250, ink 560): 1493 complete, 140 winners, 1353 broken, 0 collapsed
+  (numbers after the uniform-load bending term of the final review fix).
   A plain road fails on all three levels (a broken beam, not a collapse); level 1 winners need at
   least 3 beams. Hand-calculated tests: a beam with a load in the middle (PL³/48EI, P/2
   reactions, pins carry no moment), a single beam with a midspan point load (end slopes PL²/16EI),

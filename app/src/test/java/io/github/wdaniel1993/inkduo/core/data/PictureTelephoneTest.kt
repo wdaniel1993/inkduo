@@ -106,6 +106,12 @@ class PictureTelephoneTest {
         assertTrue("drawing 1 in the top band", y0 >= 0f && y0 < band)
         assertTrue("sentence in the middle band", y1 >= band && y1 < 2 * band)
         assertTrue("drawing 2 in the bottom band", y2 >= 2 * band && y2 <= 3 * band)
+        // Each step keeps its own caption line at the top of its band: no ink in the caption zone.
+        val captionZone = band * 0.17f
+        for (layer in layers) for (p in layer.stroke.points) {
+            val rel = p.y % band
+            assertTrue("ink in the caption line: ${p.y}", rel >= captionZone - 1f)
+        }
         for (layer in layers) for (p in layer.stroke.points) {
             assertTrue("inside the picture width", p.x in 0f..1200f)
             assertTrue("inside the picture height", p.y in 0f..1800f)
