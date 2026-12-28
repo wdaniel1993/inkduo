@@ -114,7 +114,7 @@ data class GalleryPicture(
     val width: Float,
     val height: Float,
     val layers: List<DrawnStroke>,
-    /** Optional small captions per band (Picture Telephone: who made each step). */
+    /** Optional small captions per band (What Is It?: who drew, who guessed). */
     val labels: List<String> = emptyList(),
 )
 

@@ -30,10 +30,10 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import java.util.Random
 
 /**
- * Picture Telephone / "Stille Post" (Together): two chains run at once, one started by each
- * player. Order: Fox draws prompt 1, Owl draws prompt 2, Fox writes a sentence about Owl's
- * drawing, Owl writes a sentence about Fox's drawing, then Fox draws Owl's sentence and Owl draws
- * Fox's sentence. Every player sees only the step right before their own, behind a handover page.
+ * What Is It? / "Was ist das?" (Together): four pictures, two drawn by each player. Fox draws 1,
+ * Owl guesses 1 and draws 2, Fox guesses 2 and draws 3, Owl guesses 3 and draws 4, Fox guesses 4.
+ * A handover page only when the tablet changes hands (four times); nobody sees a prompt that is
+ * not theirs, and every picture is revealed and saved with the real prompt at the end.
  */
 class WhatIsItActivity : TogetherActivity() {
 

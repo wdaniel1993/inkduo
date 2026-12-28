@@ -52,7 +52,7 @@ Ranked by fun for two, build effort, reuse of shared parts, and fit with a share
 | 9 | Bridge Builders | Co-op | L | Ink budget, simple physics | P1 |
 | 10 | Sim | Duel | S | Node snapping | P2 |
 | 11 | One Line Each | Co-op | S | Prompt list, handover | P2 |
-| 12 | Picture Telephone | Silly | M | Saved games, handover | P2 |
+| 12 | What Is It? | Silly | M | Saved games, handover | P2 |
 | 13 | Growing Map | Co-op | M | Saved games, prompt list | P2 |
 | 14 | Racetrack | Duel | L | Track detection, vectors | P2 |
 | 15 | Sprouts | Duel | L | Curve intersection | P2 |
@@ -131,7 +131,7 @@ Ranked by fun for two, build effort, reuse of shared parts, and fit with a share
 
 - **Sim:** connect six dots. Making a triangle of your own lines loses.
 - **One Line Each:** alternate single strokes on a secret prompt. A third person guesses.
-- **Picture Telephone:** draw, describe, redraw. Best with a day between turns.
+- **What Is It?:** Fox draws a secret prompt, Owl writes what it is and draws the next one; four pictures, then the real prompts are revealed.
 - **Growing Map:** each turn adds one place and one rumour. No winner, and the map is kept.
 - **Racetrack:** draw a track, then race. Each move may change the last move by one square in each direction.
 - **Sprouts:** join dots with curves and add a new dot on each. No crossings, and at most three lines per dot. The player who cannot move loses.
