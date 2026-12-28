@@ -122,3 +122,27 @@ change them deliberately.
   (`Area.isCloseTo`, 2 px), so a resized screen cannot shift the grid, dots or fold strips.
 - The gallery is `gallery.json` in the same place, format version 1 (unchanged, so existing
   galleries keep loading); a corrupt or foreign file is ignored, not a crash.
+
+## Picture Telephone / "Stille Post" (v0.4.0)
+
+- Two chains run at once, one started by each player: secret prompt -> drawing -> handwritten
+  sentence -> drawing. Turn order is fixed: Fox draws prompt 1, Owl draws prompt 2, Fox writes
+  the sentence about Owl's drawing, Owl writes the sentence about Fox's drawing, then Fox draws
+  Owl's sentence and Owl draws Fox's sentence (`TelephoneRules.TURN_PLAYER/CHAIN/KIND`).
+- Nobody ever sees more than the step directly before their own: the sentence turn shows the
+  previous drawing (top of the board, with two ruled lines below to write on), the last drawing
+  shows the previous handwritten sentence at the top with the hint "Draw only what is written" /
+  "Zeichne nur, was da steht".
+- The sentence is written by hand on two ruled lines, never typed; it has no line limit. A
+  drawing takes at most ten lines ("Line 5 of 10" counter); the eraser removes crossed lines and
+  so gives lines back. Undo/Redo work per turn.
+- A handover page covers the whole screen before every turn; the board is cleared and the pen
+  paused, so nothing shines through and e-ink ghosting from the previous step is refreshed away.
+- Leaving the game at any point saves it under the new session key "pictureTelephone"; restoring
+  goes back to the handover of the current turn (or straight into a half-drawn turn if lines
+  were already on the page).
+- The end shows one chain per page (prompt as title, then the composed picture: drawing 1,
+  sentence, drawing 2). Each chain is saved in the gallery as one picture titled with its prompt
+  (new gallery game id "pictureTelephone"), so PNG export and backup work through the existing
+  paths without changes to 0.3.0 files.
+- About 40 prompts per language, one subject with one twist (`TelephonePrompts.allEn/allDe`).

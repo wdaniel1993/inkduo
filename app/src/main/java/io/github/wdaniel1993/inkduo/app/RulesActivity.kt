@@ -129,11 +129,35 @@ class RulesView : View {
             "twoHalves" -> drawTwoHalves(canvas, w, h)
             "blindPortrait" -> drawBlindPortrait(canvas, w, h)
             "oneLineEach" -> drawOneLineEach(canvas, w, h)
+            "pictureTelephone" -> drawPictureTelephone(canvas, w, h)
         }
     }
 
     private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {
         art.wash(canvas, res, android.graphics.RectF(left, top, right, bottom))
+    }
+
+    /** Picture Telephone: two chains, drawing -> sentence -> drawing, on their player washes. */
+    private fun drawPictureTelephone(canvas: Canvas, w: Float, h: Float) {
+        wash(canvas, art.playerWash(0, 1), w * 0.08f, h * 0.16f, w * 0.50f, h * 0.84f)
+        wash(canvas, art.playerWash(1, 2), w * 0.50f, h * 0.16f, w * 0.92f, h * 0.84f)
+        for (col in 0..1) {
+            val left = w * (0.14f + 0.42f * col)
+            val top = h * 0.24f
+            val size = w * 0.28f
+            val step = h * 0.20f
+            canvas.drawRect(left, top, left + size, top + size * 0.8f, line)
+            canvas.drawLine(left + size * 0.18f, top + size * 0.5f, left + size * 0.78f, top + size * 0.3f, heavy)
+            canvas.drawLine(left + size * 0.1f, top + step + size * 0.45f, left + size * 0.9f, top + step + size * 0.45f, line)
+            canvas.drawLine(left + size * 0.12f, top + step + size * 0.24f, left + size * 0.55f, top + step + size * 0.28f, heavy)
+            canvas.drawLine(left + size * 0.22f, top + 2 * step + size * 0.55f, left + size * 0.8f, top + 2 * step + size * 0.2f, heavy)
+            canvas.drawLine(left, top + 2 * step, left + size, top + 2 * step + size * 0.8f, line)
+            if (col == 0) {
+                canvas.drawLine(left + size + 6f * density, top + step, left + size + 30f * density, top + step, line)
+                canvas.drawLine(left + size + 30f * density, top + step, left + size + 20f * density, top + step - 8f * density, line)
+                canvas.drawLine(left + size + 30f * density, top + step, left + size + 20f * density, top + step + 8f * density, line)
+            }
+        }
     }
 
     /** Squiggle: one long line with the sun wash as its reward. */
