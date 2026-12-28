@@ -339,8 +339,8 @@ class RulesView : View {
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(9f * density, 7f * density), 0f)
         }
         canvas.drawLine(gx(1), gy(7), gx(2), gy(7), solid)
-        canvas.drawLine(gx(2), gy(7), gx(2), gy(6), dashed)
-        canvas.drawLine(gx(2), gy(6), gx(3), gy(6), solid)
+        canvas.drawLine(gx(2), gy(7), gx(2), gy(5), dashed)
+        canvas.drawLine(gx(2), gy(5), gx(3), gy(5), solid)
         // The two goal boxes outside the pitch (same look as the game).
         for (player in 0..1) {
             val topBox = player == 1
@@ -376,7 +376,7 @@ class RulesView : View {
         }
         // Ball at the end of the path: filled black dot in a white ring, on top of the line.
         val bx = gx(3)
-        val by = gy(6)
+        val by = gy(5)
         canvas.drawCircle(bx, by, cell * 0.34f, Paint(fill).apply { color = android.graphics.Color.WHITE })
         canvas.drawCircle(bx, by, cell * 0.34f, Paint(strong).apply { strokeWidth = 2.2f * density; style = Paint.Style.STROKE })
         canvas.drawCircle(bx, by, cell * 0.17f, Paint(fill))
