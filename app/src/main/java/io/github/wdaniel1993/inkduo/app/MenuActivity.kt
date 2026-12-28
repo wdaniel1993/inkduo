@@ -322,9 +322,12 @@ class MenuActivity : InkActivity() {
     }
 
     /** Six cards in three rows of two: five games of the tab and the Gallery; no scrolling. */
+    private var threeColumnTab = false
+
     private fun fillGrid(g: Group) {
         grid.removeAllViews()
-        val threeColumns = g == Group.TOGETHER && resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 749f
+        threeColumnTab = g == Group.TOGETHER && resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 749f
+        val threeColumns = threeColumnTab
         val columns = if (threeColumns) 3 else 2
         grid.columnCount = columns
         val cards = gamesIn(g).map { gameCard(it) } + galleryCard(showTag = g == Group.DUEL)
@@ -361,14 +364,15 @@ class MenuActivity : InkActivity() {
     private fun tagOf(group: Group): Int = if (group == Group.DUEL) R.string.tag_duel else R.string.tag_together
 
     private fun card(title: String, tag: String, artTag: Int, dashed: Boolean = false, onClick: () -> Unit): View {
+        val compact = narrow || threeColumnTab
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Design.rounded(this@MenuActivity, dashed = dashed)
             setPadding(
-                Design.dp(this@MenuActivity, if (narrow) 14 else 28),
-                Design.dp(this@MenuActivity, if (narrow) 12 else 16),
-                Design.dp(this@MenuActivity, if (narrow) 14 else 28),
-                Design.dp(this@MenuActivity, if (narrow) 12 else 22),
+                Design.dp(this@MenuActivity, if (compact) 14 else 28),
+                Design.dp(this@MenuActivity, if (compact) 12 else 16),
+                Design.dp(this@MenuActivity, if (compact) 14 else 28),
+                Design.dp(this@MenuActivity, if (compact) 12 else 22),
             )
             isClickable = true
             setOnClickListener { onClick() }
@@ -378,8 +382,8 @@ class MenuActivity : InkActivity() {
         card.addView(art, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         // Narrow cards show the title alone: the tab above already says Duel or Together.
         val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-        if (narrow) {
-            footer.addView(FitLabel(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (compact) {
+            footer.addView(FitLabel(this, 31f, 600).apply { text = title; maxLines = 2 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
             footer.addView(Design.text(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             if (tag.isNotEmpty()) footer.addView(Design.text(this, 21f, 500).apply { text = tag })
