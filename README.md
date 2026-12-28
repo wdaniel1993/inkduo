@@ -42,11 +42,12 @@ The menu has two tabs, **Duel** (five games) and **Together** (seven games), eac
 - **What Is It?** — four pictures, two each: Fox draws a secret prompt, Owl writes down what it is
   and draws the next one, and so on; at the end each picture is shown with its real prompt and the
   handwritten guess, and saved in the gallery.
-- **Bridge Builders** (prototype, three levels) — take turns drawing beams from dot to dot with
-  shared ink; close the road, brace it and test it with Fox and Owl walking across. A rigid-frame
-  solver shows the bridge bend, mark its weakest beam or break it, and a broken bridge stays so the
-  players can erase and brace it. Bridge test pictures step start → quarter → half → three
-  quarters → across.
+- **Bridge Builders** (first four bridges of the new game) — take turns drawing **wood** (stiff,
+  pushes and pulls, the only road) and **rope** (pulls only, half the ink, longer, slack under
+  pressure). The hand swaps every bridge; bridge 1 is wood for both. Close the road and send the
+  vehicle across — on foot, bicycle, loaded cart, bus or elephant — over towers, around a boat
+  and under an overhanging rock. Shared ink, one piece per turn plus Skip, a rigid-frame solver
+  with rope rounds, five still pictures, and a broken bridge stays for repairs.
 
 Every game shows whose turn it is and what to do, plays a short "rule card" the first time it is
 opened, and **autosaves after every stroke** — sleep, app switching, closing and reopening all
