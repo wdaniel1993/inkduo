@@ -137,6 +137,7 @@ class WhatIsItExportTest {
     fun anOldUnfinishedTelephoneSessionIsSimplyIgnored() {
         // Picture Telephone used the key "pictureTelephone"; the new game uses "whatIsIt".
         val dummy = WhatIsItSnapshot((0 until 4).map { WhatIsItPicture("P$it") }, 0)
+        assertEquals("whatIsIt", WhatIsItActivity.GAME_ID)
         Store(app).saveSession(Session("pictureTelephone", WhatIsItCodec.encode(dummy)))
         assertTrue("the new game's key is fresh", Store(app).loadSession("whatIsIt") == null)
     }

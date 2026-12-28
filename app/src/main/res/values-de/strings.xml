@@ -63,14 +63,8 @@
     <string name="title_whatisit">Was ist das?</string>
     <string name="rules_whatisit">Zeichne deine geheime Aufgabe mit höchstens zehn Linien. Der andere schreibt auf, was es ist, und zeichnet dann die nächste. Nach vier Bildern seht ihr, was wirklich gemeint war.</string>
     <string name="telephone_handover_title">Gib es weiter an %1$s</string>
-    <string name="telephone_draw_line">Zeichne diese Aufgabe: „%1$s“. Nicht spähen!</string>
-    <string name="telephone_sentence_line">Schreibe einen Satz über die Zeichnung. Nicht spähen!</string>
-    <string name="telephone_last_draw_line">Zeichne nur, was da steht. Nicht spähen!</string>
     <string name="telephone_draw_secret">Zeichne deine Aufgabe. Nicht spähen!</string>
     <string name="telephone_draw_hint">Zeichne es</string>
-    <string name="telephone_sentence_hint">Schreibe einen Satz</string>
-    <string name="telephone_hint">Zeichne nur, was da steht</string>
-    <string name="telephone_describe">Schreibe einen Satz über die Zeichnung</string>
     <string name="telephone_progress">Linie %1$d von %2$d</string>
     <string name="telephone_too_many">Höchstens zehn Linien. Nimm den Radierer.</string>
     <string name="telephone_need_line">Zeichne zuerst mindestens eine Linie.</string>
@@ -78,7 +72,6 @@
     <string name="telephone_chain_tag">Bild %1$d</string>
     <string name="telephone_chain">Bild %1$d von %2$d</string>
     <string name="telephone_step_draw">%1$s hat gezeichnet</string>
-    <string name="telephone_step_write">%1$s hat geschrieben</string>
     <string name="telephone_next">Nächstes Bild</string>
     <string name="telephone_guess_line">Schreibe auf, was es ist</string>
     <string name="telephone_guess_secret">Schreibe auf, was es ist. Nicht spähen!</string>

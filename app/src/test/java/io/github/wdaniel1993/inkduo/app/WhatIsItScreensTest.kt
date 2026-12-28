@@ -83,8 +83,12 @@ open class WhatIsItScreensTest {
             Stroke(listOf(InkPoint(x, y, 1f), InkPoint(x + 160f, y + 40f, 1f), InkPoint(x + 230f, y + 140f, 1f))),
             Stroke(listOf(InkPoint(x + 40f, y + 160f, 1f), InkPoint(x + 210f, y + 120f, 1f))),
         )
+        fun writing(x: Float, y: Float) = listOf(
+            Stroke(listOf(InkPoint(x, y, 1f), InkPoint(x + 120f, y - 20f, 1f), InkPoint(x + 250f, y + 10f, 1f), InkPoint(x + 330f, y - 12f, 1f))),
+            Stroke(listOf(InkPoint(x + 20f, y + 70f, 1f), InkPoint(x + 160f, y + 55f, 1f), InkPoint(x + 280f, y + 78f, 1f))),
+        )
         val pics = prompts.mapIndexed { i, p ->
-            if (i < 3) WhatIsItPicture(p, doodle(120f + i * 60f, 140f), doodle(160f, 620f))
+            if (i < 3) WhatIsItPicture(p, doodle(120f + i * 60f, 140f), writing(160f, 600f))
             else WhatIsItPicture(p, doodle(140f, 160f))
         }
         Store(app).saveSession(Session("whatIsIt", WhatIsItCodec.encode(WhatIsItSnapshot(pics, 7))))

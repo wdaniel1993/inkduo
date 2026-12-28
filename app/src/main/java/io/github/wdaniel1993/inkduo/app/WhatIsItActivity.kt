@@ -483,18 +483,10 @@ class WhatIsItActivity : TogetherActivity() {
             Kind.DRAW -> current.drawing
             Kind.GUESS -> current.guess
         }
-        boards[index] = when (kind()) {
-            Kind.DRAW -> current.copy(drawing = emptyList())
-            Kind.GUESS -> current.copy(guess = emptyList())
-        }
+        // The partial strokes stay in the picture and come back in the tools; the saved value is
+        // never overwritten by the empty LineTools before the player continues.
         tools = LineTools()
         pendingInitial = partial
-        if (partial.isNotEmpty()) {
-            boards[index] = when (kind()) {
-                Kind.DRAW -> current.copy(drawing = partial)
-                Kind.GUESS -> current.copy(guess = partial)
-            }
-        }
         if (WhatIsItRules.needsHandover(turn)) {
             // The tablet changed hands: the next player sees the handover page first.
             showHandover()

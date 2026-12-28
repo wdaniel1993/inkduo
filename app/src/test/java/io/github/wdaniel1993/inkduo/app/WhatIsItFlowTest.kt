@@ -87,6 +87,7 @@ class WhatIsItFlowTest {
         val gallery = awaitGallery(4)
         assertEquals("four pictures saved", 4, gallery.size)
         assertEquals(prompts.toSet(), gallery.map { it.title }.toSet())
+        assertTrue("gallery pictures carry the new game id", gallery.all { it.game == WhatIsItActivity.GAME_ID })
         for (i in 0 until 4) {
             val pic = gallery.first { it.title == prompts[i] }
             val drawer = WhatIsItRules.stagePlayer(i, 0)
@@ -106,6 +107,31 @@ class WhatIsItFlowTest {
         assertTrue("the end shows the real prompt", allText(activity).contains(prompts[0]))
         // PNG and backup round trip for the four pictures.
         assertEquals(4, io.github.wdaniel1993.inkduo.core.data.Backup.decode(io.github.wdaniel1993.inkduo.core.data.Backup.encode(gallery))?.size)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun drawingStopsAtTenLinesAndTheGuessHasNoLimitAtActivityLevel() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        // Fox draws 12 strokes: the drawing stops at ten lines.
+        for (i in 0 until 12) {
+            stroke(board, i)
+            frame(a)
+        }
+        assertEquals("the drawing is capped at ten lines", 10, a.currentPictures[0].drawing.size)
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        clickText(a, a.getString(R.string.button_ready))
+        frame(a)
+        // Owl guesses with 12 strokes: no line limit for the handwritten guess.
+        assertTrue(a.currentPictures[0].drawing.isNotEmpty())
+        for (i in 0 until 12) {
+            stroke(board, i)
+            frame(a)
+        }
+        assertEquals("the guess takes all twelve strokes", 12, a.currentPictures[0].guess.size)
         c.pause().stop().destroy()
     }
 

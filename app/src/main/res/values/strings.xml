@@ -63,14 +63,8 @@
     <string name="title_whatisit">What Is It?</string>
     <string name="rules_whatisit">Draw your secret prompt with at most ten lines. The other player writes down what it is, then draws the next one. After four pictures you see what was really meant.</string>
     <string name="telephone_handover_title">Pass it to %1$s</string>
-    <string name="telephone_draw_line">Draw this prompt: “%1$s”. No peeking!</string>
-    <string name="telephone_sentence_line">Write one sentence about the drawing. No peeking!</string>
-    <string name="telephone_last_draw_line">Draw only what is written. No peeking!</string>
     <string name="telephone_draw_secret">Draw your prompt. No peeking!</string>
     <string name="telephone_draw_hint">Draw it</string>
-    <string name="telephone_sentence_hint">Write a sentence</string>
-    <string name="telephone_hint">Draw only what is written</string>
-    <string name="telephone_describe">Write one sentence about the drawing</string>
     <string name="telephone_progress">Line %1$d of %2$d</string>
     <string name="telephone_too_many">At most ten lines. Use the eraser.</string>
     <string name="telephone_need_line">Draw at least one line first.</string>
@@ -78,7 +72,6 @@
     <string name="telephone_chain_tag">Picture %1$d</string>
     <string name="telephone_chain">Picture %1$d of %2$d</string>
     <string name="telephone_step_draw">%1$s drew</string>
-    <string name="telephone_step_write">%1$s wrote</string>
     <string name="telephone_next">Next picture</string>
     <string name="telephone_guess_line">Write what it is</string>
     <string name="telephone_guess_secret">Write what it is. No peeking!</string>

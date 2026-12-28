@@ -34,7 +34,7 @@ object PictureRenderer {
         canvas.restore()
     }
 
-    /** Thin lines between the three steps and a small caption who made each one. */
+    /** Thin lines between the bands and a small caption who made each one. */
     private fun drawCaptions(canvas: Canvas, picture: GalleryPicture, typeface: android.graphics.Typeface? = null) {
         val sep = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(120, 120, 120); style = Paint.Style.STROKE; strokeWidth = 3f
