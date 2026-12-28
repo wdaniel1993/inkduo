@@ -43,12 +43,13 @@ object PictureRenderer {
             color = Color.BLACK; textSize = picture.height * 0.034f
             this.typeface = typeface ?: android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         }
-        val band = picture.height / 3f
-        for (i in 1..2) {
+        val bands = picture.labels.size.coerceAtLeast(1)
+        val band = picture.height / bands
+        for (i in 1 until bands) {
             val y = band * i
             canvas.drawLine(picture.width * 0.05f, y, picture.width * 0.95f, y, sep)
         }
-        for (i in picture.labels.indices.take(3)) {
+        for (i in picture.labels.indices) {
             val label = picture.labels[i]
             if (label.isEmpty()) continue
             canvas.drawText(label, picture.width * 0.06f, band * i + band * 0.125f, text)

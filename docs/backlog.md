@@ -44,6 +44,8 @@ and in which order.
 
 ## Ideas, not decided
 
+- Picture Telephone for three or more players
+
 - A full-body Fox for the handover page, to match Owl
 - A finished Folded Monster as README picture
 

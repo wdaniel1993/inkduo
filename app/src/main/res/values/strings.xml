@@ -60,9 +60,8 @@
     <string name="bridge_no_ink">Not enough ink. Erase a beam.</string>
     <string name="button_test">Test</string>
     <string name="button_next_bridge">Next bridge</string>
-    <string name="title_picturetelephone">Picture Telephone</string>
-    <string name="tag_picturetelephone">Stille Post</string>
-    <string name="rules_picturetelephone">Each of you draws a secret prompt. Then you describe each other\'s drawing in one sentence. Last, you draw each other\'s sentence and see what is left of the prompt.</string>
+    <string name="title_whatisit">What Is It?</string>
+    <string name="rules_whatisit">Draw your secret prompt with at most ten lines. The other player writes down what it is, then draws the next one. After four pictures you see what was really meant.</string>
     <string name="telephone_handover_title">Pass it to %1$s</string>
     <string name="telephone_draw_line">Draw this prompt: “%1$s”. No peeking!</string>
     <string name="telephone_sentence_line">Write one sentence about the drawing. No peeking!</string>
@@ -76,11 +75,15 @@
     <string name="telephone_too_many">At most ten lines. Use the eraser.</string>
     <string name="telephone_need_line">Draw at least one line first.</string>
     <string name="telephone_need_sentence">Write at least one word first.</string>
-    <string name="telephone_chain_tag">Chain %1$d</string>
-    <string name="telephone_chain">Chain %1$d of %2$d</string>
+    <string name="telephone_chain_tag">Picture %1$d</string>
+    <string name="telephone_chain">Picture %1$d of %2$d</string>
     <string name="telephone_step_draw">%1$s drew</string>
     <string name="telephone_step_write">%1$s wrote</string>
-    <string name="telephone_next">Next chain</string>
+    <string name="telephone_next">Next picture</string>
+    <string name="telephone_guess_line">Write what it is</string>
+    <string name="telephone_guess_secret">Write what it is. No peeking!</string>
+    <string name="telephone_guess_hint">Guess it</string>
+    <string name="telephone_step_guess">%1$s guessed</string>
     <string name="rules_onelineeach">Both get the same prompt and take turns adding one line, without talking. After twelve lines it is revealed, named and saved.</string>
 
     <string name="button_start">Start</string>

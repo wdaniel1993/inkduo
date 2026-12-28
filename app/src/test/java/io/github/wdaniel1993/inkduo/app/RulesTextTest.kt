@@ -24,7 +24,7 @@ class RulesTextTest {
         "rules_twohalves" to R.string.rules_twohalves,
         "rules_blindportrait" to R.string.rules_blindportrait,
         "rules_onelineeach" to R.string.rules_onelineeach,
-        "rules_picturetelephone" to R.string.rules_picturetelephone,
+        "rules_whatisit" to R.string.rules_whatisit,
         "rules_bridge" to R.string.rules_bridge,
     )
 

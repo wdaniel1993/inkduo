@@ -129,7 +129,7 @@ class RulesView : View {
             "twoHalves" -> drawTwoHalves(canvas, w, h)
             "blindPortrait" -> drawBlindPortrait(canvas, w, h)
             "oneLineEach" -> drawOneLineEach(canvas, w, h)
-            "pictureTelephone" -> drawPictureTelephone(canvas, w, h)
+            "whatIsIt" -> drawWhatIsIt(canvas, w, h)
             "bridgeBuilders" -> drawBridge(canvas, w, h)
         }
     }
@@ -170,38 +170,30 @@ class RulesView : View {
         art.wash(canvas, res, android.graphics.RectF(left, top, right, bottom))
     }
 
-    /** Picture Telephone: picture -> arrow -> handwritten line -> arrow -> picture, clearly in a row. */
-    private fun drawPictureTelephone(canvas: Canvas, w: Float, h: Float) {
-        wash(canvas, art.playerWash(0, 1), w * 0.05f, h * 0.16f, w * 0.95f, h * 0.86f)
-        val size = minOf(w * 0.24f, h * 0.52f)
+    /** What Is It?: a small drawing with a big question mark. */
+    private fun drawWhatIsIt(canvas: Canvas, w: Float, h: Float) {
+        val size = minOf(w, h) * 0.62f
+        val cx = w / 2f
         val cy = h * 0.5f
-        val xs = listOf(w * 0.20f, w * 0.50f, w * 0.80f)
-        val top = cy - size / 2f
-        // First picture (drawing).
-        canvas.drawRect(xs[0] - size / 2f, top, xs[0] + size / 2f, top + size, line)
-        canvas.drawLine(xs[0] - size * 0.3f, top + size * 0.66f, xs[0] - size * 0.05f, top + size * 0.28f, heavy)
-        canvas.drawLine(xs[0] - size * 0.05f, top + size * 0.28f, xs[0] + size * 0.24f, top + size * 0.6f, heavy)
-        canvas.drawCircle(xs[0] + size * 0.25f, top + size * 0.24f, size * 0.08f, fill)
-        // Second: the written sentence on two ruled lines.
-        canvas.drawRect(xs[1] - size / 2f, top, xs[1] + size / 2f, top + size, line)
-        canvas.drawLine(xs[1] - size * 0.38f, top + size * 0.44f, xs[1] + size * 0.38f, top + size * 0.44f, faint)
-        canvas.drawLine(xs[1] - size * 0.38f, top + size * 0.74f, xs[1] + size * 0.38f, top + size * 0.74f, faint)
-        canvas.drawLine(xs[1] - size * 0.30f, top + size * 0.40f, xs[1] - size * 0.05f, top + size * 0.34f, heavy)
-        canvas.drawLine(xs[1] - size * 0.05f, top + size * 0.34f, xs[1] + size * 0.12f, top + size * 0.40f, heavy)
-        canvas.drawLine(xs[1] - size * 0.30f, top + size * 0.70f, xs[1] + size * 0.28f, top + size * 0.66f, heavy)
-        // Third picture (drawn from the sentence).
-        canvas.drawRect(xs[2] - size / 2f, top, xs[2] + size / 2f, top + size, line)
-        canvas.drawLine(xs[2] - size * 0.28f, top + size * 0.66f, xs[2] + size * 0.28f, top + size * 0.34f, heavy)
-        canvas.drawLine(xs[2] - size * 0.28f, top + size * 0.34f, xs[2] + size * 0.28f, top + size * 0.66f, heavy)
-        // Arrows between the steps.
-        for (k in 0..1) {
-            val x0 = xs[k] + size / 2f + size * 0.10f
-            val x1 = xs[k + 1] - size / 2f - size * 0.10f
-            val y = cy
-            canvas.drawLine(x0, y, x1, y, line)
-            canvas.drawLine(x1, y, x1 - size * 0.14f, y - size * 0.10f, line)
-            canvas.drawLine(x1, y, x1 - size * 0.14f, y + size * 0.10f, line)
+        val left = cx - size * 0.44f
+        val top = cy - size * 0.28f
+        val bw = size * 0.54f
+        val bh = size * 0.56f
+        wash(canvas, art.playerWash(0, 1), left - size * 0.03f, top - size * 0.03f, left + bw + size * 0.03f, top + bh + size * 0.03f)
+        canvas.drawRect(left, top, left + bw, top + bh, heavy)
+        // A small doodle inside the picture: a sun, a hill and a wavy line.
+        canvas.drawCircle(left + bw * 0.74f, top + bh * 0.26f, bh * 0.10f, fill)
+        canvas.drawLine(left + bw * 0.12f, top + bh * 0.78f, left + bw * 0.44f, top + bh * 0.42f, heavy)
+        canvas.drawLine(left + bw * 0.44f, top + bh * 0.42f, left + bw * 0.86f, top + bh * 0.80f, heavy)
+        canvas.drawLine(left + bw * 0.12f, top + bh * 0.84f, left + bw * 0.86f, top + bh * 0.84f, line)
+        // The question mark beside it, in the app font.
+        val q = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK
+            textSize = size * 0.62f
+            typeface = Design.typeface(context, 700)
+            textAlign = Paint.Align.CENTER
         }
+        canvas.drawText("?", left + bw + size * 0.20f, top + bh * 0.86f, q)
     }
 
     /** Squiggle: one long line with the sun wash as its reward. */
