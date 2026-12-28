@@ -343,9 +343,18 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         val availRight = canvas.width.toFloat() - inset - rightTextLeft
         val leftTextRight = goalLeft - gap1 - faceSize - gap2
         val availLeft = leftTextRight - inset
-        val useRight = availRight >= availLeft
+        // Prefer the right side only when the caption fits there at the 21 sp floor; else the
+        // left side; if neither has room (a very long name on a phone) take the wider side and
+        // shrink below the floor rather than drawing off the board.
+        text.textSize = floor
+        val widthAtFloor = text.measureText(label)
+        val fitsRight = widthAtFloor <= availRight
+        val fitsLeft = widthAtFloor <= availLeft
+        val useRight = if (fitsRight) true else if (fitsLeft) false else availRight >= availLeft
         val avail = maxOf(availRight, availLeft).coerceAtLeast(10f)
-        while (text.measureText(label) > avail && text.textSize > floor) text.textSize = maxOf(floor, text.textSize * 0.94f)
+        val lowerBound = if (fitsRight || fitsLeft) floor else 12f * spd
+        text.textSize = maxOf(floor, boxH * 0.60f)
+        while (text.measureText(label) > avail && text.textSize > lowerBound) text.textSize = maxOf(lowerBound, text.textSize * 0.94f)
         val faceLeft = if (useRight) rightFaceLeft else goalLeft - gap1 - faceSize
         val faceTop = boxTop + (boxH - faceSize) / 2f
         val face = ctx.resources.getDrawable(

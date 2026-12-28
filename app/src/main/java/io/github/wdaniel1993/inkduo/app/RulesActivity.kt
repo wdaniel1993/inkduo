@@ -372,9 +372,15 @@ class RulesView : View {
             val availRight = w - 4f * density - rightTextLeft
             val leftTextRight = bx0 - gap1 - faceSize - gap2
             val availLeft = leftTextRight - 4f * density
-            val useRight = availRight >= availLeft
+            text.textSize = floor
+            val widthAtFloor = text.measureText(label)
+            val fitsRight = widthAtFloor <= availRight
+            val fitsLeft = widthAtFloor <= availLeft
+            val useRight = if (fitsRight) true else if (fitsLeft) false else availRight >= availLeft
             val avail = maxOf(availRight, availLeft).coerceAtLeast(10f)
-            while (text.measureText(label) > avail && text.textSize > floor) text.textSize = maxOf(floor, text.textSize * 0.94f)
+            val lowerBound = if (fitsRight || fitsLeft) floor else 12f * spd
+            text.textSize = maxOf(floor, boxH * 0.60f)
+            while (text.measureText(label) > avail && text.textSize > lowerBound) text.textSize = maxOf(lowerBound, text.textSize * 0.94f)
             val faceLeft = if (useRight) rightFaceLeft else bx0 - gap1 - faceSize
             val faceTop = by0 + (boxH - faceSize) / 2f
             val face = ctx.getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)?.mutate()

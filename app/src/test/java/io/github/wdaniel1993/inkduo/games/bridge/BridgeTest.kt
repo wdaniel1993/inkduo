@@ -219,6 +219,19 @@ class BridgeTest {
             val sb = rb.forces.sorted()
             for (i in sa.indices) assertEquals("mirrored utilisation $i", sa[i], sb[i], 0.1)
         }
+        // A failing mirrored pair too: the same long extra beam breaks on both sides alike.
+        val failA = a.copy(beams = a.beams + Beam.of(p(0f, 0f), p(gap, 100f)))
+        val failB = b.copy(beams = b.beams + Beam.of(p(gap, 0f), p(0f, 100f)))
+        val fa = BridgeRules.test(failA)
+        val fb = BridgeRules.test(failB)
+        assertTrue("the long extra beam fails on both sides: $fa / $fb", fa is TestResult.Failed && fb is TestResult.Failed)
+        fa as TestResult.Failed
+        fb as TestResult.Failed
+        assertEquals("the same number of beams breaks", fa.broken.size, fb.broken.size)
+        assertTrue("beams break", fa.broken.isNotEmpty())
+        val sfa = fa.forces.sorted()
+        val sfb = fb.forces.sorted()
+        for (i in sfa.indices) assertEquals("failing mirrored utilisation $i", sfa[i], sfb[i], 0.1)
     }
 
     @Test
@@ -230,6 +243,12 @@ class BridgeTest {
                 "level ${levelIndex + 1}: gap=${BridgeLevels.level(levelIndex).gap.toInt()} ink=${BridgeLevels.level(levelIndex).ink.toInt()} " +
                     "complete=${stats.complete} passed=${stats.passed} broken=${stats.broken} collapsed=${stats.collapsed} sizes=${stats.winners.distinct().sorted()}",
             )
+            // The tuning numbers are pinned, so a physics or ink change cannot drift them silently.
+            val pinned = listOf(Triple(154, 116, 38), Triple(467, 160, 307), Triple(1493, 167, 1326))[levelIndex]
+            assertEquals("level ${levelIndex + 1} complete roads", pinned.first, stats.complete)
+            assertEquals("level ${levelIndex + 1} winners", pinned.second, stats.passed)
+            assertEquals("level ${levelIndex + 1} broken", pinned.third, stats.broken)
+            assertEquals("level ${levelIndex + 1} collapsed", 0, stats.collapsed)
             assertTrue("level ${levelIndex + 1} has at least 30 winning bridges (got ${stats.passed})", stats.passed >= 30)
             val failures = stats.broken + stats.collapsed
             assertTrue("level ${levelIndex + 1}: failures with a complete road exist", failures > 0)

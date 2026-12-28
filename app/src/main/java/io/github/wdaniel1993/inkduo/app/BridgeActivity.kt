@@ -342,7 +342,8 @@ class BridgeActivity : TogetherActivity() {
         erasing = on
         Ui.setOn(eraserButton, on)
         pen.setInkVisible(!on)
-        pen.setSideButtonErase(on)
+        // The pen's own side-button eraser works whenever building (not while the walk plays).
+        pen.setSideButtonErase(viewing.isEmpty())
         status.text = if (on) getString(R.string.bridge_erasing) else if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
         pen.requestRedraw(full = false, region = null)
     }

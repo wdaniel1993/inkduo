@@ -205,7 +205,7 @@ change them deliberately.
   black dot (0.17 x spacing) in a white ring (0.34 x spacing) with a thin black rim, so it stays
   visible on top of the lines.
 - Both goals are boxes outside the pitch, above and below the goal mouths (BoardGameActivity's
-  pitch area reserves `PaperSoccerActivity.GOAL_BOX_CELLS = 1.6` grid cells above and below). The
+  pitch area reserves `PaperSoccerActivity.GOAL_BOX_CELLS = 0.5` grid cells above and below — goals about half a cell deep). The
   top box is Owl's goal (player 1 attacks y == 0), the bottom box Fox's (player 0 attacks
   y == rows). Each box has that player's wash, face and the caption "Goal for <name>" / "Tor für
   <name>" with the players' own names; no game line can run over the colour because the boxes sit
