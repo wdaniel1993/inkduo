@@ -23,9 +23,11 @@ object BridgeScreenScript {
     /** The bridge to draw for [level]: only the materials the two hands actually have, ropes where possible. */
     fun winnerFor(level: Int): BridgeState = winnerCache.getOrPut(level) {
         val hands = BridgeRules.materialsForLevel(level).toSet()
-        val candidates = BridgeSearch.winners(level, 60).filter { st -> st.beams.all { it.material in hands } }
-        candidates.firstOrNull { st -> st.beams.any { it.material == Material.ROPE } }
-            ?: candidates.firstOrNull()
+        val candidates = BridgeSearch.winners(level, 60)
+            .filter { st -> st.beams.all { it.material in hands } }
+            .filter { st -> level == 0 || st.beams.any { it.material == Material.ROPE } }
+            .ifEmpty { BridgeSearch.winners(level, 60).filter { st -> st.beams.all { it.material in hands } } }
+        candidates.minByOrNull { st -> BridgeRules.usedInk(st) + 1e-3f * st.beams.size }
             ?: error("no buildable winning bridge for bridge ${level + 1}")
     }
 

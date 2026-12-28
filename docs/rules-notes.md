@@ -139,53 +139,41 @@ change them deliberately.
   ignored (old key `pictureTelephone`), saved gallery pictures stay visible (the renderer still
   draws three-band pictures).
 
-## Bridge Builders (v0.4.0)
+## Bridge Builders (v0.5.0)
 
-- One bridge is built together with a shared ink budget (`BridgeLevels.all`: gap 150 with 400 ink,
-  gap 200 with 460 ink, gap 250 with 560 ink; 100 deep valley, light 50 grid, max beam length 112,
-  snap radius 34). State is `BridgeState(level, beams, turn)` under the new session key
-  "bridgeBuilders" (`BridgeCodec`); a beam is stored only between two snap targets and never twice.
-- A pen stroke becomes one beam between its snapped first and last point (`BridgeRules.snap`,
-  `BridgeRules.tryAdd`): refusals for a point off the grid, the same point, a duplicate, a beam
-  longer than 112 or more ink than is left. The eraser swipe removes crossed beams and gives their
-  ink back, Undo restores it, the eraser is free for both players.
-- **Turns**: `BridgeState.turn` is the player to place the next beam; every accepted beam flips it
-  (`BridgeRules.toggleTurn`), Undo restores the previous turn with the previous state, erasing
-  does not change the turn, and after a failed test the other player starts. The two cards show
-  whose turn it is ("Your turn: Draw a beam").
-- **Physics** (plain Kotlin, `Physics.kt` `Frame`): a 2D rigid frame, three values per joint
-  (x, y, rotation), solved with the stiffness method (EA/L axial, 12EI/L³ shear, 6EI/L² and 4EI/L
-  bending; Gaussian elimination with partial pivoting). Anchors on the cliff walls are **pinned**
-  (position fixed, rotation free). EA = 800 000 and EI = 400 000 (scaled by 200 from the first
-  tuning so forces stay the same and the sag is small: a holding bridge sags at most 15 units;
-  `SAG_LIMIT`; the drawings clamp displacements to it so nothing leaves the board).
-- **Connections**: every beam is split at every anchor or grid point it ends on or passes over
-  (`subdivide`), and the pieces meet there as rigid joints — a support under the middle of a long
-  road beam holds.
-- **Test**: the load walks. Five pictures (start, quarter, half, three quarters, across) are
-  solved with Fox and Owl standing at that position (two point loads of 12 each, 20 apart; both on
-  the left cliff at the start and on the right cliff across), plus each bar's dead weight of 0.06
-  per unit. A bar breaks when `axial / 512 + bending / 768 > 1` (axial force plus the largest
-  internal bending moment from exact statics: sampled at both ends, the midpoint and under every
-  point load, including the uniform dead-weight term `-wy x^2 / 2`). The walk
-  stops at the first picture where a beam breaks; a fully floating piece of frame makes the
-  stiffness singular and is reported as unstable ("It wobbles").
-- **Tuning** (`BridgeTest.theEnumerationFindsEnoughWinningBridgesAndMostFailuresAreBrokenBeams`):
-  the seeded enumeration of road partitions with one or two braces per interior joint finds:
-  level 1 (150, ink 400): 154 complete roads, 116 winners, 38 broken, 0 collapsed;
-  level 2 (200, ink 460): 467 complete, 160 winners, 307 broken, 0 collapsed;
-  level 3 (250, ink 560): 1493 complete, 167 winners, 1326 broken, 0 collapsed
-  (numbers after the correct uniform-load bending term `-wy x^2 / 2` of the final review fix).
-  A plain road fails on all three levels (a broken beam, not a collapse); level 1 winners need at
-  least 3 beams. Hand-calculated tests: a beam with a load in the middle (PL³/48EI, P/2
-  reactions, pins carry no moment), a single beam with a midspan point load (end slopes PL²/16EI),
-  a cantilever (PL³/3EI tip, root moment PL), a floating frame is unstable, mirrored bridges give
-  the same utilisation.
-- **UI**: the five pictures are stepped by tapping Test/Next (no animation); the bridge bends by
-  the solved displacements with Fox's and Owl's faces on the road; a broken beam is drawn as two
-  heavy halves with a gap, then the friendly splash appears and the bridge is kept with the
-  weakest beam marked so players can erase and brace. Passing a level moves to the next (playing
-  again after the third).
+- **Materials:** wood is stiff, pushes and pulls, and is the only material that can be road;
+  rope only pulls, goes slack under pressure, costs half the ink per unit, may be longer than
+  wood (rope 170 vs wood 112) and connects only at its two ends (it is not split at the grid
+  points it passes). Bridge 1 is wood for both; from bridge 2 the hands swap every bridge
+  (`BridgeRules.materialsForLevel`). One piece per turn plus Skip, shared ink.
+- **Physics:** the rigid-frame solver stays. Ropes are pinned bars without bending; a point
+  held only by ropes has its rotation fixed and gets a tiny grounded stiffness in x and y
+  (1e-6 of EA) so a single rope or two ropes in a line are not singular and the other forces
+  do not change. Each round solves, switches off ropes under pressure (not pulling), switches a
+  slack rope back on when its ends moved apart after another rope dropped out, and solves again;
+  at most 16 rounds. If the rounds end without settling, the picture is never a pass.
+- **Above and below:** tower bridges have anchors only at the tower tops three rows above the
+  road (and at the road ends); wood cannot reach them, only rope can. Towerless bridges anchor
+  at the road and (except bridge 4) below it. Blocked space (boat below, overhanging rock above)
+  has no dots and no piece may cross it. Bridge 4 has no anchors below the road: only the cliff
+  tops anchor.
+- **Vehicles:** on foot (24, gap 20), bicycle (36), loaded cart (50), bus (60? see Vehicles; now
+  82), elephant (110, short). Two axles each, weight split over the axles; five pictures
+  start/quarter/half/three quarters/across. Bus is clearly heavier than cart and lighter than
+  elephant.
+- **Bridges 1–4:** 1 wood below, easy (on foot, ink 360, ink target 60); 2 rope from towers,
+  easy (bicycle, ink 320, target 40); 3 boat below, build only above (cart, ink 460, target 50);
+  4 overhanging rock, build only below (bus, ink 650, target 120). Bridge 4: wood-only designs
+  hold but never reach the ink target; rope designs reach it. Tower bridges: wood alone never
+  holds. Bridge 1 is wood for both by rule (its ink star is reached with wood).
+- **Storage:** new key `bridgeBuilders2`; old 0.4.0 bridge files are ignored without a crash.
+- **Proofs (`BridgeProofTest`, `BridgeSearch`):** every bridge has at least 10 solutions; no
+  recipe (two diagonals below, row of triangles below, ropes from the towers, wooden frame
+  above) wins more than 3 bridges; rope alone never wins; each player has at least 2 useful
+  pieces; table for bridges 1–4 (seeded search): 1: 222 solutions, 46% hold, two diagonals
+  below; 2: 74, 21%, ropes from the towers; 3: 247, 24%, ropes from the towers; 4: 91, 3%, no
+  recipe. Wood-only holds / wood-only ink star: 1 yes/yes (both wood by rule), 2 no/no, 3 no/no,
+  4 yes/no.
 
 ## Paper Soccer pitch (v0.4.0)
 

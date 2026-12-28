@@ -31,10 +31,10 @@ data class Vehicle(val kind: VehicleKind, val weight: Float, val length: Float)
 
 object Vehicles {
     val foot = Vehicle(VehicleKind.ON_FOOT, weight = 24f, length = 20f)
-    val bicycle = Vehicle(VehicleKind.BICYCLE, weight = 16f, length = 18f)
-    val cart = Vehicle(VehicleKind.CART, weight = 40f, length = 24f)
-    val bus = Vehicle(VehicleKind.BUS, weight = 38f, length = 46f)
-    val elephant = Vehicle(VehicleKind.ELEPHANT, weight = 78f, length = 16f)
+    val bicycle = Vehicle(VehicleKind.BICYCLE, weight = 36f, length = 18f)
+    val cart = Vehicle(VehicleKind.CART, weight = 50f, length = 24f)
+    val bus = Vehicle(VehicleKind.BUS, weight = 82f, length = 46f)
+    val elephant = Vehicle(VehicleKind.ELEPHANT, weight = 110f, length = 16f)
 
     fun of(kind: VehicleKind): Vehicle = when (kind) {
         VehicleKind.ON_FOOT -> foot
@@ -68,6 +68,8 @@ data class BridgeLevel(
     val vehicle: VehicleKind = VehicleKind.ON_FOOT,
     val bonus: VehicleKind? = null,
     val inkTarget: Float = 0f,
+    /** Whether the cliffs below the road have anchors. Bridge 4 anchors only at the cliff tops. */
+    val belowAnchors: Boolean = true,
 ) {
     val gap: Float get() = cells * BridgeLevels.GRID
     val depth: Float get() = depthCells * BridgeLevels.GRID
@@ -98,7 +100,7 @@ object BridgeLevels {
     const val PEOPLE_GAP = 20.0
 
     /** Rope iterations: solve, switch off ropes under pressure, solve again. */
-    const val ROPE_ROUNDS = 8
+    const val ROPE_ROUNDS = 16
     const val SLACK_EPS = 1e-6
 
     private val belowAll = Block(-1e4f, 1e-3f, 1e4f, 1e4f)
@@ -111,9 +113,9 @@ object BridgeLevels {
      */
     val all: List<BridgeLevel> = listOf(
         BridgeLevel(0, cells = 3, depthCells = 2, aboveCells = 0, ink = 360f, towers = false, vehicle = VehicleKind.ON_FOOT, inkTarget = 60f),
-        BridgeLevel(1, cells = 3, depthCells = 2, aboveCells = 2, ink = 300f, towers = true, vehicle = VehicleKind.BICYCLE, bonus = VehicleKind.CART, inkTarget = 40f),
-        BridgeLevel(2, cells = 3, depthCells = 2, aboveCells = 2, ink = 420f, towers = true, blocks = listOf(belowAll), vehicle = VehicleKind.CART, bonus = VehicleKind.ELEPHANT, inkTarget = 50f),
-        BridgeLevel(3, cells = 4, depthCells = 2, aboveCells = 0, ink = 460f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.BUS, bonus = VehicleKind.ELEPHANT, inkTarget = 50f),
+        BridgeLevel(1, cells = 3, depthCells = 2, aboveCells = 3, ink = 320f, towers = true, vehicle = VehicleKind.BICYCLE, bonus = VehicleKind.CART, inkTarget = 40f),
+        BridgeLevel(2, cells = 3, depthCells = 2, aboveCells = 3, ink = 460f, towers = true, blocks = listOf(belowAll), vehicle = VehicleKind.CART, bonus = VehicleKind.ELEPHANT, inkTarget = 50f),
+        BridgeLevel(3, cells = 4, depthCells = 2, aboveCells = 0, ink = 650f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.BUS, bonus = VehicleKind.ELEPHANT, inkTarget = 120f, belowAnchors = false),
     )
 
     fun level(index: Int): BridgeLevel = all[index.coerceIn(0, all.lastIndex)]
@@ -172,11 +174,22 @@ object BridgeRules {
             t0 <= t1 + 1e-9
     }
 
-    /** Anchors on the cliffs: at and below the road, plus above it when there are towers. */
+    /**
+     * Anchors on the cliffs. Tower bridges have only the tower top (three rows above the road)
+     * and the road ends as anchors: wood (max 112) cannot reach the tower top, only a rope can.
+     * Other bridges anchor at the road and below it.
+     */
     fun anchors(level: BridgeLevel): List<Pt> {
         val out = ArrayList<Pt>()
-        val firstRow = if (level.towers && level.aboveCells > 0) -level.aboveCells else 0
-        for (row in firstRow..level.depthCells) {
+        if (level.towers && level.aboveCells > 0) {
+            val top = -level.aboveCells * BridgeLevels.GRID
+            for (p in listOf(Pt(0f, 0f), Pt(level.gap, 0f), Pt(0f, top), Pt(level.gap, top))) {
+                if (!blockedPoint(level, p)) out.add(p)
+            }
+            return out
+        }
+        val rows = if (level.belowAnchors) 0..level.depthCells else 0..0
+        for (row in rows) {
             val y = row * BridgeLevels.GRID
             for (x in listOf(0f, level.gap)) {
                 val p = Pt(x, y)
@@ -186,10 +199,19 @@ object BridgeRules {
         return out
     }
 
-    /** The light grid across the gap, also above the road where there is space. */
+    /**
+     * The light grid across the gap. Tower bridges have the tower-top row and the road joints,
+     * nothing in between and nothing below: wood cannot ladder up, ropes reach the top row.
+     * Other bridges have the rows above, the road and the rows below (minus blocked space).
+     */
     fun grid(level: BridgeLevel): List<Pt> {
         val out = ArrayList<Pt>()
-        for (row in -level.aboveCells..level.depthCells) {
+        val rows: List<Int> = if (level.towers && level.aboveCells > 0) {
+            listOf(-level.aboveCells, 0)
+        } else {
+            (-level.aboveCells..level.depthCells).toList()
+        }
+        for (row in rows) {
             val y = row * BridgeLevels.GRID
             for (col in 1 until level.cells) {
                 val p = Pt(col * BridgeLevels.GRID, y)
@@ -414,7 +436,7 @@ object BridgeRules {
             else Pt(if (fixed[i][0]) 0f else frame.dx(i).toFloat(), if (fixed[i][1]) 0f else frame.dy(i).toFloat())
         }
         val slack = BooleanArray(state.beams.size)
-        if (frame == null || frame.unstable) {
+        if (frame == null || frame.unstable || !solved.converged) {
             return Picture(index, foxX, owlX, points, disp, emptyList(), unstable = true,
                 utilisation = List(state.beams.size) { Double.MAX_VALUE }, slack = slack.toList(), vehicle = vehicle.kind, axleXs = axleXs)
         }
@@ -488,16 +510,20 @@ object BridgeRules {
         return out
     }
 
-    /** Result of the rope rounds: final frame, which bars stayed active, end forces per bar (null = slack). */
+    /** Result of the rope rounds: final frame, which bars stayed active, forces, and whether it settled. */
     data class RopeSolve(
         val result: Frame.Result?,
         val active: List<Boolean>,
         val endForces: List<DoubleArray?>,
+        val converged: Boolean = false,
+        val rounds: List<List<Boolean>> = emptyList(),
     )
 
     /**
-     * Solve, switch off ropes under pressure (no tension), solve again until nothing changes,
-     * with a fixed round limit. Points held only by ropes are handled by the frame solver.
+     * Solve, switch off ropes under pressure (no tension), switch a slack rope back on when its
+     * ends moved apart after another rope dropped out, solve again until nothing changes, with a
+     * fixed round limit. If the limit is reached while something still changes, [converged] is
+     * false and callers must never report the old forces as a pass.
      */
     fun solveMembers(
         points: List<Pt>,
@@ -513,6 +539,8 @@ object BridgeRules {
         val active = BooleanArray(bars.size) { true }
         var frame: Frame.Result? = null
         var order: List<Int> = emptyList()
+        var converged = false
+        val history = ArrayList<List<Boolean>>()
         for (round in 0 until maxRounds) {
             order = bars.indices.filter { !bars[it].rope || active[it] }
             val r = Frame.solve(
@@ -524,7 +552,10 @@ object BridgeRules {
                 ea, ei,
             )
             frame = r
-            if (r.unstable) break
+            if (r.unstable) {
+                history.add(active.toList())
+                break
+            }
             var changed = false
             for ((k, bi) in order.withIndex()) {
                 if (!bars[bi].rope) continue
@@ -534,13 +565,33 @@ object BridgeRules {
                     changed = true
                 }
             }
-            if (!changed) break
+            // A slack rope never stays off for good: if its ends moved apart beyond its rest
+            // length after other ropes changed, it pulls again in the next round.
+            for (bi in bars.indices) {
+                if (!bars[bi].rope || active[bi]) continue
+                val bar = bars[bi]
+                val pa = points[bar.a]
+                val pb = points[bar.b]
+                val rest = hypot((pb.x - pa.x).toDouble(), (pb.y - pa.y).toDouble())
+                val nx = (pb.x + r.dx(bar.b)) - (pa.x + r.dx(bar.a))
+                val ny = (pb.y + r.dy(bar.b)) - (pa.y + r.dy(bar.a))
+                val now = hypot(nx, ny)
+                if (now > rest + maxOf(1e-6, rest * 1e-6)) {
+                    active[bi] = true
+                    changed = true
+                }
+            }
+            history.add(active.toList())
+            if (!changed) {
+                converged = true
+                break
+            }
         }
         val forces = MutableList<DoubleArray?>(bars.size) { null }
         if (frame != null && !frame.unstable) {
             for ((k, bi) in order.withIndex()) forces[bi] = frame.endForces[k]
         }
-        return RopeSolve(frame, active.toList(), forces)
+        return RopeSolve(frame, active.toList(), forces, converged, history)
     }
 
     /** Solves the five pictures and reports the worst outcome. */
@@ -631,7 +682,7 @@ object BridgeCodec : StateCodec<BridgeState> {
     }
 }
 
-/** Seeded search over bridge designs of a level (kept for tests, screenshots and later proofs). */
+/** Seeded search over bridge designs of a level (tests, screenshots and the proofs). */
 object BridgeSearch {
     data class Stats(
         val level: Int,
@@ -639,14 +690,24 @@ object BridgeSearch {
         val passed: Int,
         val broken: Int,
         val collapsed: Int,
+        val inkStar: Int,
         val winners: List<Int>,
+        val woodOnly: Stats? = null,
     )
 
-    fun winner(levelIndex: Int): BridgeState? = winners(levelIndex, 1).firstOrNull()
+    fun inkStar(state: BridgeState): Boolean {
+        val target = BridgeRules.level(state).inkTarget
+        return target <= 0f || BridgeRules.inkLeft(state) + 1e-3f >= target
+    }
 
-    fun winners(levelIndex: Int, max: Int): List<BridgeState> {
+    fun available(levelIndex: Int): Set<Material> = BridgeRules.materialsForLevel(levelIndex).toSet()
+
+    fun winner(levelIndex: Int, materials: Set<Material> = available(levelIndex)): BridgeState? =
+        winners(levelIndex, 1, materials).firstOrNull()
+
+    fun winners(levelIndex: Int, max: Int, materials: Set<Material> = available(levelIndex)): List<BridgeState> {
         val out = ArrayList<BridgeState>()
-        for (st in candidates(levelIndex)) {
+        for (st in candidates(levelIndex, materials)) {
             if (BridgeRules.test(st) is TestResult.Passed) {
                 out.add(st)
                 if (out.size >= max) break
@@ -655,19 +716,128 @@ object BridgeSearch {
         return out
     }
 
-    fun stats(levelIndex: Int): Stats {
-        var complete = 0; var passed = 0; var broken = 0; var collapsed = 0
+    fun stats(levelIndex: Int, withWoodOnly: Boolean = true): Stats =
+        computeStats(levelIndex, available(levelIndex), withWoodOnly && available(levelIndex).size > 1)
+
+    private fun computeStats(levelIndex: Int, materials: Set<Material>, withWoodOnly: Boolean): Stats {
+        var complete = 0; var passed = 0; var broken = 0; var collapsed = 0; var inkStar = 0
         val winners = ArrayList<Int>()
-        for (st in candidates(levelIndex)) {
+        for (st in candidates(levelIndex, materials)) {
             complete++
             when (BridgeRules.test(st)) {
-                is TestResult.Passed -> { passed++; winners.add(st.beams.size) }
+                is TestResult.Passed -> {
+                    passed++; winners.add(st.beams.size)
+                    if (inkStar(st)) inkStar++
+                }
                 is TestResult.Failed -> broken++
                 TestResult.Unstable -> collapsed++
             }
         }
-        return Stats(levelIndex, complete, passed, broken, collapsed, winners)
+        val wood = if (withWoodOnly) computeStats(levelIndex, setOf(Material.WOOD), false) else null
+        return Stats(levelIndex, complete, passed, broken, collapsed, inkStar, winners, wood)
     }
+
+    enum class Recipe(val label: String) {
+        TWO_DIAGONALS_BELOW("two diagonals below"),
+        ROW_TRIANGLES_BELOW("row of triangles below"),
+        ROPES_FROM_TOWERS("ropes from the towers"),
+        WOODEN_FRAME_ABOVE("wooden frame above"),
+    }
+
+    /**
+     * The four recipe tricks: a fixed road deck (2-cell wood beams) plus the trick's supports.
+     * Returns null when the level's space or materials do not allow the trick at all.
+     */
+    fun recipeState(levelIndex: Int, recipe: Recipe): BridgeState? {
+        val level = BridgeLevels.level(levelIndex)
+        val targets = snapTargetsOf(level)
+        var road = BridgeState(levelIndex)
+        var x = 0
+        val joints = ArrayList<Pt>()
+        while (x < level.cells) {
+            val part = minOf(2, level.cells - x)
+            val a = Pt(x * BridgeLevels.GRID, 0f)
+            val b = Pt((x + part) * BridgeLevels.GRID, 0f)
+            val r = BridgeRules.tryAdd(road, a, b, Material.WOOD, enforceHand = false)
+            if (r !is AddResult.Ok) return null
+            road = r.state
+            x += part
+            if (x < level.cells) joints.add(b)
+        }
+        val extras = ArrayList<Triple<Pt, Pt, Material>>()
+        when (recipe) {
+            Recipe.TWO_DIAGONALS_BELOW -> {
+                val cliffAnchors = BridgeRules.anchors(level).filter { it.y > 0f }
+                if (cliffAnchors.isEmpty() || joints.isEmpty()) return null
+                val left = cliffAnchors.filter { it.x == 0f }.minByOrNull { it.y } ?: return null
+                val right = cliffAnchors.filter { it.x == level.gap }.minByOrNull { it.y } ?: return null
+                extras.add(Triple(left, joints.first(), Material.WOOD))
+                extras.add(Triple(right, joints.last(), Material.WOOD))
+            }
+            Recipe.ROW_TRIANGLES_BELOW -> {
+                val below = targets.filter { it.y > 0f }
+                val left = below.filter { it.x == 0f }.minByOrNull { it.y }
+                val right = below.filter { it.x == level.gap }.minByOrNull { it.y }
+                val feet = ArrayList<Pt>()
+                for (j in joints) {
+                    val foot = below.filter { kotlin.math.abs(it.x - j.x) < 1e-3f }.minByOrNull { it.y }
+                        ?: ((if (j.x < level.gap / 2) left else right) ?: continue)
+                    if (kotlin.math.hypot((foot.x - j.x).toDouble(), (foot.y - j.y).toDouble()) > BridgeLevels.MAX_WOOD) return null
+                    extras.add(Triple(j, foot, Material.WOOD))
+                    feet.add(foot)
+                }
+                if (feet.isEmpty()) return null
+                for (i in 0 until feet.size - 1) {
+                    if (kotlin.math.hypot((feet[i].x - feet[i + 1].x).toDouble(), (feet[i].y - feet[i + 1].y).toDouble()) <= BridgeLevels.MAX_WOOD) {
+                        extras.add(Triple(feet[i], feet[i + 1], Material.WOOD))
+                    }
+                }
+                for (i in 0 until feet.size - 1) {
+                    val j = joints.getOrNull(i + 1) ?: continue
+                    if (feet[i] != j && kotlin.math.hypot((feet[i].x - j.x).toDouble(), (feet[i].y - j.y).toDouble()) <= BridgeLevels.MAX_WOOD) {
+                        extras.add(Triple(feet[i], j, Material.WOOD))
+                    }
+                }
+            }
+            Recipe.ROPES_FROM_TOWERS -> {
+                val towerAnchors = BridgeRules.anchors(level).filter { it.y < 0f }
+                if (towerAnchors.isEmpty() || joints.isEmpty()) return null
+                for (j in joints) {
+                    val near = towerAnchors.minByOrNull { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) } ?: continue
+                    if (kotlin.math.hypot((near.x - j.x).toDouble(), (near.y - j.y).toDouble()) > BridgeLevels.MAX_ROPE) return null
+                    extras.add(Triple(near, j, Material.ROPE))
+                }
+            }
+            Recipe.WOODEN_FRAME_ABOVE -> {
+                val above = targets.filter { it.y < 0f }
+                if (above.isEmpty() || joints.isEmpty()) return null
+                val tops = ArrayList<Pt>()
+                for (j in joints) {
+                    val near = above.minByOrNull { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) } ?: return null
+                    if (kotlin.math.hypot((near.x - j.x).toDouble(), (near.y - j.y).toDouble()) > BridgeLevels.MAX_WOOD) return null
+                    extras.add(Triple(j, near, Material.WOOD))
+                    tops.add(near)
+                }
+                for (i in 0 until tops.size - 1) {
+                    if (tops[i] != tops[i + 1]) extras.add(Triple(tops[i], tops[i + 1], Material.WOOD))
+                }
+            }
+        }
+        var st = road
+        for ((a, b, m) in extras) {
+            val r = BridgeRules.tryAdd(st, a, b, m, enforceHand = false)
+            if (r !is AddResult.Ok) return null
+            st = r.state
+        }
+        return if (BridgeRules.roadComplete(st)) st else null
+    }
+
+    fun recipeWins(levelIndex: Int, recipe: Recipe): Boolean {
+        val st = recipeState(levelIndex, recipe) ?: return false
+        return BridgeRules.test(st) is TestResult.Passed
+    }
+
+    private fun snapTargetsOf(level: BridgeLevel): List<Pt> = BridgeRules.snapTargets(level)
 
     private fun partitions(cells: Int): List<List<Int>> {
         if (cells == 0) return listOf(emptyList())
@@ -676,9 +846,10 @@ object BridgeSearch {
         return out
     }
 
-    private fun addAll(state: BridgeState, list: List<Triple<Pt, Pt, Material>>): BridgeState? {
+    private fun addAll(state: BridgeState, list: List<Triple<Pt, Pt, Material>>, allowed: Set<Material>): BridgeState? {
         var s = state
         for ((a, b, m) in list) {
+            if (m !in allowed) return null
             val r = BridgeRules.tryAdd(s, a, b, m, enforceHand = false)
             if (r !is AddResult.Ok) return null
             s = r.state
@@ -686,7 +857,12 @@ object BridgeSearch {
         return s
     }
 
-    private fun candidates(levelIndex: Int): List<BridgeState> {
+    private val cache = HashMap<Pair<Int, Set<Material>>, List<BridgeState>>()
+
+    fun candidates(levelIndex: Int, materials: Set<Material> = available(levelIndex)): List<BridgeState> =
+        cache.getOrPut(levelIndex to materials) { computeCandidates(levelIndex, materials) }
+
+    private fun computeCandidates(levelIndex: Int, materials: Set<Material>): List<BridgeState> {
         val level = BridgeLevels.level(levelIndex)
         val targets = BridgeRules.snapTargets(level)
         val below = targets.filter { it.y > 0f }.sortedBy { it.y }
@@ -711,23 +887,25 @@ object BridgeSearch {
             if (!ok || !BridgeRules.roadComplete(road)) continue
             val base = ArrayList<List<Triple<Pt, Pt, Material>>>()
             base.add(emptyList())
-            // Two diagonals / braces to the nearest supports below (wood).
-            base.add(joints.mapNotNull { j ->
-                below.minByOrNull { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) }
-                    ?.takeIf { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) <= BridgeLevels.MAX_WOOD }
-                    ?.let { Triple(j, it, Material.WOOD) }
-            })
-            // Row of triangles below: every joint braced down and the feet joined up.
-            val feet = joints.mapNotNull { j ->
-                below.minByOrNull { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) }
-                    ?.takeIf { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) <= BridgeLevels.MAX_WOOD }
+            // Wood braces below to the nearest dots / anchors.
+            if (Material.WOOD in materials) {
+                base.add(joints.mapNotNull { j ->
+                    below.minByOrNull { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) }
+                        ?.takeIf { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) <= BridgeLevels.MAX_WOOD }
+                        ?.let { Triple(j, it, Material.WOOD) }
+                })
+                // Row of triangles below: every joint braced down and the feet joined up.
+                val feet = joints.mapNotNull { j ->
+                    below.minByOrNull { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) }
+                        ?.takeIf { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) <= BridgeLevels.MAX_WOOD }
+                }
+                val rowTri = ArrayList<Triple<Pt, Pt, Material>>()
+                joints.forEachIndexed { i, j -> feet.getOrNull(i)?.let { rowTri.add(Triple(j, it, Material.WOOD)) } }
+                for (i in 0 until feet.size - 1) if (feet[i] != feet[i + 1]) rowTri.add(Triple(feet[i], feet[i + 1], Material.WOOD))
+                base.add(rowTri)
             }
-            val rowTri = ArrayList<Triple<Pt, Pt, Material>>()
-            joints.forEachIndexed { i, j -> feet.getOrNull(i)?.let { rowTri.add(Triple(j, it, Material.WOOD)) } }
-            for (i in 0 until feet.size - 1) if (feet[i] != feet[i + 1]) rowTri.add(Triple(feet[i], feet[i + 1], Material.WOOD))
-            base.add(rowTri)
-            // Ropes from the towers (or above anchors) down to the road joints.
-            if (anchorsAbove.isNotEmpty()) {
+            // Ropes from the towers (the tower top anchors) down to the road joints.
+            if (Material.ROPE in materials && anchorsAbove.isNotEmpty()) {
                 val ropes = ArrayList<Triple<Pt, Pt, Material>>()
                 for (j in joints) {
                     val near = anchorsAbove.minByOrNull { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) }
@@ -736,21 +914,51 @@ object BridgeSearch {
                     }
                 }
                 base.add(ropes)
-                // Ropes from the towers plus a wooden frame above.
-                val mix = ArrayList(ropes)
-                if (above.isNotEmpty()) {
-                    val top = ArrayList<Triple<Pt, Pt, Material>>()
-                    for (j in joints) {
-                        val near = above.minByOrNull { kotlin.math.hypot((it.x - j.x).toDouble(), (it.y - j.y).toDouble()) }
-                        if (near != null && kotlin.math.hypot((near.x - j.x).toDouble(), (near.y - j.y).toDouble()) <= BridgeLevels.MAX_WOOD) {
-                            top.add(Triple(j, near, Material.WOOD))
+                // Ropes from the tower tops plus a wooden top chord (and ropes from that row).
+                val topRow = targets.filter { it.y < 0f }
+                val mixed = ArrayList(ropes)
+                if (Material.WOOD in materials) {
+                    val sorted = topRow.sortedBy { it.x }
+                    for (i in 0 until sorted.size - 1) mixed.add(Triple(sorted[i], sorted[i + 1], Material.WOOD))
+                }
+                for (j in joints) {
+                    for (t in topRow) {
+                        if (t == j) continue
+                        if (kotlin.math.hypot((t.x - j.x).toDouble(), (t.y - j.y).toDouble()) <= BridgeLevels.MAX_ROPE) {
+                            val already = mixed.any { (it.first == t && it.second == j) || (it.first == j && it.second == t) }
+                            if (!already) mixed.add(Triple(t, j, Material.ROPE))
                         }
                     }
-                    base.add(mix + top)
+                }
+                base.add(mixed)
+            }
+            // Wooden posts below the road, held by ropes from the cliffs (bridge 4 idea):
+            // post from a road joint down to a deep foot; ropes from cliff anchors above the
+            // foot pull it up on both sides.
+            if (Material.WOOD in materials && Material.ROPE in materials && anchorsAbove.isEmpty() && below.isNotEmpty()) {
+                val allAnchors = BridgeRules.anchors(level)
+                if (allAnchors.isNotEmpty()) {
+                    for (deep in listOf(true, false)) {
+                        val pattern = ArrayList<Triple<Pt, Pt, Material>>()
+                        var ok = true
+                        for (j in joints) {
+                            val feet = below.filter { kotlin.math.abs(it.x - j.x) < 1e-3f }
+                            val foot = (if (deep) feet.maxByOrNull { it.y } else feet.minByOrNull { it.y }) ?: continue
+                            val postLen = kotlin.math.hypot((foot.x - j.x).toDouble(), (foot.y - j.y).toDouble())
+                            if (postLen > BridgeLevels.MAX_WOOD) continue
+                            pattern.add(Triple(j, foot, Material.WOOD))
+                            for (a in allAnchors) {
+                                if (a.y >= foot.y - 1e-3f) continue // anchor must be above the foot
+                                val dl = kotlin.math.hypot((a.x - foot.x).toDouble(), (a.y - foot.y).toDouble())
+                                if (dl <= BridgeLevels.MAX_ROPE) pattern.add(Triple(a, foot, Material.ROPE))
+                            }
+                        }
+                        if (ok) base.add(pattern)
+                    }
                 }
             }
-            // A wooden frame above the road (works without towers too).
-            if (above.isNotEmpty()) {
+            // A wooden frame above the road (for towerless bridges with sky dots).
+            if (Material.WOOD in materials && anchorsAbove.isEmpty() && above.isNotEmpty()) {
                 val frame = ArrayList<Triple<Pt, Pt, Material>>()
                 val tops = ArrayList<Pt>()
                 for (j in joints) {
@@ -764,26 +972,58 @@ object BridgeSearch {
                 base.add(frame)
             }
             for (extra in base) {
-                val seed = addAll(road, extra) ?: continue
+                val seed = addAll(road, extra, materials) ?: continue
                 val variants = ArrayList<BridgeState>()
                 variants.add(seed)
-                // A few seeded random additions (wood or rope) from existing joints to nearby dots.
                 var st = seed
-                repeat(70) {
+                val mats = materials.toList()
+                repeat(260) {
                     val existing = st.beams.flatMap { listOf(it.a, it.b) }.distinct()
+                    if (existing.isEmpty()) return@repeat
                     val a = existing[random.nextInt(existing.size)]
-                    val b = targets[random.nextInt(targets.size)]
-                    if (a == b) return@repeat
-                    val mat = if (random.nextBoolean()) Material.WOOD else Material.ROPE
-                    val r = BridgeRules.tryAdd(st, a, b, mat, enforceHand = false)
+                    val material = mats[random.nextInt(mats.size)]
+                    val maxL = BridgeRules.maxLength(material)
+                    val options = targets.filter { b ->
+                        if (b == a) return@filter false
+                        val d = kotlin.math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble())
+                        d <= maxL && !BridgeRules.blockedSegment(level, a, b)
+                    }
+                    if (options.isEmpty()) return@repeat
+                    val b = options[random.nextInt(options.size)]
+                    val r = BridgeRules.tryAdd(st, a, b, material, enforceHand = false)
                     if (r is AddResult.Ok) {
                         st = r.state
                         variants.add(st)
                     }
                 }
-                for (v in variants) {
-                    if (seen.add(v.beams)) out.add(v)
+                // Independent random builds from the same seed branch out into many designs.
+                repeat(70) {
+                    var branch = seed
+                    val steps = 1 + random.nextInt(4)
+                    var added = 0
+                    for (attempt in 0 until 60) {
+                        if (added >= steps) break
+                        val existing = branch.beams.flatMap { listOf(it.a, it.b) }.distinct()
+                        if (existing.isEmpty()) break
+                        val a = existing[random.nextInt(existing.size)]
+                        val material = mats[random.nextInt(mats.size)]
+                        val maxL = BridgeRules.maxLength(material)
+                        val options = targets.filter { b ->
+                            if (b == a) return@filter false
+                            val d = kotlin.math.hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble())
+                            d <= maxL && !BridgeRules.blockedSegment(level, a, b)
+                        }
+                        if (options.isEmpty()) continue
+                        val b = options[random.nextInt(options.size)]
+                        val r = BridgeRules.tryAdd(branch, a, b, material, enforceHand = false)
+                        if (r is AddResult.Ok) {
+                            branch = r.state
+                            added++
+                            variants.add(branch)
+                        }
+                    }
                 }
+                for (v in variants) if (seen.add(v.beams)) out.add(v)
             }
         }
         return out

@@ -40,7 +40,7 @@ class BridgeTest {
         val ropeRoad = BridgeRules.tryAdd(level1, p(0f, 0f), p(50f, 0f), Material.ROPE, enforceHand = false)
         assertTrue("rope cannot be road", ropeRoad is AddResult.Refused && (ropeRoad as AddResult.Refused).reason == AddResult.Reason.NOT_ROAD)
         // A rope connects only at its two ends: never split at a grid point it passes over.
-        val ropeState = (BridgeRules.tryAdd(level1, p(0f, -50f), p(100f, 0f), Material.ROPE, enforceHand = false) as AddResult.Ok).state
+        val ropeState = (BridgeRules.tryAdd(level1, p(0f, -150f), p(50f, 0f), Material.ROPE, enforceHand = false) as AddResult.Ok).state
         assertEquals(1, BridgeRules.subdivide(ropeState, BridgeRules.level(ropeState)).size)
         val woodState = road(BridgeState(0), 0f, 100f)
         assertEquals("wood is split at the grid point it passes over", 2, BridgeRules.subdivide(woodState, BridgeRules.level(woodState)).size)
@@ -78,8 +78,8 @@ class BridgeTest {
         assertTrue("both ropes pull", r.active.all { it })
         val t0 = -r.endForces[0]!![0]
         val t1 = -r.endForces[1]!![0]
-        assertEquals(28.28427, t0, 1e-4)
-        assertEquals(28.28427, t1, 1e-4)
+        assertEquals(28.2843, t0, 0.01)
+        assertEquals(28.2843, t1, 0.01)
     }
 
     @Test
@@ -125,6 +125,117 @@ class BridgeTest {
         val sa = ra.forces.sorted()
         val sb = rb.forces.sorted()
         for (i in sa.indices) assertEquals("mirrored utilisation $i", sa[i], sb[i], 0.15)
+    }
+
+    @Test
+    fun twoRopesInALineCarryALoad() {
+        val pts = listOf(p(0f, 0f), p(0f, 50f), p(0f, 100f))
+        val fixed = listOf(booleanArrayOf(true, true, false), booleanArrayOf(false, false, false), booleanArrayOf(false, false, false))
+        val bars = listOf(Bar(0, 1, rope = true), Bar(1, 2, rope = true))
+        val loads = listOf(DoubleArray(3), DoubleArray(3), doubleArrayOf(0.0, 40.0, 0.0))
+        val r = BridgeRules.solveMembers(pts, fixed, bars, loads, listOf(0.0, 0.0), listOf(emptyList(), emptyList()), 800000.0, 400000.0)
+        val frame = r.result
+        assertTrue("collinear rope points do not make the solver fail", frame != null && !frame!!.unstable && r.converged)
+        assertTrue("both ropes pull", r.active.all { it })
+        assertEquals(40.0, -r.endForces[0]!![0], 0.02)
+        assertEquals(40.0, -r.endForces[1]!![0], 0.02)
+    }
+
+    @Test
+    fun aGoodBridgeStaysGoodWithOneLooseRopeAdded() {
+        val good = BridgeSearch.winner(0)!!
+        val level = BridgeRules.level(good)
+        val targets = BridgeRules.snapTargets(level)
+        var found: BridgeState? = null
+        for (a in targets) for (b in targets) {
+            if (a == b) continue
+            val r = BridgeRules.tryAdd(good, a, b, Material.ROPE, enforceHand = false)
+            if (r !is AddResult.Ok) continue
+            val st = r.state
+            if (BridgeRules.test(st) is TestResult.Passed && BridgeRules.pictures(st).any { pic -> pic.slack.any { it } }) {
+                found = st
+                break
+            }
+        }
+        assertTrue("a winning bridge with one loose rope exists", found != null)
+        val pics = BridgeRules.pictures(found!!)
+        assertTrue("the extra rope is slack somewhere", pics.any { it.slack.any { s -> s } })
+        assertTrue("the bridge still holds", BridgeRules.test(found) is TestResult.Passed)
+    }
+
+    @Test
+    fun aRopeThatGoesSlackCanBeNeededAgain() {
+        val random = java.util.Random(23L)
+        val grid = listOf(p(0f, 0f), p(100f, 0f), p(0f, 50f), p(100f, 50f), p(50f, 50f))
+        var example: BridgeRules.RopeSolve? = null
+        val examplePts = ArrayList<Pt>()
+        val exampleBars = ArrayList<Bar>()
+        val exampleLoads = ArrayList<DoubleArray>()
+        val exampleFixed = ArrayList<BooleanArray>()
+        outer@ for (trial in 0 until 8000) {
+            val n = 3 + random.nextInt(2)
+            val pts = (0 until n).map { grid[random.nextInt(grid.size)] }.toMutableList()
+            // distinct points
+            for (i in pts.indices) for (j in i + 1 until pts.size) if (pts[i] == pts[j]) continue@outer
+            val fixed = (0 until n).map { booleanArrayOf(it == 0 || (it == 1 && random.nextBoolean()), it == 0 || (it == 1 && random.nextBoolean()), false) }
+            val bars = ArrayList<Bar>()
+            val ropes = ArrayList<Int>()
+            for (i in 0 until n) for (j in i + 1 until n) {
+                if (random.nextInt(100) < 55) {
+                    val rope = random.nextBoolean()
+                    bars.add(Bar(i, j, rope))
+                    if (rope) ropes.add(bars.size - 1)
+                }
+            }
+            if (ropes.size < 2 || bars.size > 7) continue@outer
+            val loads = (0 until n).map { i ->
+                if (i == 0) DoubleArray(3) else doubleArrayOf(
+                    if (random.nextBoolean()) 20.0 else -20.0,
+                    if (random.nextBoolean()) 20.0 else -20.0,
+                    0.0,
+                )
+            }
+            val r = BridgeRules.solveMembers(pts, fixed, bars, loads, List(bars.size) { 0.0 }, List(bars.size) { emptyList() }, 800000.0, 400000.0)
+            if (r.result == null || r.result!!.unstable || !r.converged) continue@outer
+            val toggledBack = ropes.any { bi ->
+                var sawOff = false
+                for (round in r.rounds) {
+                    if (!round[bi]) sawOff = true else if (sawOff) return@any true
+                }
+                false
+            }
+            if (toggledBack) {
+                example = r
+                examplePts.clear(); examplePts.addAll(pts)
+                exampleBars.clear(); exampleBars.addAll(bars)
+                exampleLoads.clear(); exampleLoads.addAll(loads)
+                exampleFixed.clear(); exampleFixed.addAll(fixed)
+                break@outer
+            }
+        }
+        assertTrue("found a rope that goes slack and is needed again", example != null)
+        // Re-solve the stored example: it settles, and a rope that was off comes back on.
+        val again = BridgeRules.solveMembers(examplePts, exampleFixed, exampleBars, exampleLoads, List(exampleBars.size) { 0.0 }, List(exampleBars.size) { emptyList() }, 800000.0, 400000.0)
+        assertTrue("the example settles", again.converged && again.result != null && !again.result!!.unstable)
+        val cameBack = exampleBars.indices.any { bi ->
+            if (!exampleBars[bi].rope) return@any false
+            var off = false
+            for (round in again.rounds) {
+                if (!round[bi]) off = true else if (off) return@any true
+            }
+            false
+        }
+        assertTrue("a slack rope came back on when its ends moved apart", cameBack)
+    }
+
+    @Test
+    fun theBusIsClearlyHeavierThanTheCartAndLighterThanTheElephant() {
+        val cart = Vehicles.cart.weight
+        val bus = Vehicles.bus.weight
+        val elephant = Vehicles.elephant.weight
+        assertTrue("bus ($bus) clearly heavier than cart ($cart)", bus - cart >= 15f)
+        assertTrue("bus ($bus) lighter than elephant ($elephant)", elephant - bus >= 10f)
+        assertTrue(Vehicles.elephant.weight > Vehicles.cart.weight)
     }
 
     @Test

@@ -34,6 +34,18 @@ and in which order.
 
 - [ ] Bridge Builders, the real game: two materials (wood and rope), towers, blocked space (boat, overhanging rock), vehicles, stars, repairs, ten bridges (PR #13)
 
+## v0.6.0
+
+- [ ] Play alone: a bot plays Owl in all five duels. Choice before
+      the game: "Two players" or "Against Owl"
+- [ ] Three levels: easy makes real mistakes, medium, hard
+- [ ] Runs on the device, no network, no AI service. Thinking
+      never blocks the pen
+- [ ] The bot draws its moves as dashed lines, one screen refresh
+      per turn
+- [ ] Separate score for games against the bot
+- [ ] Bridge Builders alone: one player draws wood and rope
+
 ## Later
 
 - [ ] Two devices on the local network, as an experiment. One

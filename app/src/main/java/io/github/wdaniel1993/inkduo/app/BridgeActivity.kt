@@ -601,6 +601,28 @@ object BridgePainter {
         VP(geo.viewX(a.x), geo.viewY(a.y)) to VP(geo.viewX(b.x), geo.viewY(b.y))
     }
 
+    /** A face box standing on [yWorld] at [xWorld], never poking out of the board. */
+    internal fun faceRect(geo: BridgeGeometry, density: Float, xWorld: Float, yWorld: Float, size: Float): VR {
+        val cx = geo.viewX(xWorld)
+        var top = geo.viewY(yWorld) - size * 0.52f - size / 2f
+        // Never let a face poke out above the board.
+        if (top < 2f * density) top = 2f * density
+        if (top + size > geo.height - 2f * density) top = (geo.height - 2f * density - size).coerceAtLeast(2f * density)
+        return VR(cx - size / 2f, top, cx + size / 2f, top + size)
+    }
+
+    /** Fox's and Owl's faces before building: side by side on the left cliff. */
+    internal fun cliffFaces(geo: BridgeGeometry, density: Float): List<VR> {
+        val size = 45f * density
+        val cliff = BridgeGeometry.CLIFF
+        val cliffViewW = geo.viewX(0f) - geo.viewX(-cliff)
+        val cliffSize = minOf(size, cliffViewW / 2f - 2f * density)
+        return listOf(
+            faceRect(geo, density, -cliff * 0.72f, 0f, cliffSize),
+            faceRect(geo, density, -cliff * 0.28f, 0f, cliffSize),
+        )
+    }
+
     /** Fox's and Owl's face rectangles (view pixels) standing on the bent road or a cliff. */
     internal fun faceRects(geo: BridgeGeometry, picture: Picture, density: Float): List<VR> {
         val size = 45f * density // about 1.5 times the old 30 dp faces
@@ -620,27 +642,63 @@ object BridgePainter {
             }
             return best
         }
-        fun rectAt(xWorld: Float, yWorld: Float = 0f, s: Float = size): VR {
-            val cx = geo.viewX(xWorld)
-            var top = geo.viewY(yWorld) - s * 0.52f - s / 2f
-            // Never let a face poke out above the board.
-            if (top < 2f * density) top = 2f * density
-            if (top + s > geo.height - 2f * density) top = (geo.height - 2f * density - s).coerceAtLeast(2f * density)
-            return VR(cx - s / 2f, top, cx + s / 2f, top + s)
-        }
         val same = picture.foxX == picture.owlX
         return if (same) {
             // Two faces side by side on a cliff: shrink only if the cliff is too narrow for them.
             val cliffViewW = geo.viewX(gap + cliff) - geo.viewX(gap)
             val cliffSize = minOf(size, cliffViewW / 2f - 2f * density)
             if (picture.foxX <= 1f) {
-                listOf(rectAt(-cliff * 0.72f, 0f, cliffSize), rectAt(-cliff * 0.28f, 0f, cliffSize))
+                listOf(faceRect(geo, density, -cliff * 0.72f, 0f, cliffSize), faceRect(geo, density, -cliff * 0.28f, 0f, cliffSize))
             } else {
-                listOf(rectAt(gap + cliff * 0.28f, 0f, cliffSize), rectAt(gap + cliff * 0.72f, 0f, cliffSize))
+                listOf(faceRect(geo, density, gap + cliff * 0.28f, 0f, cliffSize), faceRect(geo, density, gap + cliff * 0.72f, 0f, cliffSize))
             }
         } else {
-            listOf(rectAt(picture.foxX, roadY(picture.foxX)), rectAt(picture.owlX, roadY(picture.owlX)))
+            listOf(faceRect(geo, density, picture.foxX, roadY(picture.foxX), size), faceRect(geo, density, picture.owlX, roadY(picture.owlX), size))
         }
+    }
+
+    /** A little boat on the blocked water below the road. */
+    private fun drawBoat(canvas: Canvas, cx: Float, cy: Float, density: Float, line: Paint, paper: Paint) {
+        val hw = 52f * density
+        val h = 20f * density
+        val hull = android.graphics.Path().apply {
+            moveTo(cx - hw, cy)
+            lineTo(cx + hw, cy)
+            lineTo(cx + hw * 0.72f, cy + h)
+            lineTo(cx - hw * 0.72f, cy + h)
+            close()
+        }
+        canvas.drawPath(hull, paper)
+        canvas.drawPath(hull, line)
+        val mastTop = cy - 72f * density
+        canvas.drawLine(cx, cy, cx, mastTop, line)
+        val sail = android.graphics.Path().apply {
+            moveTo(cx + 5f * density, mastTop + 4f * density)
+            lineTo(cx + 44f * density, cy - 24f * density)
+            lineTo(cx + 5f * density, cy - 24f * density)
+            close()
+        }
+        canvas.drawPath(sail, paper)
+        canvas.drawPath(sail, line)
+    }
+
+    /** The jagged underside of the overhanging rock, along the bottom of the blocked space. */
+    private fun drawRockEdge(canvas: Canvas, l: Float, r: Float, b: Float, density: Float, line: Paint) {
+        val step = 36f * density
+        val teeth = ((r - l) / step).toInt().coerceAtLeast(1)
+        val real = (r - l) / teeth
+        val base = (b - 14f * density).coerceAtLeast(4f * density)
+        val path = android.graphics.Path().apply {
+            moveTo(l, b)
+            lineTo(l, base)
+            for (i in 0 until teeth) {
+                val x0 = l + real * i
+                lineTo(x0 + real / 2f, b)
+                lineTo(x0 + real, base)
+            }
+            lineTo(r, b)
+        }
+        canvas.drawPath(path, line)
     }
 
     fun draw(
@@ -695,7 +753,7 @@ object BridgePainter {
         for (blk in level.blocks) {
             val l = maxOf(leftWall, geo.viewX(blk.x0))
             val r = minOf(rightWall, geo.viewX(blk.x1))
-            val t = maxOf(cliffTop, geo.viewY(blk.y0))
+            val t = maxOf(0f, geo.viewY(blk.y0))
             val b = minOf(h, geo.viewY(blk.y1))
             if (r <= l || b <= t) continue
             canvas.save()
@@ -707,6 +765,8 @@ object BridgePainter {
             }
             canvas.restore()
             canvas.drawRect(l, t, r, b, faint)
+            if (blk.y0 >= 0f) drawBoat(canvas, (l + r) / 2f, t + (b - t) * 0.42f, density, line, paper)
+            else drawRockEdge(canvas, l, r, b, density, line)
         }
         for (p in BridgeRules.grid(level)) {
             canvas.drawCircle(geo.viewX(p.x), geo.viewY(p.y), 4f * density, faint)
@@ -759,27 +819,32 @@ object BridgePainter {
                 canvas.drawCircle(mx, my, 5.5f * density, paper)
             }
         }
+        fun drawTokens(rects: List<VR>) {
+            val fox = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_fox, null)
+            val owl = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_owl, null)
+            if (fox != null) {
+                fox.setBounds(rects[0].left.toInt(), rects[0].top.toInt(), rects[0].right.toInt(), rects[0].bottom.toInt())
+                fox.draw(canvas)
+            }
+            if (owl != null) {
+                owl.setBounds(rects[1].left.toInt(), rects[1].top.toInt(), rects[1].right.toInt(), rects[1].bottom.toInt())
+                owl.draw(canvas)
+            }
+        }
         if (picture != null && !picture.unstable) {
             if (picture.vehicle == VehicleKind.ON_FOOT) {
-                val rects = faceRects(geo, picture, density)
-                val fox = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_fox, null)
-                val owl = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_owl, null)
-                if (fox != null) {
-                    fox.setBounds(rects[0].left.toInt(), rects[0].top.toInt(), rects[0].right.toInt(), rects[0].bottom.toInt())
-                    fox.draw(canvas)
-                }
-                if (owl != null) {
-                    owl.setBounds(rects[1].left.toInt(), rects[1].top.toInt(), rects[1].right.toInt(), rects[1].bottom.toInt())
-                    owl.draw(canvas)
-                }
+                drawTokens(faceRects(geo, picture, density))
             } else {
-                val vehicle = Vehicles.of(picture.vehicle)
                 drawVehicle(canvas, geo, picture.vehicle, picture.axleXs, picture, density)
             }
-        } else if (picture == null && !level.blocks.any { level.vehicle == VehicleKind.ELEPHANT }) {
-            // Before building: the vehicle that must cross stands ready on the left cliff.
-            val v = Vehicles.of(level.vehicle)
-            drawVehicle(canvas, geo, level.vehicle, listOf(-BridgeGeometry.CLIFF * 0.55f - v.length / 2f, -BridgeGeometry.CLIFF * 0.55f + v.length / 2f), null, density)
+        } else if (picture == null) {
+            // Before building: who must cross stands ready on the left cliff.
+            if (level.vehicle == VehicleKind.ON_FOOT) {
+                drawTokens(cliffFaces(geo, density))
+            } else {
+                val v = Vehicles.of(level.vehicle)
+                drawVehicle(canvas, geo, level.vehicle, listOf(-BridgeGeometry.CLIFF * 0.55f - v.length / 2f, -BridgeGeometry.CLIFF * 0.55f + v.length / 2f), null, density)
+            }
         }
     }
 

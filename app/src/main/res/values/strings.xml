@@ -61,7 +61,7 @@
     <string name="bridge_ink">Ink %1$d of %2$d</string>
     <string name="bridge_turn_beam">Draw a beam</string>
     <string name="bridge_start_hint">Draw a road from cliff to cliff.</string>
-    <string name="bridge_road_closed">The road is closed. Test it!</string>
+    <string name="bridge_road_closed">The road is complete. Test it!</string>
     <string name="bridge_erasing">Swipe over a beam to erase it.</string>
     <string name="bridge_holds">The bridge holds!</string>
     <string name="bridge_broke">It broke! The weakest beam is marked.</string>
