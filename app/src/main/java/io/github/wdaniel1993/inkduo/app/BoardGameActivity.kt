@@ -127,7 +127,6 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private var modePageView: LinearLayout? = null
     private var modePageShown = false
     private var modeChoice = DuelChoice()
-    private var pendingAfterMode: S? = null
     private var modeTwo: Button? = null
     private var modeOwl: Button? = null
     private var levelButtons: List<Button> = emptyList()
@@ -442,17 +441,14 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private fun dialogClosed(restarted: Boolean, previous: S?) {
         if (restarted && previous != null) {
+            // Play again: same opponent and level, straight into the rematch, no choice page.
             cancelBot()
             lastMoveMark = null
             scoredWinner = null
             board.clearStrokes()
-            pendingAfterMode = previous
-            modeChoice = DuelChoice(if (owlMode) DuelMode.OWL else DuelMode.TWO, owlLevel)
-            modePageShown = true
-            updateModePage()
-            modePageView?.visibility = View.VISIBLE
-            pen.setPaused(true)
+            history = UndoHistory(rematch(previous), 0)
             send(FlowEvent.DialogClosed(now(), true))
+            saveNow()
             return
         }
         send(FlowEvent.DialogClosed(now(), restarted))
@@ -675,7 +671,6 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             owlMode = false
             owlLevel = choice.level
             modeChoice = choice
-            pendingAfterMode = null
             modePageShown = true
             updateModePage()
             modePageView?.visibility = View.VISIBLE
@@ -747,17 +742,10 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         owlLevel = modeChoice.level
         modePageShown = false
         modePageView?.visibility = View.GONE
-        val previous = pendingAfterMode
-        pendingAfterMode = null
         lastMoveMark = null
         board.clearStrokes()
-        history = if (previous != null) UndoHistory(rematch(previous), 0) else null
-        if (history != null) {
-            send(FlowEvent.Start(now(), false))
-            saveNow()
-        } else {
-            begin()
-        }
+        history = null
+        begin()
     }
 
     /**

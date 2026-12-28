@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -12,8 +13,13 @@ import android.widget.Button
 import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -317,5 +323,43 @@ class DuelOwlTest {
         assertEquals("the two-player game continues where it was left", 1, (a.stateForTest() as TicTacToeState).cells.count { it != null })
         assertEquals("ticTacToe", a.activeSessionKeyForTest)
         c.pause().stop().destroy()
+    }
+
+    /** P5: Play again (New game) starts straight into the rematch with the same opponent and level. */
+    @Test
+    fun playAgainStartsDirectlyWithTheSameOpponentAndLevel() {
+        val area = boardArea()
+        OpponentPrefs.save(app, "ticTacToe", DuelChoice(DuelMode.OWL, BotLevel.HARD))
+        var s = TicTacToe.start(GameOptions(area, mapOf("starter" to "0")))
+        for ((r, c) in listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1, 0 to 2)) s = TicTacToe.play(s, Cell(r, c))
+        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(s)))
+
+        val c = open(true)
+        val a = c.get()
+        assertFalse("a finished Owl game resumes directly", a.showingModePageForTest)
+        assertTrue(a.owlModeForTest)
+        assertEquals(BotLevel.HARD, a.owlLevelForTest)
+        val newGame = findText(a.window.decorView, a.getString(R.string.button_new_game))
+        assertNotNull("New game is offered after the result", newGame)
+        newGame!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val confirm = ShadowAlertDialog.getLatestAlertDialog()!!
+        confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertFalse("Play again goes straight into the rematch, no choice page", a.showingModePageForTest)
+        assertTrue("same opponent", a.owlModeForTest)
+        assertEquals("same level", BotLevel.HARD, a.owlLevelForTest)
+        val fresh = a.stateForTest() as TicTacToeState
+        assertNull("a fresh board, result cleared", TicTacToe.outcome(fresh))
+        c.pause().stop().destroy()
+    }
+
+    private fun boardArea(): Area {
+        val c = open(false)
+        val board = findBoard(c.get().window.decorView)!!
+        val area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        return area
     }
 }
