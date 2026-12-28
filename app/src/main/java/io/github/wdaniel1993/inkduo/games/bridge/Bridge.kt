@@ -247,6 +247,8 @@ object BridgeRules {
 
     fun allowedMaterial(state: BridgeState): Material = materialFor(state.level, state.turn)
 
+    fun onFootHalfWeight(): Double = Vehicles.foot.weight / 2.0
+
     fun maxLength(material: Material): Float = if (material == Material.ROPE) BridgeLevels.MAX_ROPE else BridgeLevels.MAX_WOOD
 
     fun cost(beam: Beam): Float = beam.length * (if (beam.material == Material.ROPE) 0.5f else 1f)
@@ -265,6 +267,23 @@ object BridgeRules {
      * piece of that design (current hand preferred). If the players built a different way, or a
      * test failed, it marks a legal missing piece reinforcing the broken/weakest beam's ends.
      */
+    /** True when a new piece would lie on top of an existing piece (same line, overlapping length). */
+    fun overlapsExisting(state: BridgeState, a: Pt, b: Pt): Boolean = state.beams.any { e ->
+        val dx = b.x - a.x; val dy = b.y - a.y
+        val ex = e.b.x - e.a.x; val ey = e.b.y - e.a.y
+        val cross = dx * ey - dy * ex
+        if (kotlin.math.abs(cross) > 1e-3f) return@any false
+        val cross1 = (e.a.x - a.x) * dy - (e.a.y - a.y) * dx
+        val cross2 = (e.b.x - a.x) * dy - (e.b.y - a.y) * dx
+        if (kotlin.math.abs(cross1) > 1e-2f || kotlin.math.abs(cross2) > 1e-2f) return@any false
+        val len2 = dx * dx + dy * dy
+        if (len2 < 1e-6f) return@any false
+        val t1 = (e.a.x - a.x) * dx + (e.a.y - a.y) * dy
+        val t2 = (e.b.x - a.x) * dx + (e.b.y - a.y) * dy
+        val lo = minOf(t1, t2); val hi = maxOf(t1, t2)
+        hi > 1e-3f && lo < len2 - 1e-3f
+    }
+
     fun hintPair(state: BridgeState, broken: List<Int> = emptyList(), weakest: Int = -1): Pair<Pt, Pt>? {
         val level = level(state)
         val hand = allowedMaterial(state)
@@ -292,27 +311,11 @@ object BridgeRules {
         val anchors = anchors(level).toSet()
         val statePoints = state.beams.flatMap { listOf(it.a, it.b) }.toSet()
         val targets = snapTargets(level)
-        fun overlapsExisting(a: Pt, b: Pt): Boolean = state.beams.any { e ->
-            // Same line and overlapping length: a second piece lying on an existing one is no hint.
-            val dx = b.x - a.x; val dy = b.y - a.y
-            val ex = e.b.x - e.a.x; val ey = e.b.y - e.a.y
-            val cross = dx * ey - dy * ex
-            if (kotlin.math.abs(cross) > 1e-3f) return@any false
-            val cross1 = (e.a.x - a.x) * dy - (e.a.y - a.y) * dx
-            val cross2 = (e.b.x - a.x) * dy - (e.b.y - a.y) * dx
-            if (kotlin.math.abs(cross1) > 1e-2f || kotlin.math.abs(cross2) > 1e-2f) return@any false
-            val len2 = dx * dx + dy * dy
-            if (len2 < 1e-6f) return@any false
-            val t1 = (e.a.x - a.x) * dx + (e.a.y - a.y) * dy
-            val t2 = (e.b.x - a.x) * dx + (e.b.y - a.y) * dy
-            val lo = minOf(t1, t2); val hi = maxOf(t1, t2)
-            hi > 1e-3f && lo < len2 - 1e-3f
-        }
         data class Cand(val a: Pt, val b: Pt, val material: Material, val score: Int)
         val cands = ArrayList<Cand>()
         for (i in targets.indices) for (j in i + 1 until targets.size) {
             val a = targets[i]; val b = targets[j]
-            if (overlapsExisting(a, b)) continue
+            if (overlapsExisting(state, a, b)) continue
             for (m in materialsForLevel(state.level)) {
                 if (!placeable(a, b, m)) continue
                 if (spotPoints.isNotEmpty() && a !in spotPoints && b !in spotPoints) continue
@@ -443,7 +446,7 @@ object BridgeRules {
                     owl = (centre + vehicle.length / 2).toFloat()
                 }
                 // One weight value per vehicle: the two on foot share Vehicles.foot.weight (24).
-                val halfWeight = vehicle.weight / 2.0
+                val halfWeight = if (kind == VehicleKind.ON_FOOT) onFootHalfWeight() else vehicle.weight / 2.0
                 val loads = listOf(fox to halfWeight, owl to halfWeight)
                 out.add(solveAt(state, level, i, loadList = loads, clampLoads = true, vehicle = vehicle, foxX = fox, owlX = owl, axleXs = listOf(fox, owl)))
             }

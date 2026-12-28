@@ -17,6 +17,8 @@ import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeSolutions
+import io.github.wdaniel1993.inkduo.games.bridge.VehicleKind
+import io.github.wdaniel1993.inkduo.games.bridge.TestResult
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
 import io.github.wdaniel1993.inkduo.games.bridge.Pt
@@ -68,6 +70,45 @@ class BridgeFlowTest {
         shadowOf(Looper.getMainLooper()).idle()
         frame(c.get())
         return c
+    }
+
+
+    @Test
+    fun aBonusBreakKeepsTheBridgeAndItsOtherStars() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val design = BridgeSearch.winners(0, 4000).first { BridgeRules.test(it, VehicleKind.BICYCLE) !is TestResult.Passed }
+        for (beam in design.beams) {
+            draw(a, board, beam.a, beam.b)
+            frame(a)
+        }
+        runTest(a)
+        assertTrue("main vehicle passes", a.phasePassedForTest)
+        val before = a.starsForTest(0)
+        assertTrue("main star is saved", before and 1 == 1)
+        assertFalse("bonus star not yet", before and 4 == 4)
+        val bonusLabel = a.getString(R.string.bridge_bonus_offer, a.getString(R.string.bridge_vehicle_bicycle))
+        clickText(a, bonusLabel)
+        frame(a)
+        assertEquals("a bonus break leaves the saved stars unchanged", before, a.starsForTest(0))
+        assertTrue("the bridge still counts as passed", a.phasePassedForTest)
+        assertEquals(a.getString(R.string.bridge_bonus_broke, a.getString(R.string.bridge_vehicle_bicycle)), status(a))
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun pickingALockedOrEmptyBridgeDoesNotSaveAnEmptySession() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        // Open a bridge, draw nothing, then go back to the start page and reopen: start page stays.
+        draw(a, board, Pt(0f, 0f), Pt(50f, 0f)); frame(a)
+        clickText(a, a.getString(R.string.button_undo)); frame(a)
+        c.pause().stop().destroy()
+        val c2 = openAtStart()
+        assertTrue("no empty session was saved", c2.get().showingStartForTest)
+        c2.pause().stop().destroy()
     }
 
     @Test
@@ -128,6 +169,7 @@ class BridgeFlowTest {
         runTest(a)
         assertTrue("the pinned all-star design passes bridge 1", a.phasePassedForTest)
         assertTrue("main vehicle + ink star are saved", a.starsForTest(0) and 3 == 3)
+        assertTrue("two stars are shown before the bonus (★★☆, not ★★★)", a.levelTextForTest().contains("★★☆") && !a.levelTextForTest().contains("★★★"))
         assertTrue("the bonus vehicle is offered", a.bonusVisibleForTest)
         val bonusLabel = a.getString(R.string.bridge_bonus_offer, a.getString(R.string.bridge_vehicle_bicycle))
         clickText(a, bonusLabel)

@@ -59,7 +59,13 @@ class BridgeProofTest {
     @Test
     fun noWinningDesignWinsAnotherBridge() {
         val allWinners = BridgeLevels.all.indices.map { i ->
-            BridgeSearch.candidates(i).filter { BridgeRules.test(it) is TestResult.Passed }
+            val seeded = BridgeSearch.candidates(i).filter { BridgeRules.test(it) is TestResult.Passed }
+            val pinned = BridgeSolutions.allStar(i)?.let { design ->
+                var st = BridgeState(i)
+                design.forEach { b -> st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state }
+                st
+            }
+            if (pinned != null) seeded + pinned else seeded
         }
         for (i in BridgeLevels.all.indices) {
             for (j in BridgeLevels.all.indices) {

@@ -45,7 +45,7 @@
     <string name="bridge_card">Bridge %1$d   %2$s</string>
     <string name="bridge_locked">locked</string>
     <string name="bridge_bonus_offer">Send the %1$s, too?</string>
-    <string name="bridge_bonus_ok">%1$s crossed too! Three stars.</string>
+    <string name="bridge_bonus_ok">%1$s crossed too!</string>
     <string name="bridge_bonus_broke">%1$s broke the bridge. Your bridge still counts.</string>
     <string name="bridge_hint">Show a hint</string>
     <string name="bridge_hint_status">Hint: join the two marked dots.</string>

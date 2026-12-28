@@ -102,6 +102,8 @@ class BridgeActivity : TogetherActivity() {
     internal fun starsForTest(level: Int) = progress.stars(level)
     internal fun failsForTest(level: Int) = progress.fails(level)
     internal fun showStartPageForTest() = showStartPage()
+    internal fun levelTextForTest(): String = levelLabel.text.toString()
+    internal val splashVisibleForTest: Boolean get() = splash?.visibility == View.VISIBLE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -313,7 +315,10 @@ class BridgeActivity : TogetherActivity() {
 
     private fun vehicleName(): String = vehicleName(BridgeRules.level(state).vehicle)
 
-    private fun starsText(stars: Int): String = (1..3).joinToString("") { if (it <= stars) "★" else "☆" }
+    private fun starsText(bits: Int): String {
+        val count = (0..2).count { bits and (1 shl it) != 0 }
+        return (1..3).joinToString("") { if (it <= count) "★" else "☆" }
+    }
 
     /** Start page: all bridges with their stars; locked bridges cannot be opened yet. */
     private fun showStartPage() {
@@ -355,6 +360,7 @@ class BridgeActivity : TogetherActivity() {
 
     private fun onHint() {
         if (phase != Phase.BUILD || viewing.isNotEmpty()) return
+        splash?.visibility = View.GONE
         val pair = BridgeRules.hintPair(state, broken, weakest)
         if (pair == null) {
             status.text = getString(R.string.bridge_hint_none)
@@ -362,7 +368,6 @@ class BridgeActivity : TogetherActivity() {
             return
         }
         hint = pair
-        splash?.visibility = View.GONE
         status.text = getString(R.string.bridge_hint_status)
         updateChrome()
         pen.requestRedraw(full = false, region = null)
@@ -655,7 +660,7 @@ class BridgeActivity : TogetherActivity() {
     // ---------- saving and restoring ----------
 
     private fun save() {
-        if (state.level == 0 && state.beams.isEmpty()) {
+        if (state.beams.isEmpty()) {
             // Nothing built yet: no session (through the queue, so a wait-ing save cannot bring it back).
             saver.post { store.clearSession(GAME_ID) }
             return
@@ -672,7 +677,7 @@ class BridgeActivity : TogetherActivity() {
     private fun restore(): Boolean {
         val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID } ?: return false
         val restored = runCatching { BridgeCodec.decode(session.state) }.getOrNull() ?: return false
-        if (restored.level == 0 && restored.beams.isEmpty()) return false
+        if (restored.beams.isEmpty()) return false
         state = restored
         history.clear()
         // The real undo history comes back from the session; old files fall back to prefixes

@@ -45,7 +45,7 @@
     <string name="bridge_card">Brücke %1$d   %2$s</string>
     <string name="bridge_locked">gesperrt</string>
     <string name="bridge_bonus_offer">%1$s auch schicken?</string>
-    <string name="bridge_bonus_ok">%1$s ist auch hinüber! Drei Sterne.</string>
+    <string name="bridge_bonus_ok">%1$s ist auch hinüber!</string>
     <string name="bridge_bonus_broke">%1$s bricht die Brücke. Deine Brücke zählt trotzdem.</string>
     <string name="bridge_hint">Hinweis zeigen</string>
     <string name="bridge_hint_status">Hinweis: Verbinde die zwei markierten Punkte.</string>

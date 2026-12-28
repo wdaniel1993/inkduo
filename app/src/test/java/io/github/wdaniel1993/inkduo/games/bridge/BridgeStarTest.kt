@@ -68,6 +68,7 @@ class BridgeStarTest {
         val legal = BridgeRules.materialsForLevel(0).any { m -> BridgeRules.tryAdd(st, hint.first, hint.second, m, enforceHand = false) is AddResult.Ok }
         assertTrue("the hinted piece is missing and fits", legal)
         assertTrue("the hinted piece is not already there", st.beams.none { it.a == hint.first && it.b == hint.second })
+        assertTrue("the hinted piece does not lie on an existing piece", !BridgeRules.overlapsExisting(st, hint.first, hint.second))
     }
 
     @Test
@@ -90,6 +91,8 @@ class BridgeStarTest {
     @Test
     fun theOnFootVehicleUsesOneWeightValue() {
         assertEquals("on-foot weight is 24", 24f, Vehicles.foot.weight, 0f)
+        assertEquals("the two walking faces share 12 + 12 = 24", 12.0, BridgeRules.onFootHalfWeight(), 0.0)
+        assertEquals(24.0, BridgeRules.onFootHalfWeight() * 2.0, 0.0)
         for (pic in BridgeRules.pictures(BridgeState(0))) {
             // Pictures solve with the same 24 split over the two walking faces; a pure load check
             // is covered by the pinned all-star design and the force tests, so just ensure the
