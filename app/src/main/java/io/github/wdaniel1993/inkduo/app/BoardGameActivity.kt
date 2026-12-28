@@ -139,6 +139,10 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private var botStartedAt = 0L
     private var botMoves: List<M>? = null
     private lateinit var botThinkingText: String
+    /** Owl's last move, marked on the board until the player draws a move of their own. */
+    private var lastMoveMark: M? = null
+    /** Test seam: a delay inside the background compute, to exercise the thinking label. */
+    internal var botComputeDelayForTestMs: Long = 0L
 
     private val activeSessionKey: String get() = OpponentPrefs.sessionKey(sessionKey, if (owlMode) DuelMode.OWL else DuelMode.TWO)
     private val activeScoreKey: String get() = OpponentPrefs.scoreKey(gameId, if (owlMode) DuelMode.OWL else DuelMode.TWO)
@@ -158,6 +162,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     internal val activeSessionKeyForTest: String get() = activeSessionKey
     internal val activeScoreKeyForTest: String get() = activeScoreKey
     internal fun nameForTest(player: Int): String = nameOf(player)
+    internal fun lastMoveMarkForTest(): M? = lastMoveMark
 
     private val redrawDue = Runnable { send(FlowEvent.RedrawDue(now())) }
     private val resultDue = Runnable { send(FlowEvent.ResultDue(now())) }
@@ -185,7 +190,13 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         board.underlay = { canvas -> history?.let { painter.draw(canvas, it.state, paints) } }
-        board.overlay = { canvas -> history?.let { painter.overlay(canvas, it.state, paints) } }
+        board.overlay = { canvas ->
+            val h = history
+            if (h != null) {
+                painter.overlay(canvas, h.state, paints)
+                lastMoveMark?.let { painter.markMove(canvas, h.state, it, paints) }
+            }
+        }
         board.example = { canvas ->
             val h = history
             if (h != null && showExample()) painter.example(canvas, h.state, paints)
@@ -291,6 +302,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val session = store.loadSession(activeSessionKey)?.takeIf { it.game == activeSessionKey }
         val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }?.takeIf { validRestored(it) }
         board.clearStrokes()
+        lastMoveMark = null
         if (session != null && restored != null) {
             for (ink in session.ink) board.add(ink)
             // The undo steps come back too; a snapshot that no longer decodes is dropped.
@@ -322,6 +334,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val h = history ?: return
         cancelBot()
         h.undo() ?: return
+        lastMoveMark = null
         if (owlMode) {
             var guard = 0
             while (guard++ < 64 && h.canUndo && turn(h.state) == 1) h.undo()
@@ -414,6 +427,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun startFresh() {
         if (history == null) return
         cancelBot()
+        lastMoveMark = null
         // A win already counted stays counted; a fresh game starts with no result to score.
         scoredWinner = null
         board.clearStrokes()
@@ -426,6 +440,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun dialogClosed(restarted: Boolean, previous: S?) {
         if (restarted && previous != null) {
             cancelBot()
+            lastMoveMark = null
             scoredWinner = null
             board.clearStrokes()
             pendingAfterMode = previous
@@ -566,11 +581,10 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 val next = game.play(s, result.move)
                 val moved = h.commit(next, inkBefore, board.strokeCount)
                 val extra = painter.changedArea(next, result.move, s)?.toArea()
-                val changed = when {
-                    strokeArea == null -> extra
-                    extra == null -> strokeArea
-                    else -> strokeArea.union(extra)
-                }
+                // Owl's last-move dot goes away when the player draws: refresh its place too.
+                val markArea = lastMoveMark?.let { painter.markArea(s, it, paints.density)?.toArea() }
+                lastMoveMark = null
+                val changed = listOfNotNull(strokeArea, extra, markArea).reduceOrNull { a, b -> a.union(b) }
                 // The first valid move clears the dotted example: refresh the whole board once so
                 // the example cannot stay behind as a ghost.
                 var shown = changed
@@ -729,6 +743,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         modePageView?.visibility = View.GONE
         val previous = pendingAfterMode
         pendingAfterMode = null
+        lastMoveMark = null
         board.clearStrokes()
         history = if (previous != null) UndoHistory(rematch(previous), 0) else null
         if (history != null) {
@@ -770,6 +785,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val seed = 31L * s.hashCode() + board.strokeCount
         botRunner.request(
             compute = {
+                if (botComputeDelayForTestMs > 0) Thread.sleep(botComputeDelayForTestMs)
                 val moves = ArrayList<M>()
                 var cur = s
                 var n = 0
@@ -814,6 +830,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             val next = game.play(cur, m)
             h.commit(next, inkBefore, board.strokeCount)
             cur = next
+            lastMoveMark = m
             any = true
         }
         botBusy = false

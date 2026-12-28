@@ -122,6 +122,16 @@ interface BoardPainter<S, M> {
     fun overlay(canvas: Canvas, state: S, paints: BoardPaints) {}
 
     /**
+     * Marks a move as the last one played (Owl's move against the bot) with a small dot the
+     * player can see until they draw. Paper Soccer needs no dot: the ball sits where the last
+     * move ended.
+     */
+    fun markMove(canvas: Canvas, state: S, move: M, paints: BoardPaints) {}
+
+    /** The area [markMove] draws in (at [density]), for the refresh showing or clearing the mark. */
+    fun markArea(state: S, move: M, density: Float): Rect? = null
+
+    /**
      * Tidy lines (duels only): the ink shown for [state] instead of the hand-drawn [ink] —
      * straight lines between the dots, a clean X or O centred in its cell. The original strokes
      * stay in the session; null means the duels of this painter do not tidy.

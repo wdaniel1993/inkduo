@@ -24,7 +24,7 @@ Bridge job 89ede9f7a4a4 always goes first. This worktree/branch only uses the bo
 ## C. Playing
 - [x] C1. Before a new duel, one page: "Two players" or "Against Owl", and for Owl Easy/Medium/Hard; last choice preselected, one tap on Start; running game continues directly. DE: "Zu zweit" / "Gegen Eule", "Leicht", "Mittel", "Schwer".
 - [x] C2. Human always Fox, bot always Owl, also if second player has own name in Settings; who starts alternates as today.
-- [ ] C3. Bot waits about half a second, then draws its whole turn dashed with one refresh; last move stays marked until player draws; "Owl is thinking…" only if longer. (Partial: wait/whole-turn dashed/one refresh and thinking label implemented + BotRunner timeout tests; last-move marker, visual/thinking checks pending.)
+- [x] C3. Bot waits about half a second, then draws its whole turn dashed with one refresh; last move stays marked until player draws; "Owl is thinking…" only if longer. (Last-move dot in the cell corner / on the edge midpoint, cleared on the player's next accepted stroke and its area refreshed; thinking label timed by test, no label during the pause, cleared when the answer lands; MarkMoveTest + DuelOwlTest.)
 - [x] C4. Undo takes back own move and Owl's answer together.
 - [x] C5. Own saved game and own score for games against Owl; two-player games and scores from 0.4.0 untouched.
 - [ ] C6. English and German, all sizes, rule cards unchanged. (Strings added EN/DE; screenshots all sizes + review pending.)

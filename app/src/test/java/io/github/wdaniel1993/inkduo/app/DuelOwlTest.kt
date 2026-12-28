@@ -12,10 +12,12 @@ import android.widget.Button
 import android.widget.TextView
 import io.github.wdaniel1993.inkduo.core.bot.BotLevel
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -71,6 +73,20 @@ class DuelOwlTest {
         if (root.visibility == View.VISIBLE && ((root is Button && root.text.toString() == label) || root is TextView && root.text.toString() == label)) return root
         if (root is ViewGroup) for (i in 0 until root.childCount) findText(root.getChildAt(i), label)?.let { return it }
         return null
+    }
+
+    /** Dark pixels of the board view itself inside a small square around [cx], [cy]. */
+    private fun darkAround(board: InkBoardView, cx: Float, cy: Float, r: Float): Int {
+        val bmp = Bitmap.createBitmap(board.width, board.height, Bitmap.Config.ARGB_8888)
+        board.draw(Canvas(bmp))
+        var n = 0
+        for (y in (cy - r).toInt().coerceAtLeast(0) until (cy + r).toInt().coerceAtMost(bmp.height)) {
+            for (x in (cx - r).toInt().coerceAtLeast(0) until (cx + r).toInt().coerceAtMost(bmp.width)) {
+                val c = bmp.getPixel(x, y)
+                if ((c ushr 24) > 128 && ((c shr 16 and 0xff) + (c shr 8 and 0xff) + (c and 0xff)) < 384) n++
+            }
+        }
+        return n
     }
 
     private fun stroke(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
@@ -144,6 +160,72 @@ class DuelOwlTest {
         shadowOf(Looper.getMainLooper()).idle(); frame(a)
         s = a.stateForTest() as TicTacToeState
         assertEquals("Undo takes back Fox's move and Owl's answer together", 0, s.cells.count { it != null })
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun owlMoveStaysMarkedUntilThePlayerDraws() {
+        val c = open(true)
+        val a = c.get()
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeMedium")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertNull("nothing marked before a move", a.lastMoveMarkForTest())
+        val board = findBoard(a.window.decorView)!!
+        val bw = board.width.toFloat(); val bh = board.height.toFloat()
+        stroke(board, bw * 0.05f, bh * 0.05f, bw * 0.25f, bh * 0.25f)
+        frame(a)
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        val mark = a.lastMoveMarkForTest()
+        assertNotNull("Owl's move is marked", mark)
+        val s = a.stateForTest() as TicTacToeState
+        val owlCell = mark as Cell
+        assertEquals("the mark sits on Owl's cell", 1, s.cells[owlCell.row * 3 + owlCell.col])
+        assertEquals("Owl's mark and Fox's move are the ink", 2, board.strokes().size)
+        assertTrue("Owl's mark is dashed", board.strokes().last().style == io.github.wdaniel1993.inkduo.core.game.InkStyle.DASHED)
+        // Fox draws in a free cell: the mark goes away (its area is refreshed too).
+        val free = (0 until 9).first { s.cells[it] == null }
+        val area = s.area
+        val cw = area.width / 3f
+        val ch = area.height / 3f
+        val markX = area.left + owlCell.col * cw + minOf(cw, ch) * 0.14f
+        val markY = area.top + owlCell.row * ch + minOf(cw, ch) * 0.14f
+        assertTrue("the dot is visible in Owl's cell corner", darkAround(board, markX, markY, minOf(cw, ch) * 0.06f) > 5)
+        val cx = area.left + (free % 3) * cw
+        val cy = area.top + (free / 3) * ch
+        stroke(board, cx + cw * 0.3f, cy + ch * 0.3f, cx + cw * 0.7f, cy + ch * 0.7f)
+        frame(a)
+        assertNull("the player's own move clears Owl's mark", a.lastMoveMarkForTest())
+        assertEquals("and the dot is gone from the board", 0, darkAround(board, markX, markY, minOf(cw, ch) * 0.06f))
+        assertTrue("Fox's move was accepted", (a.stateForTest() as TicTacToeState).cells.count { it != null } >= 3)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun owlThinkingLabelShowsOnlyWhenTheAnswerTakesLonger() {
+        val c = open(true)
+        val a = c.get()
+        a.botComputeDelayForTestMs = 800L
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeMedium")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        val board = findBoard(a.window.decorView)!!
+        val bw = board.width.toFloat(); val bh = board.height.toFloat()
+        val thinking = a.getString(io.github.wdaniel1993.inkduo.R.string.bot_thinking)
+        stroke(board, bw * 0.05f, bh * 0.05f, bw * 0.25f, bh * 0.25f)
+        // During the half-second pause Owl has not moved and there is no thinking label.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+        assertEquals("Owl waits about half a second", 1, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        assertFalse("no label during the pause", a.statusTextForTest() == thinking)
+        // Past the pause the slow Owl is announced.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        assertEquals("the slow Owl is announced", thinking, a.statusTextForTest())
+        frame(a)
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        assertFalse("the label clears when the move arrives", a.statusTextForTest() == thinking)
+        assertNotNull("and the move is marked on the board", a.lastMoveMarkForTest())
         c.pause().stop().destroy()
     }
 
