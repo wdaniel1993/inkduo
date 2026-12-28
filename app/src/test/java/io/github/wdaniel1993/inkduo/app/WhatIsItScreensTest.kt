@@ -59,6 +59,9 @@ open class WhatIsItScreensTest {
         val c = Robolectric.buildActivity(WhatIsItActivity::class.java).setup()
         val a = c.get()
         frame(a)
+        shot("${prefix}cover", a)
+        clickText(a, a.getString(R.string.button_ready))
+        frame(a)
         shot("${prefix}start", a)
         val board = findBoard(a.window.decorView)!!
         stroke(board, 0.16f)
@@ -118,6 +121,9 @@ open class WhatIsItScreensTest {
         val c4 = Robolectric.buildActivity(MenuActivity::class.java).setup()
         shadowOf(Looper.getMainLooper()).idle()
         frame(c4.get())
+        // The Together tab, not the Duel tab.
+        clickText(c4.get(), app.getString(R.string.tag_together))
+        frame(c4.get())
         shot(if (shortPrefix.isEmpty()) "menu-together" else "${shortPrefix}menu", c4.get())
         c4.pause().stop().destroy()
     }
@@ -150,7 +156,7 @@ open class WhatIsItScreensTest {
         var found: View? = null
         fun walk(v: View) {
             if (found != null) return
-            if (v.visibility == View.VISIBLE && ((v is Button && v.text.toString() == label) || v.contentDescription?.toString() == label)) {
+            if (v.visibility == View.VISIBLE && ((v is android.widget.TextView && v.text.toString() == label) || v.contentDescription?.toString() == label)) {
                 found = v; return
             }
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))

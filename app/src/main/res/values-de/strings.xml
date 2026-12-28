@@ -73,6 +73,8 @@
     <string name="telephone_chain">Bild %1$d von %2$d</string>
     <string name="telephone_step_draw">%1$s hat gezeichnet</string>
     <string name="telephone_next">Nächstes Bild</string>
+    <string name="whatisit_cover_title">%1$s beginnt</string>
+    <string name="whatisit_cover_line">%1$s, wegschauen!</string>
     <string name="telephone_guess_line">Schreibe auf, was es ist</string>
     <string name="telephone_guess_secret">Schreibe auf, was es ist. Nicht spähen!</string>
     <string name="telephone_guess_hint">Rate es</string>

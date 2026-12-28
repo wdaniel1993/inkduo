@@ -150,9 +150,26 @@ class WhatIsItActivity : TogetherActivity() {
         turn = 0
         tools = LineTools()
         pendingInitial = emptyList()
-        phase = Phase.ACTIVE
-        handover.hide()
-        startTurnUi(emptyList())
+        showCover()
+    }
+
+    /** The cover before the first prompt: "Fox starts" / "Owl, look away!" until I'm ready. */
+    private fun showCover() {
+        phase = Phase.HANDOVER
+        setErasing(false)
+        pen.setPaused(true)
+        board.clearStrokes()
+        board.underlay = null
+        for (p in 0..1) cards[p].bind(player = p, active = false, turnLine = "", badgeText = null)
+        prompt.visibility = View.GONE
+        status.text = ""
+        setToolsVisibility(active = false)
+        board.requestRedraw(full = true, region = null)
+        val first = WhatIsItRules.player(0)
+        val other = 1 - first
+        val title = getString(R.string.whatisit_cover_title, Ui.playerName(this, first))
+        val line = getString(R.string.whatisit_cover_line, Ui.playerName(this, other))
+        handover.show(title, line, first, getString(R.string.telephone_chain_tag, 1), back = false)
     }
 
     private fun kindOf(t: Int): Kind =
@@ -487,11 +504,13 @@ class WhatIsItActivity : TogetherActivity() {
         // never overwritten by the empty LineTools before the player continues.
         tools = LineTools()
         pendingInitial = partial
-        if (WhatIsItRules.needsHandover(turn)) {
-            // The tablet changed hands: the next player sees the handover page first.
+        // A reopened drawing turn always shows a page first, so no prompt is visible before the
+        // button is tapped; a guess turn whose player changed shows the handover page.
+        if (turn == 0) {
+            showCover()
+        } else if (WhatIsItRules.kind(turn) == 0 || WhatIsItRules.needsHandover(turn)) {
             showHandover()
         } else {
-            // Same player goes on from guessing to drawing: no handover, half-drawn strokes return.
             phase = Phase.ACTIVE
             handover.hide()
             val initial = pendingInitial

@@ -73,6 +73,8 @@
     <string name="telephone_chain">Picture %1$d of %2$d</string>
     <string name="telephone_step_draw">%1$s drew</string>
     <string name="telephone_next">Next picture</string>
+    <string name="whatisit_cover_title">%1$s starts</string>
+    <string name="whatisit_cover_line">%1$s, look away!</string>
     <string name="telephone_guess_line">Write what it is</string>
     <string name="telephone_guess_secret">Write what it is. No peeking!</string>
     <string name="telephone_guess_hint">Guess it</string>

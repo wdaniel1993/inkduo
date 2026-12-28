@@ -24,6 +24,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -51,14 +52,18 @@ class WhatIsItFlowTest {
         val c = open()
         val activity = c.get()
         assertEquals(0, activity.currentTurn)
-        assertFalse("the game starts directly with Fox drawing (no handover)", handoverVisible(activity))
+        assertTrue("a cover page opens the game before the first prompt", handoverVisible(activity))
         val prompts = activity.currentPictures.map { it.prompt }
         assertEquals("four different prompts per game", 4, prompts.toSet().size)
+        val coverText = allText(activity)
+        assertTrue("cover title", coverText.contains(activity.getString(R.string.whatisit_cover_title, Ui.playerName(activity, 0))))
+        assertTrue("cover line", coverText.contains(activity.getString(R.string.whatisit_cover_line, Ui.playerName(activity, 1))))
+        for (p in prompts) assertFalse("the cover page hides every prompt: $p", coverText.contains(p))
         val board = findBoard(activity)
         for (turn in 0 until WhatIsItRules.TURNS) {
             assertEquals(turn, activity.currentTurn)
-            if (WhatIsItRules.needsHandover(turn)) {
-                assertTrue("handover before turn $turn", handoverVisible(activity))
+            if (turn == 0 || WhatIsItRules.needsHandover(turn)) {
+                assertTrue("cover/handover before turn $turn", handoverVisible(activity))
                 val handText = allText(activity)
                 for (p in prompts) assertFalse("handover leaks no prompt: $p", handText.contains(p))
                 clickText(activity, activity.getString(R.string.button_ready))
@@ -105,8 +110,60 @@ class WhatIsItFlowTest {
         }
         // The reveal shows the real prompt as the title.
         assertTrue("the end shows the real prompt", allText(activity).contains(prompts[0]))
+        // Play again (on the last reveal page): the cover page comes back before any prompt.
+        repeat(3) {
+            clickText(activity, activity.getString(R.string.telephone_next))
+            frame(activity)
+        }
+        clickText(activity, activity.getString(R.string.reveal_play_again))
+        frame(activity)
+        assertTrue("Play again shows the cover first", handoverVisible(activity))
+        val againText = allText(activity)
+        assertTrue("Play again cover title", againText.contains(activity.getString(R.string.whatisit_cover_title, Ui.playerName(activity, 0))))
+        assertTrue("Play again cover line", againText.contains(activity.getString(R.string.whatisit_cover_line, Ui.playerName(activity, 1))))
+        for (p in prompts) assertFalse("Play again hides prompts until ready: $p", againText.contains(p))
+        clickText(activity, activity.getString(R.string.button_ready))
+        frame(activity)
+        assertFalse(handoverVisible(activity))
+        assertTrue("after ready the new prompt shows", allText(activity).contains(activity.currentPictures[0].prompt))
         // PNG and backup round trip for the four pictures.
         assertEquals(4, io.github.wdaniel1993.inkduo.core.data.Backup.decode(io.github.wdaniel1993.inkduo.core.data.Backup.encode(gallery))?.size)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun restartFromTheMenuShowsTheCoverAgain() {
+        val c = open()
+        val a = c.get()
+        clickText(a, a.getString(R.string.button_ready))
+        frame(a)
+        stroke(findBoard(a), 0)
+        frame(a)
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        assertTrue("turn 2 handover", handoverVisible(a))
+        // Handover menu (≡) -> Restart -> confirm.
+        clickText(a, "≡")
+        frame(a)
+        val items = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("game menu opens", items)
+        shadowOf(items).clickOnItem(0)
+        shadowOf(Looper.getMainLooper()).idle()
+        val confirm = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("restart asks first", confirm)
+        confirm.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(a)
+        assertEquals("restart returns to the start", 0, a.currentTurn)
+        assertTrue("after Restart the cover page shows again", handoverVisible(a))
+        val texts = allText(a)
+        assertTrue("Restart cover title", texts.contains(a.getString(R.string.whatisit_cover_title, Ui.playerName(a, 0))))
+        assertTrue("Restart cover line", texts.contains(a.getString(R.string.whatisit_cover_line, Ui.playerName(a, 1))))
+        for (p in a.currentPictures.map { it.prompt }) assertFalse("Restart hides prompts until ready: $p", texts.contains(p))
+        assertTrue("restart clears the drawing", a.currentPictures.all { it.drawing.isEmpty() })
+        clickText(a, a.getString(R.string.button_ready))
+        frame(a)
+        assertTrue("prompt shows after ready", allText(a).contains(a.currentPictures[0].prompt))
         c.pause().stop().destroy()
     }
 
@@ -114,6 +171,8 @@ class WhatIsItFlowTest {
     fun drawingStopsAtTenLinesAndTheGuessHasNoLimitAtActivityLevel() {
         val c = open()
         val a = c.get()
+        clickText(a, a.getString(R.string.button_ready))
+        frame(a)
         val board = findBoard(a)
         // Fox draws 12 strokes: the drawing stops at ten lines.
         for (i in 0 until 12) {
@@ -142,9 +201,13 @@ class WhatIsItFlowTest {
         for (turn in 0 until WhatIsItRules.TURNS) {
             activity = c.get()
             assertEquals(turn, activity.currentTurn)
-            if (WhatIsItRules.needsHandover(turn)) {
+            // A fresh start (turn 0) or a changed-hands turn opens behind a page first.
+            if (turn == 0 || WhatIsItRules.needsHandover(turn)) {
                 clickText(activity, activity.getString(R.string.button_ready))
                 frame(activity)
+            }
+            if (WhatIsItRules.kind(turn) == 0) {
+                assertTrue("after ready the drawing prompt shows on turn $turn", allText(activity).contains(activity.currentPictures[WhatIsItRules.picture(turn)].prompt))
             }
             stroke(findBoard(activity), turn)
             frame(activity)
@@ -154,13 +217,17 @@ class WhatIsItFlowTest {
             c = open()
             activity = c.get()
             assertEquals("reopens at turn $turn", turn, activity.currentTurn)
-            if (WhatIsItRules.needsHandover(turn)) {
-                assertTrue("handover page comes back before turn $turn", handoverVisible(activity))
-                clickText(activity, activity.getString(R.string.button_ready))
-                frame(activity)
-            } else {
-                assertFalse("same player continues without handover at turn $turn", handoverVisible(activity))
+            // Reopening any turn shows a page first (cover before turn 0, handover for a drawing
+            // or guess whose player needs the tablet): no prompt shows before the button.
+            assertTrue("a cover/handover page comes back before turn $turn", handoverVisible(activity))
+            if (WhatIsItRules.kind(turn) == 0) {
+                val texts = allText(activity)
+                for (p in activity.currentPictures.map { it.prompt }) {
+                    assertFalse("no prompt before ready after reopening turn $turn: $p", texts.contains(p))
+                }
             }
+            clickText(activity, activity.getString(R.string.button_ready))
+            frame(activity)
             val pic = WhatIsItRules.picture(turn)
             if (WhatIsItRules.kind(turn) == 0) {
                 assertTrue("half-drawn picture $pic is back", activity.currentPictures[pic].drawing.isNotEmpty())
@@ -229,7 +296,7 @@ class WhatIsItFlowTest {
 
     private fun clickText(activity: Activity, label: String) {
         val found = find(activity.window.decorView) { v ->
-            v.visibility == View.VISIBLE && ((v is Button && v.text.toString() == label) || v.contentDescription?.toString() == label)
+            v.visibility == View.VISIBLE && ((v is android.widget.TextView && v.text.toString() == label) || v.contentDescription?.toString() == label)
         }
         assertNotNull("button $label", found)
         found!!.performClick()
