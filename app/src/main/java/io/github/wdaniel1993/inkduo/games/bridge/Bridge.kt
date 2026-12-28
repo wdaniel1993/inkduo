@@ -107,15 +107,16 @@ object BridgeLevels {
     private val aboveAll = Block(-1e4f, -1e4f, 1e4f, -1e-3f)
 
     /**
-     * Bridges 1 to 4 of v0.5.0 (the rest follow in the second part):
+     * Bridges of v0.5.0 (5 to 10 follow):
      * 1 wood below, easy; 2 rope from towers, easy; 3 boat below, build only above;
-     * 4 overhanging rock, build only below.
+     * 4 overhanging rock, build only below; 5 anchors on the left cliff only.
      */
     val all: List<BridgeLevel> = listOf(
         BridgeLevel(0, cells = 5, depthCells = 2, aboveCells = 0, ink = 850f, towers = false, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 120f),
         BridgeLevel(1, cells = 6, depthCells = 2, aboveCells = 3, ink = 1000f, towers = true, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 80f),
         BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 650f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
         BridgeLevel(3, cells = 4, depthCells = 2, aboveCells = 2, ink = 650f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
+        BridgeLevel(4, cells = 5, depthCells = 1, aboveCells = 0, ink = 1000f, towers = false, vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 130f, rightAnchors = false),
     )
 
     fun level(index: Int): BridgeLevel = all[index.coerceIn(0, all.lastIndex)]

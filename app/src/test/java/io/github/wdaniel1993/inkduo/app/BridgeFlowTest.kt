@@ -291,7 +291,7 @@ class BridgeFlowTest {
         val c = open()
         val a = c.get()
         val board = findBoard(a)
-        for (level in 0..3) {
+        for (level in BridgeLevels.all.indices) {
             val winner = BridgeSearch.winner(level)
             assertNotNull("a winning bridge exists for level ${level + 1}", winner)
             winner!!
@@ -328,13 +328,13 @@ class BridgeFlowTest {
             assertEquals(a.getString(R.string.bridge_holds), status(a))
             assertTrue("the weakest beam is on the board", a.weakestForTest in winner.beams.indices)
             assertTrue("no Draw a beam card after the pass", a.cardsForTest.none { it.lineText.isNotEmpty() })
-            val next = button(a, a.getString(if (level < 3) R.string.button_next_bridge else R.string.button_play_again))
+            val next = button(a, a.getString(if (level < BridgeLevels.all.lastIndex) R.string.button_next_bridge else R.string.button_play_again))
             assertEquals("the next-bridge button fills the row", 0, (next.layoutParams as android.widget.LinearLayout.LayoutParams).marginStart)
             assertEquals("the next-bridge button fills the full width", (next.parent as View).width, next.width)
             next.performClick()
             shadowOf(Looper.getMainLooper()).idle()
             frame(a)
-            assertEquals("next level", (level + 1) % 4, a.levelForTest)
+            assertEquals("next level", (level + 1) % BridgeLevels.all.size, a.levelForTest)
             assertTrue(a.beamsForTest.isEmpty())
         }
         c.pause().stop().destroy()
@@ -556,8 +556,8 @@ class BridgeFlowTest {
     }
 
     @Test
-    fun bonusOnBridgesThreeAndFourPutsTheBusOnTheRightCliff() {
-        for (level in listOf(2, 3)) {
+    fun bonusOnBridgesThreeToFivePutsTheBusOnTheRightCliff() {
+        for (level in listOf(2, 3, 4)) {
             app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
             Store(app).clearSession(BridgeActivity.GAME_ID)
             val c = openAtStart()

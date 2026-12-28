@@ -177,9 +177,22 @@ class BridgeTest {
 
     @Test
     fun levelsAreFourWideEnoughProblemsWithATenCellLimit() {
-        assertEquals(4, BridgeLevels.all.size)
+        assertEquals(5, BridgeLevels.all.size)
         assertTrue(BridgeLevels.all.all { it.cells <= 6 })
-        assertEquals("quadruple bridges have four levels", 4, BridgeLevels.all.size)
+        assertEquals("five bridges have five levels so far", 5, BridgeLevels.all.size)
+    }
+
+    @Test
+    fun bridgeFiveHasAnchorsOnTheLeftCliffOnly() {
+        val level = BridgeLevels.level(4)
+        val anchors = BridgeRules.anchors(level)
+        assertTrue("the left cliff has a below-road anchor", Pt(0f, 50f) in anchors)
+        assertTrue("the left cliff road anchor stays", Pt(0f, 0f) in anchors)
+        assertTrue("the right cliff road anchor stays", Pt(250f, 0f) in anchors)
+        assertFalse("the right cliff has no below-road anchor", Pt(250f, 50f) in anchors)
+        assertTrue("the gap is five cells", level.gap == 250f)
+        assertTrue("one row below the road", BridgeRules.snapTargets(level).any { it.y == 50f })
+        assertTrue("no dots above the road", BridgeRules.snapTargets(level).none { it.y < 0f })
     }
 
     @Test

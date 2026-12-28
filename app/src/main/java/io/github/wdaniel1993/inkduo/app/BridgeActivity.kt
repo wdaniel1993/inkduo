@@ -401,6 +401,12 @@ class BridgeActivity : TogetherActivity() {
                 if (level % 2 == 0) marginEnd = Design.dp(this@BridgeActivity, 8) else marginStart = Design.dp(this@BridgeActivity, 8)
             })
         }
+        // An odd number of bridges (5 or 7 before all ten exist) keeps the last card half width.
+        if (BridgeLevels.all.size % 2 == 1) {
+            row?.addView(View(this), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply {
+                marginStart = Design.dp(this@BridgeActivity, 8)
+            })
+        }
     }
 
     private fun startLevel(level: Int) {
@@ -1389,6 +1395,16 @@ class BridgeSketchView(context: Context, private val level: BridgeLevel) : View(
         canvas.drawLine(r, roadY, r, h, ink)
         canvas.drawLine(0f, roadY, l, roadY, ink)
         canvas.drawLine(r, roadY, w, roadY, ink)
+        // Anchor dots on the cliffs below the road: bridge 5 has them on the left cliff only.
+        val cliffDots = Paint(ink).apply { style = Paint.Style.FILL }
+        val belowAnchors = BridgeRules.anchors(level).filter { it.y > 0f }
+        if (belowAnchors.isNotEmpty() && level.depth > 0f) {
+            for (p in belowAnchors) {
+                val x = if (p.x <= 0f) l - cliffW * 0.5f else r + cliffW * 0.5f
+                val y = roadY + (p.y / level.depth) * (h - roadY) * 0.75f
+                canvas.drawCircle(x, y, 2.6f * density, cliffDots)
+            }
+        }
         // Dotted road across the gap.
         val dash = Paint(faint).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(3f * density, 4f * density), 0f) }
         canvas.drawLine(l, roadY, r, roadY, dash)

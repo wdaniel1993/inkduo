@@ -11,6 +11,8 @@ object BridgeExhaustive {
         onlyWood: Boolean = false,
         firstWinOnly: Boolean = false,
         maxCost: Float? = null,
+        /** Count a design as a win only when this vehicle crosses too (the all-three-star test). */
+        bonusVehicle: VehicleKind? = null,
     ): Result {
         val cap = maxCost ?: BridgeLevels.level(levelIndex).ink
         val level = BridgeLevels.level(levelIndex)
@@ -87,7 +89,8 @@ object BridgeExhaustive {
             tried++
             val st = BridgeState(levelIndex, beams = set.sortedWith(compareBy({ it.a.x }, { it.a.y }, { it.b.x }, { it.b.y }, { it.material.ordinal })), turn = 0)
             val r = BridgeRules.test(st)
-            if (r is TestResult.Passed) {
+            val passes = r is TestResult.Passed && (bonusVehicle == null || BridgeRules.test(st, bonusVehicle) is TestResult.Passed)
+            if (passes) {
                 wins++
                 if (first == null) first = set
                 if (firstWinOnly) stopRequested = true

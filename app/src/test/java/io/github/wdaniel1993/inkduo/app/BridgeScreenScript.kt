@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.app
 
 import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
@@ -13,12 +14,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
 /**
- * One Bridge Builders story for the screenshots: all four bridges are built with the real hand
+ * One Bridge Builders story for the screenshots: every bridge is built with the real hand
  * rule (Skip when the hand cannot place the next piece), tested and passed, then a plain road
  * breaks on bridge 1. The English and the German screenshot tests both call this, so the text
  * comes from the activity's own resources and every size runs the same story.
  */
 object BridgeScreenScript {
+
+    /** Short file-name word for each bridge's terrain (the screenshots name the shot with it). */
+    val names: List<String> = listOf("", "towers", "boat", "rock", "anchors", "boatmiddle", "frame", "bus", "split", "wide")
 
     private val winnerCache = HashMap<Int, BridgeState>()
 
@@ -47,12 +51,12 @@ object BridgeScreenScript {
         drawWorld: (Pt, Pt) -> Unit,
         shot: (String) -> Unit,
     ) {
-        val names = listOf("", "towers", "boat", "rock")
+        val names = BridgeScreenScript.names
         shot("bridge-start-page")
         a.startCard(0).performClick()
         frame()
         shot("bridge-start")
-        for (level in 0..3) {
+        for (level in BridgeLevels.all.indices) {
             if (level > 0) {
                 click(a.getString(R.string.button_next_bridge))
                 frame()

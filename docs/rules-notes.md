@@ -151,23 +151,26 @@ change them deliberately.
   non-converged result is never a pass.
 - **Space:** bridge 2 towers only (tower tops the only anchors above, road ends anchors, no dots
   below); bridge 3 no towers, dots above and a boat below; bridge 4 rock above, 4 cells, no cliff
-  anchors below (only the road ends are anchors), dots below. Blocked space has no dots and nothing
-  crosses it.
+  anchors below (only the road ends are anchors), dots below; bridge 5 anchors on the left cliff
+  only (below-road anchors on the left cliff, road ends at both cliffs), one row below, no dots
+  above. Blocked space has no dots and nothing crosses it.
 - **Vehicles (one value each):** on foot 24 (12 + 12 over Fox and Owl), bicycle 40, loaded cart
   78, bus 160, elephant 200. Two axles; five still pictures. **Bonus rule:** bonus heavier than
   required and at least half of winning designs fail with it; one pinned all-three-star design per
   bridge (`BridgeSolutions.allStar`). B1: on foot 24 → bicycle 40; B2: on foot 24 → bicycle 40;
   B3: loaded cart 78 → bus 160; B4: loaded cart 78 → bus 160.
-- **Four bridges:** 1 cells 5, ink 850, target 120, on foot, bonus bicycle; 2 cells 6 towers, ink
-  1000, target 80, on foot, bonus bicycle; 3 cells 4, boat below, ink 650, target 60, loaded cart
-  78, bonus bus; 4 cells 5, rock above, lower cliff anchors, ink 900, target 80, loaded cart 78,
-  bonus bus. B4: 4 cells, rock above, no cliff anchors, ink 650, target 60, loaded cart 78, bonus
-  bus.
+- **Bridges (5 of 10 so far):** 1 cells 5, ink 850, target 120, on foot, bonus bicycle; 2 cells 6
+  towers, ink 1000, target 80, on foot, bonus bicycle; 3 cells 4, boat below, ink 650, target 60,
+  loaded cart 78, bonus bus; 4 cells 4, rock above, no cliff anchors, ink 650, target 60, loaded
+  cart 78, bonus bus; 5 cells 5, one row below, anchors on the left cliff only, ink 1000, target
+  130, loaded cart 78, bonus bus.
 - **Goals visible before building:** the ink bar has a tick where the ink-star threshold ends
   (`BridgeInkBar.update(..., target)`); a centered "Bonus: Bus" line names the bonus vehicle.
-  Start page: two-column sketch cards (gap, towers, boat, rock) with a single-line number + stars
-  and a larger boat; rows are weighted to fit ten cards without scrolling (pinned by
-  `BridgeStartLayoutTest` at 600 × 800 dp). After "Bicycle crossed too!" the
+  Start page: two-column sketch cards (gap, towers, boat, rock, anchors) with a single-line
+  number + stars and a larger boat; the sketch draws the cliff anchors below the road, so bridge
+  5 (left cliff only) differs from bridge 1; rows are weighted to fit ten cards without scrolling
+  (pinned by `BridgeStartLayoutTest` at 600 × 800 dp) and an odd card count keeps the last card
+  half width. After "Bicycle crossed too!" the
   bonus vehicle is drawn on the right cliff (last bonus picture), not Fox and Owl on the left.
   Texts: EN "Send the bicycle, too?" (small letter); DE per-vehicle articles ("Das Fahrrad auch
   hinüberschicken?", "Der Bus ist auch drüben!"), plural "Fuchs und Eule sollen hinüber".
@@ -182,19 +185,37 @@ change them deliberately.
   (exhaustive wood-only <=7 with cost <= 590: 0 wins). Pinned 12-piece all-star leaves 88.0 ink,
   no loose ropes; removing all ropes fails it. The old 5-cell diagonal wood trick is pinned in
   `BridgeProofTest` and can no longer be built on the 4-cell bridge 4.
+- **Bridge 5 tuning (Round 6):** 5 cells, depth 1 row, no sky, anchors on the left cliff only
+  (right cliff has the road anchor only), cart 78, ink 1000, target 130, bus 160. Smallest known
+  design 8 pieces, pinned (`BridgeSolutions.smallest(4)`, main only, leaves 403.1 ink; every
+  piece essential). 160 of 8062 seeded bridges hold (2.0%), 136/160 fail the bus bonus; 26
+  ink-star winners; 136 unstable (rope rounds did not settle) and never counted as a pass;
+  wood-only holds 2 seeded (cheapest 873.9, leaves 126.1 — never the ink star) and never gets all
+  three stars; no recipe wins. Pinned 15-piece all-star leaves 167.7 ink, no loose ropes;
+  removing all ropes fails it. Bridge 5 is as found and accepted by Daniel (Round 6).
+- **Softened rules for bridges 5–10 (Daniel, Round 6):** wood alone may reach the ink star but
+  no wood-only design may get all three stars (bridges 2–4 keep: wood never ink star); "no shared
+  winners" counts only for the pinned designs (no pinned design of one bridge wins another).
+  Bridge 5's pinned designs carry ropes, so they cannot be replayed on the wood-only bridge 1.
+  `BridgeProofTest` encodes the softer rules for bridges 5-10 (seeded wood-only and the
+  exhaustive wood-only walk test all three stars; the cross-bridge test uses the pinned designs
+  only) and keeps the stricter rules for bridges 1-4.
 
 - **Proofs/tests:** `BridgeProofTest` exhausts all designs for bridges 1 and 2 (3 / 42 designs,
   0 wins); every bridge from 2 on also exhausts ALL wood-only designs up to 7 pieces costing at
-  most ink - target (bridge 2: 4,715 designs; bridge 3: 504,303; bridge 4: exhaustive at cap 590) and
-  finds no wood-only ink star. Bridges 3 and 4 pin smallest-known designs (8 / 7 pieces); every
-  piece of a pinned smallest design is essential; every pinned all-star from bridge 2 on has no
-  slack rope and fails when all ropes are removed. The 7-piece gap on bridge 3 and the 6-piece gap
-  on bridge 4 are NOT excluded exhaustively; offline probes found no smaller design, and those
-  probes are not checked in.
+  most ink - target (bridge 2: 4,715 designs; bridge 3: 504,303; bridge 4: exhaustive at cap 590;
+  bridge 5: exhaustive at cap 870) and finds no wood-only ink star on 2-4 and no wood-only all
+  three stars on 5+. Bridges 3-5 pin smallest-known designs (8 / 7 / 8 pieces); every piece of a
+  pinned smallest design is essential; every pinned all-star from bridge 2 on has no slack rope
+  and fails when all ropes are removed. The 7-piece gap on bridge 3, the 6-piece gap on bridge 4
+  and any gap below bridge 5's pinned 8 are NOT excluded exhaustively; offline probes found no
+  smaller design, and those probes are not checked in.
   Table: B1 266 solutions, 5.5%, 4 pieces/0 ropes; B2 886, 10.9%, 5/2; B3 234, 3.9%, seed min
   10 (pinned 8)/0, wood-only holds + never ink star, recipe wooden frame above; B4 17, 0.4%, seed
-  min 8 (pinned 7)/2, wood-only holds but never ink star, no recipe. No seeded winner wins another
-  bridge; same-cliff refused; storage `bridgeBuilders2`.
+  min 8 (pinned 7)/2, wood-only holds but never ink star, no recipe; B5 160, 2.0%, seed min 11
+  (pinned 8)/3, wood-only holds 2 seeded (no ink star, no all three stars), no recipe, 136
+  unstable designs. No seeded winner of bridges 1-4 wins another bridge; from bridge 5 on no
+  pinned design wins another bridge; same-cliff refused; storage `bridgeBuilders2`.
 - **Pictures:** tower posts slim with top anchors; boat fits the valley floor at every size; rock
   hangs 62 dp above road; imposter preview shrinks onto the cliff; ropes 3.2 dp vs wood 6 dp; rule
   card shows wood/rope, no watercolour.

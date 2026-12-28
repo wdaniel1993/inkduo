@@ -9,7 +9,7 @@ import java.util.Locale
 /** Proofs over the seeded search and the exhaustive smaller-design enumeration. */
 class BridgeProofTest {
 
-    private val requiredPieces = listOf(4, 5, 8, 7)
+    private val requiredPieces = listOf(4, 5, 8, 7, 8)
 
     @Test
     fun everyBridgeHasTenSolutionsAndNoRecipeWinsMoreThanThree() {
@@ -43,8 +43,21 @@ class BridgeProofTest {
             }
             if (i >= 1) {
                 val lv = BridgeLevels.level(i)
-                assertEquals("bridge ${i + 1}: wood alone never ink star", 0, st.woodOnly!!.inkStar)
-                if (lv.towers) assertEquals("bridge ${i + 1}: wood alone never wins tower bridge", 0, st.woodOnly.passed)
+                if (i <= 3) {
+                    assertEquals("bridge ${i + 1}: wood alone never ink star", 0, st.woodOnly!!.inkStar)
+                } else {
+                    // Softer rule for bridges 5-10: wood alone may get the ink star, but never all three,
+                    // and no wood-only design may reach all three stars (stronger than the ink star alone).
+                    val woodWinners = BridgeSearch.winners(i, 4000, setOf(Material.WOOD))
+                    assertEquals(
+                        "bridge ${i + 1}: no wood-only design gets all three stars",
+                        0,
+                        woodWinners.count { w ->
+                            BridgeSearch.inkStar(w) && BridgeRules.test(w, lv.bonus!!) is TestResult.Passed
+                        },
+                    )
+                }
+                if (lv.towers) assertEquals("bridge ${i + 1}: wood alone never wins tower bridge", 0, st.woodOnly!!.passed)
                 // Rope alone never wins, and a two-rope design exists from bridge 2 on.
                 // Bridge 3 allows wood-only holders (never ink star), so a wood-heavy design with
                 // one token rope is allowed there; tower and bridge 4 keep the two-rope rule.
@@ -76,14 +89,20 @@ class BridgeProofTest {
 
     @Test
     fun noWinningDesignWinsAnotherBridge() {
+        // Bridges 1-4: no seeded or pinned winner of one bridge wins another. From bridge 5 on
+        // (Daniel's softened rule) only the pinned designs must not win another bridge.
         val allWinners = BridgeLevels.all.indices.map { i ->
-            val seeded = BridgeSearch.candidates(i).filter { BridgeRules.test(it) is TestResult.Passed }
-            val pinned = BridgeSolutions.allStar(i)?.let { design ->
+            val seeded = if (i <= 3) {
+                BridgeSearch.candidates(i).filter { BridgeRules.test(it) is TestResult.Passed }
+            } else {
+                emptyList()
+            }
+            val pinned = listOfNotNull(BridgeSolutions.allStar(i), BridgeSolutions.smallest(i)).map { design ->
                 var st = BridgeState(i)
                 design.forEach { b -> st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state }
                 st
             }
-            if (pinned != null) seeded + pinned else seeded
+            seeded + pinned
         }
         for (i in BridgeLevels.all.indices) {
             for (j in BridgeLevels.all.indices) {
@@ -117,6 +136,7 @@ class BridgeProofTest {
             listOf(886, 8113, 10.9, 5, 2, false, false, "ropes from the towers"),
             listOf(234, 5953, 3.9, 10, 0, true, false, "wooden frame above"),
             listOf(17, 4070, 0.4, 8, 2, true, false, ""),
+            listOf(160, 8062, 2.0, 11, 3, true, false, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
@@ -150,6 +170,12 @@ class BridgeProofTest {
                 assertEquals("bridge 4 ink-star winners", 2, st.inkStar)
                 assertEquals("bridge 4 bonus failures", 10, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
             }
+            if (i == 4) {
+                assertEquals("bridge 5 wood-only holds", 2, st.woodOnly!!.passed)
+                assertEquals("bridge 5 ink-star winners", 26, st.inkStar)
+                assertEquals("bridge 5 bonus failures", 136, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 5 unstable designs", 136, st.collapsed)
+            }
             println(
                 "TABLE | ${i + 1} | ${st.passed} | $recipes | ${String.format(Locale.ROOT, "%.1f", share)}% | $woodHolds | $woodInkStar | $minPieces | $minRopes | ${st.complete}",
             )
@@ -157,12 +183,19 @@ class BridgeProofTest {
     }
 
     @Test
-    fun allWoodOnlyDesignsUpToSevenPiecesNeverReachTheInkStar() {
+    fun allWoodOnlyDesignsUpToSevenPiecesNeverWinTheInkStarOrAllThreeStars() {
         // Bridge 1 is wood for both players, so wood-only is the normal game there.
+        // Bridges 2-4: wood alone never reaches the ink star. Bridges 5-10 (softer rule): wood alone
+        // may reach the ink star but no wood-only design gets all three stars.
         for (i in 1 until BridgeLevels.all.size) {
             val lv = BridgeLevels.level(i)
-            val r = BridgeExhaustive.check(i, 7, onlyWood = true, maxCost = lv.ink - lv.inkTarget)
-            assertEquals("bridge ${i + 1}: no wood-only design up to 7 pieces reaches the ink star (first ${r.firstWin})", 0, r.wins)
+            if (i <= 3) {
+                val r = BridgeExhaustive.check(i, 7, onlyWood = true, maxCost = lv.ink - lv.inkTarget)
+                assertEquals("bridge ${i + 1}: no wood-only design up to 7 pieces reaches the ink star (first ${r.firstWin})", 0, r.wins)
+            } else {
+                val r = BridgeExhaustive.check(i, 7, onlyWood = true, maxCost = lv.ink - lv.inkTarget, bonusVehicle = lv.bonus)
+                assertEquals("bridge ${i + 1}: no wood-only design up to 7 pieces gets all three stars (first ${r.firstWin})", 0, r.wins)
+            }
         }
     }
 
