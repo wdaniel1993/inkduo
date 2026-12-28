@@ -22,25 +22,26 @@ object PictureRenderer {
     fun draw(
         canvas: Canvas, picture: GalleryPicture,
         left: Float, top: Float, width: Float, height: Float, density: Float,
+        typeface: android.graphics.Typeface? = null,
     ) {
         if (picture.width <= 0f || picture.height <= 0f) return
         canvas.save()
         canvas.translate(left, top)
         canvas.scale(width / picture.width, height / picture.height)
-        if (picture.labels.isNotEmpty()) drawCaptions(canvas, picture)
+        if (picture.labels.isNotEmpty()) drawCaptions(canvas, picture, typeface)
         val palette = InkPalette(density)
         for (layer in picture.layers) palette.draw(canvas, layer)
         canvas.restore()
     }
 
     /** Thin lines between the three steps and a small caption who made each one. */
-    private fun drawCaptions(canvas: Canvas, picture: GalleryPicture) {
+    private fun drawCaptions(canvas: Canvas, picture: GalleryPicture, typeface: android.graphics.Typeface? = null) {
         val sep = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(120, 120, 120); style = Paint.Style.STROKE; strokeWidth = 3f
         }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK; textSize = picture.height * 0.034f
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            this.typeface = typeface ?: android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         }
         val band = picture.height / 3f
         for (i in 1..2) {
@@ -87,7 +88,7 @@ object PngExport {
         try {
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.WHITE)
-            PictureRenderer.draw(canvas, picture, 0f, 0f, width.toFloat(), height.toFloat(), RENDER_DENSITY)
+            PictureRenderer.draw(canvas, picture, 0f, 0f, width.toFloat(), height.toFloat(), RENDER_DENSITY, Design.typeface(context, 600))
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, "inkduo-${picture.id}.png")
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")

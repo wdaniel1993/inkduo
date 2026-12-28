@@ -15,7 +15,7 @@ class PictureView(context: Context) : View(context) {
         canvas.drawColor(Color.WHITE)
         val picture = picture ?: return
         val box = PictureRenderer.fit(picture, 0f, 0f, width.toFloat(), height.toFloat())
-        PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], resources.displayMetrics.density)
+        PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], resources.displayMetrics.density, Design.typeface(context, 600))
     }
 }
 
@@ -63,7 +63,7 @@ class PicturePairView(context: Context) : View(context) {
         val density = resources.displayMetrics.density
         pictures.forEachIndexed { index, picture ->
             val box = PictureRenderer.fit(picture, gap + index * (cellWidth + gap), gap, cellWidth, height - gap * 2)
-            PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], density)
+            PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], density, Design.typeface(context, 600))
         }
     }
 }

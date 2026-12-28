@@ -37,6 +37,7 @@ import java.util.Random
  */
 class PictureTelephoneActivity : TogetherActivity() {
 
+
     private enum class Phase { HANDOVER, ACTIVE, FINISHED }
     private enum class Kind { DRAW1, SENTENCE, DRAW2 }
 
@@ -394,9 +395,11 @@ class PictureTelephoneActivity : TogetherActivity() {
         val drewRes = R.string.telephone_step_draw
         val wroteRes = R.string.telephone_step_write
         pictures = chains.mapIndexed { i, c ->
-            // Chain 0 was started by Fox (leader 0 = player 0); chain 1 by Owl (player 1).
-            val starter = Ui.playerName(this, i)
-            val other = Ui.playerName(this, 1 - i)
+            // Who made each of the three steps comes from the turn list (never a fixed rule).
+            val stepLabels = (0..2).map { stage ->
+                val who = Ui.playerName(this, TelephoneRules.stagePlayer(i, stage))
+                getString(if (stage == 1) wroteRes else drewRes, who)
+            }
             GalleryPicture(
                 id = store.nextPictureId() + i,
                 game = GAME_ID,
@@ -405,7 +408,7 @@ class PictureTelephoneActivity : TogetherActivity() {
                 width = w,
                 height = h,
                 layers = TelephoneCompose.layers(c, bw, bh, w, h),
-                labels = listOf(getString(drewRes, starter), getString(wroteRes, other), getString(drewRes, other)),
+                labels = stepLabels,
             )
         }
         pictures.forEach { p -> saver.post { store.addPicture(p) } }
@@ -483,6 +486,11 @@ class PictureTelephoneActivity : TogetherActivity() {
     private fun restore(): Boolean {
         val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID } ?: return false
         val snapshot = runCatching { PictureTelephoneCodec.decode(session.state) }.getOrNull() ?: return false
+        // Older test builds had the last two turns on the wrong chains: drop such unfinished games.
+        if (snapshot.layout != 2) {
+            store.clearSession(GAME_ID)
+            return false
+        }
         if (snapshot.turn >= TelephoneRules.TURNS) return false
         chains.clear()
         chains.addAll(snapshot.chains)

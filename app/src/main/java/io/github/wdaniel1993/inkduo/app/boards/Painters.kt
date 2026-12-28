@@ -333,7 +333,7 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         val label = ctx.getString(io.github.wdaniel1993.inkduo.R.string.soccer_goal, name)
         val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            typeface = io.github.wdaniel1993.inkduo.app.Design.typeface(ctx, 600)
             textSize = maxOf(floor, boxH * 0.60f)
         }
         val gap1 = cell * 0.30f
@@ -356,14 +356,20 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         text.textSize = maxOf(floor, boxH * 0.60f)
         while (text.measureText(label) > avail && text.textSize > lowerBound) text.textSize = maxOf(lowerBound, text.textSize * 0.94f)
         val faceLeft = if (useRight) rightFaceLeft else goalLeft - gap1 - faceSize
-        val faceTop = boxTop + (boxH - faceSize) / 2f
+        // Label block sits in its band but at least 6 dp away from the pitch outline.
+        val band = boxH + PaperSoccerActivity.PAD_DP * d
+        val gapPitch = 6f * d
+        val regionTop = if (top) area.top - band else area.bottom + gapPitch
+        val regionBottom = if (top) area.top - gapPitch else area.bottom + band
+        val regionMid = (regionTop + regionBottom) / 2f
+        val faceTop = regionMid - faceSize / 2f
         val face = ctx.resources.getDrawable(
             if (player == 0) io.github.wdaniel1993.inkduo.R.drawable.token_fox else io.github.wdaniel1993.inkduo.R.drawable.token_owl, null,
         )
         face.setBounds(faceLeft.toInt(), faceTop.toInt(), (faceLeft + faceSize).toInt(), (faceTop + faceSize).toInt())
         face.draw(canvas)
         val fm = text.fontMetrics
-        val baseline = boxTop + boxH / 2f - (fm.ascent + fm.descent) / 2f
+        val baseline = regionMid - (fm.ascent + fm.descent) / 2f
         if (useRight) {
             canvas.drawText(label, rightTextLeft, baseline, text)
         } else {

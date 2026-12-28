@@ -37,11 +37,30 @@ class PictureTelephoneTest {
 
     @Test
     fun turnOrderMatchesTheRules() {
-        // Fox draws prompt 1, Owl prompt 2, Fox describes Owl's drawing, Owl describes Fox's,
-        // then Fox draws Owl's sentence and Owl draws Fox's sentence.
+        // Meaning, not numbers: each chain has one drawing by each player around a sentence
+        // written by the other player. Nobody describes their own drawing or draws their own
+        // sentence, so Fox draws Owl's sentence and Owl draws Fox's.
+        assertEquals("every chain has all three steps", (0..1).map { c -> (0..2).map { TelephoneRules.stagePlayer(c, it) }.toSet() }, (0..1).map { setOf(0, 1) })
+        for (c in 0..1) {
+            val firstDraw = TelephoneRules.stagePlayer(c, 0)
+            val writer = TelephoneRules.stagePlayer(c, 1)
+            val secondDraw = TelephoneRules.stagePlayer(c, 2)
+            assertTrue("chain $c: the sentence is about the other player's drawing", writer != firstDraw)
+            assertTrue("chain $c: nobody draws their own sentence", secondDraw != writer)
+            assertEquals("chain $c: the other player draws the sentence", secondDraw, firstDraw)
+        }
+        // And the play order stays Fox, Owl, Fox, Owl, Fox, Owl with a sentence after a drawing.
         assertEquals(listOf(0, 1, 0, 1, 0, 1), (0 until TelephoneRules.TURNS).map { TelephoneRules.player(it) })
-        assertEquals(listOf(0, 1, 1, 0, 1, 0), (0 until TelephoneRules.TURNS).map { TelephoneRules.chain(it) })
         assertEquals(listOf(0, 0, 1, 1, 2, 2), (0 until TelephoneRules.TURNS).map { TelephoneRules.kind(it) })
+    }
+
+    @Test
+    fun anOldSavedGameWithoutTheLayoutFieldIsRecognisedAsOld() {
+        val snapshot = TelephoneSnapshot(listOf(TelephoneChain("P"), TelephoneChain("Q")), 3, layout = 2)
+        val full = PictureTelephoneCodec.encode(snapshot) as Json.Obj
+        val old = Json.Obj(full.fields - "layout")
+        val back = PictureTelephoneCodec.decode(old)
+        assertEquals("files from older test builds are layout 1", 1, back.layout)
     }
 
     @Test
@@ -75,6 +94,7 @@ class PictureTelephoneTest {
         )
         val snapshot = TelephoneSnapshot(chains, 4)
         val back = PictureTelephoneCodec.decode(PictureTelephoneCodec.encode(snapshot))
+        assertEquals("current layout", 2, back.layout)
         assertEquals(4, back.turn)
         assertEquals(2, back.chains.size)
         assertEquals(chains[0], back.chains[0])

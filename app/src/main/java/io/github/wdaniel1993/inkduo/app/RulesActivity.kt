@@ -313,7 +313,8 @@ class RulesView : View {
         // White pitch with black grid dots, strong outline, dotted halfway line, a short real path
         // from dot to dot (solid, dashed, solid) ending at the ball, and the two goal boxes
         // outside with a narrow colour strip and face + caption on white beside them.
-        val cell = minOf(w * 0.60f / 8f, h * 0.62f / 10f)
+        val pad = PaperSoccerActivity.PAD_DP * density
+        val cell = minOf(w * 0.60f / 8f, (h - 2f * pad) / 11.3f)
         val pitchW = cell * 8f
         val pitchH = cell * 10f
         val left = (w - pitchW) / 2f
@@ -363,7 +364,7 @@ class RulesView : View {
             val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.BLACK
                 textSize = maxOf(floor, boxH * 0.60f)
-                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                typeface = Design.typeface(ctx, 600)
             }
             val gap1 = cell * 0.30f
             val gap2 = cell * 0.18f
@@ -382,12 +383,17 @@ class RulesView : View {
             text.textSize = maxOf(floor, boxH * 0.60f)
             while (text.measureText(label) > avail && text.textSize > lowerBound) text.textSize = maxOf(lowerBound, text.textSize * 0.94f)
             val faceLeft = if (useRight) rightFaceLeft else bx0 - gap1 - faceSize
-            val faceTop = by0 + (boxH - faceSize) / 2f
+            val band = boxH + pad
+            val gapPitch = 6f * density
+            val regionTop = if (topBox) top - band else top + pitchH + gapPitch
+            val regionBottom = if (topBox) top - gapPitch else top + pitchH + band
+            val regionMid = (regionTop + regionBottom) / 2f
+            val faceTop = regionMid - faceSize / 2f
             val face = ctx.getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)?.mutate()
             face?.setBounds(faceLeft.toInt(), faceTop.toInt(), (faceLeft + faceSize).toInt(), (faceTop + faceSize).toInt())
             face?.draw(canvas)
             val fm = text.fontMetrics
-            val baseline = by0 + boxH / 2f - (fm.ascent + fm.descent) / 2f
+            val baseline = regionMid - (fm.ascent + fm.descent) / 2f
             if (useRight) {
                 canvas.drawText(label, rightTextLeft, baseline, text)
             } else {

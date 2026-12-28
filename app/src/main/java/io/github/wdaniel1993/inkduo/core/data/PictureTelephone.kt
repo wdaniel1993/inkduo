@@ -16,20 +16,24 @@ data class TelephoneChain(
 )
 
 /** Both chains and the turn being played (0..5); [turn] 6 means both chains are complete. */
-data class TelephoneSnapshot(val chains: List<TelephoneChain>, val turn: Int)
+data class TelephoneSnapshot(val chains: List<TelephoneChain>, val turn: Int, val layout: Int = 2)
 
 /** The six turns of Picture Telephone: who plays, which chain, and what they do. */
 object TelephoneRules {
     const val MAX_LINES = 10
     const val TURNS = 6
     val TURN_PLAYER = intArrayOf(0, 1, 0, 1, 0, 1)
-    val TURN_CHAIN = intArrayOf(0, 1, 1, 0, 1, 0)
+    val TURN_CHAIN = intArrayOf(0, 1, 1, 0, 0, 1)
     // 0 = first drawing, 1 = sentence, 2 = second drawing
     val TURN_KIND = intArrayOf(0, 0, 1, 1, 2, 2)
 
     fun player(turn: Int): Int = TURN_PLAYER[turn]
     fun chain(turn: Int): Int = TURN_CHAIN[turn]
     fun kind(turn: Int): Int = TURN_KIND[turn]
+
+    /** Who plays stage (0 drawing 1, 1 sentence, 2 drawing 2) of chain [chain]: from the turn list. */
+    fun stagePlayer(chain: Int, stage: Int): Int =
+        player((0 until TURNS).first { chain(it) == chain && kind(it) == stage })
 
     /** Drawing turns take at most ten lines; the handwritten sentence has no line limit. */
     fun lineLimit(kind: Int): Int = if (kind == 1) Int.MAX_VALUE else MAX_LINES
@@ -48,6 +52,7 @@ object PictureTelephoneCodec : StateCodec<TelephoneSnapshot> {
     override val gameId = "pictureTelephone"
 
     override fun encode(state: TelephoneSnapshot): Json = obj(
+        "layout" to Json.Num(state.layout.toDouble()),
         "turn" to Json.Num(state.turn.toDouble()),
         "chains" to arr(state.chains.map { c ->
             obj(
@@ -61,6 +66,9 @@ object PictureTelephoneCodec : StateCodec<TelephoneSnapshot> {
 
     override fun decode(json: Json): TelephoneSnapshot {
         val o = json as Json.Obj
+        // Older test builds (before the last two turns were moved to the right chains) have no layout field.
+        val layout = (o.fields["layout"] as? Json.Num)?.value?.toInt() ?: 1
+        require(layout in 1..2) { "telephone layout out of range: $layout" }
         val turn = o.int("turn")
         require(turn in 0..TelephoneRules.TURNS) { "telephone turn out of range: $turn" }
         val chains = o.arr("chains").items.map { item ->
@@ -74,7 +82,7 @@ object PictureTelephoneCodec : StateCodec<TelephoneSnapshot> {
         }
         require(chains.size == 2) { "picture telephone has two chains" }
         require(chains.all { it.prompt.isNotBlank() }) { "every chain has a prompt" }
-        return TelephoneSnapshot(chains, turn)
+        return TelephoneSnapshot(chains, turn, layout)
     }
 }
 

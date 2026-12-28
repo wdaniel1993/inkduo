@@ -83,6 +83,8 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
         const val BOARD_INSET_DP = 48
         /** Goal box height in grid cells, above and below the pitch. */
         const val GOAL_BOX_CELLS = 0.5f
+        /** Extra room on the pitch side of each goal band so the label keeps 6 dp off the outline. */
+        const val PAD_DP = 7.5f
 
         /**
          * The pitch rectangle inside [area], centred, leaving room above and below for the two
@@ -93,12 +95,13 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
             val availW = (area.width - 2 * m).coerceAtLeast(1f)
             val availH = (area.height - 2 * m).coerceAtLeast(1f)
             val factor = 1f + 2f * GOAL_BOX_CELLS / PaperSoccer.ROWS
-            val pitchH = minOf(availH / factor, availW * PaperSoccer.ROWS / PaperSoccer.COLS)
+            val pad = PAD_DP * density
+            val pitchH = minOf((availH - 2f * pad).coerceAtLeast(1f) / factor, availW * PaperSoccer.ROWS / PaperSoccer.COLS)
             val pitchW = pitchH * PaperSoccer.COLS / PaperSoccer.ROWS
-            val boxH = pitchH / PaperSoccer.ROWS * GOAL_BOX_CELLS
-            val totalH = pitchH + 2f * boxH
+            val band = pitchH / PaperSoccer.ROWS * GOAL_BOX_CELLS + pad
+            val totalH = pitchH + 2f * band
             val left = area.left + (area.width - pitchW) / 2f
-            val top = area.top + (area.height - totalH) / 2f + boxH
+            val top = area.top + (area.height - totalH) / 2f + band
             return Area(left, top, left + pitchW, top + pitchH)
         }
     }

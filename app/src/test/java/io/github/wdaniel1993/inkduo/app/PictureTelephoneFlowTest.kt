@@ -17,6 +17,10 @@ import io.github.wdaniel1993.inkduo.core.data.OneLineSnapshot
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.data.TelephoneSnapshot
+import io.github.wdaniel1993.inkduo.core.data.TelephoneChain
+import io.github.wdaniel1993.inkduo.core.data.PictureTelephoneCodec
+import io.github.wdaniel1993.inkduo.core.data.TelephoneRules
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
@@ -80,24 +84,41 @@ class PictureTelephoneFlowTest {
         assertEquals("the prompts title the two pictures", activity.currentChains.map { it.prompt }.toSet(), gallery.map { it.title }.toSet())
         assertTrue("both pictures have ink", gallery.all { it.layers.isNotEmpty() })
         assertTrue("both chains have all three steps", activity.currentChains.all { it.drawing1.isNotEmpty() && it.sentence.isNotEmpty() && it.drawing2.isNotEmpty() })
-        // Captions name who made each step: the last drawing is by the other player (turn 4 / 5).
+        // Captions name who made each step, taken from the turn list: chain 1 is Fox drew,
+        // Owl wrote, Fox drew; chain 2 is Owl drew, Fox wrote, Owl drew.
         for (chainIdx in 0..1) {
             val prompt = activity.currentChains[chainIdx].prompt
             val pic = gallery.first { it.title == prompt }
-            val starter = Ui.playerName(activity, chainIdx)
-            val other = Ui.playerName(activity, 1 - chainIdx)
-            assertEquals(
-                listOf(
-                    activity.getString(R.string.telephone_step_draw, starter),
-                    activity.getString(R.string.telephone_step_write, other),
-                    activity.getString(R.string.telephone_step_draw, other),
-                ),
-                pic.labels,
-            )
+            val expected = (0..2).map { stage ->
+                activity.getString(
+                    if (stage == 1) R.string.telephone_step_write else R.string.telephone_step_draw,
+                    Ui.playerName(activity, TelephoneRules.stagePlayer(chainIdx, stage)),
+                )
+            }
+            assertEquals("chain ${chainIdx + 1} captions from the turn list", expected, pic.labels)
+            assertEquals("The other player wrote the sentence", pic.labels[1], activity.getString(R.string.telephone_step_write, Ui.playerName(activity, 1 - TelephoneRules.stagePlayer(chainIdx, 0))))
         }
         // PNG and backup: the composed drawing exports and survives a backup round trip.
         val decoded = Backup.decode(Backup.encode(gallery))
         assertEquals(2, decoded?.size)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun anUnfinishedTelephoneGameFromAnOlderBuildIsDropped() {
+        val app = RuntimeEnvironment.getApplication()
+        val old = TelephoneSnapshot(
+            listOf(
+                TelephoneChain("Old one", listOf(Stroke(listOf(InkPoint(10f, 10f, 1f), InkPoint(40f, 40f, 1f))))),
+                TelephoneChain("Old two"),
+            ),
+            turn = 4, layout = 1,
+        )
+        Store(app).saveSession(Session("pictureTelephone", PictureTelephoneCodec.encode(old)))
+        val c = open()
+        val activity = c.get()
+        assertEquals("an old unfinished game starts fresh", 0, activity.currentTurn)
+        assertTrue("no old strokes come back", activity.currentChains.all { it.drawing1.isEmpty() && it.sentence.isEmpty() && it.drawing2.isEmpty() })
         c.pause().stop().destroy()
     }
 
