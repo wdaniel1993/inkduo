@@ -12,7 +12,9 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch
 import io.github.wdaniel1993.inkduo.games.bridge.Pt
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 
-/** German Bridge Builders screens at 750 dp by default; the size subclasses re-run them. */
+/** German Bridge Builders screens; the size subclasses re-run them with their own qualifiers. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "de-rDE-w750dp-h1000dp-300dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -47,42 +49,41 @@ open class GermanBridgeTest {
 
     @Test
     fun germanBridgeScreensFit() {
-        val c = open(BridgeActivity::class.java)
+        val c = Robolectric.buildActivity(BridgeActivity::class.java).setup()
         val a = c.get()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(a)
         val board = findBoard(a.window.decorView)!!
-        frame(a)
         shot("${namePrefix}bridge-start", a)
-        // Bridge 1 holds with one road beam; German "Testen" and "Nächste Brücke" on the way.
-        drawWorld(a, board, Pt(0f, 0f), Pt(100f, 0f))
-        frame(a)
+        val winner = BridgeSearch.winner(0)
+        assertNotNull("a winning German bridge exists", winner)
+        for (beam in winner!!.beams) {
+            drawWorld(a, board, beam.a, beam.b)
+            frame(a)
+        }
         shot("${namePrefix}bridge-closed", a)
         clickText(a, a.getString(R.string.button_test))
         frame(a)
-        shot("${namePrefix}bridge-holds", a)
+        clickText(a, a.getString(R.string.bridge_next_picture))
+        frame(a)
+        shot("${namePrefix}bridge-test", a)
+        repeat(3) {
+            clickText(a, a.getString(R.string.bridge_next_picture))
+            frame(a)
+        }
+        clickText(a, a.getString(R.string.bridge_next_picture))
+        frame(a)
+        assertEqualsText(a, a.getString(R.string.bridge_holds))
+        shot("${namePrefix}bridge-passed", a)
         clickText(a, a.getString(R.string.button_next_bridge))
         frame(a)
-        // Bridge 2: the closed road wobbles, the brace makes it hold.
-        drawWorld(a, board, Pt(0f, 0f), Pt(100f, 0f))
-        frame(a)
-        drawWorld(a, board, Pt(100f, 0f), Pt(200f, 0f))
-        frame(a)
-        clickText(a, a.getString(R.string.button_test))
-        frame(a)
-        shot("${namePrefix}bridge-wobbles", a)
-        drawWorld(a, board, Pt(0f, 50f), Pt(100f, 0f))
-        frame(a)
-        clickText(a, a.getString(R.string.button_test))
-        frame(a)
-        shot("${namePrefix}bridge-across", a)
+        shot("${namePrefix}bridge-level2", a)
         c.pause().stop().destroy()
     }
 
-    private fun drawWorld(activity: Activity, board: InkBoardView, from: Pt, to: Pt) {
-        val bridge = activity as BridgeActivity
-        val geo = BridgeGeometry(BridgeLevels.level(bridge.levelForTest), board.width.toFloat(), board.height.toFloat())
-        val p0 = geo.toView(from)
-        val p1 = geo.toView(to)
-        stroke(board, p0.x, p0.y, p1.x, p1.y)
+    private fun assertEqualsText(activity: Activity, expected: String) {
+        val status = find(activity.window.decorView) { it.tag == BoardGameActivity.STATUS_TAG } as? android.widget.TextView
+        assertTrue("status '$expected' but was '${status?.text}'", status?.text?.toString() == expected)
     }
 
     private fun shot(name: String, activity: Activity) {
@@ -95,7 +96,24 @@ open class GermanBridgeTest {
         bitmap.recycle()
     }
 
-    private fun open(cls: Class<out Activity>) = Robolectric.buildActivity(cls).setup()
+    private fun drawWorld(activity: BridgeActivity, board: InkBoardView, from: Pt, to: Pt) {
+        val geo = BridgeGeometry(BridgeLevels.level(activity.levelForTest), board.width.toFloat(), board.height.toFloat())
+        val p0 = geo.toView(from)
+        val p1 = geo.toView(to)
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, p0.x, p0.y, 0)
+        board.dispatchTouchEvent(down); down.recycle()
+        val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, (p0.x + p1.x) / 2f, (p0.y + p1.y) / 2f, 0)
+        board.dispatchTouchEvent(move); move.recycle()
+        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, p1.x, p1.y, 0)
+        board.dispatchTouchEvent(up); up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun findBoard(root: View): InkBoardView? {
+        if (root is InkBoardView) return root
+        if (root is ViewGroup) for (i in 0 until root.childCount) findBoard(root.getChildAt(i))?.let { return it }
+        return null
+    }
 
     private fun frame(activity: Activity) {
         val decor = activity.window.decorView
@@ -105,38 +123,18 @@ open class GermanBridgeTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun findBoard(root: View): InkBoardView? {
-        fun walk(v: View): InkBoardView? {
-            if (v is InkBoardView) return v
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
-            return null
-        }
-        return walk(root)
+    private fun find(v: View, pred: (View) -> Boolean): View? {
+        if (pred(v)) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i), pred)?.let { return it }
+        return null
     }
 
     private fun clickText(activity: Activity, label: String) {
-        fun walk(v: View): Boolean {
-            if (v is Button && v.visibility == View.VISIBLE && (v.text.toString() == label || v.contentDescription?.toString() == label)) {
-                v.performClick()
-                shadowOf(Looper.getMainLooper()).idle()
-                return true
-            }
-            if (v is ViewGroup) for (i in 0 until v.childCount) if (walk(v.getChildAt(i))) return true
-            return false
+        val found = find(activity.window.decorView) { v ->
+            v.visibility == View.VISIBLE && ((v is Button && v.text.toString() == label) || v.contentDescription?.toString() == label)
         }
-        assertTrue("Knopf $label", walk(activity.window.decorView))
-    }
-
-    private fun stroke(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
-        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y0, 0)
-        board.dispatchTouchEvent(down)
-        down.recycle()
-        val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, (x0 + x1) / 2f, (y0 + y1) / 2f, 0)
-        board.dispatchTouchEvent(move)
-        move.recycle()
-        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, x1, y1, 0)
-        board.dispatchTouchEvent(up)
-        up.recycle()
+        assertNotNull("button $label", found)
+        found!!.performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 }

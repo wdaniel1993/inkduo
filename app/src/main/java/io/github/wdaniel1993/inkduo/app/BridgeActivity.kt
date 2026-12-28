@@ -27,6 +27,7 @@ import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
 import io.github.wdaniel1993.inkduo.games.bridge.Pt
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules.Picture
 import io.github.wdaniel1993.inkduo.games.bridge.TestResult
 
 /**
@@ -55,6 +56,10 @@ class BridgeActivity : TogetherActivity() {
     private var state = BridgeState(0)
     private val history = ArrayList<BridgeState>()
     private var erasing = false
+    private var viewing: List<Picture> = emptyList()
+    private var viewIndex = -1
+    private var currentPicture: Picture? = null
+    private var splash: TextView? = null
     private var broken: List<Int> = emptyList()
     private var weakest = -1
     private var phase = Phase.BUILD
@@ -114,7 +119,7 @@ class BridgeActivity : TogetherActivity() {
         }
         column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 64)))
         board = InkBoardView(this)
-        board.underlay = { canvas -> BridgePainter.draw(canvas, geometry(), state, broken, weakest, density) }
+        board.underlay = { canvas -> BridgePainter.draw(canvas, geometry(), state, broken, weakest, density, currentPicture) }
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
         undoButton = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { onUndo() }
         eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
@@ -122,6 +127,19 @@ class BridgeActivity : TogetherActivity() {
         column.addView(Ui.buttonRow(this, undoButton, eraserButton, testButton), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         timing = Ui.debugLabel(this)?.also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        val splashView = TextView(this).apply {
+            text = getString(R.string.bridge_splash)
+            textSize = 40f
+            gravity = Gravity.CENTER
+            setTextColor(Design.INK)
+            typeface = Design.typeface(this@BridgeActivity, 700)
+            background = Design.rounded(this@BridgeActivity, fill = Design.PAPER, stroke = Design.INK, radiusDp = 32)
+            setPadding(Design.dp(this@BridgeActivity, 32), Design.dp(this@BridgeActivity, 24), Design.dp(this@BridgeActivity, 32), Design.dp(this@BridgeActivity, 24))
+            visibility = View.GONE
+            tag = "bridgeSplash"
+        }
+        splash = splashView
+        root.addView(splashView, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
 
         pen = PenSession(this, board)
         pen.chrome = listOf(levelLabel, inkLabel, status, inkBar) + listOfNotNull(timing)
@@ -159,7 +177,7 @@ class BridgeActivity : TogetherActivity() {
         } else {
             undoButton.visibility = View.VISIBLE
             eraserButton.visibility = View.VISIBLE
-            testButton.text = getString(R.string.button_test)
+            testButton.text = getString(if (viewing.isNotEmpty()) R.string.bridge_next_picture else R.string.button_test)
             Ui.setOn(testButton, false)
             // Test shows up as soon as a road joins the two cliffs.
             testButton.visibility = if (BridgeRules.roadComplete(state)) View.VISIBLE else View.GONE
@@ -173,6 +191,10 @@ class BridgeActivity : TogetherActivity() {
         weakest = -1
         phase = Phase.BUILD
         erasing = false
+        viewing = emptyList()
+        viewIndex = -1
+        currentPicture = null
+        splash?.visibility = View.GONE
         Ui.setOn(eraserButton, false)
         pen.setInkVisible(true)
         pen.setSideButtonErase(false)
@@ -222,6 +244,10 @@ class BridgeActivity : TogetherActivity() {
         state = next
         broken = emptyList()
         weakest = -1
+        viewing = emptyList()
+        viewIndex = -1
+        currentPicture = null
+        splash?.visibility = View.GONE
         status.text = note ?: if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
         updateChrome()
         save()
@@ -233,6 +259,10 @@ class BridgeActivity : TogetherActivity() {
         state = history.removeAt(history.size - 1)
         broken = emptyList()
         weakest = -1
+        viewing = emptyList()
+        viewIndex = -1
+        currentPicture = null
+        splash?.visibility = View.GONE
         status.text = if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
         updateChrome()
         save()
@@ -264,6 +294,7 @@ class BridgeActivity : TogetherActivity() {
     }
 
     private fun setErasing(on: Boolean) {
+        splash?.visibility = View.GONE
         if (phase != Phase.BUILD) return
         erasing = on
         Ui.setOn(eraserButton, on)
@@ -279,6 +310,30 @@ class BridgeActivity : TogetherActivity() {
             return
         }
         if (!BridgeRules.roadComplete(state)) return
+        splash?.visibility = View.GONE
+        if (viewing.isEmpty()) {
+            viewing = BridgeRules.pictures(state)
+            viewIndex = 0
+            pen.setPaused(true)
+            pen.setSideButtonErase(false)
+            setErasing(false)
+        } else {
+            viewIndex++
+        }
+        if (viewIndex < viewing.size) {
+            val pic = viewing[viewIndex]
+            currentPicture = pic
+            broken = pic.broken
+            weakest = if (pic.unstable) -1 else BridgeRules.weakest(pic.utilisation)
+            status.text = getString(R.string.bridge_picture_step, viewIndex + 1, viewing.size)
+            updateChrome()
+            pen.requestRedraw(full = true, region = null)
+            return
+        }
+        // All five pictures have been shown: apply the outcome.
+        viewing = emptyList()
+        viewIndex = -1
+        currentPicture = null
         when (val result = BridgeRules.test(state)) {
             is TestResult.Passed -> {
                 phase = Phase.PASSED
@@ -298,7 +353,10 @@ class BridgeActivity : TogetherActivity() {
                 broken = result.broken
                 weakest = result.weakest
                 status.text = getString(R.string.bridge_broke)
+                splash?.visibility = View.VISIBLE
                 updateChrome()
+                pen.setPaused(false)
+                pen.setSideButtonErase(true)
                 pen.requestRedraw(full = false, region = null)
             }
             TestResult.Unstable -> {
@@ -306,6 +364,8 @@ class BridgeActivity : TogetherActivity() {
                 weakest = -1
                 status.text = getString(R.string.bridge_wobbles)
                 updateChrome()
+                pen.setPaused(false)
+                pen.setSideButtonErase(true)
                 pen.requestRedraw(full = false, region = null)
             }
         }
@@ -398,7 +458,7 @@ class BridgeActivity : TogetherActivity() {
 /** Draws the bridge page: cliffs, the light grid, the anchors, every beam and the test marks. */
 object BridgePainter {
 
-    fun draw(canvas: Canvas, geo: BridgeGeometry, state: BridgeState, broken: List<Int>, weakest: Int, density: Float) {
+    fun draw(canvas: Canvas, geo: BridgeGeometry, state: BridgeState, broken: List<Int>, weakest: Int, density: Float, picture: Picture? = null) {
         val level = BridgeRules.level(state)
         val w = canvas.width.toFloat()
         val h = canvas.height.toFloat()
@@ -449,10 +509,20 @@ object BridgePainter {
         for (p in BridgeRules.anchors(level)) {
             canvas.drawCircle(geo.viewX(p.x), geo.viewY(p.y), 5.5f * density, fill)
         }
+        // The test picture bends the bridge: every joint moves by its solved displacement.
+        fun moved(p: Pt): Pt {
+            if (picture == null) return p
+            val i = picture.nodes.indexOf(p)
+            if (i < 0) return p
+            val d = picture.displacement[i]
+            return Pt(p.x + d.x * 1f, p.y + d.y * 1f)
+        }
         // Beams: a broken beam is bold; the weakest beam carries a target mark at its middle.
         state.beams.forEachIndexed { index, beam ->
-            val x0 = geo.viewX(beam.a.x); val y0 = geo.viewY(beam.a.y)
-            val x1 = geo.viewX(beam.b.x); val y1 = geo.viewY(beam.b.y)
+            val a = moved(beam.a)
+            val b = moved(beam.b)
+            val x0 = geo.viewX(a.x); val y0 = geo.viewY(a.y)
+            val x1 = geo.viewX(b.x); val y1 = geo.viewY(b.y)
             canvas.drawLine(x0, y0, x1, y1, if (index in broken) heavy else beamPaint)
             if (index == weakest) {
                 val mx = (x0 + x1) / 2f
@@ -460,6 +530,31 @@ object BridgePainter {
                 canvas.drawCircle(mx, my, 14f * density, fill)
                 canvas.drawCircle(mx, my, 5.5f * density, paper)
             }
+        }
+        if (picture != null && !picture.unstable) {
+            // Fox (filled) and Owl (ring) stand on the road at this picture's position.
+            fun roadY(x: Float): Float {
+                val nodes = picture.nodes
+                var best = 0f
+                var bestD = Float.MAX_VALUE
+                for (i in nodes.indices) {
+                    if (nodes[i].y != 0f) continue
+                    val dd = kotlin.math.abs(nodes[i].x - x)
+                    if (dd < bestD) {
+                        bestD = dd
+                        best = picture.displacement[i].y
+                    }
+                }
+                return best
+            }
+            val r = 11f * density
+            val foxX = geo.viewX(picture.foxX)
+            val foxY = geo.viewY(roadY(picture.foxX))
+            canvas.drawCircle(foxX, foxY, r, fill)
+            val owlX = geo.viewX(picture.owlX)
+            val owlY = geo.viewY(roadY(picture.owlX))
+            canvas.drawCircle(owlX, owlY, r, beamPaint)
+            canvas.drawCircle(owlX, owlY, r * 0.55f, paper)
         }
     }
 }

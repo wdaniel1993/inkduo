@@ -28,24 +28,34 @@ data class BridgeLevel(val index: Int, val gap: Float, val depth: Float, val ink
 object BridgeLevels {
     /** Light grid step, the longest beam and the snap radius, in bridge units. */
     const val GRID = 50f
-    const val MAX_BEAM = 130f
+    const val MAX_BEAM = 112f
     const val SNAP = 34f
 
-    /** Physics constants: load on each free road joint, dead weight per unit, and the limits. */
-    const val ROAD_LOAD = 40.0
-    const val WEIGHT_PER_UNIT = 0.2
-    const val TENSION_MAX = 250.0
-    const val COMPRESSION_MAX = 250.0
-    const val EA = 1000.0
+    /** Rigid-frame constants: EA (axial) and EI (bending) in bridge units. */
+    const val EA = 4000.0
+    const val EI = 2000.0
+
+    /** Per-beam capacities: axial force and bending moment, added together when checked. */
+    const val AXIAL_MAX = 512.0
+    const val BENDING_MAX = 768.0
+
+    /** One person's weight at their position; dead weight per unit of beam. */
+    const val PEOPLE_LOAD = 12.0
+    const val WEIGHT_PER_UNIT = 0.06
+    /** Fox stands left, Owl right of the walking centre, this far apart (bridge units). */
+    const val PEOPLE_GAP = 20.0
 
     /** Three levels: narrow with plenty of ink, medium, wide with little ink. */
     val all: List<BridgeLevel> = listOf(
-        BridgeLevel(0, gap = 100f, depth = 100f, ink = 200f),
-        BridgeLevel(1, gap = 200f, depth = 100f, ink = 350f),
-        BridgeLevel(2, gap = 250f, depth = 100f, ink = 480f),
+        BridgeLevel(0, gap = 150f, depth = 100f, ink = 400f),
+        BridgeLevel(1, gap = 200f, depth = 100f, ink = 460f),
+        BridgeLevel(2, gap = 250f, depth = 100f, ink = 560f),
     )
 
     fun level(index: Int): BridgeLevel = all[index.coerceIn(0, all.lastIndex)]
+
+    /** Where the two people stand in picture [picture] of [gap] (fractions across the bridge). */
+    fun pictureCentres(gap: Float): List<Double> = listOf(0.2, 0.35, 0.5, 0.65, 0.8).map { it * gap }
 }
 
 sealed class AddResult {
@@ -117,13 +127,6 @@ object BridgeRules {
         return state.copy(beams = state.beams.toMutableList().also { it.removeAt(index) })
     }
 
-    /** Points on the road line that take the people's load: every free node on y = 0. */
-    fun roadJoints(state: BridgeState): Set<Pt> {
-        val chips = state.beams.flatMap { listOf(it.a, it.b) }.toSet()
-        val gap = level(state).gap
-        return chips.filter { it.y == 0f && it.x > 0f && it.x < gap }.toSet()
-    }
-
     /** True when a closed chain of beams at road height joins the two cliffs. */
     fun roadComplete(state: BridgeState): Boolean {
         val level = level(state)
@@ -148,52 +151,175 @@ object BridgeRules {
         return false
     }
 
-    /** Solves the truss under the road load and dead weight; returns pass, break, or collapse. */
-    fun test(state: BridgeState, roadLoad: Double = BridgeLevels.ROAD_LOAD): TestResult {
+    /** One solved picture of the bridge: where the people stand, deflections and the outcome. */
+    data class Picture(
+        val index: Int,
+        val foxX: Float,
+        val owlX: Float,
+        val nodes: List<Pt>,
+        val displacement: List<Pt>,
+        val broken: List<Int>,
+        val unstable: Boolean,
+        val utilisation: List<Double>,
+    )
+
+    /** The five still pictures with Fox and Owl walking across. */
+    fun pictures(state: BridgeState): List<Picture> {
         val level = level(state)
-        val points = ArrayList<Pt>()
-        val index = HashMap<Pt, Int>()
-        fun id(p: Pt): Int = index.getOrPut(p) { points.add(p); points.size - 1 }
-        val bars = state.beams.map { Bar(id(it.a), id(it.b)) }
-        val fixed = points.map { p -> (p.x == 0f || p.x == level.gap) && p.y in anchorsAt(level) }
-        val loads = Array(points.size) { Pt(0f, 0f) }
-        for (beam in state.beams) {
-            val w = (BridgeLevels.WEIGHT_PER_UNIT * beam.length / 2.0).toFloat()
-            for (end in listOf(beam.a, beam.b)) {
-                val i = id(end)
-                if (!fixed[i]) loads[i] = Pt(loads[i].x, loads[i].y + w)
-            }
+        val centres = BridgeLevels.pictureCentres(level.gap)
+        return centres.mapIndexed { i, centre ->
+            solveAt(state, level, i, (centre - BridgeLevels.PEOPLE_GAP / 2).toFloat(), (centre + BridgeLevels.PEOPLE_GAP / 2).toFloat())
         }
-        for (joint in roadJoints(state)) {
-            val i = id(joint)
-            if (!fixed[i]) loads[i] = Pt(loads[i].x, loads[i].y + roadLoad.toFloat())
-        }
-        val solved = Truss.solve(points, fixed, bars, loads.toList(), BridgeLevels.EA)
-        if (solved.unstable) return TestResult.Unstable
-        val broken = ArrayList<Int>()
-        solved.forces.forEachIndexed { i, f ->
-            if (f > BridgeLevels.TENSION_MAX + 1e-6 || f < -BridgeLevels.COMPRESSION_MAX - 1e-6) broken.add(i)
-        }
-        val weakest = weakest(solved.forces)
-        return if (broken.isEmpty()) TestResult.Passed(solved.forces)
-        else TestResult.Failed(broken, weakest, solved.forces)
     }
 
-    /** The index of the beam loaded closest to its limit (tension or compression; 0 when empty). */
+    private fun solveAt(state: BridgeState, level: BridgeLevel, index: Int, foxX: Float, owlX: Float): Picture {
+        val subs = subdivide(state, level)
+        val points = ArrayList<Pt>()
+        val ids = HashMap<Pt, Int>()
+        fun id(p: Pt): Int = ids.getOrPut(p) { points.add(p); points.size - 1 }
+        val bars = subs.map { Bar(id(it.a), id(it.b)) }
+        val anchorYs = anchorHeights(level)
+        val fixed = points.map { p ->
+            val anchor = (p.x == 0f || p.x == level.gap) && p.y in anchorYs
+            // Anchors are pinned: position fixed, rotation free.
+            booleanArrayOf(anchor, anchor, false)
+        }
+        val nodeLoads = List(points.size) { DoubleArray(3) }
+        val uniform = List(subs.size) { BridgeLevels.WEIGHT_PER_UNIT }
+        val pointLoads = List(subs.size) { ArrayList<PointLoad>() }
+        fun placePeople(x: Float, p: Double) {
+            val xc = x.coerceIn(0.5f, level.gap - 0.5f)
+            // On a node -> node load; on a road beam -> point load in its local axis.
+            val nodeIndex = points.indexOfFirst { abs(it.x - xc) < 1e-3f && abs(it.y) < 1e-3f }
+            if (nodeIndex >= 0) {
+                nodeLoads[nodeIndex][1] += p
+                return
+            }
+            for ((bi, sub) in subs.withIndex()) {
+                if (sub.a.y != 0f || sub.b.y != 0f) continue
+                val x0 = minOf(sub.a.x, sub.b.x)
+                val x1 = maxOf(sub.a.x, sub.b.x)
+                if (xc < x0 - 1e-4f || xc > x1 + 1e-4f) continue
+                val dx = (sub.b.x - sub.a.x).toDouble()
+                val dy = (sub.b.y - sub.a.y).toDouble()
+                val len = hypot(dx, dy)
+                val c = dx / len
+                val along = ((xc - sub.a.x) * c).toDouble().coerceIn(0.0, len)
+                // Vertical global load (0, p) -> local +y component p * c.
+                pointLoads[bi].add(PointLoad(along, p * c))
+                return
+            }
+        }
+        placePeople(foxX, BridgeLevels.PEOPLE_LOAD)
+        placePeople(owlX, BridgeLevels.PEOPLE_LOAD)
+        val solved = Frame.solve(points, fixed, bars, nodeLoads, uniform, pointLoads, BridgeLevels.EA, BridgeLevels.EI)
+        val disp = List(points.size) { i ->
+            Pt(if (fixed[i][0]) 0f else solved.dx(i).toFloat(), if (fixed[i][1]) 0f else solved.dy(i).toFloat())
+        }
+        if (solved.unstable) {
+            return Picture(index, foxX, owlX, points, disp, emptyList(), unstable = true, utilisation = List(state.beams.size) { Double.MAX_VALUE })
+        }
+        val util = DoubleArray(state.beams.size)
+        val broken = ArrayList<Int>()
+        for ((bi, sub) in subs.withIndex()) {
+            val g = solved.endForces[bi]
+            val len = hypot((sub.b.x - sub.a.x).toDouble(), (sub.b.y - sub.a.y).toDouble())
+            val axial = abs(g[3])
+            var bending = maxOf(abs(g[2]), abs(g[5]))
+            val loads = pointLoads[bi]
+            // Exact statics: internal moment at a cut, from the left end forces and the loads
+            // to the left of the cut (local +y is the load direction; signs verified against
+            // the simply supported and cantilever hand calculations).
+            for (l in loads) {
+                var m = g[2] - g[1] * l.along
+                for (other in loads) if (other.along < l.along - 1e-9) m -= other.py * (l.along - other.along)
+                bending = maxOf(bending, abs(m))
+            }
+            if (len < 1e-9) continue
+            val u = axial / BridgeLevels.AXIAL_MAX + bending / BridgeLevels.BENDING_MAX
+            if (u > util[sub.parent]) util[sub.parent] = u
+        }
+        state.beams.indices.forEach { i ->
+            if (util[i] > 1.0000001) broken.add(i)
+        }
+        return Picture(index, foxX, owlX, points, disp, broken, unstable = false, utilisation = util.toList())
+    }
+
+    /** Where every beam is cut: at every anchor and grid point it ends on or passes over. */
+    internal data class SubBeam(val a: Pt, val b: Pt, val parent: Int)
+
+    internal fun subdivide(state: BridgeState, level: BridgeLevel): List<SubBeam> {
+        val cuts = snapTargets(level)
+        val out = ArrayList<SubBeam>()
+        state.beams.forEachIndexed { parent, beam ->
+            val pts = ArrayList<Pair<Float, Pt>>()
+            pts.add(0f to beam.a)
+            pts.add(1f to beam.b)
+            val dx = beam.b.x - beam.a.x
+            val dy = beam.b.y - beam.a.y
+            val l2 = dx * dx + dy * dy
+            if (l2 > 1e-6f) {
+                for (p in cuts) {
+                    if (p == beam.a || p == beam.b) continue
+                    val t = ((p.x - beam.a.x) * dx + (p.y - beam.a.y) * dy) / l2
+                    if (t <= 1e-4f || t >= 1f - 1e-4f) continue
+                    val projX = beam.a.x + t * dx
+                    val projY = beam.a.y + t * dy
+                    if (hypot(p.x - projX, p.y - projY) < 1e-3f) pts.add(t to p)
+                }
+            }
+            pts.sortBy { it.first }
+            for (i in 0 until pts.size - 1) {
+                val a = pts[i].second
+                val b = pts[i + 1].second
+                if (a != b) out.add(SubBeam(a, b, parent))
+            }
+        }
+        return out
+    }
+
+    /** Solves the five pictures (Fox and Owl walking across) and reports the worst outcome. */
+    fun test(state: BridgeState): TestResult {
+        val pics = pictures(state)
+        val worst = DoubleArray(state.beams.size)
+        val brokenAll = ArrayList<Int>()
+        var anyUnstable = false
+        var anyStable = false
+        for (pic in pics) {
+            if (pic.unstable) {
+                anyUnstable = true
+                continue
+            }
+            anyStable = true
+            for (i in worst.indices) worst[i] = maxOf(worst[i], pic.utilisation.getOrElse(i) { 0.0 })
+            for (b in pic.broken) if (b !in brokenAll) brokenAll.add(b)
+        }
+        val forces = worst.toList()
+        return when {
+            brokenAll.isNotEmpty() -> TestResult.Failed(brokenAll.sorted(), weakest(forces), forces)
+            anyUnstable -> TestResult.Unstable
+            else -> {
+                // A bridge that is a mechanism in some pictures is not a success even if the
+                // singular pictures happened to be skipped.
+                if (!anyStable) TestResult.Unstable else TestResult.Passed(forces)
+            }
+        }
+    }
+
+    /** The index of the beam loaded closest to its limit (largest utilisation; 0 when empty). */
     fun weakest(forces: List<Double>): Int {
         var weakest = 0
         var worst = -1.0
         forces.forEachIndexed { i, f ->
-            val ratio = abs(f) / if (f >= 0) BridgeLevels.TENSION_MAX else BridgeLevels.COMPRESSION_MAX
-            if (ratio > worst) {
-                worst = ratio
+            if (f > worst) {
+                worst = f
                 weakest = i
             }
         }
         return weakest
     }
 
-    private fun anchorsAt(level: BridgeLevel): List<Float> {
+    private fun anchorHeights(level: BridgeLevel): List<Float> {
         val out = ArrayList<Float>()
         var y = 0f
         while (y <= level.depth + 1e-3f) {
@@ -233,5 +359,182 @@ object BridgeCodec : StateCodec<BridgeState> {
         }
         require(beams.distinct().size == beams.size) { "a beam appears twice" }
         return BridgeState(level, beams)
+    }
+}
+
+/** A seeded random search over bridges of a level, kept for tuning and its test. */
+object BridgeSearch {
+    data class Stats(
+        val level: Int,
+        val complete: Int,
+        val passed: Int,
+        val broken: Int,
+        val collapsed: Int,
+        val winners: List<Int>,
+    )
+
+    fun randomState(levelIndex: Int, random: java.util.Random, maxBeams: Int = 7): BridgeState {
+        val level = BridgeLevels.level(levelIndex)
+        val targets = BridgeRules.snapTargets(level)
+        var state = BridgeState(levelIndex)
+        // A random road first: the gap in pieces of one or two grid cells.
+        val cells = (level.gap / BridgeLevels.GRID).toInt()
+        var at = 0
+        while (at < cells) {
+            val step = if (cells - at >= 2 && random.nextBoolean()) 2 else 1
+            val to = at + step
+            val r = BridgeRules.tryAdd(state, Pt(at * BridgeLevels.GRID, 0f), Pt(to * BridgeLevels.GRID, 0f))
+            if (r is AddResult.Ok) state = r.state else return state
+            at = to
+        }
+        // Then braces, each starting from a joint that is already there, up to the ink.
+        val extraTarget = level.ink * (0.55f + 0.45f * random.nextFloat())
+        var guard = 0
+        val wantExtra = 1 + random.nextInt(maxBeams) // how many more beams are attempted
+        var added = 0
+        while (guard++ < 200 && added < wantExtra && state.beams.size < maxBeams) {
+            if (BridgeRules.usedInk(state) >= twoThirds(level.ink)) break
+            val existing = state.beams.flatMap { listOf(it.a, it.b) }.distinct()
+            val a = existing[random.nextInt(existing.size)]
+            val b = targets[random.nextInt(targets.size)]
+            val r = BridgeRules.tryAdd(state, a, b)
+            if (r is AddResult.Ok) {
+                state = r.state
+                added++
+                if (BridgeRules.usedInk(state) >= extraTarget) break
+            }
+        }
+        return state
+    }
+
+    private fun twoThirds(v: Float): Float = v * 0.66f
+
+    /** All road partitions into 1- and 2-cell beams. */
+    private fun partition(cells: Int): List<List<Int>> {
+        if (cells == 0) return listOf(emptyList())
+        val out = ArrayList<List<Int>>()
+        for (first in 1..minOf(2, cells)) {
+            for (rest in partition(cells - first)) out.add(listOf(first) + rest)
+        }
+        return out
+    }
+
+    /**
+     * Deterministic enumeration of supported bridges: every road partition, and for every
+     * interior road joint one brace to a grid point or anchor within beam length (nearest
+     * candidates). Used to tune the ink and limits and kept as a test.
+     */
+    fun enumerate(levelIndex: Int, seed: Long = 7L, cap: Int = 3500): Stats = stats(levelIndex, candidates(levelIndex, seed, cap))
+
+    /** The first winning bridge the enumeration finds for a level (for tests and screenshots). */
+    fun winner(levelIndex: Int): BridgeState? = candidates(levelIndex, 7L, 3500).firstOrNull { BridgeRules.test(it) is TestResult.Passed }
+
+    private fun candidates(levelIndex: Int, seed: Long = 7L, cap: Int = 3500): List<BridgeState> {
+        val level = BridgeLevels.level(levelIndex)
+        val cells = (level.gap / BridgeLevels.GRID).toInt()
+        val targets = BridgeRules.snapTargets(level)
+        val random = java.util.Random(seed)
+        val seen = HashSet<List<Beam>>()
+        val candidates = ArrayList<BridgeState>()
+        for (parts in partition(cells)) {
+            var road = BridgeState(levelIndex)
+            var x = 0
+            val joints = ArrayList<Pt>()
+            var ok = true
+            for (part in parts) {
+                val a = Pt(x * BridgeLevels.GRID, 0f)
+                val b = Pt((x + part) * BridgeLevels.GRID, 0f)
+                val r = BridgeRules.tryAdd(road, a, b)
+                if (r is AddResult.Ok) road = r.state else {
+                    ok = false
+                    break
+                }
+                if (x > 0) joints.add(a)
+                x += part
+            }
+            if (!ok || !BridgeRules.roadComplete(road)) continue
+            // Each interior road joint gets one or two braces to nearby grid points or anchors.
+            val options = joints.map { joint ->
+                val near = targets.filter {
+                    it.y > 0f && kotlin.math.hypot((it.x - joint.x).toDouble(), (it.y - joint.y).toDouble()) <= BridgeLevels.MAX_BEAM + 1e-3
+                }.sortedBy { kotlin.math.hypot((it.x - joint.x).toDouble(), (it.y - joint.y).toDouble()) }.take(6)
+                val sets = ArrayList<List<Pt>>()
+                for (i in near.indices) {
+                    sets.add(listOf(near[i]))
+                    for (j in i + 1 until near.size) sets.add(listOf(near[i], near[j]))
+                }
+                joint to sets
+            }
+            var combos = 1
+            for ((_, list) in options) combos *= maxOf(1, list.size)
+            val picks = LinkedHashSet<Int>()
+            if (combos <= cap) {
+                for (i in 0 until combos) picks.add(i)
+            } else {
+                repeat(cap) { picks.add(random.nextInt(combos)) }
+            }
+            for (pick in picks) {
+                var state = road
+                var code = pick
+                var valid = true
+                for ((joint, sets) in options) {
+                    if (sets.isEmpty()) continue
+                    val set = sets[code % sets.size]
+                    code /= sets.size
+                    for (choice in set) {
+                        val r = BridgeRules.tryAdd(state, joint, choice)
+                        if (r is AddResult.Ok) state = r.state else {
+                            valid = false
+                            break
+                        }
+                    }
+                    if (!valid) break
+                }
+                if (!valid) continue
+                if (seen.add(state.beams)) candidates.add(state)
+            }
+        }
+        return candidates
+    }
+
+    private fun stats(levelIndex: Int, candidates: List<BridgeState>): Stats {
+        var passed = 0
+        var broken = 0
+        var collapsed = 0
+        val winners = ArrayList<Int>()
+        for (state in candidates) {
+            when (BridgeRules.test(state)) {
+                is TestResult.Passed -> {
+                    passed++
+                    winners.add(state.beams.size)
+                }
+                is TestResult.Failed -> broken++
+                TestResult.Unstable -> collapsed++
+            }
+        }
+        return Stats(levelIndex, candidates.size, passed, broken, collapsed, winners)
+    }
+
+    fun search(levelIndex: Int, samples: Int, seed: Long): Stats {
+        val random = java.util.Random(seed)
+        var complete = 0
+        var passed = 0
+        var broken = 0
+        var collapsed = 0
+        val winners = ArrayList<Int>()
+        repeat(samples) {
+            val state = randomState(levelIndex, random)
+            if (!BridgeRules.roadComplete(state)) return@repeat
+            complete++
+            when (BridgeRules.test(state)) {
+                is TestResult.Passed -> {
+                    passed++
+                    winners.add(state.beams.size)
+                }
+                is TestResult.Failed -> broken++
+                TestResult.Unstable -> collapsed++
+            }
+        }
+        return Stats(levelIndex, complete, passed, broken, collapsed, winners)
     }
 }
