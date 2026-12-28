@@ -46,6 +46,9 @@ class GermanScreenshots750Test {
         open(MenuActivity::class.java).let { c ->
             val activity = c.get()
             frame(activity)
+            // The menu screenshot is the Together tab, not the default Duel tab.
+            clickText(activity, activity.getString(R.string.tag_together))
+            frame(activity)
             shot("de-750-menu", activity)
             c.pause().stop().destroy()
         }
