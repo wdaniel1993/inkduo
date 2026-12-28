@@ -1,5 +1,10 @@
 package io.github.wdaniel1993.inkduo.games.bridge
 
+import io.github.wdaniel1993.inkduo.core.data.Json
+import io.github.wdaniel1993.inkduo.core.data.StateCodec
+import io.github.wdaniel1993.inkduo.core.data.arr
+import io.github.wdaniel1993.inkduo.core.data.int
+import io.github.wdaniel1993.inkduo.core.data.obj
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -166,18 +171,26 @@ object BridgeRules {
         val solved = Truss.solve(points, fixed, bars, loads.toList(), BridgeLevels.EA)
         if (solved.unstable) return TestResult.Unstable
         val broken = ArrayList<Int>()
+        solved.forces.forEachIndexed { i, f ->
+            if (f > BridgeLevels.TENSION_MAX + 1e-6 || f < -BridgeLevels.COMPRESSION_MAX - 1e-6) broken.add(i)
+        }
+        val weakest = weakest(solved.forces)
+        return if (broken.isEmpty()) TestResult.Passed(solved.forces)
+        else TestResult.Failed(broken, weakest, solved.forces)
+    }
+
+    /** The index of the beam loaded closest to its limit (tension or compression; 0 when empty). */
+    fun weakest(forces: List<Double>): Int {
         var weakest = 0
         var worst = -1.0
-        solved.forces.forEachIndexed { i, f ->
+        forces.forEachIndexed { i, f ->
             val ratio = abs(f) / if (f >= 0) BridgeLevels.TENSION_MAX else BridgeLevels.COMPRESSION_MAX
             if (ratio > worst) {
                 worst = ratio
                 weakest = i
             }
-            if (f > BridgeLevels.TENSION_MAX + 1e-6 || f < -BridgeLevels.COMPRESSION_MAX - 1e-6) broken.add(i)
         }
-        return if (broken.isEmpty()) TestResult.Passed(solved.forces)
-        else TestResult.Failed(broken, weakest, solved.forces)
+        return weakest
     }
 
     private fun anchorsAt(level: BridgeLevel): List<Float> {
@@ -188,5 +201,37 @@ object BridgeRules {
             y += BridgeLevels.GRID
         }
         return out
+    }
+}
+
+/**
+ * Session codec for the bridge: the level and every beam's four coordinates. A beam is only
+ * accepted when both ends are snap targets of the level and no beam appears twice; a broken file
+ * starts a fresh bridge instead of landing on a half-garbage one.
+ */
+object BridgeCodec : StateCodec<BridgeState> {
+    override val gameId = "bridgeBuilders"
+
+    override fun encode(state: BridgeState): Json = obj(
+        "level" to Json.Num(state.level.toDouble()),
+        "beams" to arr(state.beams.map { b ->
+            arr(listOf(b.a.x, b.a.y, b.b.x, b.b.y).map { Json.Num(it.toDouble()) })
+        }),
+    )
+
+    override fun decode(json: Json): BridgeState {
+        val o = json as Json.Obj
+        val level = o.int("level")
+        require(level in BridgeLevels.all.indices) { "unknown bridge level $level" }
+        val targets = BridgeRules.snapTargets(BridgeLevels.level(level)).toSet()
+        val beams = o.arr("beams").items.map { item ->
+            val v = (item as Json.Arr).items.map { (it as Json.Num).value.toFloat() }
+            require(v.size == 4) { "a beam has four coordinates" }
+            val beam = Beam.of(Pt(v[0], v[1]), Pt(v[2], v[3]))
+            require(beam.a != beam.b && beam.a in targets && beam.b in targets) { "beam $beam is not on the grid" }
+            beam
+        }
+        require(beams.distinct().size == beams.size) { "a beam appears twice" }
+        return BridgeState(level, beams)
     }
 }

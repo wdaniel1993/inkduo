@@ -197,6 +197,16 @@ class BridgeTest {
     }
 
     @Test
+    fun theWeakestBeamOfAHoldingBridgeIsTheMostLoadedOne() {
+        val braced = add(l2, p(0f, 0f) to p(100f, 0f), p(100f, 0f) to p(200f, 0f), p(0f, 50f) to p(100f, 0f))
+        val result = BridgeRules.test(braced)
+        assertTrue(result is TestResult.Passed)
+        result as TestResult.Passed
+        assertEquals("the brace carries the most load", 2, BridgeRules.weakest(result.forces))
+        assertTrue("the brace is in compression, the road in tension", result.forces[2] < 0.0 && result.forces[0] > 0.0)
+    }
+
+    @Test
     fun removingABeamGivesItsInkBack() {
         val two = add(l1, p(0f, 0f) to p(50f, 0f), p(50f, 0f) to p(100f, 0f))
         val after = BridgeRules.remove(two, 1)

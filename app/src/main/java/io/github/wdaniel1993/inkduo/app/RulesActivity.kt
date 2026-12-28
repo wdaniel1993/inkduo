@@ -130,7 +130,40 @@ class RulesView : View {
             "blindPortrait" -> drawBlindPortrait(canvas, w, h)
             "oneLineEach" -> drawOneLineEach(canvas, w, h)
             "pictureTelephone" -> drawPictureTelephone(canvas, w, h)
+            "bridgeBuilders" -> drawBridge(canvas, w, h)
         }
+    }
+
+    /** Bridge Builders: two solid cliffs, grid dots and anchors, a braced road across the gap. */
+    private fun drawBridge(canvas: Canvas, w: Float, h: Float) {
+        val left = w * 0.22f
+        val right = w * 0.78f
+        val road = h * 0.40f
+        val mid = h * 0.56f
+        val floor = h * 0.74f
+        val cliffFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xEA, 0xEA, 0xEA); style = Paint.Style.FILL }
+        wash(canvas, art.leaf(2), left, road, right, floor)
+        // Two solid cliffs: ground on top and the rock face down past the valley floor.
+        canvas.drawRect(left - w * 0.16f, road, left, floor + h * 0.06f, cliffFill)
+        canvas.drawRect(right, road, right + w * 0.16f, floor + h * 0.06f, cliffFill)
+        canvas.drawLine(left - w * 0.16f, road, left, road, heavy)
+        canvas.drawLine(left, road, left, floor + h * 0.06f, heavy)
+        canvas.drawLine(right + w * 0.16f, road, right, road, heavy)
+        canvas.drawLine(right, road, right, floor + h * 0.06f, heavy)
+        // Grid dots (hollow) and the cliff anchors (solid) at road height and one step down.
+        val j1 = left + (right - left) * 0.25f
+        val j2 = right - (right - left) * 0.25f
+        for (x in listOf(j1, (left + right) / 2f, j2)) for (y in listOf(road, mid)) canvas.drawCircle(x, y, 5f * density, line)
+        for (y in listOf(road, mid)) {
+            canvas.drawCircle(left, y, 8f * density, fill)
+            canvas.drawCircle(right, y, 8f * density, fill)
+        }
+        // The road from dot to dot, braced into a triangle on each cliff.
+        canvas.drawLine(left, road, j1, road, heavy)
+        canvas.drawLine(j1, road, j2, road, heavy)
+        canvas.drawLine(j2, road, right, road, heavy)
+        canvas.drawLine(left, mid, j1, road, heavy)
+        canvas.drawLine(right, mid, j2, road, heavy)
     }
 
     private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {

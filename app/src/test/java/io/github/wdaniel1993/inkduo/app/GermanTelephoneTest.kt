@@ -26,7 +26,7 @@ import java.time.Duration
 
 /** German Picture Telephone screens at tablet size by default; the size subclasses re-run them. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29], qualifiers = "de-rDE-w992dp-h1323dp-300dpi")
+@Config(sdk = [29], qualifiers = "de-rDE-w750dp-h1000dp-300dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 open class GermanTelephoneTest {
 

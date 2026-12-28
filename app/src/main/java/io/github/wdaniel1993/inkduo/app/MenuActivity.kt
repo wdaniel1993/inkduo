@@ -226,6 +226,7 @@ class MenuActivity : InkActivity() {
                     s.turn < io.github.wdaniel1993.inkduo.core.data.TelephoneRules.TURNS &&
                         (s.turn > 0 || s.chains.any { it.drawing1.isNotEmpty() || it.sentence.isNotEmpty() || it.drawing2.isNotEmpty() })
                 }
+                "bridgeBuilders" -> io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec.decode(state).let { s -> s.level > 0 || s.beams.isNotEmpty() }
                 else -> false
             }
         }.getOrDefault(false)
@@ -279,6 +280,8 @@ class MenuActivity : InkActivity() {
                 "pictureTelephone" -> io.github.wdaniel1993.inkduo.core.data.PictureTelephoneCodec.decode(session.state).let {
                     if (it.turn < io.github.wdaniel1993.inkduo.core.data.TelephoneRules.TURNS) io.github.wdaniel1993.inkduo.core.data.TelephoneRules.player(it.turn) else null
                 }
+                // The bridge is built by both players together: no single player to move.
+                "bridgeBuilders" -> null
                 else -> null
             }
         }.getOrNull()
@@ -411,6 +414,7 @@ class MenuActivity : InkActivity() {
             GameInfo("blindPortrait", R.string.title_blindportrait, R.string.rules_blindportrait, BlindPortraitActivity::class.java, Group.TOGETHER),
             GameInfo("oneLineEach", R.string.title_onelineeach, R.string.rules_onelineeach, OneLineEachActivity::class.java, Group.TOGETHER),
             GameInfo("pictureTelephone", R.string.title_picturetelephone, R.string.rules_picturetelephone, PictureTelephoneActivity::class.java, Group.TOGETHER),
+            GameInfo("bridgeBuilders", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
         fun find(id: String): GameInfo = all.first { it.id == id }
@@ -492,6 +496,32 @@ class MenuArtView(context: Context) : View(context) {
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
             R.string.title_picturetelephone -> telephoneArt(canvas, cx, cy, s)
+            R.string.title_bridge -> bridgeArt(canvas, cx, cy, s)
+        }
+    }
+
+    /** Bridge Builders: two cliff blocks with a braced beam bridge across the gap. */
+    private fun bridgeArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.leaf(1), cx - s * 0.40f, cy - s * 0.16f, cx + s * 0.40f, cy + s * 0.36f)
+        val left = cx - s * 0.44f
+        val right = cx + s * 0.44f
+        val road = cy - s * 0.16f
+        val floor = cy + s * 0.32f
+        val cliff = s * 0.16f
+        canvas.drawRect(left, road, left + cliff, floor, line)
+        canvas.drawRect(right - cliff, road, right, floor, line)
+        val a = left + cliff
+        val b = right - cliff
+        val j1 = a + (b - a) * 0.25f
+        val j2 = b - (b - a) * 0.25f
+        canvas.drawLine(a, road, j1, road, thick)
+        canvas.drawLine(j1, road, j2, road, thick)
+        canvas.drawLine(j2, road, b, road, thick)
+        canvas.drawLine(a, road + s * 0.22f, j1, road, thick)
+        canvas.drawLine(b, road + s * 0.22f, j2, road, thick)
+        for (x in listOf(a, b)) {
+            canvas.drawCircle(x, road, s * 0.022f, fill)
+            canvas.drawCircle(x, road + s * 0.22f, s * 0.022f, fill)
         }
     }
 

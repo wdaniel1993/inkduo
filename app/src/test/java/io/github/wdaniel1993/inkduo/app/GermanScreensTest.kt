@@ -42,7 +42,7 @@ open class GermanScreensTest {
         app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
         Store(app).clearGallery()
         for (game in listOf("ticTacToe", "dotsAndBoxes-6", "dotsAndBoxes-4", "paperSoccer", "sim", "ultimate",
-            "squiggle", "foldedMonster", "twoHalves", "blindPortrait", "oneLineEach")) Store(app).clearSession(game)
+            "squiggle", "foldedMonster", "twoHalves", "blindPortrait", "oneLineEach", "bridgeBuilders")) Store(app).clearSession(game)
     }
 
     @Test
@@ -86,6 +86,7 @@ open class GermanScreensTest {
             TwoHalvesActivity::class.java,
             BlindPortraitActivity::class.java,
             OneLineEachActivity::class.java,
+            BridgeActivity::class.java,
         )) {
             check(cls.simpleName, cls)
         }

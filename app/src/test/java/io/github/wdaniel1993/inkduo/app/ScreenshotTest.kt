@@ -625,6 +625,52 @@ open class ScreenshotTest {
     }
 
     @Test
+    fun bridgeScreens() {
+        Store(app).clearSession(BridgeActivity.GAME_ID)
+        val c = open(BridgeActivity::class.java)
+        val a = c.get()
+        val board = findBoard(a.window.decorView)!!
+        frame(a)
+        shot("bridge-start", a)
+        // Pass bridge 1 with its single road beam, then go on to bridge 2 (gap 200):
+        // one road beam, the closed road, the wobble, the brace, the passing test.
+        val geo0 = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
+            io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(0), board.width.toFloat(), board.height.toFloat(),
+        )
+        fun draw(geo: io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry, from: io.github.wdaniel1993.inkduo.games.bridge.Pt, to: io.github.wdaniel1993.inkduo.games.bridge.Pt) {
+            val p0 = geo.toView(from)
+            val p1 = geo.toView(to)
+            stroke(board, p0.x, p0.y, p1.x, p1.y)
+            frame(a)
+        }
+        draw(geo0, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
+        shot("bridge-level1-closed", a)
+        clickText(a, "Test")
+        frame(a)
+        shot("bridge-level1-holds", a)
+        clickText(a, "Next bridge")
+        frame(a)
+        val geo = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
+            io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(1), board.width.toFloat(), board.height.toFloat(),
+        )
+        shot("bridge-level2-start", a)
+        draw(geo, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
+        shot("bridge-quarter", a)
+        draw(geo, io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(200f, 0f))
+        shot("bridge-half", a)
+        clickText(a, "Test")
+        frame(a)
+        shot("bridge-wobbles", a)
+        draw(geo, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 50f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
+        shot("bridge-threequarters", a)
+        clickText(a, "Test")
+        frame(a)
+        shot("bridge-across", a)
+        c.pause().stop().destroy()
+        Store(app).clearSession(BridgeActivity.GAME_ID)
+    }
+
+    @Test
     fun togetherScreens() {
         Store(app).clearGallery()
         // Two Halves: handover, Owl's seam view, reveal.

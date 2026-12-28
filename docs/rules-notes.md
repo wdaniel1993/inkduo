@@ -146,3 +146,37 @@ change them deliberately.
   (new gallery game id "pictureTelephone"), so PNG export and backup work through the existing
   paths without changes to 0.3.0 files.
 - About 40 prompts per language, one subject with one twist (`TelephonePrompts.allEn/allDe`).
+
+## Bridge Builders (v0.4.0)
+
+- One bridge is built together with a shared ink budget (`BridgeLevels.all`: gap 100 with 200 ink,
+  gap 200 with 350 ink, gap 250 with 480 ink; anchors on both cliff faces every 50 units down to
+  the 100 deep valley, a light 50 grid in the gap). Shared state is `BridgeState(level, beams)`;
+  new session key "bridgeBuilders" (`BridgeCodec`), a beam is only stored between two snap
+  targets of the level and never twice.
+- A pen stroke becomes one beam between the snapped first and last point (`BridgeRules.snap`,
+  34 units around an anchor or grid dot). Every refusal is a status line, no dialog: off the dots,
+  two equal ends, a beam already there, longer than 130, or more than the ink left. Ink is the sum
+  of the beam lengths; Undo and the eraser give it back (the eraser swipe, and the pen's own
+  eraser/side button, removes every beam it touches). Undo takes beams back one at a time, also
+  across a reopen; erased beams of the previous session are not restored to Undo.
+- A bridge is tested when the road — beams at road height joining the two cliffs — is closed (the
+  **Test** button appears with it). `BridgeRules.test` loads every free road joint with the road
+  load and every free joint with the dead weight of its beams (0.2 per unit) and solves the truss
+  with the stiffness method (`Physics.kt`; plain Kotlin, no Android). A mechanism (no triangles)
+  is `Unstable`: "It wobbles — brace it with triangles." A beam over 250 tension or compression
+  is `Failed`: the broken beams are drawn bold and the weakest beam carries the target mark.
+  A holding bridge also marks its weakest beam (the one closest to its limit) before the next
+  bridge starts.
+- `BridgeLevels.ROAD_LOAD` is 40 per road joint: at the tuned level inks every stable bridge stays
+  below about 64% of the limit, so a break needs a heavier load and is proven in `BridgeTest` with
+  `roadLoad = 2000` rather than reached in play; the collapse path (a wobbling unbraced road) is
+  what the three levels show.
+- Passing a bridge offers **Next bridge** (the third: **Play again**, which returns to the first);
+  Restart clears the beams of the current bridge after a confirm. Start, quarter, half, three
+  quarters and across are the five stills in `ScreenshotTest.bridgeScreens`.
+- The board is `InkBoardView` with a painter underlay: hatched cliff blocks,
+  hollow grid rings, solid anchors, the dashed road guide, the beams and the marks; the pen's raw
+  stroke is never kept (the page is redrawn from the model after every stroke, as everywhere).
+- The ink bar is `BridgeInkBar` (fill = ink left) with the numbers as a `TextView` next to the
+  level label; no text is drawn inside the bar.
