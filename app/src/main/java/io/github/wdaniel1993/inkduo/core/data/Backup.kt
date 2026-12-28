@@ -77,6 +77,14 @@ object Backup {
         sb.append(",\"createdAt\":").append(p.createdAt)
         sb.append(",\"width\":").append(decimal(r2(p.width)))
         sb.append(",\"height\":").append(decimal(r2(p.height)))
+        if (p.labels.isNotEmpty()) {
+            sb.append(",\"labels\":[")
+            p.labels.forEachIndexed { i, l ->
+                if (i > 0) sb.append(',')
+                sb.append(Json.Str(l).stringify())
+            }
+            sb.append("]")
+        }
         sb.append(",\"layers\":[")
         p.layers.forEachIndexed { li, layer ->
             if (li > 0) sb.append(',')

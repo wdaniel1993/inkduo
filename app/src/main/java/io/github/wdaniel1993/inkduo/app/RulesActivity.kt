@@ -170,26 +170,37 @@ class RulesView : View {
         art.wash(canvas, res, android.graphics.RectF(left, top, right, bottom))
     }
 
-    /** Picture Telephone: two chains, drawing -> sentence -> drawing, on their player washes. */
+    /** Picture Telephone: picture -> arrow -> handwritten line -> arrow -> picture, clearly in a row. */
     private fun drawPictureTelephone(canvas: Canvas, w: Float, h: Float) {
-        wash(canvas, art.playerWash(0, 1), w * 0.08f, h * 0.16f, w * 0.50f, h * 0.84f)
-        wash(canvas, art.playerWash(1, 2), w * 0.50f, h * 0.16f, w * 0.92f, h * 0.84f)
-        for (col in 0..1) {
-            val left = w * (0.14f + 0.42f * col)
-            val top = h * 0.24f
-            val size = w * 0.28f
-            val step = h * 0.20f
-            canvas.drawRect(left, top, left + size, top + size * 0.8f, line)
-            canvas.drawLine(left + size * 0.18f, top + size * 0.5f, left + size * 0.78f, top + size * 0.3f, heavy)
-            canvas.drawLine(left + size * 0.1f, top + step + size * 0.45f, left + size * 0.9f, top + step + size * 0.45f, line)
-            canvas.drawLine(left + size * 0.12f, top + step + size * 0.24f, left + size * 0.55f, top + step + size * 0.28f, heavy)
-            canvas.drawLine(left + size * 0.22f, top + 2 * step + size * 0.55f, left + size * 0.8f, top + 2 * step + size * 0.2f, heavy)
-            canvas.drawLine(left, top + 2 * step, left + size, top + 2 * step + size * 0.8f, line)
-            if (col == 0) {
-                canvas.drawLine(left + size + 6f * density, top + step, left + size + 30f * density, top + step, line)
-                canvas.drawLine(left + size + 30f * density, top + step, left + size + 20f * density, top + step - 8f * density, line)
-                canvas.drawLine(left + size + 30f * density, top + step, left + size + 20f * density, top + step + 8f * density, line)
-            }
+        wash(canvas, art.playerWash(0, 1), w * 0.05f, h * 0.16f, w * 0.95f, h * 0.86f)
+        val size = minOf(w * 0.24f, h * 0.52f)
+        val cy = h * 0.5f
+        val xs = listOf(w * 0.20f, w * 0.50f, w * 0.80f)
+        val top = cy - size / 2f
+        // First picture (drawing).
+        canvas.drawRect(xs[0] - size / 2f, top, xs[0] + size / 2f, top + size, line)
+        canvas.drawLine(xs[0] - size * 0.3f, top + size * 0.66f, xs[0] - size * 0.05f, top + size * 0.28f, heavy)
+        canvas.drawLine(xs[0] - size * 0.05f, top + size * 0.28f, xs[0] + size * 0.24f, top + size * 0.6f, heavy)
+        canvas.drawCircle(xs[0] + size * 0.25f, top + size * 0.24f, size * 0.08f, fill)
+        // Second: the written sentence on two ruled lines.
+        canvas.drawRect(xs[1] - size / 2f, top, xs[1] + size / 2f, top + size, line)
+        canvas.drawLine(xs[1] - size * 0.38f, top + size * 0.44f, xs[1] + size * 0.38f, top + size * 0.44f, faint)
+        canvas.drawLine(xs[1] - size * 0.38f, top + size * 0.74f, xs[1] + size * 0.38f, top + size * 0.74f, faint)
+        canvas.drawLine(xs[1] - size * 0.30f, top + size * 0.40f, xs[1] - size * 0.05f, top + size * 0.34f, heavy)
+        canvas.drawLine(xs[1] - size * 0.05f, top + size * 0.34f, xs[1] + size * 0.12f, top + size * 0.40f, heavy)
+        canvas.drawLine(xs[1] - size * 0.30f, top + size * 0.70f, xs[1] + size * 0.28f, top + size * 0.66f, heavy)
+        // Third picture (drawn from the sentence).
+        canvas.drawRect(xs[2] - size / 2f, top, xs[2] + size / 2f, top + size, line)
+        canvas.drawLine(xs[2] - size * 0.28f, top + size * 0.66f, xs[2] + size * 0.28f, top + size * 0.34f, heavy)
+        canvas.drawLine(xs[2] - size * 0.28f, top + size * 0.34f, xs[2] + size * 0.28f, top + size * 0.66f, heavy)
+        // Arrows between the steps.
+        for (k in 0..1) {
+            val x0 = xs[k] + size / 2f + size * 0.10f
+            val x1 = xs[k + 1] - size / 2f - size * 0.10f
+            val y = cy
+            canvas.drawLine(x0, y, x1, y, line)
+            canvas.drawLine(x1, y, x1 - size * 0.14f, y - size * 0.10f, line)
+            canvas.drawLine(x1, y, x1 - size * 0.14f, y + size * 0.10f, line)
         }
     }
 

@@ -104,7 +104,8 @@ object TelephoneCompose {
             val bh = (maxY - minY).coerceAtLeast(1f)
             // Each step is scaled to its own ink bounding box, so a sentence on two ruled lines
             // fills its band instead of shrinking with the empty board around it.
-            val scale = minOf(pictureWidth * 0.88f / bw, band * 0.88f / bh)
+            val natural = pictureWidth / boardWidth
+            val scale = minOf(pictureWidth * 0.88f / bw, band * 0.88f / bh, 1.5f * natural)
             val offsetX = (pictureWidth - bw * scale) / 2f
             val offsetY = index * band + (band - bh * scale) / 2f
             source.forEach { stroke ->
@@ -163,11 +164,11 @@ object TelephonePrompts {
         "A vampire eating pizza",
         "A bird who only swims",
         "A robot at a concert",
-        "A fox playing the drums",
+        "A rabbit frying burgers",
     )
 
     val allDe: List<String> = listOf(
-        "Eine Schnecke zu spät zur Arbeit",
+        "Eine Schnecke kommt zu spät zur Arbeit",
         "Eine Katze mit Angst vor Milch",
         "Ein Detektiv, der eine Taube ist",
         "Ein Vampir beim Zahnarzt",
@@ -206,7 +207,7 @@ object TelephonePrompts {
         "Ein Vampir isst Pizza",
         "Ein Vogel, der nur schwimmt",
         "Ein Roboter auf einem Konzert",
-        "Ein Fuchs spielt Schlagzeug",
+        "Ein Hase brät Burger",
     )
 
     /** Two different prompts for the two chains; avoids repeating [used]. */

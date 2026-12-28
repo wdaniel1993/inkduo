@@ -222,7 +222,7 @@ class PictureTelephoneActivity : TogetherActivity() {
         setToolsVisibility(active = true)
         if (eraserButton?.visibility == View.VISIBLE) setErasing(false)
         updateChrome()
-        pen.setSideButtonErase(kind != Kind.SENTENCE)
+        pen.setSideButtonErase(true)
         pen.setPaused(false)
         pen.requestRedraw(full = true, region = null)
     }
@@ -246,22 +246,18 @@ class PictureTelephoneActivity : TogetherActivity() {
         }
         if (kind == Kind.SENTENCE) {
             // The drawing to describe sits in the top part; two ruled lines below are where to write.
-            val picture = boxedPicture(strokes)
-            val box = PictureRenderer.fit(picture, w * 0.06f, h * 0.03f, w * 0.88f, h * 0.40f)
-            PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], density)
+            drawFitted(canvas, strokes, w * 0.06f, h * 0.03f, w * 0.88f, h * 0.42f)
             canvas.drawLine(w * 0.05f, h * 0.665f, w * 0.95f, h * 0.665f, guide)
             canvas.drawLine(w * 0.05f, h * 0.905f, w * 0.95f, h * 0.905f, guide)
         } else {
-            // The handwritten sentence to draw: shown large on a ruled line at the top; draw below.
-            canvas.drawLine(w * 0.05f, h * 0.50f, w * 0.95f, h * 0.50f, guide)
-            val picture = boxedPicture(strokes)
-            val box = PictureRenderer.fit(picture, w * 0.06f, h * 0.04f, w * 0.88f, h * 0.42f)
-            PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], density)
+            // The handwritten sentence to draw: at most 30 % of the upper board; the drawing gets the rest.
+            drawFitted(canvas, strokes, w * 0.06f, h * 0.02f, w * 0.88f, h * 0.28f)
+            canvas.drawLine(w * 0.05f, h * 0.30f, w * 0.95f, h * 0.30f, guide)
         }
     }
 
-    /** The previous step re-based to its own ink bounding box, so it always fills its box. */
-    private fun boxedPicture(strokes: List<Stroke>): GalleryPicture {
+    /** Draws [strokes] fitted into the box, never enlarged more than 1.5x, at the normal line width. */
+    private fun drawFitted(canvas: Canvas, strokes: List<Stroke>, boxLeft: Float, boxTop: Float, boxW: Float, boxH: Float) {
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE
@@ -270,20 +266,26 @@ class PictureTelephoneActivity : TogetherActivity() {
             minX = minOf(minX, p.x); minY = minOf(minY, p.y)
             maxX = maxOf(maxX, p.x); maxY = maxOf(maxY, p.y)
         }
-        if (minX > maxX) return GalleryPicture(0, GAME_ID, "", 0L, 1f, 1f, emptyList())
-        val w = (maxX - minX).coerceAtLeast(1f)
-        val h = (maxY - minY).coerceAtLeast(1f)
-        val layers = strokes.map { stroke ->
-            DrawnStroke(InkStyle.SOLID, Stroke(stroke.points.map { p -> io.github.wdaniel1993.inkduo.core.ink.InkPoint(p.x - minX, p.y - minY, p.pressure) }))
+        if (minX > maxX) return
+        val bw = (maxX - minX).coerceAtLeast(1f)
+        val bh = (maxY - minY).coerceAtLeast(1f)
+        val scale = minOf(boxW / bw, boxH / bh, 1.5f)
+        val ox = boxLeft + (boxW - bw * scale) / 2f
+        val oy = boxTop + (boxH - bh * scale) / 2f
+        val palette = InkPalette(density)
+        for (stroke in strokes) {
+            val moved = Stroke(stroke.points.map { p ->
+                io.github.wdaniel1993.inkduo.core.ink.InkPoint(ox + (p.x - minX) * scale, oy + (p.y - minY) * scale, p.pressure)
+            })
+            palette.draw(canvas, DrawnStroke(InkStyle.SOLID, moved))
         }
-        return GalleryPicture(0, GAME_ID, "", 0L, w, h, layers)
     }
 
     private fun setToolsVisibility(active: Boolean) {
         val kind = kind()
         undoButton?.visibility = if (active) View.VISIBLE else View.INVISIBLE
         redoButton?.visibility = if (active) View.VISIBLE else View.INVISIBLE
-        eraserButton?.visibility = if (active && kind != Kind.SENTENCE) View.VISIBLE else View.INVISIBLE
+        eraserButton?.visibility = if (active) View.VISIBLE else View.INVISIBLE
         doneButton?.visibility = if (active) View.VISIBLE else View.INVISIBLE
     }
 
@@ -314,7 +316,7 @@ class PictureTelephoneActivity : TogetherActivity() {
     }
 
     private fun eraseStroke(stroke: Stroke) {
-        if (phase != Phase.ACTIVE || kind() == Kind.SENTENCE) return
+        if (phase != Phase.ACTIVE) return
         if (tools.erase(stroke, ERASE_DP * density)) afterChange(region = null)
     }
 
@@ -390,17 +392,23 @@ class PictureTelephoneActivity : TogetherActivity() {
         val bw = if (board.width > 0) board.width.toFloat() else 1200f
         val bh = if (board.height > 0) board.height.toFloat() else 1200f
         val created = System.currentTimeMillis()
-        pictures = chains.map { c ->
+        val drewRes = R.string.telephone_step_draw
+        val wroteRes = R.string.telephone_step_write
+        pictures = chains.mapIndexed { i, c ->
+            // Chain 0 was started by Fox (leader 0 = player 0); chain 1 by Owl (player 1).
+            val starter = Ui.playerName(this, i)
+            val other = Ui.playerName(this, 1 - i)
             GalleryPicture(
-                id = store.nextPictureId(),
+                id = store.nextPictureId() + i,
                 game = GAME_ID,
                 title = c.prompt,
                 createdAt = created,
                 width = w,
                 height = h,
                 layers = TelephoneCompose.layers(c, bw, bh, w, h),
+                labels = listOf(getString(drewRes, starter), getString(wroteRes, other), getString(drewRes, starter)),
             )
-        }.let { list -> list.mapIndexed { i, p -> p.copy(id = p.id + i) } }
+        }
         pictures.forEach { p -> saver.post { store.addPicture(p) } }
         saver.post { store.clearSession(GAME_ID) }
         showReveal(0)

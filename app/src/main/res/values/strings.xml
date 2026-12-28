@@ -61,7 +61,7 @@
     <string name="button_next_bridge">Next bridge</string>
     <string name="title_picturetelephone">Picture Telephone</string>
     <string name="tag_picturetelephone">Stille Post</string>
-    <string name="rules_picturetelephone">Two chains run at once. Each draws a secret prompt, writes a sentence about the other drawing, then draws that sentence. You only ever see the step before yours.</string>
+    <string name="rules_picturetelephone">Each of you draws a secret prompt. Then you describe each other\'s drawing in one sentence. Last, you draw each other\'s sentence and see what is left of the prompt.</string>
     <string name="telephone_handover_title">Pass it to %1$s</string>
     <string name="telephone_draw_line">Draw this prompt: “%1$s”. No peeking!</string>
     <string name="telephone_sentence_line">Write one sentence about the drawing. No peeking!</string>
@@ -77,6 +77,8 @@
     <string name="telephone_need_sentence">Write at least one word first.</string>
     <string name="telephone_chain_tag">Chain %1$d</string>
     <string name="telephone_chain">Chain %1$d of %2$d</string>
+    <string name="telephone_step_draw">%1$s drew</string>
+    <string name="telephone_step_write">%1$s wrote</string>
     <string name="telephone_next">Next chain</string>
     <string name="rules_onelineeach">Both get the same prompt and take turns adding one line, without talking. After twelve lines it is revealed, named and saved.</string>
 

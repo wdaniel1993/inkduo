@@ -22,7 +22,7 @@ class PictureTelephoneTest {
         assertTrue(TelephonePrompts.allEn.all { it.isNotBlank() })
         assertTrue(TelephonePrompts.allDe.all { it.isNotBlank() })
         assertEquals("one subject with one twist", "A snail late for work", TelephonePrompts.allEn.first())
-        assertEquals("Eine Schnecke zu spät zur Arbeit", TelephonePrompts.allDe.first())
+        assertEquals("Eine Schnecke kommt zu spät zur Arbeit", TelephonePrompts.allDe.first())
     }
 
     @Test

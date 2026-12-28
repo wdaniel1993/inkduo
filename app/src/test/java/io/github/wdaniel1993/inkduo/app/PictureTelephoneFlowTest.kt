@@ -199,7 +199,6 @@ class PictureTelephoneFlowTest {
         assertEquals("Alex", prefs.getString("playerName0", null))
         assertEquals(3, prefs.getInt("duelWins_tictactoe_0", 0))
         assertEquals(false, prefs.getBoolean("tidyLines", true))
-        assertNull("the unfinished telephone game was cleared at the end of its turn? no: saved", null)
         assertNotNull("the new game saved its own session key", store.loadSession(PictureTelephoneActivity.GAME_ID))
     }
 

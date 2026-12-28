@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
@@ -26,9 +27,31 @@ object PictureRenderer {
         canvas.save()
         canvas.translate(left, top)
         canvas.scale(width / picture.width, height / picture.height)
+        if (picture.labels.isNotEmpty()) drawCaptions(canvas, picture)
         val palette = InkPalette(density)
         for (layer in picture.layers) palette.draw(canvas, layer)
         canvas.restore()
+    }
+
+    /** Thin lines between the three steps and a small caption who made each one. */
+    private fun drawCaptions(canvas: Canvas, picture: GalleryPicture) {
+        val sep = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(120, 120, 120); style = Paint.Style.STROKE; strokeWidth = 3f
+        }
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK; textSize = picture.height * 0.042f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        }
+        val band = picture.height / 3f
+        for (i in 1..2) {
+            val y = band * i
+            canvas.drawLine(picture.width * 0.05f, y, picture.width * 0.95f, y, sep)
+        }
+        for (i in picture.labels.indices.take(3)) {
+            val label = picture.labels[i]
+            if (label.isEmpty()) continue
+            canvas.drawText(label, picture.width * 0.06f, band * i + picture.height * 0.048f, text)
+        }
     }
 
     /** Fits the picture inside a box keeping its aspect ratio: (x, y, width, height). */

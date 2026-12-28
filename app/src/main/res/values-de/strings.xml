@@ -61,7 +61,7 @@
     <string name="button_next_bridge">Nächste Brücke</string>
     <string name="title_picturetelephone">Stille Post</string>
     <string name="tag_picturetelephone">Stille Post</string>
-    <string name="rules_picturetelephone">Zwei Ketten laufen gleichzeitig. Jede zeichnet eine geheime Aufgabe, schreibt einen Satz zur fremden Zeichnung und zeichnet ihn. Du siehst immer nur den Schritt direkt vor deinem.</string>
+    <string name="rules_picturetelephone">Jeder zeichnet eine geheime Aufgabe. Dann beschreibt ihr die Zeichnung des anderen in einem Satz. Zum Schluss zeichnet ihr den Satz des anderen und seht, was übrig ist.</string>
     <string name="telephone_handover_title">Gib es weiter an %1$s</string>
     <string name="telephone_draw_line">Zeichne diese Aufgabe: „%1$s“. Nicht spähen!</string>
     <string name="telephone_sentence_line">Schreibe einen Satz über die Zeichnung. Nicht spähen!</string>
@@ -77,6 +77,8 @@
     <string name="telephone_need_sentence">Schreibe zuerst mindestens ein Wort.</string>
     <string name="telephone_chain_tag">Kette %1$d</string>
     <string name="telephone_chain">Kette %1$d von %2$d</string>
+    <string name="telephone_step_draw">%1$s hat gezeichnet</string>
+    <string name="telephone_step_write">%1$s hat geschrieben</string>
     <string name="telephone_next">Nächste Kette</string>
     <string name="rules_onelineeach">Beide bekommen dieselbe Aufgabe und ergänzen abwechselnd eine Linie, ohne zu reden. Nach zwölf Linien wird das Bild gezeigt, benannt und gespeichert.</string>
 

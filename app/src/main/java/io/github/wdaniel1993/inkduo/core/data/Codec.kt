@@ -114,6 +114,8 @@ data class GalleryPicture(
     val width: Float,
     val height: Float,
     val layers: List<DrawnStroke>,
+    /** Optional small captions per band (Picture Telephone: who made each step). */
+    val labels: List<String> = emptyList(),
 )
 
 fun GalleryPicture.toJson(): Json = obj(
@@ -124,10 +126,12 @@ fun GalleryPicture.toJson(): Json = obj(
     "width" to Json.Num(width.toDouble()),
     "height" to Json.Num(height.toDouble()),
     "layers" to layers.toJson(),
+    "labels" to arr(labels.map { Json.Str(it) }),
 )
 
 fun Json.toGalleryPicture(): GalleryPicture {
     val o = this as Json.Obj
+    val labels = ((o.fields["labels"] as? Json.Arr)?.items ?: emptyList()).mapNotNull { (it as? Json.Str)?.value }
     val picture = GalleryPicture(
         id = o.long("id"),
         game = o.str("game"),
@@ -136,6 +140,7 @@ fun Json.toGalleryPicture(): GalleryPicture {
         width = o.float("width"),
         height = o.float("height"),
         layers = o.arr("layers").toDrawnStrokes(),
+        labels = labels,
     ).let { picture -> picture.copy(layers = solidInDrawingGames(picture.game, picture.layers)) }
     require(picture.width > 0f && picture.height > 0f && picture.width.isFinite() && picture.height.isFinite()) {
         "a picture needs a positive canvas size"

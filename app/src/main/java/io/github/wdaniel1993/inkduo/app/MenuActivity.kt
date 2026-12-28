@@ -324,13 +324,16 @@ class MenuActivity : InkActivity() {
     /** Six cards in three rows of two: five games of the tab and the Gallery; no scrolling. */
     private fun fillGrid(g: Group) {
         grid.removeAllViews()
-        val cards = gamesIn(g).map { gameCard(it) } + galleryCard()
-        grid.rowCount = (cards.size + 1) / 2
+        val threeColumns = g == Group.TOGETHER && resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 750f
+        val columns = if (threeColumns) 3 else 2
+        grid.columnCount = columns
+        val cards = gamesIn(g).map { gameCard(it) } + galleryCard(showTag = g == Group.DUEL)
+        grid.rowCount = (cards.size + columns - 1) / columns
         val gap = Design.dp(this, if (narrow) 16 else Design.GAP_DP) / 2
         cards.forEachIndexed { index, card ->
             val params = GridLayout.LayoutParams(
-                GridLayout.spec(index / 2, 1f),
-                GridLayout.spec(index % 2, 1f),
+                GridLayout.spec(index / columns, 1f),
+                GridLayout.spec(index % columns, 1f),
             )
             params.setMargins(gap, gap, gap, gap)
             params.width = 0
@@ -340,10 +343,11 @@ class MenuActivity : InkActivity() {
     }
 
     private fun gameCard(game: GameInfo): View =
-        card(getString(game.title), getString(tagOf(game.group)), game.title) { open(game) }
+        // The tab above already says Together; only the Duel cards carry their tag.
+        card(getString(game.title), if (game.group == Group.DUEL) getString(R.string.tag_duel) else "", game.title) { open(game) }
 
-    private fun galleryCard(): View =
-        card(getString(R.string.title_gallery), getString(R.string.tag_gallery), R.string.title_gallery, dashed = true) {
+    private fun galleryCard(showTag: Boolean = true): View =
+        card(getString(R.string.title_gallery), if (showTag) getString(R.string.tag_gallery) else "", R.string.title_gallery, dashed = true) {
             startActivity(Intent(this, GalleryActivity::class.java))
         }
 
@@ -378,7 +382,7 @@ class MenuActivity : InkActivity() {
             footer.addView(FitLabel(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
             footer.addView(Design.text(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            footer.addView(Design.text(this, 21f, 500).apply { text = tag })
+            if (tag.isNotEmpty()) footer.addView(Design.text(this, 21f, 500).apply { text = tag })
         }
         card.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         return card
