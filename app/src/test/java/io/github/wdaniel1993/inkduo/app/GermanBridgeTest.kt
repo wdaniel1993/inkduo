@@ -55,7 +55,10 @@ open class GermanBridgeTest {
         frame(a)
         val board = findBoard(a.window.decorView)!!
         shot("${namePrefix}bridge-start", a)
-        val winner = BridgeSearch.winner(0)
+        val gap0 = BridgeLevels.level(0).gap
+        val winner = BridgeSearch.winners(0, 200).firstOrNull { st ->
+            st.beams.all { b -> (b.a.y == 0f && b.b.y == 0f) || b.a.x == 0f || b.a.x == gap0 || b.b.x == 0f || b.b.x == gap0 }
+        } ?: BridgeSearch.winner(0)
         assertNotNull("a winning German bridge exists", winner)
         for (beam in winner!!.beams) {
             drawWorld(a, board, beam.a, beam.b)

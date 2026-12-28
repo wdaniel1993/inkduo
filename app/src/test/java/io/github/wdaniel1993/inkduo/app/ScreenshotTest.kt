@@ -640,7 +640,15 @@ open class ScreenshotTest {
             stroke(board, p0.x, p0.y, p1.x, p1.y)
             frame(a)
         }
-        val winner = io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winner(0)
+        fun cleanWinner(level: Int): io.github.wdaniel1993.inkduo.games.bridge.BridgeState {
+            val gap = io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(level).gap
+            return io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winners(level, 200).firstOrNull { st ->
+                st.beams.all { b ->
+                    (b.a.y == 0f && b.b.y == 0f) || b.a.x == 0f || b.a.x == gap || b.b.x == 0f || b.b.x == gap
+                }
+            } ?: io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winner(level)!!
+        }
+        val winner = cleanWinner(0)
         assertNotNull("a winning bridge exists", winner)
         val g0 = geo(0)
         for (beam in winner!!.beams) drawWorld(g0, beam.a, beam.b)
