@@ -27,8 +27,8 @@ and in which order.
 
 ## v0.4.0
 
-- [ ] Bridge Builders: build a bridge together with limited ink
-- [ ] What Is It?: draw a secret prompt, the other guesses, four pictures
+- [x] Bridge Builders: build a bridge together with limited ink
+- [x] What Is It?: draw a secret prompt, the other guesses, four pictures
 
 ## Later
 
