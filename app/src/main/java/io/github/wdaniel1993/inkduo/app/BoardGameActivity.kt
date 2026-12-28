@@ -699,8 +699,10 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         fun pill(tagName: String, label: Int, onClick: () -> Unit): Button {
+            // Real text for screen readers; the tag is the test hook (Ui.setOn keeps View.tag free).
             val b = Ui.button(this, getString(label)) { onClick() }
-            b.contentDescription = tagName
+            b.tag = tagName
+            b.contentDescription = getString(label)
             return b
         }
         modeTwo = pill("modeTwo", R.string.duel_mode_two) {
@@ -724,7 +726,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         levels.addView(levelButtons[2], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 8) })
         page.addView(levels, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
         modeStart = Ui.button(this, getString(R.string.duel_mode_start)) { startFromModePage() }.apply {
-            contentDescription = "modeStart"
+            tag = "modeStart"
+            contentDescription = getString(R.string.duel_mode_start)
             Ui.setOn(this, true)
         }
         page.addView(modeStart, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 104)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP * 2) })

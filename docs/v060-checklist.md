@@ -9,7 +9,7 @@ Bridge job 89ede9f7a4a4 always goes first. This worktree/branch only uses the bo
 - [x] P4. Game menu gets "Change opponent" / "Gegner wechseln"; opens the choice page; both games, two players and Owl, stay saved separately.
 - [x] P5. "Play again" starts directly with the same opponent and level, without the choice page.
 - [x] P6. Save the level together with the running game, not only as last choice.
-- [ ] P7. contentDescription must be real text for screen readers, not modeTwo. Use tags for tests.
+- [x] P7. contentDescription must be real text for screen readers, not modeTwo. Use tags for tests.
 
 ## A. Setup
 - [x] A1. Own git worktree ~/dev/inkduo-bots, branch v060/bots from main.

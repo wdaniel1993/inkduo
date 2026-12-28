@@ -92,7 +92,7 @@ open class GermanDuelTest {
     private fun clickTag(activity: Activity, tag: String) {
         fun walk(v: View): View? {
             if (v.visibility != View.VISIBLE) return null
-            if (v is Button && v.contentDescription?.toString() == tag) return v
+            if (v is Button && v.tag == tag) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null
         }

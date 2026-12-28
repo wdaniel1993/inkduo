@@ -143,6 +143,21 @@ class DuelOwlTest {
         c2.pause().stop().destroy()
     }
 
+    /** P7: the choice page's buttons read real text for screen readers; tags are the test hooks. */
+    @Test
+    fun modePagePillsCarryRealTextForScreenReaders() {
+        val c = open(true)
+        val a = c.get()
+        for (tag in listOf("modeTwo", "modeOwl", "modeEasy", "modeMedium", "modeHard", "modeStart")) {
+            val v = a.modeView(tag) as Button
+            val cd = v.contentDescription?.toString()
+            assertTrue("$tag has real screen-reader text (was $cd)", !cd.isNullOrBlank() && !cd.any { it.isDigit() } && cd != tag)
+            assertEquals("$tag reads its own label", v.text.toString(), cd)
+            assertEquals("$tag is tagged for tests", tag, v.tag)
+        }
+        c.pause().stop().destroy()
+    }
+
     @Test
     fun foxMovesThenOwlAnswersDashedAndUndoTakesBothBack() {
         val c = open(true)

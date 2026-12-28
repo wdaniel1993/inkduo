@@ -332,13 +332,13 @@ open class ScreenshotTest {
         val c = open(TicTacToeActivity::class.java, Intent().putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true))
         val a = c.get()
         shot("duel-mode-two", a)
-        clickText(a, "modeOwl")
-        clickText(a, "modeMedium")
+        clickText(a, "Against Owl")
+        clickText(a, "Medium")
         frame(a)
         shot("duel-mode-owl", a)
         // A slow Owl (test seam) lets the thinking label show after the half-second pause.
         a.botComputeDelayForTestMs = 800L
-        clickText(a, "modeStart")
+        clickText(a, "Start")
         frame(a)
         val board = findBoard(a.window.decorView)!!
         val area = (a.stateForTest() as TicTacToeState).area
