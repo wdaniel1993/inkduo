@@ -157,8 +157,8 @@ change them deliberately.
   at the road and (except bridge 4) below it. Blocked space (boat below, overhanging rock above)
   has no dots and no piece may cross it. Bridge 4 has no anchors below the road: only the cliff
   tops anchor.
-- **Vehicles:** on foot (24, gap 20), bicycle (36), loaded cart (50), bus (60? see Vehicles; now
-  82), elephant (110, short). Two axles each, weight split over the axles; five pictures
+- **Vehicles:** on foot (24, gap 20), bicycle (36), loaded cart (50), bus (82), elephant (110,
+  short). Two axles each, weight split over the axles; five pictures
   start/quarter/half/three quarters/across. Bus is clearly heavier than cart and lighter than
   elephant.
 - **Bridges 1–4:** 1 wood below, easy (on foot, ink 360, ink target 60); 2 rope from towers,
