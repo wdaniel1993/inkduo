@@ -12,14 +12,14 @@ Bridge job 89ede9f7a4a4 always goes first. This worktree/branch only uses the bo
 - [ ] A7. Night approvals: skip, go on, list in the morning.
 
 ## B. The bots (plain Kotlin, no network, no AI service, no library)
-- [ ] B1. One interface for all: state and level in, one legal move out, using only existing game rules; seeded, so tests repeat.
-- [ ] B2. Tic Tac Toe: Hard never loses, proven against every possible game.
-- [ ] B3. Sim: exact search as soon as few enough lines are left, good moves before that.
-- [ ] B4. Dots and Boxes, both sizes: takes safe boxes, avoids the third side, counts chains and gives two boxes away to keep control; exact at end.
-- [ ] B5. Paper Soccer: plans the whole turn including bounces, sees traps, goes for the goal.
-- [ ] B6. Ultimate Tic Tac Toe: search with a time limit.
-- [ ] B7. Levels: Easy makes real mistakes, never looks random; Medium fair; Hard as well as it can. Tests per game over at least 200 games, sides swapped: Medium beats Easy and Hard beats Medium clearly, at least 65% of decided games (Tic Tac Toe Hard only never loses). Send table.
-- [ ] B8. At most one second per turn on device, background thread, never blocking the pen; leaving/restarting/undo throws old answer away.
+- [x] B1. One interface for all: state and level in, one legal move out, using only existing game rules; seeded, so tests repeat.
+- [x] B2. Tic Tac Toe: Hard never loses, proven against every possible game.
+- [x] B3. Sim: exact search as soon as few enough lines are left, good moves before that.
+- [x] B4. Dots and Boxes, both sizes: takes safe boxes, avoids the third side, counts chains and gives two boxes away to keep control; exact at end.
+- [x] B5. Paper Soccer: plans the whole turn including bounces, sees traps, goes for the goal.
+- [x] B6. Ultimate Tic Tac Toe: search with a time limit.
+- [x] B7. Levels: Easy makes real mistakes, never looks random; Medium fair; Hard as well as it can. Tests per game over at least 200 games, sides swapped: Medium beats Easy and Hard beats Medium clearly, at least 65% of decided games (Tic Tac Toe Hard only never loses). Send table.
+- [x] B8. At most one second per turn on device, background thread, never blocking the pen; leaving/restarting/undo throws old answer away.
 
 ## C. Playing
 - [ ] C1. Before a new duel, one page: "Two players" or "Against Owl", and for Owl Easy/Medium/Hard; last choice preselected, one tap on Start; running game continues directly. DE: "Zu zweit" / "Gegen Eule", "Leicht", "Mittel", "Schwer".
