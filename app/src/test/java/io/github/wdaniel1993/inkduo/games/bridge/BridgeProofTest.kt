@@ -47,7 +47,7 @@ class BridgeProofTest {
 
     @Test
     fun tryingAllSmallerDesignsNeverWins() {
-        val expectedTried = listOf(3, 99, 65110, 487719)
+        val expectedTried = listOf(3, 42, 65110, 487719)
         for (i in BridgeLevels.all.indices) {
             val limit = requiredPieces[i] - 1
             val r = BridgeExhaustive.check(i, limit)
@@ -89,10 +89,10 @@ class BridgeProofTest {
     fun theTableIsStable() {
         // bridge -> (solutions, designs tried in search, share %, smallest pieces, ropes in smallest, wood holds, wood ink star, recipes)
         val expected = listOf(
-            listOf(119, 3308, 3.6, 4, 0, true, true, "two diagonals below"),
-            listOf(516, 4053, 12.7, 5, 2, false, false, "ropes from the towers"),
-            listOf(35, 3873, 0.9, 9, 2, false, false, "wooden frame above"),
-            listOf(29, 8096, 0.4, 10, 4, false, false, ""),
+            listOf(266, 4854, 5.5, 4, 0, true, true, "two diagonals below"),
+            listOf(886, 8113, 10.9, 5, 2, false, false, "ropes from the towers"),
+            listOf(18, 5576, 0.3, 11, 2, false, false, ""),
+            listOf(31, 9204, 0.3, 11, 4, false, false, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)

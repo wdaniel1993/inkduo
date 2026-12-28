@@ -42,7 +42,7 @@
     <string name="title_bridge">Brückenbauer</string>
     <string name="rules_bridge">Einer zeichnet Holz, der andere Seil: Holz trägt und stützt, Seil zieht nur. Schließt die Straße, spart Tinte und schickt das Fahrzeug hinüber. Nach jeder Brücke wird getauscht.</string>
     <string name="bridge_choose">Wähle eine Brücke</string>
-    <string name="bridge_card">Brücke %1$d  %2$s</string>
+    <string name="bridge_card">Brücke %1$d   %2$s</string>
     <string name="bridge_locked">gesperrt</string>
     <string name="bridge_bonus_offer">%1$s auch schicken?</string>
     <string name="bridge_bonus_ok">%1$s ist auch hinüber! Drei Sterne.</string>

@@ -101,6 +101,7 @@ class BridgeActivity : TogetherActivity() {
     internal fun startCard(level: Int): Button = findViewByTag(startList, "bridgeCard$level") as Button
     internal fun starsForTest(level: Int) = progress.stars(level)
     internal fun failsForTest(level: Int) = progress.fails(level)
+    internal fun showStartPageForTest() = showStartPage()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -214,8 +215,9 @@ class BridgeActivity : TogetherActivity() {
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BridgeActivity, Design.GAP_DP) },
         )
         val scroll = ScrollView(this)
-        startList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(startList, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        scroll.isFillViewport = true
+        startList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        scroll.addView(startList, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         startPage.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@BridgeActivity, Design.GAP_DP) })
         root.addView(startPage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -353,13 +355,14 @@ class BridgeActivity : TogetherActivity() {
 
     private fun onHint() {
         if (phase != Phase.BUILD || viewing.isNotEmpty()) return
-        val pair = BridgeRules.hintPair(state)
+        val pair = BridgeRules.hintPair(state, broken, weakest)
         if (pair == null) {
             status.text = getString(R.string.bridge_hint_none)
             pen.requestRedraw(full = false, region = null)
             return
         }
         hint = pair
+        splash?.visibility = View.GONE
         status.text = getString(R.string.bridge_hint_status)
         updateChrome()
         pen.requestRedraw(full = false, region = null)
@@ -1074,14 +1077,6 @@ object BridgePainter {
                 canvas.drawCircle(mx, my, 5.5f * density, paper)
             }
         }
-        if (hint != null) {
-            val ring = Paint(line).apply { strokeWidth = 4f * density }
-            for (p in listOf(hint.first, hint.second)) {
-                val cx = geo.viewX(p.x)
-                val cy = geo.viewY(p.y)
-                canvas.drawCircle(cx, cy, 12f * density, ring)
-            }
-        }
         fun drawTokens(rects: List<VR>) {
             val fox = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_fox, null)
             val owl = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_owl, null)
@@ -1113,6 +1108,16 @@ object BridgePainter {
                 canvas.scale(pv.scaleK, pv.scaleK, (l + r) / 2f, geo.viewY(0f))
                 drawVehicle(canvas, geo, level.vehicle, pv.axleXs, null, density)
                 canvas.restore()
+            }
+        }
+        if (hint != null) {
+            val ring = Paint(line).apply { strokeWidth = 5f * density }
+            val halo = Paint(ring).apply { color = Design.PAPER; strokeWidth = 9f * density }
+            for (p in listOf(hint.first, hint.second)) {
+                val cx = geo.viewX(p.x)
+                val cy = geo.viewY(p.y)
+                canvas.drawCircle(cx, cy, 15f * density, halo)
+                canvas.drawCircle(cx, cy, 15f * density, ring)
             }
         }
     }

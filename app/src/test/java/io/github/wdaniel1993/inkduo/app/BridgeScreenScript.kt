@@ -91,12 +91,25 @@ object BridgeScreenScript {
             }
             assertTrue("bridge ${level + 1} passes", a.phasePassedForTest)
             assertEquals(a.getString(R.string.bridge_holds), status())
-            if (level == 0) shot("bridge-passed")
+            if (level == 0) {
+                shot("bridge-passed")
+                assertTrue("the bonus vehicle is offered after a pass", a.bonusVisibleForTest)
+                assertTrue("main and ink stars are saved", a.starsForTest(0) and 3 == 3)
+                val bonusText = a.getString(R.string.bridge_bonus_offer, a.getString(R.string.bridge_vehicle_bicycle))
+                click(bonusText)
+                frame()
+                assertEquals("the bonus crosses and all three stars are saved", 7, a.starsForTest(0))
+                shot("bridge-bonus")
+            }
         }
-        // After the last bridge the one big button says Play again and opens bridge 1 again.
-        click(a.getString(R.string.button_play_again))
+        // Back to the start page: all bridges open, with their stars.
+        a.showStartPageForTest()
         frame()
-        assertEquals("Play again opens bridge 1", 0, a.levelForTest)
+        assertTrue("the start page shows the saved stars", a.startCard(0).text.toString().contains("★★★"))
+        shot("bridge-start-page-stars")
+        a.startCard(0).performClick()
+        frame()
+        assertEquals("choosing bridge 1 opens it fresh", 0, a.levelForTest)
         // A plain road on bridge 1 breaks: the walk stops with the splash.
         drawWorld(Pt(0f, 0f), Pt(100f, 0f))
         frame()
@@ -105,15 +118,27 @@ object BridgeScreenScript {
         drawWorld(Pt(200f, 0f), Pt(250f, 0f))
         frame()
         assertEquals("the plain road is three pieces", 3, a.beamsForTest.size)
-        click(a.getString(R.string.button_test))
-        frame()
-        var guard = 0
-        while (a.viewingForTest && guard++ < 6) {
-            click(a.getString(R.string.bridge_next_picture))
+        fun runPlainRoadTest() {
+            click(a.getString(R.string.button_test))
             frame()
+            var g = 0
+            while (a.viewingForTest && g++ < 6) {
+                click(a.getString(R.string.bridge_next_picture))
+                frame()
+            }
+            assertFalse("the plain road does not pass", a.phasePassedForTest)
+            assertEquals(a.getString(R.string.bridge_broke), status())
         }
-        assertFalse("the plain road does not pass", a.phasePassedForTest)
-        assertEquals(a.getString(R.string.bridge_broke), status())
+        runPlainRoadTest()
         shot("bridge-break")
+        // Two more failed tests offer the hint; it marks two dots and costs no star.
+        runPlainRoadTest()
+        runPlainRoadTest()
+        assertTrue("after three failed tests the hint is offered", a.hintVisibleForTest)
+        assertEquals("failed tests cost no star", 7, a.starsForTest(0))
+        click(a.getString(R.string.bridge_hint))
+        frame()
+        assertTrue("the hint marks two dots", a.hintForTest != null)
+        shot("bridge-hint")
     }
 }

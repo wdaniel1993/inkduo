@@ -51,6 +51,43 @@ class BridgeStarTest {
     }
 
     @Test
+    fun aHintOnADifferentBrokenBridgeReinforcesTheBrokenSpot() {
+        var st = BridgeState(0)
+        val road = listOf(Triple(Pt(0f,0f), Pt(100f,0f), Material.WOOD), Triple(Pt(100f,0f), Pt(200f,0f), Material.WOOD), Triple(Pt(200f,0f), Pt(250f,0f), Material.WOOD))
+        for ((a,b,m) in road) st = (BridgeRules.tryAdd(st, a, b, m, enforceHand = false) as AddResult.Ok).state
+        val result = BridgeRules.test(st)
+        assertTrue("plain road fails", result is TestResult.Failed)
+        result as TestResult.Failed
+        val hint = BridgeRules.hintPair(st, result.broken, result.weakest)
+        assertNotNull("a hint for the broken bridge exists", hint)
+        val brokenBeam = st.beams[result.broken.firstOrNull() ?: result.weakest]
+        assertTrue("the hinted piece touches the broken beam's spot", hint!!.first == brokenBeam.a || hint.first == brokenBeam.b || hint.second == brokenBeam.a || hint.second == brokenBeam.b)
+        val targets = BridgeRules.snapTargets(BridgeLevels.level(0))
+        assertTrue("hint dot 1 exists", hint.first in targets)
+        assertTrue("hint dot 2 exists", hint.second in targets)
+        val legal = BridgeRules.materialsForLevel(0).any { m -> BridgeRules.tryAdd(st, hint.first, hint.second, m, enforceHand = false) is AddResult.Ok }
+        assertTrue("the hinted piece is missing and fits", legal)
+        assertTrue("the hinted piece is not already there", st.beams.none { it.a == hint.first && it.b == hint.second })
+    }
+
+    @Test
+    fun theBonusIsHeavierAndMostWinnersFailWithIt() {
+        for (i in BridgeLevels.all.indices) {
+            val lv = BridgeLevels.level(i)
+            val bonus = lv.bonus!!
+            val requiredW = Vehicles.of(lv.vehicle).weight
+            val bonusW = Vehicles.of(bonus).weight
+            assertTrue("bridge ${i + 1}: bonus ($bonusW) must be heavier than required ($requiredW)", bonusW > requiredW)
+            val winners = BridgeSearch.winners(i, 4000)
+            val fail = winners.count { BridgeRules.test(it, bonus) !is TestResult.Passed }
+            assertTrue(
+                "bridge ${i + 1}: at least half of ${winners.size} winners fail with the bonus (failing $fail)",
+                fail * 2 >= winners.size,
+            )
+        }
+    }
+
+    @Test
     fun theOnFootVehicleUsesOneWeightValue() {
         assertEquals("on-foot weight is 24", 24f, Vehicles.foot.weight, 0f)
         for (pic in BridgeRules.pictures(BridgeState(0))) {

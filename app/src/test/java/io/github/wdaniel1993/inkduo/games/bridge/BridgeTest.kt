@@ -167,12 +167,12 @@ class BridgeTest {
         }
         assertTrue("the bus is long", Vehicles.bus.length > Vehicles.foot.length * 2)
         assertTrue("the elephant is short and very heavy", Vehicles.elephant.length < Vehicles.cart.length && Vehicles.elephant.weight > Vehicles.bus.weight)
-        val bike = BridgeState(1)
-        val pics = BridgeRules.pictures(bike)
-        assertEquals(5, pics.size)
-        assertTrue("bicycle pictures carry two axles", pics.all { it.vehicle == VehicleKind.BICYCLE && it.axleXs.size == 2 })
-        val foot = BridgeRules.pictures(BridgeState(0))
-        assertTrue("on foot uses Fox and Owl", foot.all { it.vehicle == VehicleKind.ON_FOOT })
+        val foot = BridgeRules.pictures(BridgeState(1))
+        assertEquals(5, foot.size)
+        assertTrue("on foot uses Fox and Owl with two axles", foot.all { it.vehicle == VehicleKind.ON_FOOT && it.axleXs.size == 2 })
+        val bike = BridgeRules.pictures(BridgeState(0), VehicleKind.BICYCLE)
+        assertEquals(5, bike.size)
+        assertTrue("bicycle pictures carry two axles", bike.all { it.vehicle == VehicleKind.BICYCLE && it.axleXs.size == 2 })
     }
 
     @Test

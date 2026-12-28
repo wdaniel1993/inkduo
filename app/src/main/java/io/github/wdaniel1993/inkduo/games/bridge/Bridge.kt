@@ -31,10 +31,10 @@ data class Vehicle(val kind: VehicleKind, val weight: Float, val length: Float)
 
 object Vehicles {
     val foot = Vehicle(VehicleKind.ON_FOOT, weight = 24f, length = 20f)
-    val bicycle = Vehicle(VehicleKind.BICYCLE, weight = 36f, length = 18f)
-    val cart = Vehicle(VehicleKind.CART, weight = 78f, length = 24f)
-    val bus = Vehicle(VehicleKind.BUS, weight = 96f, length = 46f)
-    val elephant = Vehicle(VehicleKind.ELEPHANT, weight = 118f, length = 16f)
+    val bicycle = Vehicle(VehicleKind.BICYCLE, weight = 40f, length = 18f)
+    val cart = Vehicle(VehicleKind.CART, weight = 106f, length = 24f)
+    val bus = Vehicle(VehicleKind.BUS, weight = 160f, length = 46f)
+    val elephant = Vehicle(VehicleKind.ELEPHANT, weight = 200f, length = 16f)
 
     fun of(kind: VehicleKind): Vehicle = when (kind) {
         VehicleKind.ON_FOOT -> foot
@@ -110,10 +110,10 @@ object BridgeLevels {
      * 4 overhanging rock, build only below.
      */
     val all: List<BridgeLevel> = listOf(
-        BridgeLevel(0, cells = 5, depthCells = 2, aboveCells = 0, ink = 620f, towers = false, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 120f),
-        BridgeLevel(1, cells = 5, depthCells = 2, aboveCells = 3, ink = 560f, towers = true, vehicle = VehicleKind.BICYCLE, bonus = VehicleKind.ON_FOOT, inkTarget = 70f),
-        BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 560f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.BUS, bonus = VehicleKind.CART, inkTarget = 30f, belowAnchors = false),
-        BridgeLevel(3, cells = 5, depthCells = 2, aboveCells = 2, ink = 850f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.BUS, bonus = VehicleKind.BICYCLE, inkTarget = 100f, belowAnchors = false),
+        BridgeLevel(0, cells = 5, depthCells = 2, aboveCells = 0, ink = 850f, towers = false, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 120f),
+        BridgeLevel(1, cells = 6, depthCells = 2, aboveCells = 3, ink = 1000f, towers = true, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 80f),
+        BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 635f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 15f, belowAnchors = false),
+        BridgeLevel(3, cells = 5, depthCells = 2, aboveCells = 2, ink = 1100f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
     )
 
     fun level(index: Int): BridgeLevel = all[index.coerceIn(0, all.lastIndex)]
@@ -260,16 +260,75 @@ object BridgeRules {
         return target <= 0f || inkLeft(state) + 1e-3f >= target
     }
 
-    /** Two dots where one good piece fits: a missing piece of the pinned all-star design. */
-    fun hintPair(state: BridgeState): Pair<Pt, Pt>? {
-        val design = BridgeSolutions.allStar(state.level) ?: return null
+    /**
+     * Two dots where one good piece fits. On the pinned all-star route it marks the first missing
+     * piece of that design (current hand preferred). If the players built a different way, or a
+     * test failed, it marks a legal missing piece reinforcing the broken/weakest beam's ends.
+     */
+    fun hintPair(state: BridgeState, broken: List<Int> = emptyList(), weakest: Int = -1): Pair<Pt, Pt>? {
+        val level = level(state)
         val hand = allowedMaterial(state)
-        val missing = design.filter { b -> state.beams.none { it.a == b.a && it.b == b.b } }
-        val legal = missing.mapNotNull { b ->
-            if (tryAdd(state, b.a, b.b, b.material, enforceHand = false) is AddResult.Ok) b to (b.material == hand) else null
+        val design = BridgeSolutions.allStar(state.level)
+        fun placeable(a: Pt, b: Pt, m: Material): Boolean =
+            tryAdd(state, a, b, m, enforceHand = false) is AddResult.Ok
+
+        if (design != null) {
+            // Still on the pinned route: every placed piece is a piece of that design.
+            val onRoute = state.beams.all { b -> design.any { it.a == b.a && it.b == b.b && it.material == b.material } }
+            if (onRoute) {
+                val missing = design.filter { b -> state.beams.none { it.a == b.a && it.b == b.b } }
+                val options = missing.filter { b -> b.material in materialsForLevel(state.level) && placeable(b.a, b.b, b.material) }
+                val pick = options.firstOrNull { it.material == hand } ?: options.firstOrNull()
+                if (pick != null) return pick.a to pick.b
+            }
         }
-        val pick = legal.firstOrNull { it.second }?.first ?: legal.firstOrNull()?.first ?: return null
-        return pick.a to pick.b
+        // Different route or failed test: reinforce the broken/weakest spot with a legal piece.
+        val spotIdx = when {
+            broken.isNotEmpty() -> broken
+            weakest >= 0 -> listOf(weakest)
+            else -> emptyList()
+        }
+        val spotPoints = state.beams.filterIndexed { i, _ -> i in spotIdx }.flatMap { listOf(it.a, it.b) }.toSet()
+        val anchors = anchors(level).toSet()
+        val statePoints = state.beams.flatMap { listOf(it.a, it.b) }.toSet()
+        val targets = snapTargets(level)
+        fun overlapsExisting(a: Pt, b: Pt): Boolean = state.beams.any { e ->
+            // Same line and overlapping length: a second piece lying on an existing one is no hint.
+            val dx = b.x - a.x; val dy = b.y - a.y
+            val ex = e.b.x - e.a.x; val ey = e.b.y - e.a.y
+            val cross = dx * ey - dy * ex
+            if (kotlin.math.abs(cross) > 1e-3f) return@any false
+            val cross1 = (e.a.x - a.x) * dy - (e.a.y - a.y) * dx
+            val cross2 = (e.b.x - a.x) * dy - (e.b.y - a.y) * dx
+            if (kotlin.math.abs(cross1) > 1e-2f || kotlin.math.abs(cross2) > 1e-2f) return@any false
+            val len2 = dx * dx + dy * dy
+            if (len2 < 1e-6f) return@any false
+            val t1 = (e.a.x - a.x) * dx + (e.a.y - a.y) * dy
+            val t2 = (e.b.x - a.x) * dx + (e.b.y - a.y) * dy
+            val lo = minOf(t1, t2); val hi = maxOf(t1, t2)
+            hi > 1e-3f && lo < len2 - 1e-3f
+        }
+        data class Cand(val a: Pt, val b: Pt, val material: Material, val score: Int)
+        val cands = ArrayList<Cand>()
+        for (i in targets.indices) for (j in i + 1 until targets.size) {
+            val a = targets[i]; val b = targets[j]
+            if (overlapsExisting(a, b)) continue
+            for (m in materialsForLevel(state.level)) {
+                if (!placeable(a, b, m)) continue
+                if (spotPoints.isNotEmpty() && a !in spotPoints && b !in spotPoints) continue
+                val touchesSpot = (a in spotPoints || b in spotPoints)
+                val meetsExisting = (a in statePoints || b in statePoints || a in anchors || b in anchors)
+                if (spotPoints.isEmpty() && !meetsExisting) continue
+                var score = 0
+                if (touchesSpot) score += 100
+                if (m == hand) score += 40
+                if (a in anchors || b in anchors) score += 10
+                if (a in statePoints || b in statePoints) score += 5
+                cands.add(Cand(a, b, m, score))
+            }
+        }
+        val best = cands.maxByOrNull { it.score } ?: return null
+        return best.a to best.b
     }
 
     fun tryAdd(

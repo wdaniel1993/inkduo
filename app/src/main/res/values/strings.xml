@@ -42,7 +42,7 @@
     <string name="title_bridge">Bridge Builders</string>
     <string name="rules_bridge">One of you draws wood, the other rope: wood holds and pushes, rope only pulls. Close the road, use little ink and send the vehicle across. Swap after every bridge.</string>
     <string name="bridge_choose">Choose a bridge</string>
-    <string name="bridge_card">Bridge %1$d  %2$s</string>
+    <string name="bridge_card">Bridge %1$d   %2$s</string>
     <string name="bridge_locked">locked</string>
     <string name="bridge_bonus_offer">Send the %1$s, too?</string>
     <string name="bridge_bonus_ok">%1$s crossed too! Three stars.</string>
