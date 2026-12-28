@@ -7,7 +7,7 @@ import kotlin.math.hypot
 data class Pt(val x: Float, val y: Float)
 
 /** A straight beam between node [a] and node [b]. */
-data class Bar(val a: Int, val b: Int)
+data class Bar(val a: Int, val b: Int, val rope: Boolean = false)
 
 /** A vertical point load on a bar at [along] from end a, in the bar's local +y (perpendicular). */
 data class PointLoad(val along: Double, val py: Double)
@@ -48,9 +48,18 @@ object Frame {
         val n = points.size
         require(fixed.size == n && nodeLoads.size == n) { "one fixed mask and load per node" }
         require(uniform.size == bars.size && pointLoads.size == bars.size) { "one load set per bar" }
+        // A node touched by no active bar is fixed; a node with only ropes has no rotational
+        // stiffness, so its rotation is fixed too: rope points never make the solver singular.
+        val touched = BooleanArray(n)
+        val bendingNode = BooleanArray(n)
+        for (bar in bars) {
+            touched[bar.a] = true; touched[bar.b] = true
+            if (!bar.rope) { bendingNode[bar.a] = true; bendingNode[bar.b] = true }
+        }
+        fun fixedDof(i: Int, c: Int): Boolean = fixed[i][c] || !touched[i] || (c == 2 && !bendingNode[i])
         val dof = IntArray(3 * n) { -1 }
         var free = 0
-        for (i in 0 until n) for (c in 0 until 3) if (!fixed[i][c]) dof[3 * i + c] = free++
+        for (i in 0 until n) for (c in 0 until 3) if (!fixedDof(i, c)) dof[3 * i + c] = free++
         val k = Array(free) { DoubleArray(free) }
         val f = DoubleArray(free)
         for (i in 0 until n) for (c in 0 until 3) {
@@ -72,7 +81,17 @@ object Frame {
             val s = dy / len
             val l2 = len * len
             val l3 = l2 * len
-            val kl = arrayOf(
+            val kl = if (bar.rope) {
+                // Pinned bar without bending: axial stiffness only.
+                arrayOf(
+                    doubleArrayOf(ea / len, 0.0, 0.0, -ea / len, 0.0, 0.0),
+                    doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                    doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                    doubleArrayOf(-ea / len, 0.0, 0.0, ea / len, 0.0, 0.0),
+                    doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                    doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                )
+            } else arrayOf(
                 doubleArrayOf(ea / len, 0.0, 0.0, -ea / len, 0.0, 0.0),
                 doubleArrayOf(0.0, 12 * ei / l3, 6 * ei / l2, 0.0, -12 * ei / l3, 6 * ei / l2),
                 doubleArrayOf(0.0, 6 * ei / l2, 4 * ei / len, 0.0, -6 * ei / l2, 2 * ei / len),
@@ -93,15 +112,17 @@ object Frame {
             val w = uniform[bi]
             if (w != 0.0) {
                 val wx = w * s
-                val wy = w * c
+                val wy = if (bar.rope) 0.0 else w * c
                 e[0] += wx * len / 2.0
                 e[3] += wx * len / 2.0
-                e[1] += wy * len / 2.0
-                e[2] += wy * l2 / 12.0
-                e[4] += wy * len / 2.0
-                e[5] += -wy * l2 / 12.0
+                if (!bar.rope) {
+                    e[1] += wy * len / 2.0
+                    e[2] += wy * l2 / 12.0
+                    e[4] += wy * len / 2.0
+                    e[5] += -wy * l2 / 12.0
+                }
             }
-            for (pl in pointLoads[bi]) {
+            if (!bar.rope) for (pl in pointLoads[bi]) {
                 val p = pl.py
                 val a = pl.along.coerceIn(0.0, len)
                 val b = len - a

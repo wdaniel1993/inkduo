@@ -226,7 +226,7 @@ class MenuActivity : InkActivity() {
                     s.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS &&
                         (s.turn > 0 || s.pictures.any { it.drawing.isNotEmpty() || it.guess.isNotEmpty() })
                 }
-                "bridgeBuilders" -> io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec.decode(state).let { s -> s.level > 0 || s.beams.isNotEmpty() }
+                "bridgeBuilders2" -> io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec.decode(state).let { s -> s.level > 0 || s.beams.isNotEmpty() }
                 else -> false
             }
         }.getOrDefault(false)
@@ -281,7 +281,7 @@ class MenuActivity : InkActivity() {
                     if (it.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS) io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.player(it.turn) else null
                 }
                 // The bridge is built by both players together: no single player to move.
-                "bridgeBuilders" -> null
+                "bridgeBuilders2" -> null
                 else -> null
             }
         }.getOrNull()
@@ -461,7 +461,7 @@ class MenuActivity : InkActivity() {
             GameInfo("blindPortrait", R.string.title_blindportrait, R.string.rules_blindportrait, BlindPortraitActivity::class.java, Group.TOGETHER),
             GameInfo("oneLineEach", R.string.title_onelineeach, R.string.rules_onelineeach, OneLineEachActivity::class.java, Group.TOGETHER),
             GameInfo("whatIsIt", R.string.title_whatisit, R.string.rules_whatisit, WhatIsItActivity::class.java, Group.TOGETHER),
-            GameInfo("bridgeBuilders", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
+            GameInfo("bridgeBuilders2", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
         fun find(id: String): GameInfo = all.first { it.id == id }

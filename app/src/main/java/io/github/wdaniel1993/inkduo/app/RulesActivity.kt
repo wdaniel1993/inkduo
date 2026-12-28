@@ -130,7 +130,7 @@ class RulesView : View {
             "blindPortrait" -> drawBlindPortrait(canvas, w, h)
             "oneLineEach" -> drawOneLineEach(canvas, w, h)
             "whatIsIt" -> drawWhatIsIt(canvas, w, h)
-            "bridgeBuilders" -> drawBridge(canvas, w, h)
+            "bridgeBuilders2" -> drawBridge(canvas, w, h)
         }
     }
 

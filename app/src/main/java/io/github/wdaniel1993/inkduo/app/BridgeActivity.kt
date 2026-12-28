@@ -26,6 +26,9 @@ import io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
+import io.github.wdaniel1993.inkduo.games.bridge.Material
+import io.github.wdaniel1993.inkduo.games.bridge.VehicleKind
+import io.github.wdaniel1993.inkduo.games.bridge.Vehicles
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
 import io.github.wdaniel1993.inkduo.games.bridge.Pt
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules.Picture
@@ -50,6 +53,7 @@ class BridgeActivity : TogetherActivity() {
     private lateinit var status: TextView
     private lateinit var undoButton: Button
     private lateinit var eraserButton: Button
+    private lateinit var skipButton: Button
     private lateinit var testButton: Button
     private lateinit var cards: List<PlayerCardView>
     private lateinit var pen: PenSession
@@ -135,8 +139,9 @@ class BridgeActivity : TogetherActivity() {
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
         undoButton = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { onUndo() }
         eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
+        skipButton = Ui.button(this, getString(R.string.button_skip)) { onSkip() }
         testButton = Ui.button(this, getString(R.string.button_test)) { onTest() }
-        column.addView(Ui.buttonRow(this, undoButton, eraserButton, testButton), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(Ui.buttonRow(this, undoButton, eraserButton, skipButton, testButton), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         timing = Ui.debugLabel(this)?.also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         val splashView = TextView(this).apply {
@@ -186,6 +191,8 @@ class BridgeActivity : TogetherActivity() {
         undoButton.alpha = if (undoButton.isEnabled) 1f else 0.35f
         eraserButton.isEnabled = phase == Phase.BUILD && viewing.isEmpty()
         eraserButton.alpha = if (eraserButton.isEnabled) 1f else 0.35f
+        skipButton.visibility = if (phase == Phase.PASSED || viewing.isNotEmpty()) View.GONE else View.VISIBLE
+        skipButton.isEnabled = phase == Phase.BUILD && viewing.isEmpty()
         // When the bridge passes, the one big button fills the whole width like other main buttons.
         val testLp = testButton.layoutParams as LinearLayout.LayoutParams
         testLp.marginStart = if (phase == Phase.PASSED) 0 else Design.dp(this, Design.GAP_DP)
@@ -193,6 +200,7 @@ class BridgeActivity : TogetherActivity() {
         if (phase == Phase.PASSED) {
             undoButton.visibility = View.GONE
             eraserButton.visibility = View.GONE
+            skipButton.visibility = View.GONE
             testButton.visibility = View.VISIBLE
             testButton.text = getString(
                 if (state.level >= BridgeLevels.all.lastIndex) R.string.button_play_again else R.string.button_next_bridge,
@@ -201,6 +209,7 @@ class BridgeActivity : TogetherActivity() {
         } else {
             undoButton.visibility = View.VISIBLE
             eraserButton.visibility = View.VISIBLE
+            skipButton.visibility = if (viewing.isNotEmpty()) View.GONE else View.VISIBLE
             testButton.text = getString(if (viewing.isNotEmpty()) R.string.bridge_next_picture else R.string.button_test)
             Ui.setOn(testButton, false)
             // Test shows up as soon as a road joins the two cliffs.
@@ -212,15 +221,37 @@ class BridgeActivity : TogetherActivity() {
     private fun updateCards() {
         // No card says "Draw a beam" during the picture walk or after a pass.
         val active = if (phase == Phase.BUILD && viewing.isEmpty()) state.turn else null
-        val instruction = getString(R.string.bridge_turn_beam)
+        val materials = BridgeRules.materialsForLevel(state.level)
         for (p in 0..1) {
+            val material = materials[p]
+            val instruction = getString(if (material == Material.ROPE) R.string.bridge_turn_rope else R.string.bridge_turn_wood)
             cards[p].bind(
                 player = p,
                 active = active != null && p == active,
                 turnLine = if (active != null && p == active) getString(R.string.your_turn, instruction) else "",
-                badgeText = null,
+                badgeText = getString(if (material == Material.ROPE) R.string.bridge_material_rope else R.string.bridge_material_wood),
             )
         }
+    }
+
+    private fun vehicleName(): String = when (BridgeRules.level(state).vehicle) {
+        VehicleKind.ON_FOOT -> getString(R.string.bridge_vehicle_foot)
+        VehicleKind.BICYCLE -> getString(R.string.bridge_vehicle_bicycle)
+        VehicleKind.CART -> getString(R.string.bridge_vehicle_cart)
+        VehicleKind.BUS -> getString(R.string.bridge_vehicle_bus)
+        VehicleKind.ELEPHANT -> getString(R.string.bridge_vehicle_elephant)
+    }
+
+    private fun idleStatus(): String = when {
+        BridgeRules.roadComplete(state) -> getString(R.string.bridge_road_closed)
+        state.beams.isEmpty() -> getString(R.string.bridge_vehicle_start, vehicleName())
+        else -> getString(R.string.bridge_start_hint)
+    }
+
+    private fun onSkip() {
+        if (phase != Phase.BUILD || viewing.isNotEmpty()) return
+        history.add(state)
+        applyState(BridgeRules.skip(state), getString(R.string.bridge_skipped))
     }
 
     private fun freshLevel(level: Int) {
@@ -237,7 +268,7 @@ class BridgeActivity : TogetherActivity() {
         Ui.setOn(eraserButton, false)
         pen.setInkVisible(true)
         pen.setSideButtonErase(true)
-        status.text = getString(R.string.bridge_start_hint)
+        status.text = idleStatus()
         updateChrome()
         save()
         pen.setPaused(false)
@@ -256,7 +287,8 @@ class BridgeActivity : TogetherActivity() {
             refuse(R.string.bridge_draw_dots)
             return
         }
-        when (val result = BridgeRules.tryAdd(state, a, b)) {
+        val material = BridgeRules.allowedMaterial(state)
+        when (val result = BridgeRules.tryAdd(state, a, b, material)) {
             is AddResult.Ok -> {
                 history.add(state)
                 applyState(BridgeRules.toggleTurn(result.state), null)
@@ -268,6 +300,9 @@ class BridgeActivity : TogetherActivity() {
                     AddResult.Reason.DUPLICATE -> R.string.bridge_twice
                     AddResult.Reason.TOO_LONG -> R.string.bridge_too_long
                     AddResult.Reason.NO_INK -> R.string.bridge_no_ink
+                    AddResult.Reason.WRONG_MATERIAL -> R.string.bridge_wrong_material
+                    AddResult.Reason.NOT_ROAD -> R.string.bridge_rope_road
+                    AddResult.Reason.BLOCKED -> R.string.bridge_blocked
                 },
             )
         }
@@ -287,7 +322,7 @@ class BridgeActivity : TogetherActivity() {
         viewIndex = -1
         currentPicture = null
         splash?.visibility = View.GONE
-        status.text = note ?: if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
+        status.text = note ?: idleStatus()
         updateChrome()
         save()
         pen.requestRedraw(full = false, region = null)
@@ -302,7 +337,7 @@ class BridgeActivity : TogetherActivity() {
         viewIndex = -1
         currentPicture = null
         splash?.visibility = View.GONE
-        status.text = if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
+        status.text = idleStatus()
         updateChrome()
         save()
         pen.requestRedraw(full = false, region = null)
@@ -344,7 +379,7 @@ class BridgeActivity : TogetherActivity() {
         pen.setInkVisible(!on)
         // The pen's own side-button eraser works whenever building (not while the walk plays).
         pen.setSideButtonErase(viewing.isEmpty())
-        status.text = if (on) getString(R.string.bridge_erasing) else if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
+        status.text = if (on) getString(R.string.bridge_erasing) else idleStatus()
         pen.requestRedraw(full = false, region = null)
     }
 
@@ -506,7 +541,7 @@ class BridgeActivity : TogetherActivity() {
             return true
         }
         phase = Phase.BUILD
-        status.text = if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else getString(R.string.bridge_start_hint)
+        status.text = idleStatus()
         updateChrome()
         pen.setPaused(false)
         pen.setSideButtonErase(true)
@@ -538,7 +573,7 @@ class BridgeActivity : TogetherActivity() {
     }
 
     companion object {
-        const val GAME_ID = "bridgeBuilders"
+        const val GAME_ID = "bridgeBuilders2"
         const val LEVEL_TAG = "bridgeLevel"
         const val INK_TAG = "bridgeInk"
         internal const val ERASE_DP = 24f
@@ -632,34 +667,75 @@ object BridgePainter {
         val roadY = geo.viewY(0f)
         val leftWall = geo.viewX(0f)
         val rightWall = geo.viewX(level.gap)
-        canvas.drawRect(0f, roadY, leftWall, h, cliffFill)
-        canvas.drawRect(rightWall, roadY, w, h, cliffFill)
+        val cliffTop = if (level.towers && level.aboveCells > 0) geo.viewY(-level.above) - 6f * density else roadY
+        canvas.drawRect(0f, cliffTop, leftWall, h, cliffFill)
+        canvas.drawRect(rightWall, cliffTop, w, h, cliffFill)
         val step = 24f * density
         fun hatchRegion(left: Float, right: Float) {
             canvas.save()
-            canvas.clipRect(left, roadY, right, h)
-            var x = left - (h - roadY)
+            canvas.clipRect(left, cliffTop, right, h)
+            val height = h - cliffTop
+            var x = left - height
             while (x < right) {
-                canvas.drawLine(x, h, x + (h - roadY), roadY, hatch)
+                canvas.drawLine(x, h, x + height, cliffTop, hatch)
                 x += step
             }
             canvas.restore()
         }
         hatchRegion(0f, leftWall)
         hatchRegion(rightWall, w)
-        canvas.drawLine(leftWall, roadY, leftWall, h, line)
-        canvas.drawLine(rightWall, roadY, rightWall, h, line)
+        canvas.drawLine(leftWall, cliffTop, leftWall, h, line)
+        canvas.drawLine(rightWall, cliffTop, rightWall, h, line)
+        canvas.drawLine(0f, cliffTop, leftWall, cliffTop, line)
+        canvas.drawLine(rightWall, cliffTop, w, cliffTop, line)
         canvas.drawLine(0f, roadY, leftWall, roadY, line)
         canvas.drawLine(rightWall, roadY, w, roadY, line)
         canvas.drawLine(leftWall, roadY, rightWall, roadY, dash)
+        // Blocked space (boat below, overhanging rock above): no dots, nothing may cross it.
+        for (blk in level.blocks) {
+            val l = maxOf(leftWall, geo.viewX(blk.x0))
+            val r = minOf(rightWall, geo.viewX(blk.x1))
+            val t = maxOf(cliffTop, geo.viewY(blk.y0))
+            val b = minOf(h, geo.viewY(blk.y1))
+            if (r <= l || b <= t) continue
+            canvas.save()
+            canvas.clipRect(l, t, r, b)
+            var xx = l - (b - t)
+            while (xx < r) {
+                canvas.drawLine(xx, b, xx + (b - t), t, hatch)
+                xx += step
+            }
+            canvas.restore()
+            canvas.drawRect(l, t, r, b, faint)
+        }
         for (p in BridgeRules.grid(level)) {
             canvas.drawCircle(geo.viewX(p.x), geo.viewY(p.y), 4f * density, faint)
         }
         for (p in BridgeRules.anchors(level)) {
             canvas.drawCircle(geo.viewX(p.x), geo.viewY(p.y), 5.5f * density, fill)
         }
+        val ropeThin = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 1.8f * density; strokeCap = Paint.Cap.ROUND
+        }
+        val ropeHeavy = Paint(ropeThin).apply { strokeWidth = 3.2f * density }
         val placed = beamPoints(geo, state, picture)
         placed.forEachIndexed { index, (pa, pb) ->
+            val rope = state.beams.getOrNull(index)?.material == Material.ROPE
+            val paint = if (rope) ropeThin else beamPaint
+            val brokenPaint = if (rope) ropeHeavy else heavy
+            fun piece(ax: Float, ay: Float, bx: Float, by: Float) {
+                val mx = (ax + bx) / 2f
+                val my = (ay + by) / 2f
+                if (rope && picture != null && picture.slack.getOrElse(index) { false }) {
+                    // Slack rope: a little hanging curve under pressure.
+                    val path = android.graphics.Path()
+                    path.moveTo(ax, ay)
+                    path.quadTo(mx, my + 14f * density, bx, by)
+                    canvas.drawPath(path, paint)
+                } else {
+                    canvas.drawLine(ax, ay, bx, by, paint)
+                }
+            }
             if (picture != null && index in broken) {
                 val dx = pb.x - pa.x
                 val dy = pb.y - pa.y
@@ -669,10 +745,12 @@ object BridgePainter {
                 val uy = dy / len
                 val mx = (pa.x + pb.x) / 2f
                 val my = (pa.y + pb.y) / 2f
-                canvas.drawLine(pa.x, pa.y, mx - ux * gap, my - uy * gap, heavy)
-                canvas.drawLine(mx + ux * gap, my + uy * gap, pb.x, pb.y, heavy)
+                piece(pa.x, pa.y, mx - ux * gap, my - uy * gap)
+                piece(mx + ux * gap, my + uy * gap, pb.x, pb.y)
+                canvas.drawLine(pa.x, pa.y, mx - ux * gap, my - uy * gap, brokenPaint)
+                canvas.drawLine(mx + ux * gap, my + uy * gap, pb.x, pb.y, brokenPaint)
             } else {
-                canvas.drawLine(pa.x, pa.y, pb.x, pb.y, if (index in broken) heavy else beamPaint)
+                piece(pa.x, pa.y, pb.x, pb.y)
             }
             if (index == weakest) {
                 val mx = (pa.x + pb.x) / 2f
@@ -682,17 +760,113 @@ object BridgePainter {
             }
         }
         if (picture != null && !picture.unstable) {
-            val rects = faceRects(geo, picture, density)
-            val fox = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_fox, null)
-            val owl = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_owl, null)
-            if (fox != null) {
-                fox.setBounds(rects[0].left.toInt(), rects[0].top.toInt(), rects[0].right.toInt(), rects[0].bottom.toInt())
-                fox.draw(canvas)
+            if (picture.vehicle == VehicleKind.ON_FOOT) {
+                val rects = faceRects(geo, picture, density)
+                val fox = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_fox, null)
+                val owl = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_owl, null)
+                if (fox != null) {
+                    fox.setBounds(rects[0].left.toInt(), rects[0].top.toInt(), rects[0].right.toInt(), rects[0].bottom.toInt())
+                    fox.draw(canvas)
+                }
+                if (owl != null) {
+                    owl.setBounds(rects[1].left.toInt(), rects[1].top.toInt(), rects[1].right.toInt(), rects[1].bottom.toInt())
+                    owl.draw(canvas)
+                }
+            } else {
+                val vehicle = Vehicles.of(picture.vehicle)
+                drawVehicle(canvas, geo, picture.vehicle, picture.axleXs, picture, density)
             }
-            if (owl != null) {
-                owl.setBounds(rects[1].left.toInt(), rects[1].top.toInt(), rects[1].right.toInt(), rects[1].bottom.toInt())
-                owl.draw(canvas)
+        } else if (picture == null && !level.blocks.any { level.vehicle == VehicleKind.ELEPHANT }) {
+            // Before building: the vehicle that must cross stands ready on the left cliff.
+            val v = Vehicles.of(level.vehicle)
+            drawVehicle(canvas, geo, level.vehicle, listOf(-BridgeGeometry.CLIFF * 0.55f - v.length / 2f, -BridgeGeometry.CLIFF * 0.55f + v.length / 2f), null, density)
+        }
+    }
+
+    /** Simple two-axle vehicle silhouettes: bicycle, cart, long bus, elephant; wheels on the road. */
+    private fun drawVehicle(
+        canvas: Canvas, geo: BridgeGeometry, kind: VehicleKind, axleXs: List<Float>, picture: Picture?, density: Float,
+    ) {
+        if (axleXs.size < 2) return
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 3f * density; strokeCap = Paint.Cap.ROUND
+        }
+        val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xEA, 0xEA, 0xEA); style = Paint.Style.FILL }
+        fun sagAt(x: Float): Float {
+            if (picture == null) return 0f
+            val nodes = picture.nodes
+            var best = 0f
+            var bestD = Float.MAX_VALUE
+            for (i in nodes.indices) {
+                if (nodes[i].y != 0f) continue
+                val dd = kotlin.math.abs(nodes[i].x - x)
+                if (dd < bestD) { bestD = dd; best = BridgeRules.clampedSag(picture.displacement[i]).y }
             }
+            return best
+        }
+        val r = when (kind) {
+            VehicleKind.BICYCLE -> 6f * density
+            VehicleKind.ELEPHANT -> 4.5f * density
+            else -> 5.5f * density
+        }
+        val x1 = geo.viewX(axleXs[0])
+        val x2 = geo.viewX(axleXs[1])
+        val y1 = geo.viewY(sagAt(axleXs[0])) - r
+        val y2 = geo.viewY(sagAt(axleXs[1])) - r
+        val wheel = Paint(stroke).apply { strokeWidth = 2.4f * density }
+        val white = Paint(body).apply { color = Design.PAPER }
+        fun wheelAt(cx: Float, cy: Float) {
+            canvas.drawCircle(cx, cy, r, white)
+            canvas.drawCircle(cx, cy, r, wheel)
+        }
+        val mx = (x1 + x2) / 2f
+        val my = (y1 + y2) / 2f
+        when (kind) {
+            VehicleKind.BICYCLE -> {
+                val top = my - 18f * density
+                canvas.drawLine(x1, y1, mx, top, stroke)
+                canvas.drawLine(x2, y2, mx, top, stroke)
+                canvas.drawLine(x1, y1, x2, y2, stroke)
+                canvas.drawLine(mx, top, mx + 12f * density, top - 6f * density, stroke)
+                canvas.drawCircle(mx, top - 10f * density, 4f * density, white)
+                canvas.drawCircle(mx, top - 10f * density, 4f * density, wheel)
+                wheelAt(x1, y1); wheelAt(x2, y2)
+            }
+            VehicleKind.CART -> {
+                val l = minOf(x1, x2) - 4f * density
+                val rr = maxOf(x1, x2) + 4f * density
+                val top = my - 26f * density
+                canvas.drawRect(l, top, rr, my - 4f * density, body)
+                canvas.drawRect(l, top, rr, my - 4f * density, stroke)
+                canvas.drawLine(mx, top, mx + 10f * density, top - 6f * density, stroke)
+                wheelAt(x1, y1); wheelAt(x2, y2)
+            }
+            VehicleKind.BUS -> {
+                val l = minOf(x1, x2) - 6f * density
+                val rr = maxOf(x1, x2) + 6f * density
+                val top = my - 34f * density
+                canvas.drawRoundRect(l, top, rr, my - 3f * density, 8f * density, 8f * density, body)
+                canvas.drawRoundRect(l, top, rr, my - 3f * density, 8f * density, 8f * density, stroke)
+                val wline = (rr - l) / 4f
+                for (i in 0 until 3) {
+                    val wx = l + wline * (i + 0.5f)
+                    canvas.drawRect(wx, top + 6f * density, wx + wline * 0.5f, top + 15f * density, stroke)
+                }
+                wheelAt(x1, y1); wheelAt(x2, y2)
+            }
+            VehicleKind.ELEPHANT -> {
+                val bodyW = maxOf(x2 - x1, 26f * density)
+                val cx = (x1 + x2) / 2f - 4f * density
+                val cy = my - 20f * density
+                canvas.drawOval(cx - bodyW / 2f, cy - 14f * density, cx + bodyW / 2f, cy + 12f * density, body)
+                canvas.drawOval(cx - bodyW / 2f, cy - 14f * density, cx + bodyW / 2f, cy + 12f * density, stroke)
+                val hx = cx + bodyW / 2f - 2f * density
+                canvas.drawCircle(hx, cy - 4f * density, 10f * density, body)
+                canvas.drawCircle(hx, cy - 4f * density, 10f * density, stroke)
+                canvas.drawLine(hx + 6f * density, cy + 2f * density, hx + 8f * density, cy + 20f * density, stroke)
+                wheelAt(x1, y1); wheelAt(x2, y2)
+            }
+            else -> { wheelAt(x1, y1); wheelAt(x2, y2) }
         }
     }
 }

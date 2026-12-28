@@ -16,6 +16,7 @@ import io.github.wdaniel1993.inkduo.games.bridge.Beam
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
 import io.github.wdaniel1993.inkduo.games.bridge.Pt
 import org.junit.Assert.assertEquals
@@ -65,10 +66,10 @@ class BridgeFlowTest {
         draw(a, board, Pt(0f, 0f), Pt(50f, 0f))
         frame(a)
         assertEquals(listOf(Beam.of(Pt(0f, 0f), Pt(50f, 0f))), a.beamsForTest)
-        assertEquals("a 50 unit beam uses 50 ink of 400", 350f, a.inkLeftForTest, 0.01f)
+        assertEquals("a 50 unit beam uses 50 ink of 360", 310f, a.inkLeftForTest, 0.01f)
         assertEquals("the other player is next", 1, a.turnForTest)
         assertEquals("two player cards like the other games", 2, a.cardCountForTest)
-        assertEquals("one beam is not a road yet", "", status(a))
+        assertEquals("one beam is not a road yet", a.getString(R.string.bridge_start_hint), status(a))
         draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
         frame(a)
         draw(a, board, Pt(100f, 0f), Pt(150f, 0f))
@@ -97,7 +98,7 @@ class BridgeFlowTest {
         frame(a)
         assertEquals("the duplicate was refused", 1, a.beamsForTest.size)
         assertEquals(a.getString(R.string.bridge_twice), status(a))
-        // Spend the ink: road 150 + three braces of 70.7 each leaves 37.9 of 400.
+        // Spend the ink on level 1 (360): road 150 + braces.
         draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
         frame(a)
         draw(a, board, Pt(100f, 0f), Pt(150f, 0f))
@@ -108,9 +109,12 @@ class BridgeFlowTest {
         frame(a)
         draw(a, board, Pt(50f, 50f), Pt(100f, 0f))
         frame(a)
+        assertEquals("the third brace does not fit the ink", 5, a.beamsForTest.size)
+        draw(a, board, Pt(0f, 50f), Pt(0f, 100f))
+        frame(a)
         assertEquals(6, a.beamsForTest.size)
         assertTrue("ink is nearly gone: ${a.inkLeftForTest}", a.inkLeftForTest < 40f)
-        draw(a, board, Pt(0f, 50f), Pt(0f, 100f))
+        draw(a, board, Pt(0f, 0f), Pt(0f, 50f))
         frame(a)
         assertEquals("no beam without ink", 6, a.beamsForTest.size)
         assertEquals(a.getString(R.string.bridge_no_ink), status(a))
@@ -127,11 +131,11 @@ class BridgeFlowTest {
         draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
         frame(a)
         assertEquals(2, a.beamsForTest.size)
-        assertEquals(300f, a.inkLeftForTest, 0.01f)
+        assertEquals(260f, a.inkLeftForTest, 0.01f)
         clickText(a, a.getString(R.string.button_undo))
         frame(a)
         assertEquals("Undo takes the last beam back", 1, a.beamsForTest.size)
-        assertEquals(350f, a.inkLeftForTest, 0.01f)
+        assertEquals(310f, a.inkLeftForTest, 0.01f)
         assertEquals("Undo gives the turn back", 1, a.turnForTest)
         clickText(a, a.getString(R.string.button_eraser))
         frame(a)
@@ -139,7 +143,7 @@ class BridgeFlowTest {
         draw(a, board, Pt(25f, -8f), Pt(25f, 8f))
         frame(a)
         assertTrue("the beam is erased", a.beamsForTest.isEmpty())
-        assertEquals("its ink came back", 400f, a.inkLeftForTest, 0.01f)
+        assertEquals("its ink came back", 360f, a.inkLeftForTest, 0.01f)
         assertEquals("erasing is free: the turn stays", 1, a.turnForTest)
         clickText(a, a.getString(R.string.button_undo))
         frame(a)
@@ -152,16 +156,22 @@ class BridgeFlowTest {
         val c = open()
         val a = c.get()
         val board = findBoard(a)
-        for (level in 0..2) {
+        for (level in 0..3) {
             val winner = BridgeSearch.winner(level)
             assertNotNull("a winning bridge exists for level ${level + 1}", winner)
             winner!!
             for (beam in winner.beams) {
+                // One piece per turn, one material per player: skip until this hand can place it.
+                var guardHand = 0
+                while (BridgeRules.materialFor(a.levelForTest, a.turnForTest) != beam.material && guardHand++ < 4) {
+                    clickText(a, a.getString(R.string.button_skip))
+                    frame(a)
+                }
                 draw(a, board, beam.a, beam.b)
                 frame(a)
             }
             assertEquals("all beams of the winner are on the board", winner.beams.size, a.beamsForTest.size)
-            assertTrue("while building, a card says Draw a beam", a.cardsForTest.any { it.lineText.contains("Draw a beam") })
+            assertTrue("while building, a card says what to draw", a.cardsForTest.any { it.lineText.isNotEmpty() })
             // First tap starts the walk: no card may say Draw a beam, the weakest mark is hidden,
             // and Undo/Eraser are off while the pictures are stepping.
             clickText(a, a.getString(R.string.button_test))
@@ -183,13 +193,13 @@ class BridgeFlowTest {
             assertEquals(a.getString(R.string.bridge_holds), status(a))
             assertTrue("the weakest beam is on the board", a.weakestForTest in winner.beams.indices)
             assertTrue("no Draw a beam card after the pass", a.cardsForTest.none { it.lineText.isNotEmpty() })
-            val next = button(a, a.getString(if (level < 2) R.string.button_next_bridge else R.string.button_play_again))
+            val next = button(a, a.getString(if (level < 3) R.string.button_next_bridge else R.string.button_play_again))
             assertEquals("the next-bridge button fills the row", 0, (next.layoutParams as android.widget.LinearLayout.LayoutParams).marginStart)
             assertEquals("the next-bridge button fills the full width", (next.parent as View).width, next.width)
             next.performClick()
             shadowOf(Looper.getMainLooper()).idle()
             frame(a)
-            assertEquals("next level", (level + 1) % 3, a.levelForTest)
+            assertEquals("next level", (level + 1) % 4, a.levelForTest)
             assertTrue(a.beamsForTest.isEmpty())
         }
         c.pause().stop().destroy()

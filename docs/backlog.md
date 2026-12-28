@@ -30,6 +30,10 @@ and in which order.
 - [x] Bridge Builders: build a bridge together with limited ink
 - [x] What Is It?: draw a secret prompt, the other guesses, four pictures
 
+## v0.5.0
+
+- [ ] Bridge Builders, the real game: two materials (wood and rope), towers, blocked space (boat, overhanging rock), vehicles, stars, repairs, ten bridges (PR #13)
+
 ## Later
 
 - [ ] Two devices on the local network, as an experiment. One
@@ -43,6 +47,8 @@ and in which order.
       targetSdk (Android 16 / targetSdk 36)
 
 ## Ideas, not decided
+
+- Endless random bridges
 
 - Picture Telephone for three or more players
 
