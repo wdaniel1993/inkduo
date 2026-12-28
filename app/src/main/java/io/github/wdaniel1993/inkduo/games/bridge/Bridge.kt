@@ -113,7 +113,7 @@ object BridgeLevels {
         BridgeLevel(0, cells = 5, depthCells = 2, aboveCells = 0, ink = 850f, towers = false, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 120f),
         BridgeLevel(1, cells = 6, depthCells = 2, aboveCells = 3, ink = 1000f, towers = true, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 80f),
         BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 650f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
-        BridgeLevel(3, cells = 5, depthCells = 2, aboveCells = 2, ink = 900f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 80f, belowAnchors = true),
+        BridgeLevel(3, cells = 4, depthCells = 2, aboveCells = 2, ink = 650f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
     )
 
     fun level(index: Int): BridgeLevel = all[index.coerceIn(0, all.lastIndex)]

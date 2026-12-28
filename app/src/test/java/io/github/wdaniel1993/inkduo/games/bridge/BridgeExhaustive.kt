@@ -4,9 +4,17 @@ package io.github.wdaniel1993.inkduo.games.bridge
 object BridgeExhaustive {
     data class Result(val tried: Int, val wins: Int, val firstWin: Set<Beam>?)
 
-    fun check(levelIndex: Int, maxPieces: Int, stopAtFirstWin: Boolean = false): Result {
+    fun check(
+        levelIndex: Int,
+        maxPieces: Int,
+        stopAtFirstWin: Boolean = false,
+        onlyWood: Boolean = false,
+        firstWinOnly: Boolean = false,
+        maxCost: Float? = null,
+    ): Result {
+        val cap = maxCost ?: BridgeLevels.level(levelIndex).ink
         val level = BridgeLevels.level(levelIndex)
-        val mats = BridgeSearch.available(levelIndex)
+        val mats = if (onlyWood) setOf(Material.WOOD) else BridgeSearch.available(levelIndex)
         val worldTargets = BridgeRules.snapTargets(level)
         val targets = worldTargets.distinct()
         // All individually legal pieces.
@@ -27,6 +35,7 @@ object BridgeExhaustive {
         var tried = 0
         var wins = 0
         var first: Set<Beam>? = null
+        var stopRequested = false
 
         fun roadComplete(set: Collection<Beam>): Boolean {
             val xs = set.filter { it.material == Material.WOOD && it.a.y == 0f && it.b.y == 0f }
@@ -41,6 +50,7 @@ object BridgeExhaustive {
             return find(0) == find(xs.indexOf(level.gap))
         }
 
+        fun costOf(set: Collection<Beam>): Float = set.sumOf { BridgeRules.cost(it).toDouble() }.toFloat()
         // Enumerate all subsets of road wood pieces (the exact set of road pieces in a design).
         val roadSets = ArrayList<Set<Beam>>()
         fun chooseRoad(start: Int, cur: LinkedHashSet<Beam>) {
@@ -49,43 +59,66 @@ object BridgeExhaustive {
                 // More road beams can still be added to a complete set; keep enumerating.
             }
             if (cur.size >= maxPieces) return
+            if (costOf(cur) > cap + 1e-3f) return
             for (i in start until roadWood.size) {
                 cur.add(roadWood[i]); chooseRoad(i + 1, cur); cur.remove(roadWood[i])
             }
         }
         chooseRoad(0, LinkedHashSet())
 
+        val lattice = BridgeRules.snapTargets(level).distinct()
+        fun onSegment(p: Beam, q: Pt): Boolean {
+            val dx = p.b.x - p.a.x; val dy = p.b.y - p.a.y
+            val l2 = dx * dx + dy * dy
+            if (l2 < 1e-6f) return false
+            val t = ((q.x - p.a.x) * dx + (q.y - p.a.y) * dy) / l2
+            if (t <= 1e-4f || t >= 1f - 1e-4f) return false
+            val px = p.a.x + t * dx; val py = p.a.y + t * dy
+            return kotlin.math.hypot((q.x - px).toDouble(), (q.y - py).toDouble()) < 1e-3
+        }
+        fun connects(p: Beam, active: Set<Pt>): Boolean {
+            if (p.a in active || p.b in active) return true
+            if (p.material != Material.WOOD) return false
+            for (q in active) if (onSegment(p, q)) return true
+            return false
+        }
         fun testDesign(set: Set<Beam>) {
+            if (costOf(set) > cap + 1e-3f) return
             tried++
             val st = BridgeState(levelIndex, beams = set.sortedWith(compareBy({ it.a.x }, { it.a.y }, { it.b.x }, { it.b.y }, { it.material.ordinal })), turn = 0)
             val r = BridgeRules.test(st)
             if (r is TestResult.Passed) {
                 wins++
                 if (first == null) first = set
+                if (firstWinOnly) stopRequested = true
             }
         }
 
         for (roadSet in roadSets) {
+            if (stopRequested) break
             val remaining = maxPieces - roadSet.size
             // BFS connected extensions attached to anchors or already used nodes.
             var frontier = setOf(roadSet)
             val seen = HashSet<Set<Beam>>(); seen.add(roadSet)
             testDesign(roadSet)
-            if (stopAtFirstWin && wins > 0) return Result(tried, wins, first)
+            if (stopRequested || (stopAtFirstWin && wins > 0)) return Result(tried, wins, first)
             for (step in 0 until remaining) {
                 val next = LinkedHashSet<Set<Beam>>()
                 for (state in frontier) {
+                    if (stopRequested) break
                     val active = HashSet<Pt>(anchors)
                     val st = BridgeState(levelIndex, state.toList(), turn = 0)
                     for (sub in BridgeRules.subdivide(st, level)) { active.add(sub.a); active.add(sub.b) }
                     for (p in supports) {
+                        if (stopRequested) break
                         if (p in state) continue
-                        if (p.a !in active && p.b !in active) continue
+                        if (!connects(p, active)) continue
                         val ns = LinkedHashSet(state); ns.add(p)
+                        if (costOf(ns) > cap + 1e-3f) continue
                         if (!seen.add(ns)) continue
                         next.add(ns)
                         testDesign(ns)
-                        if (stopAtFirstWin && wins > 0) return Result(tried, wins, first)
+                        if (stopRequested || (stopAtFirstWin && wins > 0)) return Result(tried, wins, first)
                     }
                 }
                 frontier = next

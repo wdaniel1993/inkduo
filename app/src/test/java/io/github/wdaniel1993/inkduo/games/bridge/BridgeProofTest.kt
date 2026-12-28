@@ -9,7 +9,7 @@ import java.util.Locale
 /** Proofs over the seeded search and the exhaustive smaller-design enumeration. */
 class BridgeProofTest {
 
-    private val requiredPieces = listOf(4, 5, 8, 9)
+    private val requiredPieces = listOf(4, 5, 8, 7)
 
     @Test
     fun everyBridgeHasTenSolutionsAndNoRecipeWinsMoreThanThree() {
@@ -50,7 +50,7 @@ class BridgeProofTest {
                 // one token rope is allowed there; tower and bridge 4 keep the two-rope rule.
                 assertEquals("bridge ${i + 1}: rope alone never wins", 0, st.ropeOnly)
                 assertTrue("bridge ${i + 1}: a two-rope winner exists", winners.any { w -> w.beams.count { it.material == Material.ROPE } >= 2 })
-                if (lv.towers || i == 3) {
+                if (lv.towers) {
                     assertTrue(
                         "bridge ${i + 1}: every seed-search winner needs at least two ropes",
                         winners.all { w -> w.beams.count { it.material == Material.ROPE } >= 2 },
@@ -116,7 +116,7 @@ class BridgeProofTest {
             listOf(266, 4854, 5.5, 4, 0, true, true, "two diagonals below"),
             listOf(886, 8113, 10.9, 5, 2, false, false, "ropes from the towers"),
             listOf(234, 5953, 3.9, 10, 0, true, false, "wooden frame above"),
-            listOf(12, 7778, 0.2, 13, 4, false, false, ""),
+            listOf(17, 4070, 0.4, 8, 2, true, false, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
@@ -143,12 +143,74 @@ class BridgeProofTest {
                 assertEquals("bridge 3 bonus failures", 227, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
             }
             if (i == 3) {
+                assertEquals("bridge 4 solutions", 17, st.passed)
+                assertEquals("bridge 4 designs tried", 4070, st.complete)
+                assertEquals("bridge 4 smallest search design", 8, minPieces)
+                assertEquals("bridge 4 wood-only holds", 1, st.woodOnly!!.passed)
                 assertEquals("bridge 4 ink-star winners", 2, st.inkStar)
                 assertEquals("bridge 4 bonus failures", 10, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
             }
             println(
                 "TABLE | ${i + 1} | ${st.passed} | $recipes | ${String.format(Locale.ROOT, "%.1f", share)}% | $woodHolds | $woodInkStar | $minPieces | $minRopes | ${st.complete}",
             )
+        }
+    }
+
+    @Test
+    fun allWoodOnlyDesignsUpToSevenPiecesNeverReachTheInkStar() {
+        // Bridge 1 is wood for both players, so wood-only is the normal game there.
+        for (i in 1 until BridgeLevels.all.size) {
+            val lv = BridgeLevels.level(i)
+            val r = BridgeExhaustive.check(i, 7, onlyWood = true, maxCost = lv.ink - lv.inkTarget)
+            assertEquals("bridge ${i + 1}: no wood-only design up to 7 pieces reaches the ink star (first ${r.firstWin})", 0, r.wins)
+        }
+    }
+
+    @Test
+    fun theOldBridgeFourWoodTrickDoesNotWinAnyMore() {
+        val trap = listOf(
+            Triple(Pt(0f, 0f), Pt(50f, 0f), Material.WOOD),
+            Triple(Pt(50f, 0f), Pt(150f, 0f), Material.WOOD),
+            Triple(Pt(150f, 0f), Pt(250f, 0f), Material.WOOD),
+            Triple(Pt(0f, 50f), Pt(50f, 0f), Material.WOOD),
+            Triple(Pt(0f, 50f), Pt(100f, 0f), Material.WOOD),
+            Triple(Pt(150f, 0f), Pt(250f, 50f), Material.WOOD),
+            Triple(Pt(200f, 0f), Pt(250f, 50f), Material.WOOD),
+        )
+        var st = BridgeState(3, turn = 0)
+        var legal = true
+        for ((a, b, m) in trap) {
+            val r = BridgeRules.tryAdd(st, a, b, m, enforceHand = false)
+            if (r is AddResult.Ok) st = r.state else { legal = false; break }
+        }
+        val wins = legal && BridgeRules.roadComplete(st) && BridgeRules.test(st) is TestResult.Passed
+        assertFalse("the old bridge 4 diagonal wood trick must not win any more", wins)
+        assertTrue("the old trick cannot even be built on the 4-cell bridge 4", !legal)
+    }
+
+    @Test
+    fun pinnedRopesCarryLoadAndPinnedSmallestDesignsAreEssential() {
+        for (i in BridgeLevels.all.indices) {
+            val bonus = BridgeLevels.level(i).bonus!!
+            val all = BridgeSolutions.allStar(i)!!
+            var st = BridgeState(i, turn = 0)
+            for (b in all) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+            if (i >= 1) {
+                val sl = BridgeRules.pictures(st).last().slack
+                assertTrue("bridge ${i + 1}: pinned all-star has no loose rope", sl.none { it })
+                val noRopes = st.copy(beams = st.beams.filter { it.material != Material.ROPE })
+                assertTrue("bridge ${i + 1}: pinned all-star fails without its ropes", BridgeRules.test(noRopes) !is TestResult.Passed)
+            }
+            val small = BridgeSolutions.smallest(i)
+            if (small != null) {
+                var ss = BridgeState(i, turn = 0)
+                for (b in small) ss = (BridgeRules.tryAdd(ss, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+                for (k in ss.beams.indices) {
+                    val red = ss.copy(beams = ss.beams.filterIndexed { idx, _ -> idx != k })
+                    val wins = BridgeRules.roadComplete(red) && BridgeRules.test(red) is TestResult.Passed
+                    assertTrue("bridge ${i + 1}: smallest design piece ${k + 1} is essential", !wins)
+                }
+            }
         }
     }
 }
