@@ -27,6 +27,6 @@ Bridge job 89ede9f7a4a4 always goes first. This worktree/branch only uses the bo
 - [x] C3. Bot waits about half a second, then draws its whole turn dashed with one refresh; last move stays marked until player draws; "Owl is thinking…" only if longer. (Last-move dot in the cell corner / on the edge midpoint, cleared on the player's next accepted stroke and its area refreshed; thinking label timed by test, no label during the pause, cleared when the answer lands; MarkMoveTest + DuelOwlTest.)
 - [x] C4. Undo takes back own move and Owl's answer together.
 - [x] C5. Own saved game and own score for games against Owl; two-player games and scores from 0.4.0 untouched.
-- [ ] C6. English and German, all sizes, rule cards unchanged. (Strings added EN/DE; screenshots all sizes + review pending.)
+- [x] C6. English and German, all sizes, rule cards unchanged. (New strings only added EN/DE, rule texts untouched; duel screenshots at 992/750/600/360/376 EN + DE in docs/design/screens*; GermanDuelTest family; full suite 548 tests + lint green; Muse Ember review next.)
 
 Order: B with tests, game by game, then C, screenshots, Muse Ember review. Bridge Builders alone comes later after v0.5.0.

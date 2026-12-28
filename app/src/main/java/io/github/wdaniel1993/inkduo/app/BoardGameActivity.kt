@@ -707,7 +707,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         for (b in listOf(modeTwo!!, modeOwl!!)) {
             page.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 92)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
         }
-        val levels = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // Never baseline-aligned: the row's buttons share one height and sit centred in it.
+        val levels = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
         val specs = listOf("modeEasy" to R.string.bot_easy, "modeMedium" to R.string.bot_medium, "modeHard" to R.string.bot_hard)
         levelButtons = specs.map { (tag, label) ->
             val level = when (tag) { "modeEasy" -> BotLevel.EASY; "modeMedium" -> BotLevel.MEDIUM; else -> BotLevel.HARD }
