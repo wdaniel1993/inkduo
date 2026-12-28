@@ -70,6 +70,8 @@ data class BridgeLevel(
     val inkTarget: Float = 0f,
     /** Whether the cliffs below the road have anchors. Bridge 4 anchors only at the cliff tops. */
     val belowAnchors: Boolean = true,
+    /** Whether the right cliff has the below-road anchors too (bridge 5: the left cliff only). */
+    val rightAnchors: Boolean = true,
 ) {
     val gap: Float get() = cells * BridgeLevels.GRID
     val depth: Float get() = depthCells * BridgeLevels.GRID
@@ -187,10 +189,11 @@ object BridgeRules {
             return out
         }
         val rows = if (level.belowAnchors) 0..level.depthCells else 0..0
-        for (row in rows) {
-            val y = row * BridgeLevels.GRID
-            for (x in listOf(0f, level.gap)) {
-                val p = Pt(x, y)
+        val rightRows = if (level.belowAnchors && level.rightAnchors) 0..level.depthCells else 0..0
+        for (x in listOf(0f, level.gap)) {
+            val side = if (x == 0f) rows else rightRows
+            for (row in side) {
+                val p = Pt(x, row * BridgeLevels.GRID)
                 if (!blockedPoint(level, p)) out.add(p)
             }
         }
