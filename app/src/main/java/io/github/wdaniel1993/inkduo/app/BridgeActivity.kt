@@ -27,6 +27,7 @@ import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
 import io.github.wdaniel1993.inkduo.games.bridge.Material
+import io.github.wdaniel1993.inkduo.games.bridge.Vehicle
 import io.github.wdaniel1993.inkduo.games.bridge.VehicleKind
 import io.github.wdaniel1993.inkduo.games.bridge.Vehicles
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
@@ -682,6 +683,70 @@ object BridgePainter {
         canvas.drawPath(sail, line)
     }
 
+    /** Left and right drawn view pixels of a vehicle standing on [axleXs] (mirrors [drawVehicle]). */
+    internal fun vehicleExtent(geo: BridgeGeometry, kind: VehicleKind, axleXs: List<Float>, density: Float): Pair<Float, Float> {
+        val r = when (kind) {
+            VehicleKind.BICYCLE -> 6f * density
+            VehicleKind.ELEPHANT -> 4.5f * density
+            else -> 5.5f * density
+        }
+        val x1 = geo.viewX(axleXs[0])
+        val x2 = geo.viewX(axleXs[1])
+        val lo = minOf(x1, x2)
+        val hi = maxOf(x1, x2)
+        val mx = (x1 + x2) / 2f
+        var left = lo - r
+        var right = hi + r
+        when (kind) {
+            VehicleKind.BICYCLE -> right = maxOf(right, mx + 14f * density)
+            VehicleKind.CART -> {
+                left = minOf(left, lo - 4f * density)
+                right = maxOf(right, mx + 12f * density)
+            }
+            VehicleKind.BUS -> {
+                left = minOf(left, lo - 6f * density)
+                right = maxOf(right, hi + 6f * density)
+            }
+            VehicleKind.ELEPHANT -> {
+                val bodyW = maxOf(x2 - x1, 26f * density)
+                val cx = mx - 4f * density
+                left = minOf(left, cx - bodyW / 2f)
+                right = maxOf(right, cx + bodyW / 2f + 8f * density)
+            }
+            VehicleKind.ON_FOOT -> {}
+        }
+        return left to right
+    }
+
+    /** Placement of the vehicle preview waiting on the left cliff: axles, uniform scale and shift. */
+    internal data class Preview(val axleXs: List<Float>, val scaleK: Float, val shiftX: Float)
+
+    /**
+     * Where and how big the "who must cross" vehicle stands before building: centred on the left
+     * cliff body and shrunk uniformly when it is wider than that cliff (a long bus on a narrow
+     * phone cliff), so no part of it is ever cut off by the board edge.
+     */
+    internal fun preBuildPreview(geo: BridgeGeometry, vehicle: Vehicle, density: Float): Preview {
+        val half = vehicle.length / 2f
+        val centre = -BridgeGeometry.CLIFF * 0.5f
+        val axleXs = listOf(centre - half, centre + half)
+        if (geo.scale <= 0f) return Preview(axleXs, 1f, 0f)
+        val margin = 4f * density
+        val room = ((geo.viewX(0f) - margin) - (geo.originX + margin)).coerceAtLeast(1f)
+        val (l, r) = vehicleExtent(geo, vehicle.kind, axleXs, density)
+        val width = (r - l).coerceAtLeast(1f)
+        val k = if (width > room) room / width else 1f
+        return Preview(axleXs, k, geo.viewX(centre) - (l + r) / 2f)
+    }
+
+    /** Drawn left/right of the preview after its scale and shift, for the bounds test. */
+    internal fun previewExtent(geo: BridgeGeometry, vehicle: Vehicle, density: Float): Pair<Float, Float> {
+        val pv = preBuildPreview(geo, vehicle, density)
+        val (l, r) = vehicleExtent(geo, vehicle.kind, pv.axleXs, density)
+        val c = (l + r) / 2f
+        return (c + (l - c) * pv.scaleK + pv.shiftX) to (c + (r - c) * pv.scaleK + pv.shiftX)
+    }
+
     /** The jagged underside of the overhanging rock, along the bottom of the blocked space. */
     private fun drawRockEdge(canvas: Canvas, l: Float, r: Float, b: Float, density: Float, line: Paint) {
         val step = 36f * density
@@ -842,8 +907,14 @@ object BridgePainter {
             if (level.vehicle == VehicleKind.ON_FOOT) {
                 drawTokens(cliffFaces(geo, density))
             } else {
-                val v = Vehicles.of(level.vehicle)
-                drawVehicle(canvas, geo, level.vehicle, listOf(-BridgeGeometry.CLIFF * 0.5f - v.length / 2f, -BridgeGeometry.CLIFF * 0.5f + v.length / 2f), null, density)
+                val pv = preBuildPreview(geo, Vehicles.of(level.vehicle), density)
+                val (l, r) = vehicleExtent(geo, level.vehicle, pv.axleXs, density)
+                canvas.save()
+                // Scale about the silhouette's own centre, then put that centre on the cliff centre.
+                canvas.translate(pv.shiftX, 0f)
+                canvas.scale(pv.scaleK, pv.scaleK, (l + r) / 2f, geo.viewY(0f))
+                drawVehicle(canvas, geo, level.vehicle, pv.axleXs, null, density)
+                canvas.restore()
             }
         }
     }

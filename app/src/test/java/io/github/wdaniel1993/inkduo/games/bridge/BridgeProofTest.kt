@@ -28,29 +28,27 @@ class BridgeProofTest {
     fun theRopeIsNeededOnEveryBridge() {
         for (i in BridgeLevels.all.indices) {
             val level = BridgeLevels.level(i)
-            val hands = BridgeRules.materialsForLevel(i).toSet()
-            val winners = BridgeSearch.winners(i, 300)
-            assertTrue("bridge ${i + 1} has winners", winners.isNotEmpty())
-            assertTrue("rope alone is never enough on bridge ${i + 1}", winners.none { st -> st.beams.all { it.material == Material.ROPE } })
-            if (hands.size > 1) {
-                val w = BridgeSearch.stats(i).woodOnly!!
+            val st = BridgeSearch.stats(i)
+            assertTrue("bridge ${i + 1} has winners", st.passed > 0)
+            // Counted over EVERY candidate (no capped winner list): rope alone never holds.
+            assertEquals("rope alone is never enough on bridge ${i + 1}", 0, st.ropeOnly)
+            val w = st.woodOnly
+            if (w != null) {
                 if (level.towers) {
                     assertEquals("bridge ${i + 1} has towers: wood alone never wins", 0, w.passed)
                 } else {
                     assertTrue("bridge ${i + 1} has no towers: wood alone may hold at least once", w.passed > 0)
                     assertEquals("bridge ${i + 1} has no towers: wood alone never gets the ink star", 0, w.inkStar)
-                    assertTrue("bridge ${i + 1} ink star is possible with rope", winners.any { st -> st.beams.any { it.material == Material.ROPE } && BridgeSearch.inkStar(st) })
                 }
+                assertTrue("bridge ${i + 1} ink star is possible", st.inkStar > 0)
                 assertTrue(
                     "bridge ${i + 1}: each player has at least two useful pieces",
-                    winners.any { st ->
-                        st.beams.count { it.material == Material.WOOD } >= 2 && st.beams.count { it.material == Material.ROPE } >= 2
-                    },
+                    st.mixed > 0,
                 )
             } else {
-                // Bridge 1 is wood for both players: each draws at least two wood pieces.
-                assertTrue("bridge 1 has a winner with four wood pieces", winners.any { st -> st.beams.count { it.material == Material.WOOD } >= 4 })
-                assertTrue("bridge 1 ink star possible", winners.any { BridgeSearch.inkStar(it) })
+                // Bridge 1 is wood for both players: a winner with four wood pieces, ink star possible.
+                assertTrue("bridge 1 has a winner with four wood pieces", st.winners.any { it >= 4 })
+                assertTrue("bridge 1 ink star possible", st.inkStar > 0)
             }
         }
     }
