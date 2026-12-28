@@ -89,14 +89,27 @@ object TelephoneCompose {
     ): List<DrawnStroke> {
         require(boardWidth > 0f && boardHeight > 0f && pictureWidth > 0f && pictureHeight > 0f) { "sizes must be positive" }
         val band = pictureHeight / 3f
-        val scale = min(pictureWidth / boardWidth, band / boardHeight)
-        val offsetX = (pictureWidth - boardWidth * scale) / 2f
-        val offsetY = (band - boardHeight * scale) / 2f
         val out = ArrayList<DrawnStroke>()
         fun add(source: List<Stroke>, index: Int) {
+            if (source.isEmpty()) return
+            var minX = Float.MAX_VALUE
+            var minY = Float.MAX_VALUE
+            var maxX = -Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            for (s in source) for (p in s.points) {
+                minX = minOf(minX, p.x); minY = minOf(minY, p.y)
+                maxX = maxOf(maxX, p.x); maxY = maxOf(maxY, p.y)
+            }
+            val bw = (maxX - minX).coerceAtLeast(1f)
+            val bh = (maxY - minY).coerceAtLeast(1f)
+            // Each step is scaled to its own ink bounding box, so a sentence on two ruled lines
+            // fills its band instead of shrinking with the empty board around it.
+            val scale = minOf(pictureWidth * 0.88f / bw, band * 0.88f / bh)
+            val offsetX = (pictureWidth - bw * scale) / 2f
+            val offsetY = index * band + (band - bh * scale) / 2f
             source.forEach { stroke ->
                 val points = stroke.points.map { p ->
-                    InkPoint(offsetX + p.x * scale, index * band + offsetY + p.y * scale, p.pressure)
+                    InkPoint(offsetX + (p.x - minX) * scale, offsetY + (p.y - minY) * scale, p.pressure)
                 }
                 out.add(DrawnStroke(InkStyle.SOLID, Stroke(points)))
             }

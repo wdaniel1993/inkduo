@@ -59,6 +59,8 @@ class PictureTelephoneFlowTest {
         val c = open()
         val activity = c.get()
         assertTrue("a handover page opens the game", handoverVisible(activity))
+        val handoverText = allText(activity)
+        assertTrue("the handover names no secret prompt: $handoverText", activity.currentChains.none { handoverText.contains(it.prompt) })
         for (turn in 0 until 6) {
             clickText(activity, activity.getString(R.string.button_ready))
             assertTrue("handover hidden while playing turn $turn", !handoverVisible(activity))
@@ -105,7 +107,37 @@ class PictureTelephoneFlowTest {
         clickDesc(activity, activity.getString(R.string.button_undo))
         frame(activity)
         assertEquals("Undo gives a line back", 9, board.strokeCount)
+        // The eraser gives lines back too: switch it on and swipe across the first line.
+        clickText(activity, activity.getString(R.string.button_eraser))
+        crossStroke(board)
+        frame(activity)
+        assertTrue("the eraser removed a line", board.strokeCount <= 9)
+        val afterErase = board.strokeCount
+        clickText(activity, activity.getString(R.string.button_eraser))
+        stroke(board, 10)
+        frame(activity)
+        assertEquals("a new line fits after erasing", afterErase + 1, board.strokeCount)
         c.pause().stop().destroy()
+    }
+
+    @Test
+    fun aHalfDrawnTurnResumesBehindItsHandover() {
+        val c = open()
+        val activity = c.get()
+        clickText(activity, activity.getString(R.string.button_ready))
+        frame(activity)
+        stroke(findBoard(activity), 0)
+        frame(activity)
+        assertEquals(1, findBoard(activity).strokeCount)
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        val again = open()
+        val b = again.get()
+        assertTrue("even a half-drawn turn starts with its handover page", handoverVisible(b))
+        clickText(b, b.getString(R.string.button_ready))
+        frame(b)
+        assertEquals("the half-drawn line comes back after ready", 1, findBoard(b).strokeCount)
+        again.pause().stop().destroy()
     }
 
     @Test
@@ -178,6 +210,31 @@ class PictureTelephoneFlowTest {
         shadowOf(Looper.getMainLooper()).idle()
         frame(c.get())
         return c
+    }
+
+    private fun allText(activity: Activity): String {
+        val out = StringBuilder()
+        fun walk(v: View) {
+            if (v.visibility != View.VISIBLE) return
+            if (v is android.widget.TextView) out.append(v.text).append(' ')
+            if (v.contentDescription != null) out.append(v.contentDescription).append(' ')
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.window.decorView)
+        return out.toString()
+    }
+
+    private fun crossStroke(board: InkBoardView) {
+        val bw = board.width.toFloat()
+        val bh = board.height.toFloat()
+        val y = bh * 0.25f
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, bw * 0.1f, y - bh * 0.05f, 0)
+        board.dispatchTouchEvent(down); down.recycle()
+        val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, bw * 0.55f, y, 0)
+        board.dispatchTouchEvent(move); move.recycle()
+        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, bw * 0.1f, y + bh * 0.05f, 0)
+        board.dispatchTouchEvent(up); up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun handoverVisible(activity: Activity): Boolean {

@@ -58,6 +58,7 @@ class PictureTelephoneActivity : TogetherActivity() {
     private var turn = 0
     private var tools = LineTools()
     private var erasing = false
+    private var pendingInitial: List<Stroke> = emptyList()
     private var phase = Phase.HANDOVER
     private val random = Random()
     private val deviceLanguage: String get() = resources.configuration.locales[0].language
@@ -149,6 +150,7 @@ class PictureTelephoneActivity : TogetherActivity() {
         chains.add(TelephoneChain(prompt = p2))
         turn = 0
         tools = LineTools()
+        pendingInitial = emptyList()
         showHandover()
     }
 
@@ -175,7 +177,7 @@ class PictureTelephoneActivity : TogetherActivity() {
         val player = player()
         val title = getString(R.string.telephone_handover_title, Ui.playerName(this, player))
         val line = when (kind()) {
-            Kind.DRAW1 -> getString(R.string.telephone_draw_line, chains[chainIndex()].prompt)
+            Kind.DRAW1 -> getString(R.string.telephone_draw_secret)
             Kind.SENTENCE -> getString(R.string.telephone_sentence_line)
             Kind.DRAW2 -> getString(R.string.telephone_last_draw_line)
         }
@@ -191,7 +193,9 @@ class PictureTelephoneActivity : TogetherActivity() {
         if (phase != Phase.HANDOVER) return
         phase = Phase.ACTIVE
         handover.hide()
-        startTurnUi(initial = tools.strokes().map { it.stroke })
+        val initial = pendingInitial
+        pendingInitial = emptyList()
+        startTurnUi(initial = initial)
     }
 
     /** Sets up the board and chrome for the current turn; [initial] are already-written strokes. */
@@ -242,19 +246,37 @@ class PictureTelephoneActivity : TogetherActivity() {
         }
         if (kind == Kind.SENTENCE) {
             // The drawing to describe sits in the top part; two ruled lines below are where to write.
-            val picture = GalleryPicture(0, GAME_ID, "", 0L, w, h, strokes.map { DrawnStroke(InkStyle.SOLID, it) })
-            val box = PictureRenderer.fit(picture, w * 0.04f, h * 0.03f, w * 0.92f, h * 0.40f)
+            val picture = boxedPicture(strokes)
+            val box = PictureRenderer.fit(picture, w * 0.06f, h * 0.03f, w * 0.88f, h * 0.40f)
             PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], density)
             canvas.drawLine(w * 0.05f, h * 0.665f, w * 0.95f, h * 0.665f, guide)
             canvas.drawLine(w * 0.05f, h * 0.905f, w * 0.95f, h * 0.905f, guide)
         } else {
-            // The handwritten sentence to draw: shown on ruled lines at the top; draw below.
-            canvas.drawLine(w * 0.05f, h * 0.415f, w * 0.95f, h * 0.415f, guide)
-            val picture = GalleryPicture(0, GAME_ID, "", 0L, w, h, strokes.map { DrawnStroke(InkStyle.SOLID, it) })
-            val box = PictureRenderer.fit(picture, w * 0.04f, h * 0.03f, w * 0.92f, h * 0.37f)
-            PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], density)
+            // The handwritten sentence to draw: shown large on a ruled line at the top; draw below.
             canvas.drawLine(w * 0.05f, h * 0.50f, w * 0.95f, h * 0.50f, guide)
+            val picture = boxedPicture(strokes)
+            val box = PictureRenderer.fit(picture, w * 0.06f, h * 0.04f, w * 0.88f, h * 0.42f)
+            PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], density)
         }
+    }
+
+    /** The previous step re-based to its own ink bounding box, so it always fills its box. */
+    private fun boxedPicture(strokes: List<Stroke>): GalleryPicture {
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (stroke in strokes) for (p in stroke.points) {
+            minX = minOf(minX, p.x); minY = minOf(minY, p.y)
+            maxX = maxOf(maxX, p.x); maxY = maxOf(maxY, p.y)
+        }
+        if (minX > maxX) return GalleryPicture(0, GAME_ID, "", 0L, 1f, 1f, emptyList())
+        val w = (maxX - minX).coerceAtLeast(1f)
+        val h = (maxY - minY).coerceAtLeast(1f)
+        val layers = strokes.map { stroke ->
+            DrawnStroke(InkStyle.SOLID, Stroke(stroke.points.map { p -> io.github.wdaniel1993.inkduo.core.ink.InkPoint(p.x - minX, p.y - minY, p.pressure) }))
+        }
+        return GalleryPicture(0, GAME_ID, "", 0L, w, h, layers)
     }
 
     private fun setToolsVisibility(active: Boolean) {
@@ -344,6 +366,7 @@ class PictureTelephoneActivity : TogetherActivity() {
             Kind.DRAW2 -> chain.copy(drawing2 = lines)
         }
         tools = LineTools()
+        pendingInitial = emptyList()
         board.clearStrokes()
         turn++
         if (turn >= TelephoneRules.TURNS) {
@@ -360,6 +383,7 @@ class PictureTelephoneActivity : TogetherActivity() {
         phase = Phase.FINISHED
         pen.setPaused(true)
         pen.setSideButtonErase(false)
+        pen.requestRedraw(full = true, region = null)
         turn = TelephoneRules.TURNS
         val w = PICTURE_W
         val h = PICTURE_H
@@ -468,14 +492,18 @@ class PictureTelephoneActivity : TogetherActivity() {
             Kind.SENTENCE -> current.copy(sentence = emptyList())
             Kind.DRAW2 -> current.copy(drawing2 = emptyList())
         }
-        if (partial.isEmpty()) {
-            tools = LineTools()
-            showHandover()
-        } else {
-            phase = Phase.ACTIVE
-            handover.hide()
-            startTurnUi(initial = partial)
+        // Every turn starts with its handover page, even the half-drawn one being resumed; the
+        // partial strokes come back in the tools when the player taps "I'm ready".
+        tools = LineTools()
+        pendingInitial = partial
+        if (partial.isNotEmpty()) {
+            chains[index] = when (kind()) {
+                Kind.DRAW1 -> current.copy(drawing1 = partial)
+                Kind.SENTENCE -> current.copy(sentence = partial)
+                Kind.DRAW2 -> current.copy(drawing2 = partial)
+            }
         }
+        showHandover()
         return true
     }
 

@@ -46,6 +46,7 @@
     <string name="telephone_draw_line">Zeichne diese Aufgabe: „%1$s“. Nicht spähen!</string>
     <string name="telephone_sentence_line">Schreibe einen Satz über die Zeichnung. Nicht spähen!</string>
     <string name="telephone_last_draw_line">Zeichne nur, was da steht. Nicht spähen!</string>
+    <string name="telephone_draw_secret">Zeichne deine Aufgabe. Nicht spähen!</string>
     <string name="telephone_draw_hint">Zeichne es</string>
     <string name="telephone_sentence_hint">Schreibe einen Satz</string>
     <string name="telephone_hint">Zeichne nur, was da steht</string>

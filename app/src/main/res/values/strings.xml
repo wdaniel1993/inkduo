@@ -46,6 +46,7 @@
     <string name="telephone_draw_line">Draw this prompt: “%1$s”. No peeking!</string>
     <string name="telephone_sentence_line">Write one sentence about the drawing. No peeking!</string>
     <string name="telephone_last_draw_line">Draw only what is written. No peeking!</string>
+    <string name="telephone_draw_secret">Draw your prompt. No peeking!</string>
     <string name="telephone_draw_hint">Draw it</string>
     <string name="telephone_sentence_hint">Write a sentence</string>
     <string name="telephone_hint">Draw only what is written</string>
