@@ -141,36 +141,45 @@ change them deliberately.
 
 ## Bridge Builders (v0.5.0)
 
-- **Materials and turns:** wood is stiff, pushes and pulls and is the only road; rope only
-  pulls, goes slack under pressure, costs half ink, may be longer (170 vs 112) and connects
-  only at its ends. Bridge 1 is wood for both; later bridges swap wood and rope after every
-  bridge. **The wood player starts every bridge** (bridge 3: Owl on wood, turn 1); Skip lets the
-  rope player pass. One piece per turn, shared ink.
-- **Same cliff:** a piece with both ends on anchors of the same cliff is refused (it would
-  clamp the road flat on the wall). Rules, search and recipes use the same rule.
+- **Materials and turns:** wood is stiff, pushes and pulls and is the only road; rope only pulls,
+  goes slack under pressure, costs half ink, may be longer (170 vs 112) and connects only at its
+  ends. Bridge 1 is wood for both; later bridges swap wood and rope after every bridge. The wood
+  player starts every bridge (bridge 3: Owl on wood, turn 1); Skip lets the rope player pass.
+  One piece per turn, shared ink. A piece with both ends on anchors of the same cliff is refused.
 - **Physics:** frame solver with pinned, bending-free rope bars; rope-only points get 1e-6·EA
   stiffness in x/y; each round switches off ropes under pressure and switches back slack ropes
   whose ends moved apart; 16 rounds; a non-converged result is never a pass.
-- **Space:** tower tops only (three rows above the road) anchor bridge 2 (wood cannot reach,
-  only rope); bridge 3 has no towers, dots above the road and a boat blocking everything below,
-  so a wooden frame above with hanging ropes wins; bridge 4 has the overhanging rock above and
-  no anchors below the cliff tops (wood posts below held by ropes from the cliff tops). Grid
-  and anchors obey blocked space; no beam or rope crosses it.
-- **Vehicles:** on foot 42, bicycle 36, loaded cart 78, bus 96, elephant 118 (short, very
-  heavy); two axles; five pictures. Bus is clearly heavier than cart and lighter than elephant.
-- **Four bridges:** 1 cells 5, ink 620, target 120, on foot; 2 cells 5 with towers, ink 560,
-  target 70, bicycle; 3 cells 4, dots above, boat below, ink 560, target 30, bus; 4 cells 5,
-  rock above, no lower anchors, ink 850, target 100, bus.
-- **Proofs:** exhaustive test tries ALL road-complete designs with fewer pieces than the
-  minimum: 1 (<4, 3 tried), 2 (<5, 99), 3 (<6, 65,110), 4 (<7, 487,719) — none wins. In the seeded search every winner from bridge 2 on uses at least two ropes and wood alone never wins bridges 2–4 (the exhaustive test covers only designs below the minimum sizes). Seeded
-  search table: 1: 119 solutions, 3.6% hold, smallest 4 pieces/0 ropes, recipe two diagonals
-  below, wood-only holds+ink star (wood for both); 2: 516, 12.7%, 5 pieces/2 ropes, ropes from
-  the towers; 3: 35, 0.9%, 9 pieces/2 ropes, wooden frame above; 4: 29, 0.4%, 10 pieces/4
-  ropes, no recipe. No winning design of one bridge wins another. Storage `bridgeBuilders2`.
-- **Pictures:** towers are slim wooden posts standing on cliffs with no anchors above the road except their tops (road-end anchors remain); boat floats fully visible above the buttons at every supported UI size (it shrinks to fit); rock hangs 62 dp above the
-  road with clearance for the vehicle; vehicles stand completely on the cliff (preview
-  shrinks uniformly to fit); ropes 3.2 dp vs wood 6 dp; rule card picture shows wood (thick
-  road/towers) and rope (thin stays), no watercolour.
+- **Space:** bridge 2 towers only (tower tops three rows above the road are the only anchors above
+  it; road ends remain anchors), no dots below; bridge 3 no towers, dots above the road and a boat
+  below, wooden frame above with hanging ropes; bridge 4 overhanging rock 62 dp above the road
+  (vehicle clearance) and no anchors below the road. Blocked space has no dots; nothing crosses it.
+- **Vehicles (one value each):** on foot 24 (split 12+12 over Fox and Owl; one value only),
+  bicycle 40, loaded cart 106, bus 160, elephant 200 (short, very heavy). Two axles; five still
+  pictures. **Bonus rule:** the bonus is always heavier than the required vehicle, and at least
+  half of the winning designs fail with the bonus. B1 on foot 24 → bonus bicycle 40; B2 on foot
+  24 → bonus bicycle 40; B3 loaded cart 106 → bonus bus 160; B4 loaded cart 106 → bonus bus 160.
+  Pinned `BridgeSolutions.allStar` design per bridge gets all three stars (main, ink target, bonus).
+- **Four bridges:** 1 cells 5, ink 850, target 120, on foot, bonus bicycle; 2 cells 6 with towers,
+  ink 1000, target 80, on foot, bonus bicycle; 3 cells 4, dots above, boat below, ink 635, target
+  15, loaded cart, bonus bus; 4 cells 5, rock above, no lower anchors, ink 1100, target 60, loaded
+  cart, bonus bus.
+- **Proofs:** exhaustive test tries ALL road-complete designs with fewer pieces than the minimum
+  (including subdivided wood nodes): 1 (<4, 3 tried), 2 (<5, 42), 3 (<6, 65,110), 4 (<7, 487,719)
+  — none wins. In the seeded search every winner from bridge 2 on uses at least two ropes; wood
+  alone never wins bridges 2–4. Table: 1: 266 solutions, 5.5% hold, smallest 4 pieces/0 ropes,
+  recipe two diagonals below, wood-only holds+ink star (wood for both); 2: 886, 10.9%, 5/2, ropes
+  from the towers; 3: 18, 0.3%, 11/2, no recipe; 4: 31, 0.3%, 11/4, no recipe. Bonus failures:
+  190/266, 884/886, 13/18, 25/31. No seed-search winning design of one bridge wins another.
+  Storage `bridgeBuilders2`; codec replays every piece through `tryAdd`, so old trick saves fail.
+- **Stars, start page, hint:** best 3 stars saved per bridge (bit 1 vehicle, bit 2 ink target, bit 4
+  bonus); start page lists all bridges with ★★☆ and locks the next until the previous has one star
+  or three failed tests; "Show a hint" appears after three failed tests, marks two dots of a legal
+  missing piece (pinned design route, otherwise a non-overlapping piece reinforcing the
+  broken/weakest beam's ends), and costs no star.
+- **Pictures:** tower posts slim with top anchor dots; boat floats fully visible above buttons at
+  every supported size (shrinks to fit); rock hangs 62 dp above road; vehicle preview shrinks
+  uniformly onto the cliff; ropes 3.2 dp vs wood 6 dp; rule card shows wood (thick) and rope (thin),
+  no watercolour.
 
 ## Paper Soccer pitch (v0.4.0)
 
