@@ -72,4 +72,56 @@ class BotRunnerTest {
         assertTrue(done.await(2, TimeUnit.SECONDS))
         assertEquals(listOf("quick"), delivered)
     }
+
+    @Test
+    fun cancelStopsTheRunningCalculationNotOnlyItsAnswer() {
+        val r = runner()
+        val started = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        r.request(
+            compute = {
+                started.countDown()
+                try {
+                    Thread.sleep(5000)
+                } catch (e: InterruptedException) {
+                    interrupted.countDown()
+                }
+                "stopped"
+            },
+            onResult = { delivered.add("old:$it") },
+        )
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        val t0 = System.nanoTime()
+        r.cancel()
+        assertTrue("the worker thread is interrupted", interrupted.await(1, TimeUnit.SECONDS))
+        assertTrue("the interrupt is immediate", System.nanoTime() - t0 < 500_000_000L)
+        Thread.sleep(150)
+        assertTrue("no answer is delivered after cancel", delivered.isEmpty())
+    }
+
+    @Test
+    fun aNewRequestInterruptsTheOldCalculation() {
+        val r = runner()
+        val started = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        r.request(
+            compute = {
+                started.countDown()
+                try {
+                    Thread.sleep(5000)
+                } catch (e: InterruptedException) {
+                    interrupted.countDown()
+                }
+                "old"
+            },
+            onResult = { delivered.add("old:$it") },
+        )
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        val fresh = CountDownLatch(1)
+        r.request(compute = { "new" }, onResult = { delivered.add("new:$it"); fresh.countDown() })
+        assertTrue("the superseded worker is interrupted", interrupted.await(1, TimeUnit.SECONDS))
+        assertTrue(fresh.await(2, TimeUnit.SECONDS))
+        Thread.sleep(150)
+        assertEquals(listOf("new:new"), delivered)
+    }
 }
