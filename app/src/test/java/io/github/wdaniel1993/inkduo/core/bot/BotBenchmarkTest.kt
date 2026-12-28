@@ -16,7 +16,11 @@ import io.github.wdaniel1993.inkduo.games.ultimate.UltimateState
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** B7: at least 200 games per matchup with sides swapped; Medium beats Easy, Hard beats Medium. */
+/**
+ * B7 / P3: at least 200 games per matchup with sides swapped; Medium beats Easy, Hard beats Medium.
+ * P3: every move runs with the on-device budget of 300 ms per turn (the tablets are much slower
+ * than the Mac mini); the table printed is the 300 ms table.
+ */
 class BotBenchmarkTest {
 
     private val area = Area(0f, 0f, 600f, 600f)
@@ -24,7 +28,21 @@ class BotBenchmarkTest {
     private val sim = SimBot()
     private val dots = DotsAndBoxesBot()
     private val soccer = PaperSoccerBot()
-    private val ultimate = UltimateBot(timeLimitMs = 12, nodeLimit = 900)
+
+    // The node cap keeps the 200-game Ultimate run minutes instead of hours; the 300 ms turn
+    // deadline is applied to every move like on the tablet.
+    private val ultimate = UltimateBot(timeLimitMs = TURN_MS, nodeLimit = 900)
+
+    private var worstMoveMs = 0L
+
+    /** One move at the 300 ms per-turn budget; records the slowest move of the whole benchmark. */
+    private fun <S, M> timed(bot: Bot<S, M>, state: S, level: BotLevel, seed: Long): M? {
+        val t0 = System.nanoTime()
+        val m = bot.move(state, level, seed, BotDeadline.after(TURN_MS))
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        if (ms > worstMoveMs) worstMoveMs = ms
+        return m
+    }
 
     private data class Tally(val aWins: Int, val bWins: Int, val draws: Int) {
         val decided: Int get() = aWins + bWins
@@ -36,7 +54,7 @@ class BotBenchmarkTest {
         var ply = 0
         while (TicTacToe.outcome(st) == null) {
             val level = if (st.turn == 0 == aIsPlayer0) a else b
-            st = TicTacToe.play(st, ttt.move(st, level, seed + ply)!!)
+            st = TicTacToe.play(st, timed(ttt, st, level, seed + ply)!!)
             ply++
         }
         return when (val o = TicTacToe.outcome(st)) {
@@ -50,7 +68,7 @@ class BotBenchmarkTest {
         var ply = 0
         while (Sim.outcome(st) == null) {
             val level = if (st.turn == 0 == aIsPlayer0) a else b
-            st = Sim.play(st, sim.move(st, level, seed + ply)!!)
+            st = Sim.play(st, timed(sim, st, level, seed + ply)!!)
             ply++
         }
         return when (val o = Sim.outcome(st)) {
@@ -64,7 +82,7 @@ class BotBenchmarkTest {
         var ply = 0
         while (DotsAndBoxes.outcome(st) == null) {
             val level = if (st.turn == 0 == aIsPlayer0) a else b
-            st = DotsAndBoxes.play(st, dots.move(st, level, seed + ply)!!)
+            st = DotsAndBoxes.play(st, timed(dots, st, level, seed + ply)!!)
             ply++
         }
         val o = DotsAndBoxes.outcome(st) as Outcome.Scored
@@ -78,7 +96,7 @@ class BotBenchmarkTest {
         var ply = 0
         while (PaperSoccer.outcome(st) == null) {
             val level = if (st.turn == 0 == aIsPlayer0) a else b
-            st = PaperSoccer.play(st, soccer.move(st, level, seed + ply)!!)
+            st = PaperSoccer.play(st, timed(soccer, st, level, seed + ply)!!)
             ply++
         }
         return when (val o = PaperSoccer.outcome(st)) {
@@ -92,7 +110,7 @@ class BotBenchmarkTest {
         var ply = 0
         while (Ultimate.outcome(st) == null) {
             val level = if (st.turn == 0 == aIsPlayer0) a else b
-            st = Ultimate.play(st, ultimate.move(st, level, seed + ply)!!)
+            st = Ultimate.play(st, timed(ultimate, st, level, seed + ply)!!)
             ply++
         }
         return when (val o = Ultimate.outcome(st)) {
@@ -132,6 +150,8 @@ class BotBenchmarkTest {
         val tSocHm = run("PaperSoccer", 200, { a, b, a0, s, seed -> soccerGame(a, b, a0, s, seed) }, BotLevel.HARD, BotLevel.MEDIUM)
         val tUltMe = run("Ultimate", 200, { a, b, a0, s, seed -> ultimateGame(a, b, a0, s, seed) }, BotLevel.MEDIUM, BotLevel.EASY)
         val tUltHm = run("Ultimate", 200, { a, b, a0, s, seed -> ultimateGame(a, b, a0, s, seed) }, BotLevel.HARD, BotLevel.MEDIUM)
+        println("BENCH | slowest move at the ${TURN_MS} ms per-turn budget: $worstMoveMs ms")
+        assertTrue("every move stays inside the ${TURN_MS} ms turn budget (slowest was $worstMoveMs ms)", worstMoveMs < TURN_MS + 400)
         for ((name, t) in listOf("TicTacToe" to tTttMe, "Sim" to tSimMe, "Dots4" to tD4Me, "Dots6" to tD6Me, "PaperSoccer" to tSocMe, "Ultimate" to tUltMe)) {
             assertTrue("$name: Medium beats Easy at least 65% of decided games (was ${t.share}%)", t.decided > 0 && t.share >= 65.0)
         }
@@ -139,5 +159,10 @@ class BotBenchmarkTest {
             assertTrue("$name: Hard beats Medium at least 65% of decided games (was ${t.share}%)", t.decided > 0 && t.share >= 65.0)
         }
         assertTrue("TicTacToe: Hard never loses to Medium (${tTttHm})", tTttHm.bWins == 0)
+    }
+
+    private companion object {
+        /** The whole-turn budget on the tablet (BoardGameActivity.BOT_TURN_MS). */
+        const val TURN_MS = 300L
     }
 }
