@@ -19,6 +19,7 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.BoardPaints
 import io.github.wdaniel1993.inkduo.core.bot.Bot
+import io.github.wdaniel1993.inkduo.core.bot.BotDeadline
 import io.github.wdaniel1993.inkduo.core.bot.BotLevel
 import io.github.wdaniel1993.inkduo.core.bot.BotRunner
 import io.github.wdaniel1993.inkduo.core.data.Session
@@ -132,7 +133,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private var levelButtons: List<Button> = emptyList()
     private var modeStart: Button? = null
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
-    private val botRunner: BotRunner<List<M>> by lazy { BotRunner(1000L, deliver = { r -> mainHandler.post(r) }) }
+    private val botRunner: BotRunner<List<M>> by lazy { BotRunner(BOT_TIMEOUT_MS, deliver = { r -> mainHandler.post(r) }) }
     private var botBusy = false
     private var botToken = 0
     private var botStartedState: S? = null
@@ -789,21 +790,30 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         botRunner.request(
             compute = {
                 if (botComputeDelayForTestMs > 0) Thread.sleep(botComputeDelayForTestMs)
+                // One deadline for the whole turn: bounces and extra boxes share the budget.
+                val deadline = BotDeadline.after(BOT_TURN_MS)
                 val moves = ArrayList<M>()
                 var cur = s
                 var n = 0
                 while (game.outcome(cur) == null && turn(cur) == 1 && n++ < 48) {
-                    val m = bot.move(cur, owlLevel, seed + n) ?: break
+                    val m = bot.move(cur, owlLevel, seed + n, deadline) ?: break
                     moves.add(m)
                     cur = game.play(cur, m)
                 }
                 moves
             },
+            // Owl ALWAYS moves: the last resort is one quick legal move with the deadline gone.
+            fallback = {
+                val m = bot.move(s, owlLevel, seed, BotDeadline.after(0L))
+                listOfNotNull(m)
+            },
             onResult = { moves ->
                 if (token != botToken || !botBusy) return@request
                 botMoves = moves
                 if (moves == null) {
-                    botBusy = false; botStartedState = null
+                    // No move at all (no legal move left): do not restart the same turn in a loop.
+                    botBusy = false
+                    botStartedState = s
                     send(FlowEvent.Start(now(), false))
                     return@request
                 }
@@ -851,6 +861,12 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     companion object {
         const val EXTRA_MODE_PAGE = "duelModePage"
+
+        /** The whole Owl turn (bounces and extra boxes included) gets this budget. */
+        const val BOT_TURN_MS = 300L
+
+        /** Runner safety net: past this a quick legal move is delivered instead. */
+        const val BOT_TIMEOUT_MS = 1000L
 
         /** Test tag of the status line. */
         const val STATUS_TAG = "inkduo.status"

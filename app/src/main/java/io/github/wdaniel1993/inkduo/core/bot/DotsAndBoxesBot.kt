@@ -16,17 +16,20 @@ class DotsAndBoxesBot : Bot<DotsAndBoxesState, Edge> {
         const val EXACT_LEFT = 6
     }
 
-    override fun move(state: DotsAndBoxesState, level: BotLevel, seed: Long): Edge? {
+    override fun move(state: DotsAndBoxesState, level: BotLevel, seed: Long, deadline: BotDeadline): Edge? {
         if (DotsAndBoxes.outcome(state) != null) return null
         val legal = legal(state)
         if (legal.isEmpty()) return null
         val rng = Random(seed)
+        if (deadline.expired()) return quick(legal, rng)
         return when (level) {
-            BotLevel.HARD -> hard(state, legal, rng)
-            BotLevel.MEDIUM -> medium(state, legal, rng)
+            BotLevel.HARD -> hard(state, legal, rng, deadline)
+            BotLevel.MEDIUM -> medium(state, legal, rng, deadline)
             BotLevel.EASY -> easy(state, legal, rng)
         }
     }
+
+    private fun quick(legal: List<Edge>, rng: Random): Edge = legal[rng.nextInt(legal.size)]
 
     private fun legal(state: DotsAndBoxesState): List<Edge> {
         if (DotsAndBoxes.outcome(state) != null) return emptyList()
@@ -115,7 +118,8 @@ class DotsAndBoxesBot : Bot<DotsAndBoxesState, Edge> {
     /** Exact score difference (boxes for the mover minus boxes for the other) from this state. */
     private val exactMemo = HashMap<String, Int>()
 
-    private fun exact(state: DotsAndBoxesState): Int {
+    private fun exact(state: DotsAndBoxesState, deadline: BotDeadline, nodes: IntArray): Int {
+        if ((nodes[0]++ and 63) == 0 && deadline.expired()) return SEARCH_ABORTED
         when (val o = DotsAndBoxes.outcome(state)) {
             is Outcome.Scored -> return o.scores[state.turn] - o.scores[1 - state.turn]
             else -> {}
@@ -129,7 +133,8 @@ class DotsAndBoxesBot : Bot<DotsAndBoxesState, Edge> {
         for (m in moves) {
             val ns = play(state, m)
             val got = gained(state, ns)
-            val rest = exact(ns)
+            val rest = exact(ns, deadline, nodes)
+            if (rest == SEARCH_ABORTED) return SEARCH_ABORTED
             val v = if (ns.turn == who) got + rest else got - rest
             if (v > best) best = v
         }
@@ -137,17 +142,22 @@ class DotsAndBoxesBot : Bot<DotsAndBoxesState, Edge> {
         return best
     }
 
-    private fun hard(state: DotsAndBoxesState, legal: List<Edge>, rng: Random): Edge {
+    private fun hard(state: DotsAndBoxesState, legal: List<Edge>, rng: Random, deadline: BotDeadline): Edge {
         if (left(state) <= EXACT_LEFT) {
             val who = state.turn
-            val scored = legal.map { m ->
+            val nodes = IntArray(1)
+            var bestV = Int.MIN_VALUE
+            var best: Edge? = null
+            for (m in legal.sortedBy { edgeKey(it) }) {
+                if (deadline.expired()) break
                 val ns = play(state, m)
                 val got = gained(state, ns)
-                val rest = exact(ns)
+                val rest = exact(ns, deadline, nodes)
+                if (rest == SEARCH_ABORTED) break
                 val v = if (ns.turn == who) got + rest else got - rest
-                m to v
-            }.sortedWith(compareByDescending<Pair<Edge, Int>> { it.second }.thenBy { edgeKey(it.first) })
-            return scored[0].first
+                if (v > bestV) { bestV = v; best = m }
+            }
+            return best ?: quick(legal, rng)
         }
         val take = legal.map { m -> m to play(state, m) }.map { (m, ns) -> Triple(m, ns, gained(state, ns)) }
             .filter { it.third > 0 }
@@ -158,37 +168,50 @@ class DotsAndBoxesBot : Bot<DotsAndBoxesState, Edge> {
         val safe = safeMoves(state, legal)
         if (safe.isNotEmpty()) {
             // Prefer a safe move that leaves the opponent the fewest safe continuations.
-            val scored = safe.map { m ->
+            var best = Int.MIN_VALUE
+            val ties = ArrayList<Edge>()
+            for (m in safe.sortedBy { edgeKey(it) }) {
+                if (deadline.expired()) break
                 val ns = play(state, m)
-                m to -safeMoves(ns, legal(ns)).size
-            }.sortedWith(compareByDescending<Pair<Edge, Int>> { it.second }.thenBy { edgeKey(it.first) })
-            val best = scored[0].second
-            val ties = scored.filter { it.second == best }.map { it.first }
-            return ties[rng.nextInt(ties.size)]
+                val v = -safeMoves(ns, legal(ns)).size
+                if (v > best) { best = v; ties.clear(); ties.add(m) } else if (v == best) ties.add(m)
+            }
+            if (ties.isEmpty()) return quick(legal, rng)
+            return ties.sortedBy { edgeKey(it) }.let { it[rng.nextInt(it.size)] }
         }
         // Forced to open: count chains, hand out as few boxes as possible (two when a chain
         // needs the double-cross); the chain count decides between equal handouts.
-        val costs = legal.map { m -> m to handoutCost(state, m) }
+        val costs = ArrayList<Pair<Edge, Int>>()
+        for (m in legal.sortedBy { edgeKey(it) }) {
+            if (deadline.expired()) break
+            costs.add(m to handoutCost(state, m))
+        }
+        if (costs.isEmpty()) return quick(legal, rng)
         val chains = chainLengths(state)
-        val minCost = costs.minOfOrNull { it.second } ?: 99
+        val minCost = costs.minOf { it.second }
         val choose = if (chains.isNotEmpty()) {
             val two = costs.filter { it.second == 2 }
             if (minCost >= 3 && two.isNotEmpty()) two else costs.filter { it.second == minCost }
         } else costs.filter { it.second == minCost }
-        return choose.sortedBy { edgeKey(it.first) }.first().first
+        return choose.first().first
     }
 
-    private fun medium(state: DotsAndBoxesState, legal: List<Edge>, rng: Random): Edge {
+    private fun medium(state: DotsAndBoxesState, legal: List<Edge>, rng: Random, deadline: BotDeadline): Edge {
         if (left(state) <= 2) {
             val who = state.turn
-            val scored = legal.map { m ->
+            val nodes = IntArray(1)
+            var bestV = Int.MIN_VALUE
+            var best: Edge? = null
+            for (m in legal.sortedBy { edgeKey(it) }) {
+                if (deadline.expired()) break
                 val ns = play(state, m)
                 val got = gained(state, ns)
-                val rest = exact(ns)
+                val rest = exact(ns, deadline, nodes)
+                if (rest == SEARCH_ABORTED) break
                 val v = if (ns.turn == who) got + rest else got - rest
-                m to v
-            }.sortedWith(compareByDescending<Pair<Edge, Int>> { it.second }.thenBy { edgeKey(it.first) })
-            return scored[0].first
+                if (v > bestV) { bestV = v; best = m }
+            }
+            return best ?: quick(legal, rng)
         }
         val take = legal.map { m -> m to play(state, m) }.map { (m, ns) -> m to gained(state, ns) }.filter { it.second > 0 }
         if (take.isNotEmpty()) return take.maxByOrNull { it.second }!!.first

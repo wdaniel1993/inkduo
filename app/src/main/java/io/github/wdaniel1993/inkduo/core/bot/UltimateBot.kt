@@ -8,31 +8,33 @@ import java.util.Random
 
 /**
  * Ultimate Tic Tac Toe: iterative-deepening alpha-beta with a wall-clock limit (and a node cap so
- * one turn always stays well under a second on the tablet).
+ * one turn always stays well under a second on the tablet). The turn's [BotDeadline] wins when it
+ * is earlier than the bot's own limit.
  */
 class UltimateBot(
     private val timeLimitMs: Long = 700,
     private val nodeLimit: Int = 30000,
 ) : Bot<UltimateState, UltimateMove> {
 
-    private class Search(val deadline: Long, val maxNodes: Int) {
+    private class Search(val deadline: BotDeadline, val maxNodes: Int) {
         var nodes = 0
         var stopped = false
         fun tick(): Boolean {
             nodes++
-            if (nodes >= maxNodes || (nodes and 63) == 0 && System.nanoTime() > deadline) stopped = true
+            if (nodes >= maxNodes || (nodes and 63) == 0 && deadline.expired()) stopped = true
             return stopped
         }
     }
 
-    override fun move(state: UltimateState, level: BotLevel, seed: Long): UltimateMove? {
+    override fun move(state: UltimateState, level: BotLevel, seed: Long, deadline: BotDeadline): UltimateMove? {
         if (Ultimate.outcome(state) != null) return null
         val legal = legal(state)
         if (legal.isEmpty()) return null
         val rng = Random(seed)
+        if (deadline.expired()) return legal[rng.nextInt(legal.size)]
         return when (level) {
-            BotLevel.HARD -> hard(state, legal, rng)
-            BotLevel.MEDIUM -> medium(state, legal, rng)
+            BotLevel.HARD -> hard(state, legal, rng, deadline)
+            BotLevel.MEDIUM -> medium(state, legal, rng, deadline)
             BotLevel.EASY -> easy(state, legal, rng)
         }
     }
@@ -126,13 +128,14 @@ class UltimateBot(
         return best
     }
 
-    private fun hard(state: UltimateState, legal: List<UltimateMove>, rng: Random): UltimateMove {
+    private fun hard(state: UltimateState, legal: List<UltimateMove>, rng: Random, deadline: BotDeadline): UltimateMove {
         val me = state.turn
-        val deadline = System.nanoTime() + timeLimitMs * 1_000_000L
-        val search = Search(deadline, nodeLimit)
+        val ownLimit = System.nanoTime() + timeLimitMs * 1_000_000L
+        val search = Search(BotDeadline(minOf(ownLimit, deadline.endNanos)), nodeLimit)
+        // A quick legal move is the last resort; depth 1 replaces it as soon as one move is scored.
         var best = legal[rng.nextInt(legal.size)]
         for (depth in 1..8) {
-            var bestThis = -1
+            var bestThis = -200000
             var bestMove: UltimateMove? = null
             var alpha = -200000
             for (m in legal) {
@@ -141,20 +144,17 @@ class UltimateBot(
                 if (v > alpha) alpha = v
                 if (search.stopped) break
             }
-            if (bestMove != null && !search.stopped) best = bestMove
-            if (search.stopped || System.nanoTime() >= deadline) break
+            if (bestMove != null && (depth == 1 || !search.stopped)) best = bestMove
+            if (search.stopped || search.deadline.expired()) break
         }
         return best
     }
 
-    private fun medium(state: UltimateState, legal: List<UltimateMove>, rng: Random): UltimateMove {
+    private fun medium(state: UltimateState, legal: List<UltimateMove>, rng: Random, deadline: BotDeadline): UltimateMove {
         val me = state.turn
-        val deadline = System.nanoTime() + minOf(timeLimitMs, 80L) * 1_000_000L
-        val s = Search(deadline, minOf(nodeLimit, 1200))
         val scored = legal.map { m ->
             val ns = play(state, m)
-            val v = terminal(ns, me, 1) ?: evaluate(ns, me) + (if (state.turn == me) 0 else 0)
-            m to v
+            m to (terminal(ns, me, 1) ?: evaluate(ns, me))
         }.sortedWith(compareByDescending<Pair<UltimateMove, Int>> { it.second }.thenBy { it.first.board * 9 + it.first.cell })
         if (scored.size > 1 && scored[0].second < 95000 && rng.nextDouble() < 0.12) return scored[1].first
         return scored[0].first

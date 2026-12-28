@@ -9,13 +9,14 @@ import java.util.Random
 /** Tic Tac Toe: Hard is exact minimax and never loses; Medium looks two plies; Easy errs. */
 class TicTacToeBot : Bot<TicTacToeState, Cell> {
 
-    override fun move(state: TicTacToeState, level: BotLevel, seed: Long): Cell? {
+    override fun move(state: TicTacToeState, level: BotLevel, seed: Long, deadline: BotDeadline): Cell? {
         if (TicTacToe.outcome(state) != null) return null
         val legal = (0 until 9).filter { state.cells[it] == null }.map { Cell(it / 3, it % 3) }
         if (legal.isEmpty()) return null
         val rng = Random(seed)
+        if (deadline.expired()) return legal[rng.nextInt(legal.size)]
         return when (level) {
-            BotLevel.HARD -> bestFull(state, legal, rng)
+            BotLevel.HARD -> bestFull(state, legal, rng, deadline)
             BotLevel.MEDIUM -> medium(state, legal, rng)
             BotLevel.EASY -> easy(state, legal, rng)
         }
@@ -35,28 +36,36 @@ class TicTacToeBot : Bot<TicTacToeState, Cell> {
 
     private val memo = HashMap<String, Int>()
 
-    private fun minimax(state: TicTacToeState, me: Int, depth: Int): Int {
+    private fun minimax(state: TicTacToeState, me: Int, depth: Int, deadline: BotDeadline, nodes: IntArray): Int {
+        if ((nodes[0]++ and 63) == 0 && deadline.expired()) return SEARCH_ABORTED
         val key = state.cells.joinToString("") { it?.toString() ?: "." } + state.turn + ":" + me
         memo[key]?.let { return it }
         winnerScore(state, me, depth)?.let { memo[key] = it; return it }
         val moves = legalOf(state)
         var best = if (state.turn == me) -1000 else 1000
         for (m in moves) {
-            val v = minimax(play(state, m), me, depth + 1)
+            val v = minimax(play(state, m), me, depth + 1, deadline, nodes)
+            if (v == SEARCH_ABORTED) return SEARCH_ABORTED
             best = if (state.turn == me) maxOf(best, v) else minOf(best, v)
         }
         memo[key] = best
         return best
     }
 
-    private fun bestFull(state: TicTacToeState, legal: List<Cell>, rng: Random): Cell {
+    /** Exact search; a deadline mid-way keeps the best of the candidates already solved. */
+    private fun bestFull(state: TicTacToeState, legal: List<Cell>, rng: Random, deadline: BotDeadline): Cell {
         val me = state.turn
         var best = -2000
         val picks = ArrayList<Cell>()
+        val nodes = IntArray(1)
         for (m in legal) {
-            val v = minimax(play(state, m), me, 1)
+            if (deadline.expired()) break
+            val v = minimax(play(state, m), me, 1, deadline, nodes)
+            if (v == SEARCH_ABORTED) break
             if (v > best) { best = v; picks.clear(); picks.add(m) } else if (v == best) picks.add(m)
         }
+        // Last resort (nothing solved in time): any quick legal move.
+        if (picks.isEmpty()) return legal[rng.nextInt(legal.size)]
         return picks[rng.nextInt(picks.size)]
     }
 

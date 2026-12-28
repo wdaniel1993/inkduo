@@ -61,6 +61,79 @@ class BotTest {
         assertTrue("Ultimate move is legal", um!!.board in 0..8 && um.cell in 0..8 && ultimate.cells[um.board * 9 + um.cell] == null)
     }
 
+    /**
+     * P1: with the deadline already gone every bot in all five games still answers with a legal
+     * move, quickly — Owl never stays stuck and the same turn is never restarted in a loop.
+     */
+    @Test
+    fun everyBotStillMovesWithAOneMillisecondDeadline() {
+        // Mid-game positions: the search has real work to do when the deadline is one millisecond.
+        val tttBot = TicTacToeBot()
+        var ttt = TicTacToe.start(GameOptions(area))
+        ttt = TicTacToe.play(ttt, io.github.wdaniel1993.inkduo.games.tictactoe.Cell(0, 0))
+        ttt = TicTacToe.play(ttt, io.github.wdaniel1993.inkduo.games.tictactoe.Cell(1, 1))
+
+        val simBot = SimBot()
+        var sim = Sim.start(GameOptions(area))
+        repeat(4) { sim = Sim.play(sim, simBot.move(sim, BotLevel.MEDIUM, 100L + it)!!) }
+
+        val dotsBot = DotsAndBoxesBot()
+        var dots = DotsAndBoxes.start(GameOptions(area, mapOf("size" to "4")))
+        repeat(8) { dots = DotsAndBoxes.play(dots, dotsBot.move(dots, BotLevel.MEDIUM, 200L + it)!!) }
+
+        val soccerBot = PaperSoccerBot()
+        var soccer = PaperSoccer.start(GameOptions(area))
+        repeat(6) { soccer = PaperSoccer.play(soccer, soccerBot.move(soccer, BotLevel.MEDIUM, 300L + it)!!) }
+
+        val ultimateBot = UltimateBot(timeLimitMs = 700, nodeLimit = 30000)
+        var ultimate = Ultimate.start(GameOptions(area))
+        repeat(4) { ultimate = Ultimate.play(ultimate, ultimateBot.move(ultimate, BotLevel.MEDIUM, 400L + it)!!) }
+
+        fun check(name: String, move: Any?) {
+            assertNotNull("$name: Owl always gets a move", move)
+        }
+        fun timed(name: String, block: () -> Any?) {
+            val t0 = System.nanoTime()
+            val m = block()
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            check(name, m)
+            assertTrue("$name: a 1 ms deadline returns quickly (was $ms ms)", ms < 900)
+        }
+
+        timed("TicTacToe") {
+            val m = tttBot.move(ttt, BotLevel.HARD, 5L, BotDeadline.after(1L))
+            assertTrue("TicTacToe move is legal", m != null && ttt.cells[m.index] == null)
+            m
+        }
+        timed("Sim") {
+            val m = simBot.move(sim, BotLevel.HARD, 6L, BotDeadline.after(1L))
+            assertTrue("Sim move is legal", m != null && !sim.has(m))
+            m
+        }
+        timed("Dots") {
+            val m = dotsBot.move(dots, BotLevel.HARD, 7L, BotDeadline.after(1L))
+            assertTrue("Dots move is legal", m != null && !dots.has(m))
+            m
+        }
+        timed("PaperSoccer") {
+            val m = soccerBot.move(soccer, BotLevel.HARD, 8L, BotDeadline.after(1L))
+            assertTrue("Soccer move is legal", m != null && PaperSoccer.legalMoves(soccer).contains(m))
+            m
+        }
+        timed("Ultimate") {
+            val m = ultimateBot.move(ultimate, BotLevel.HARD, 9L, BotDeadline.after(1L))
+            assertTrue("Ultimate move is legal", m != null && ultimate.cells[m.board * 9 + m.cell] == null)
+            m
+        }
+
+        // An expired deadline (0 ms) is the quick-legal-move last resort in every game.
+        assertNotNull(tttBot.move(ttt, BotLevel.HARD, 5L, BotDeadline.after(0L)))
+        assertNotNull(simBot.move(sim, BotLevel.HARD, 6L, BotDeadline.after(0L)))
+        assertNotNull(dotsBot.move(dots, BotLevel.HARD, 7L, BotDeadline.after(0L)))
+        assertNotNull(soccerBot.move(soccer, BotLevel.HARD, 8L, BotDeadline.after(0L)))
+        assertNotNull(ultimateBot.move(ultimate, BotLevel.HARD, 9L, BotDeadline.after(0L)))
+    }
+
     @Test
     fun ticTacToeHardNeverLosesAgainstEveryPossibleGame() {
         val bot = TicTacToeBot()

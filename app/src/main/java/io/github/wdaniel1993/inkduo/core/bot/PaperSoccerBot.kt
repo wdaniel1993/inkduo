@@ -13,19 +13,22 @@ import kotlin.math.abs
  */
 class PaperSoccerBot : Bot<PaperSoccerState, SoccerMove> {
 
-    private class Budget(var nodes: Int)
+    private class Budget(var nodes: Int, val deadline: BotDeadline) {
+        fun out(): Boolean = nodes <= 0 || deadline.expired()
+    }
 
-    override fun move(state: PaperSoccerState, level: BotLevel, seed: Long): SoccerMove? {
+    override fun move(state: PaperSoccerState, level: BotLevel, seed: Long, deadline: BotDeadline): SoccerMove? {
         if (PaperSoccer.outcome(state) != null) return null
         val legal = PaperSoccer.legalMoves(state)
         if (legal.isEmpty()) return null
         val me = state.turn
         val goal = legal.firstOrNull { PaperSoccer.outcome(PaperSoccer.play(state, it)) == Outcome.Winner(me) }
-        if (goal != null && level != BotLevel.EASY || goal != null && level == BotLevel.EASY) return goal
+        if (goal != null) return goal
         val rng = Random(seed)
+        if (deadline.expired()) return legal[rng.nextInt(legal.size)]
         return when (level) {
-            BotLevel.HARD -> hard(state, legal, me, rng)
-            BotLevel.MEDIUM -> medium(state, legal, me, rng)
+            BotLevel.HARD -> hard(state, legal, me, rng, deadline)
+            BotLevel.MEDIUM -> medium(state, legal, me, rng, deadline)
             BotLevel.EASY -> easy(state, legal, me, rng)
         }
     }
@@ -53,7 +56,7 @@ class PaperSoccerBot : Bot<PaperSoccerState, SoccerMove> {
     private fun search(state: PaperSoccerState, me: Int, turns: Int, budget: Budget): Int {
         val terminal = PaperSoccer.outcome(state)
         if (terminal != null) return valueOf(state, me)
-        if (budget.nodes <= 0) return evaluate(state, me)
+        if (budget.out()) return evaluate(state, me)
         val moves = PaperSoccer.legalMoves(state)
         if (moves.isEmpty()) return valueOf(state, me)
         budget.nodes--
@@ -66,36 +69,44 @@ class PaperSoccerBot : Bot<PaperSoccerState, SoccerMove> {
             val nextTurns = if (sameTurn) turns else turns - 1
             val v = search(ns, me, nextTurns, budget)
             best = if (player == me) maxOf(best, v) else minOf(best, v)
-            if (budget.nodes <= 0 && player != me) break
+            if (budget.out() && player != me) break
         }
         return best
     }
 
+    /** Cheap one-ply ranking used to order the candidates before the expensive search. */
     private fun ranked(state: PaperSoccerState, legal: List<SoccerMove>, me: Int): List<Pair<SoccerMove, Int>> =
         legal.map { m -> m to valueOf(PaperSoccer.play(state, m), me) }
             .sortedWith(compareByDescending<Pair<SoccerMove, Int>> { it.second }.thenBy { it.first.to })
 
-    private fun hard(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random): SoccerMove {
-        val scored = legal.map { m ->
-            val ns = PaperSoccer.play(state, m)
-            val budget = Budget(4500)
-            val v = search(ns, me, 4, budget)
-            m to v
-        }.sortedWith(compareByDescending<Pair<SoccerMove, Int>> { it.second }.thenBy { it.first.to })
-        val best = scored[0].second
-        val ties = scored.filter { it.second == best }.map { it.first }
-        return ties[rng.nextInt(ties.size)]
+    private fun hard(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random, deadline: BotDeadline): SoccerMove {
+        val order = ranked(state, legal, me)
+        var bestV = Int.MIN_VALUE
+        val ties = ArrayList<SoccerMove>()
+        for ((m, _) in order) {
+            if (deadline.expired()) break
+            val v = search(PaperSoccer.play(state, m), me, 4, Budget(4500, deadline))
+            if (v > bestV) { bestV = v; ties.clear(); ties.add(m) } else if (v == bestV) ties.add(m)
+            if (deadline.expired()) break
+        }
+        if (ties.isEmpty()) return order[0].first
+        val sorted = ties.sortedBy { it.to }
+        return sorted[rng.nextInt(sorted.size)]
     }
 
-    private fun medium(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random): SoccerMove {
-        val scored = legal.map { m ->
+    private fun medium(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random, deadline: BotDeadline): SoccerMove {
+        val order = ranked(state, legal, me)
+        val scored = ArrayList<Pair<SoccerMove, Int>>()
+        for ((m, _) in order) {
+            if (deadline.expired()) break
             val ns = PaperSoccer.play(state, m)
-            val budget = Budget(220)
-            val v = search(ns, me, 1, budget)
-            m to v
-        }.sortedWith(compareByDescending<Pair<SoccerMove, Int>> { it.second }.thenBy { it.first.to })
-        if (scored.size > 1 && scored[0].second < 95000 && rng.nextDouble() < 0.16) return scored[1].first
-        return scored[0].first
+            scored.add(m to search(ns, me, 1, Budget(220, deadline)))
+            if (deadline.expired()) break
+        }
+        if (scored.isEmpty()) return order[0].first
+        val sorted = scored.sortedWith(compareByDescending<Pair<SoccerMove, Int>> { it.second }.thenBy { it.first.to })
+        if (sorted.size > 1 && sorted[0].second < 95000 && rng.nextDouble() < 0.16) return sorted[1].first
+        return sorted[0].first
     }
 
     private fun easy(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random): SoccerMove {

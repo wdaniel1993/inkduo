@@ -18,17 +18,20 @@ class SimBot : Bot<SimState, SimEdge> {
 
     private val memo = HashMap<Long, Int>()
 
-    override fun move(state: SimState, level: BotLevel, seed: Long): SimEdge? {
+    override fun move(state: SimState, level: BotLevel, seed: Long, deadline: BotDeadline): SimEdge? {
         if (Sim.outcome(state) != null) return null
         val legal = legal(state)
         if (legal.isEmpty()) return null
         val rng = Random(seed)
+        if (deadline.expired()) return quick(legal, rng)
         return when (level) {
-            BotLevel.HARD -> hard(state, legal, rng)
-            BotLevel.MEDIUM -> medium(state, legal, rng)
+            BotLevel.HARD -> hard(state, legal, rng, deadline)
+            BotLevel.MEDIUM -> medium(state, legal, rng, deadline)
             BotLevel.EASY -> easy(state, legal, rng)
         }
     }
+
+    private fun quick(legal: List<SimEdge>, rng: Random): SimEdge = legal[rng.nextInt(legal.size)]
 
     private fun legal(state: SimState): List<SimEdge> {
         if (Sim.outcome(state) != null) return emptyList()
@@ -45,7 +48,8 @@ class SimBot : Bot<SimState, SimEdge> {
         return k * 2 + state.turn
     }
 
-    private fun exact(state: SimState, me: Int): Int {
+    private fun exact(state: SimState, me: Int, deadline: BotDeadline, nodes: IntArray): Int {
+        if ((nodes[0]++ and 63) == 0 && deadline.expired()) return SEARCH_ABORTED
         when (val o = Sim.outcome(state)) {
             is Outcome.Winner -> return if (o.player == me) 1000 + left(state) else -1000 - left(state)
             Outcome.Draw -> return 0
@@ -56,7 +60,8 @@ class SimBot : Bot<SimState, SimEdge> {
         val moves = legal(state)
         var best = if (state.turn == me) -10000 else 10000
         for (m in moves) {
-            val v = exact(play(state, m), me)
+            val v = exact(play(state, m), me, deadline, nodes)
+            if (v == SEARCH_ABORTED) return SEARCH_ABORTED
             best = if (state.turn == me) maxOf(best, v) else minOf(best, v)
         }
         memo[k] = best
@@ -100,33 +105,45 @@ class SimBot : Bot<SimState, SimEdge> {
         return score
     }
 
-    private fun hard(state: SimState, legal: List<SimEdge>, rng: Random): SimEdge {
+    private fun hard(state: SimState, legal: List<SimEdge>, rng: Random, deadline: BotDeadline): SimEdge {
         val me = state.turn
+        val nodes = IntArray(1)
         if (left(state) <= EXACT_LEFT) {
-            val memoBefore = HashMap(memo)
-            val scored = legal.map { m -> m to exact(play(state, m), me) }.sortedWith(compareByDescending<Pair<SimEdge, Int>> { it.second }.thenBy { it.first.pair })
-            val bestV = scored[0].second
-            val ties = scored.filter { it.second == bestV }.map { it.first }
-            // Keep the memo warmed; exact() is deterministic and tiny at this depth.
-            return ties[rng.nextInt(ties.size)]
+            var bestV = Int.MIN_VALUE
+            val ties = ArrayList<SimEdge>()
+            for (m in legal) {
+                if (deadline.expired()) break
+                val v = exact(play(state, m), me, deadline, nodes)
+                if (v == SEARCH_ABORTED) break
+                if (v > bestV) { bestV = v; ties.clear(); ties.add(m) } else if (v == bestV) ties.add(m)
+            }
+            if (ties.isEmpty()) return quick(legal, rng)
+            return ties.sortedBy { it.pair }.let { it[rng.nextInt(it.size)] }
         }
-        val scored = legal.map { m -> m to hardValue(state, m, me) }.sortedWith(compareByDescending<Pair<SimEdge, Int>> { it.second }.thenBy { it.first.pair })
-        val best = scored[0].second
-        val ties = scored.filter { it.second == best }.map { it.first }
-        return ties[rng.nextInt(ties.size)]
+        var bestV = Int.MIN_VALUE
+        val ties = ArrayList<SimEdge>()
+        for (m in legal) {
+            if (deadline.expired()) break
+            val v = hardValue(state, m, me, deadline, nodes)
+            if (v == SEARCH_ABORTED) break
+            if (v > bestV) { bestV = v; ties.clear(); ties.add(m) } else if (v == bestV) ties.add(m)
+        }
+        if (ties.isEmpty()) return quick(legal, rng)
+        return ties.sortedBy { it.pair }.let { it[rng.nextInt(it.size)] }
     }
 
     /** Two plies before the exact end: my move, then the opponent's best safe reply. */
-    private fun hardValue(state: SimState, m: SimEdge, me: Int): Int {
+    private fun hardValue(state: SimState, m: SimEdge, me: Int, deadline: BotDeadline, nodes: IntArray): Int {
         val ns = play(state, m)
         val immediate = heuristic(state, m, me)
         if (immediate >= 9000 || immediate <= -9000) return immediate
-        if (left(ns) <= EXACT_LEFT) return exact(ns, me)
+        if (left(ns) <= EXACT_LEFT) return exact(ns, me, deadline, nodes)
         val opp = 1 - me
         val replies = legal(ns)
         if (replies.isEmpty()) return 9000
         var worst = 100000
         for (r in replies) {
+            if (deadline.expired()) return SEARCH_ABORTED
             val v = heuristic(ns, r, opp)
             // heuristic() is from the opponent's point of view; negate for me.
             if (-v < worst) worst = -v
@@ -134,11 +151,19 @@ class SimBot : Bot<SimState, SimEdge> {
         return worst - left(ns)
     }
 
-    private fun medium(state: SimState, legal: List<SimEdge>, rng: Random): SimEdge {
+    private fun medium(state: SimState, legal: List<SimEdge>, rng: Random, deadline: BotDeadline): SimEdge {
         val me = state.turn
         if (left(state) <= 4) {
-            val scored = legal.map { m -> m to exact(play(state, m), me) }.sortedWith(compareByDescending<Pair<SimEdge, Int>> { it.second }.thenBy { it.first.pair })
-            return scored[0].first
+            val nodes = IntArray(1)
+            var bestV = Int.MIN_VALUE
+            var best: SimEdge? = null
+            for (m in legal.sortedBy { it.pair }) {
+                if (deadline.expired()) break
+                val v = exact(play(state, m), me, deadline, nodes)
+                if (v == SEARCH_ABORTED) break
+                if (v > bestV) { bestV = v; best = m }
+            }
+            return best ?: quick(legal, rng)
         }
         val scored = legal.map { m -> m to heuristic(state, m, me) }.sortedWith(compareByDescending<Pair<SimEdge, Int>> { it.second }.thenBy { it.first.pair })
         if (scored.size > 1 && scored[0].second < 5000 && rng.nextDouble() < 0.10) return scored[1].first

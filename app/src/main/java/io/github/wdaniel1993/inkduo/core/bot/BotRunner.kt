@@ -9,8 +9,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Runs one bot turn on a background thread and delivers the answer through [deliver] on the UI
- * thread. A new request, a cancel (player left, restarted, took a move back) bumps the generation,
- * so any older answer is thrown away. The turn is capped at [timeoutMs] (default one second).
+ * thread. A new request or a cancel bumps the generation, so any older answer is thrown away.
+ * Bots return their best move by their own deadline; if a turn still overruns [timeoutMs],
+ * [request]'s fallback (a quick legal move) is delivered instead, so the bot always answers.
  */
 class BotRunner<M>(
     private val timeoutMs: Long = 1000L,
@@ -30,23 +31,28 @@ class BotRunner<M>(
         }
     }
 
-    fun request(compute: () -> M?, onResult: (M?) -> Unit) {
+    fun request(
+        compute: () -> M?,
+        fallback: (() -> M?)? = null,
+        onResult: (M?) -> Unit,
+    ) {
         val mine: Long
         synchronized(lock) {
             generation++
             mine = generation
             timer?.cancel(false)
             timer = scheduler.schedule({
+                val quick = runCatching { fallback?.invoke() }.getOrNull()
                 synchronized(lock) {
                     if (mine == generation) {
                         generation++
-                        deliver(Runnable { onResult(null) })
+                        deliver(Runnable { onResult(quick) })
                     }
                 }
             }, timeoutMs, TimeUnit.MILLISECONDS)
         }
         worker.execute {
-            val result = runCatching { compute() }.getOrNull()
+            val result = runCatching { compute() }.getOrNull() ?: runCatching { fallback?.invoke() }.getOrNull()
             synchronized(lock) {
                 if (mine == generation) {
                     generation++
