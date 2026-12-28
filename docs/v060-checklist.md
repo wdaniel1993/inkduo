@@ -8,7 +8,7 @@ Bridge job 89ede9f7a4a4 always goes first. This worktree/branch only uses the bo
 - [ ] P3. Benchmark again with 300 ms per turn instead of 1000 (the tablets are much slower than the Mac mini).
 - [x] P4. Game menu gets "Change opponent" / "Gegner wechseln"; opens the choice page; both games, two players and Owl, stay saved separately.
 - [x] P5. "Play again" starts directly with the same opponent and level, without the choice page.
-- [ ] P6. Save the level together with the running game, not only as last choice.
+- [x] P6. Save the level together with the running game, not only as last choice.
 - [ ] P7. contentDescription must be real text for screen readers, not modeTwo. Use tags for tests.
 
 ## A. Setup

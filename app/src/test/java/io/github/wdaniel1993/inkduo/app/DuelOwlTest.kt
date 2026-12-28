@@ -354,6 +354,25 @@ class DuelOwlTest {
         c.pause().stop().destroy()
     }
 
+    /** P6: a running Owl game stores its level, so the level survives a different last choice. */
+    @Test
+    fun theRunningOwlGameRemembersItsLevelNotOnlyTheLastChoice() {
+        val area = boardArea()
+        var s = TicTacToe.start(GameOptions(area))
+        s = TicTacToe.play(s, Cell(0, 0))
+        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(s), level = BotLevel.EASY.name))
+        // The last choice says something else entirely.
+        OpponentPrefs.save(app, "ticTacToe", DuelChoice(DuelMode.TWO, BotLevel.HARD))
+        val c = open(true)
+        val a = c.get()
+        assertTrue("the running Owl game continues", a.owlModeForTest)
+        assertEquals("the level comes from the running game", BotLevel.EASY, a.owlLevelForTest)
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        assertEquals("the saved running game keeps its level", BotLevel.EASY.name, Store(app).loadSession("ticTacToe-owl")?.level)
+    }
+
     private fun boardArea(): Area {
         val c = open(false)
         val board = findBoard(c.get().window.decorView)!!

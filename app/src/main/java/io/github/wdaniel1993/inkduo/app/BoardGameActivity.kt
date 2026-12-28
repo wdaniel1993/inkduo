@@ -306,6 +306,11 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         board.clearStrokes()
         lastMoveMark = null
         if (session != null && restored != null) {
+            // A running Owl game remembers the level it was started with, not just the last choice.
+            if (owlMode) {
+                session.level?.let { saved -> runCatching { BotLevel.valueOf(saved) }.getOrNull()?.let { owlLevel = it } }
+                modeChoice = DuelChoice(DuelMode.OWL, owlLevel)
+            }
             for (ink in session.ink) board.add(ink)
             // The undo steps come back too; a snapshot that no longer decodes is dropped.
             val past = session.undo.mapNotNull { snapshot ->
@@ -617,6 +622,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 h.snapshots.map { snapshot -> UndoSnapshot(codec.encode(snapshot.state), snapshot.ink) },
                 // Whether this stored position's win point is already in the running score.
                 winCounted = scoredWinner != null,
+                // The running Owl game carries its level with it.
+                level = if (owlMode) owlLevel.name else null,
             ),
         )
     }
