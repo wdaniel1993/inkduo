@@ -32,7 +32,7 @@ data class Vehicle(val kind: VehicleKind, val weight: Float, val length: Float)
 object Vehicles {
     val foot = Vehicle(VehicleKind.ON_FOOT, weight = 24f, length = 20f)
     val bicycle = Vehicle(VehicleKind.BICYCLE, weight = 40f, length = 18f)
-    val cart = Vehicle(VehicleKind.CART, weight = 106f, length = 24f)
+    val cart = Vehicle(VehicleKind.CART, weight = 78f, length = 24f)
     val bus = Vehicle(VehicleKind.BUS, weight = 160f, length = 46f)
     val elephant = Vehicle(VehicleKind.ELEPHANT, weight = 200f, length = 16f)
 
@@ -112,8 +112,8 @@ object BridgeLevels {
     val all: List<BridgeLevel> = listOf(
         BridgeLevel(0, cells = 5, depthCells = 2, aboveCells = 0, ink = 850f, towers = false, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 120f),
         BridgeLevel(1, cells = 6, depthCells = 2, aboveCells = 3, ink = 1000f, towers = true, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 80f),
-        BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 635f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 15f, belowAnchors = false),
-        BridgeLevel(3, cells = 5, depthCells = 2, aboveCells = 2, ink = 1100f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
+        BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 650f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
+        BridgeLevel(3, cells = 5, depthCells = 2, aboveCells = 2, ink = 900f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 80f, belowAnchors = true),
     )
 
     fun level(index: Int): BridgeLevel = all[index.coerceIn(0, all.lastIndex)]
