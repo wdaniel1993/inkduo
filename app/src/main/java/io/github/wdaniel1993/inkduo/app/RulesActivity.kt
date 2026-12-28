@@ -357,22 +357,37 @@ class RulesView : View {
             wash(canvas, art.playerFill(player, if (topBox) 0 else 1), bx0 + 1.5f * density, sy0, bx1 - 1.5f * density, sy0 + stripH)
             val ctx = context
             val faceSize = boxH * 0.92f
-            val faceLeft = bx1 + cell * 0.30f
-            val face = ctx.getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)?.mutate()
-            face?.setBounds(faceLeft.toInt(), (by0 + (boxH - faceSize) / 2f).toInt(), (faceLeft + faceSize).toInt(), (by0 + (boxH + faceSize) / 2f).toInt())
-            face?.draw(canvas)
+            val spd = ctx.resources.displayMetrics.scaledDensity
+            val floor = 21f * spd
             val label = ctx.getString(R.string.soccer_goal, Ui.playerName(ctx, player))
-            val textLeft = faceLeft + faceSize + cell * 0.18f
-            val floor = 21f * density
             val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.BLACK
                 textSize = maxOf(floor, boxH * 0.60f)
                 typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             }
-            val avail = (w - 4f * density - textLeft).coerceAtLeast(10f)
+            val gap1 = cell * 0.30f
+            val gap2 = cell * 0.18f
+            val rightFaceLeft = bx1 + gap1
+            val rightTextLeft = rightFaceLeft + faceSize + gap2
+            val availRight = w - 4f * density - rightTextLeft
+            val leftTextRight = bx0 - gap1 - faceSize - gap2
+            val availLeft = leftTextRight - 4f * density
+            val useRight = availRight >= availLeft
+            val avail = maxOf(availRight, availLeft).coerceAtLeast(10f)
             while (text.measureText(label) > avail && text.textSize > floor) text.textSize = maxOf(floor, text.textSize * 0.94f)
+            val faceLeft = if (useRight) rightFaceLeft else bx0 - gap1 - faceSize
+            val faceTop = by0 + (boxH - faceSize) / 2f
+            val face = ctx.getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)?.mutate()
+            face?.setBounds(faceLeft.toInt(), faceTop.toInt(), (faceLeft + faceSize).toInt(), (faceTop + faceSize).toInt())
+            face?.draw(canvas)
             val fm = text.fontMetrics
-            canvas.drawText(label, textLeft, by0 + boxH / 2f - (fm.ascent + fm.descent) / 2f, text)
+            val baseline = by0 + boxH / 2f - (fm.ascent + fm.descent) / 2f
+            if (useRight) {
+                canvas.drawText(label, rightTextLeft, baseline, text)
+            } else {
+                text.textAlign = Paint.Align.RIGHT
+                canvas.drawText(label, leftTextRight, baseline, text)
+            }
         }
         // Ball at the end of the path: filled black dot in a white ring, on top of the line.
         val bx = gx(3)

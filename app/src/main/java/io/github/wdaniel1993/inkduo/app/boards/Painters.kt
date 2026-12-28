@@ -323,31 +323,44 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
             io.github.wdaniel1993.inkduo.core.game.Area(goalLeft + 1.5f * d, boxTop + 1.5f * d, goalRight - 1.5f * d, boxTop + stripH + 1.5f * d)
         }
         paints.art?.let { art -> paints.wash(canvas, art.playerFill(player, if (top) 0 else 1), strip) }
-        // Face and caption on white, next to the goal.
+        // Face and caption on white, next to the goal (right side if it has room, else left).
         val ctx = paints.context ?: return
         val inset = cell * 0.12f
         val faceSize = boxH * 0.92f
-        val faceLeft = goalRight + cell * 0.30f
+        val spd = ctx.resources.displayMetrics.scaledDensity
+        val floor = 21f * spd
+        val name = io.github.wdaniel1993.inkduo.app.PlayerNames.name(ctx, player)
+        val label = ctx.getString(io.github.wdaniel1993.inkduo.R.string.soccer_goal, name)
+        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            textSize = maxOf(floor, boxH * 0.60f)
+        }
+        val gap1 = cell * 0.30f
+        val gap2 = cell * 0.18f
+        val rightFaceLeft = goalRight + gap1
+        val rightTextLeft = rightFaceLeft + faceSize + gap2
+        val availRight = canvas.width.toFloat() - inset - rightTextLeft
+        val leftTextRight = goalLeft - gap1 - faceSize - gap2
+        val availLeft = leftTextRight - inset
+        val useRight = availRight >= availLeft
+        val avail = maxOf(availRight, availLeft).coerceAtLeast(10f)
+        while (text.measureText(label) > avail && text.textSize > floor) text.textSize = maxOf(floor, text.textSize * 0.94f)
+        val faceLeft = if (useRight) rightFaceLeft else goalLeft - gap1 - faceSize
         val faceTop = boxTop + (boxH - faceSize) / 2f
         val face = ctx.resources.getDrawable(
             if (player == 0) io.github.wdaniel1993.inkduo.R.drawable.token_fox else io.github.wdaniel1993.inkduo.R.drawable.token_owl, null,
         )
         face.setBounds(faceLeft.toInt(), faceTop.toInt(), (faceLeft + faceSize).toInt(), (faceTop + faceSize).toInt())
         face.draw(canvas)
-        val name = io.github.wdaniel1993.inkduo.app.PlayerNames.name(ctx, player)
-        val label = ctx.getString(io.github.wdaniel1993.inkduo.R.string.soccer_goal, name)
-        val textLeft = faceLeft + faceSize + cell * 0.18f
-        val avail = (canvas.width.toFloat() - inset - textLeft).coerceAtLeast(10f)
-        val floor = 21f * d
-        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.BLACK
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-            textSize = maxOf(floor, boxH * 0.60f)
-        }
-        while (text.measureText(label) > avail && text.textSize > floor) text.textSize = maxOf(floor, text.textSize * 0.94f)
         val fm = text.fontMetrics
         val baseline = boxTop + boxH / 2f - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(label, textLeft, baseline, text)
+        if (useRight) {
+            canvas.drawText(label, rightTextLeft, baseline, text)
+        } else {
+            text.textAlign = android.graphics.Paint.Align.RIGHT
+            canvas.drawText(label, leftTextRight, baseline, text)
+        }
     }
 
     /** The ball stays visible on top of the lines: a filled black dot with a white ring. */

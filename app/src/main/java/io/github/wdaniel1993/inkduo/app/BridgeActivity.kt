@@ -236,7 +236,7 @@ class BridgeActivity : TogetherActivity() {
         splash?.visibility = View.GONE
         Ui.setOn(eraserButton, false)
         pen.setInkVisible(true)
-        pen.setSideButtonErase(false)
+        pen.setSideButtonErase(true)
         status.text = getString(R.string.bridge_start_hint)
         updateChrome()
         save()
@@ -500,6 +500,7 @@ class BridgeActivity : TogetherActivity() {
             status.text = getString(R.string.bridge_holds)
             updateChrome()
             pen.setPaused(true)
+            pen.setSideButtonErase(false)
             pen.requestRedraw(full = true, region = null)
             return true
         }
@@ -507,6 +508,7 @@ class BridgeActivity : TogetherActivity() {
         status.text = if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else getString(R.string.bridge_start_hint)
         updateChrome()
         pen.setPaused(false)
+        pen.setSideButtonErase(true)
         pen.requestRedraw(full = true, region = null)
         return true
     }
@@ -584,8 +586,11 @@ object BridgePainter {
         }
         fun rectAt(xWorld: Float, yWorld: Float = 0f, s: Float = size): VR {
             val cx = geo.viewX(xWorld)
-            val cy = geo.viewY(yWorld) - s * 0.52f
-            return VR(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f)
+            var top = geo.viewY(yWorld) - s * 0.52f - s / 2f
+            // Never let a face poke out above the board.
+            if (top < 2f * density) top = 2f * density
+            if (top + s > geo.height - 2f * density) top = (geo.height - 2f * density - s).coerceAtLeast(2f * density)
+            return VR(cx - s / 2f, top, cx + s / 2f, top + s)
         }
         val same = picture.foxX == picture.owlX
         return if (same) {

@@ -39,7 +39,7 @@ object PictureRenderer {
             color = Color.rgb(120, 120, 120); style = Paint.Style.STROKE; strokeWidth = 3f
         }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK; textSize = picture.height * 0.036f
+            color = Color.BLACK; textSize = picture.height * 0.034f
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         }
         val band = picture.height / 3f
@@ -50,7 +50,7 @@ object PictureRenderer {
         for (i in picture.labels.indices.take(3)) {
             val label = picture.labels[i]
             if (label.isEmpty()) continue
-            canvas.drawText(label, picture.width * 0.06f, band * i + picture.height * 0.130f, text)
+            canvas.drawText(label, picture.width * 0.06f, band * i + band * 0.125f, text)
         }
     }
 

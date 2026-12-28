@@ -28,7 +28,7 @@ class BridgeGeometry(val level: BridgeLevel, val width: Float, val height: Float
         /** Cliff body drawn on each side of the gap, in world units. */
         const val CLIFF = 48f
         /** Space above the road and below the valley floor, in world units. */
-        const val TOP = 10f
+        const val TOP = 28f
         const val BOTTOM = 12f
     }
 }

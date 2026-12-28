@@ -80,6 +80,21 @@ class PictureTelephoneFlowTest {
         assertEquals("the prompts title the two pictures", activity.currentChains.map { it.prompt }.toSet(), gallery.map { it.title }.toSet())
         assertTrue("both pictures have ink", gallery.all { it.layers.isNotEmpty() })
         assertTrue("both chains have all three steps", activity.currentChains.all { it.drawing1.isNotEmpty() && it.sentence.isNotEmpty() && it.drawing2.isNotEmpty() })
+        // Captions name who made each step: the last drawing is by the other player (turn 4 / 5).
+        for (chainIdx in 0..1) {
+            val prompt = activity.currentChains[chainIdx].prompt
+            val pic = gallery.first { it.title == prompt }
+            val starter = Ui.playerName(activity, chainIdx)
+            val other = Ui.playerName(activity, 1 - chainIdx)
+            assertEquals(
+                listOf(
+                    activity.getString(R.string.telephone_step_draw, starter),
+                    activity.getString(R.string.telephone_step_write, other),
+                    activity.getString(R.string.telephone_step_draw, other),
+                ),
+                pic.labels,
+            )
+        }
         // PNG and backup: the composed drawing exports and survives a backup round trip.
         val decoded = Backup.decode(Backup.encode(gallery))
         assertEquals(2, decoded?.size)

@@ -543,6 +543,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private fun state(): S? = history?.state
 
+    /** For tests: the state the board is showing (restored or fresh). */
+    internal fun stateForTest(): S? = history?.state
+
     private fun now(): Long = SystemClock.uptimeMillis()
 
     /** Redraw status, buttons and board now (a toggle the game screen owns, e.g. ticks). */

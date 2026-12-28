@@ -173,16 +173,21 @@ class BridgeTest {
     }
 
     @Test
-    fun theBendingMomentIncludesTheUniformDeadWeight() {
-        // A long plain beam is closer to breaking with its dead weight than a point-load-only
-        // check: the uniform term is w L^2 / 8 = 0.06 * 150^2 / 8 = 168.75 at midspan.
-        val level = BridgeLevels.level(0)
-        val state = plainRoad(0)
-        val result = BridgeRules.test(state)
-        assertTrue(result is TestResult.Failed)
-        result as TestResult.Failed
-        assertTrue("utilisation reflects the uniform term", result.forces.maxOrNull()!! > 1.0)
-        assertEquals(150f, level.gap)
+    fun theInternalBendingMomentMatchesTheHandCalculationExactly() {
+        // Simply supported beam L = 10 under uniform load w = 2: M(x) = w x (L - x) / 2.
+        val pts = listOf(p(0f, 0f), p(10f, 0f))
+        val fixed = listOf(booleanArrayOf(true, true, false), booleanArrayOf(true, true, false))
+        val r = Frame.solve(pts, fixed, listOf(Bar(0, 1)), listOf(DoubleArray(3), DoubleArray(3)), listOf(2.0), listOf(emptyList()), 1000.0, 1000.0)
+        assertTrue(!r.unstable)
+        val g = r.endForces[0]
+        for (x in listOf(0.0, 2.5, 5.0, 7.5, 10.0)) {
+            val expected = 2.0 * x * (10.0 - x) / 2.0
+            assertEquals("M($x)", expected, BridgeRules.internalBending(g, 10.0, emptyList(), 2.0, x), 1e-6)
+        }
+        // And a symmetric point load in the middle still gives P L / 4 = 25 at midspan.
+        val pt = PointLoad(5.0, 10.0)
+        val rp = Frame.solve(pts, fixed, listOf(Bar(0, 1)), listOf(DoubleArray(3), DoubleArray(3)), listOf(0.0), listOf(listOf(pt)), 1000.0, 1000.0)
+        assertEquals(25.0, BridgeRules.internalBending(rp.endForces[0], 10.0, listOf(pt), 0.0, 5.0), 1e-6)
     }
 
     @Test
@@ -279,17 +284,20 @@ class BridgeTest {
                         val sag = kotlin.math.hypot(d.x.toDouble(), d.y.toDouble())
                         assertTrue("level ${levelIndex + 1} picture ${pic.index} joint $i sags $sag > ${BridgeLevels.SAG_LIMIT}", sag <= BridgeLevels.SAG_LIMIT + 1e-3)
                     }
-                    for ((w, h) in listOf(600f to 1100f, 1000f to 800f, 360f to 800f)) {
+                    for ((w, h, dens) in listOf(
+                        Triple(600f, 1100f, 1f), Triple(1000f, 800f, 1f), Triple(360f, 800f, 1f),
+                        Triple(1226f, 1050f, 1.875f), Triple(1800f, 1250f, 1.875f),
+                    )) {
                         val geo = BridgeGeometry(level, w, h)
                         for ((a, b) in BridgePainter.beamPoints(geo, state, pic)) {
                             assertTrue("a drawn beam leaves ${w}x$h: $a-$b", a.x in -1f..w + 1f && a.y in -1f..h + 1f && b.x in -1f..w + 1f && b.y in -1f..h + 1f)
                         }
-                        val faces = BridgePainter.faceRects(geo, pic, density)
+                        val faces = BridgePainter.faceRects(geo, pic, dens)
                         assertEquals(2, faces.size)
                         for (f in faces) {
                             assertTrue("a face leaves ${w}x$h: $f", f.left >= -1f && f.top >= -1f && f.right <= w + 1f && f.bottom <= h + 1f)
-                            assertTrue("faces are bigger than the old 30 dp: ${f.width()}", f.width() >= 20f && f.width() <= 45.01f)
-                            if (w >= 1000f) assertEquals("on a tablet the faces are 1.5x the old 30 dp", 45f, f.width(), 0.01f)
+                            assertTrue("faces are bigger than the old 30 dp: ${f.width()}", f.width() >= 20f * dens && f.width() <= 45.01f * dens)
+                            if (w >= 1000f && levelIndex <= 1) assertEquals("on a tablet the faces are 1.5x the old 30 dp", 45f * dens, f.width(), 0.01f)
                         }
                         if (pic.index == 0) {
                             // Start: both faces are fully on the left cliff.

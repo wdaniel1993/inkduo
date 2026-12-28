@@ -405,7 +405,7 @@ class PictureTelephoneActivity : TogetherActivity() {
                 width = w,
                 height = h,
                 layers = TelephoneCompose.layers(c, bw, bh, w, h),
-                labels = listOf(getString(drewRes, starter), getString(wroteRes, other), getString(drewRes, starter)),
+                labels = listOf(getString(drewRes, starter), getString(wroteRes, other), getString(drewRes, other)),
             )
         }
         pictures.forEach { p -> saver.post { store.addPicture(p) } }

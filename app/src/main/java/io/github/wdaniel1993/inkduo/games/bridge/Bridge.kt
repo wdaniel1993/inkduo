@@ -256,22 +256,14 @@ object BridgeRules {
             val axial = abs(g[3])
             var bending = maxOf(abs(g[2]), abs(g[5]))
             val loads = pointLoads[bi]
-            // Exact statics for a sub-beam: end forces, the point loads and the uniform dead
-            // weight (wy = weight per length times the bar's direction cosine; the -wy x (L-x)/2
-            // term is the simply supported moment of the uniform load), sampled at both ends,
-            // the midpoint and under every point load.
             val dxs = (sub.b.x - sub.a.x).toDouble()
             val dys = (sub.b.y - sub.a.y).toDouble()
             val subLen = hypot(dxs, dys)
-            val wy = if (subLen > 1e-9) io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.WEIGHT_PER_UNIT * (dxs / subLen) else 0.0
+            val wy = if (subLen > 1e-9) BridgeLevels.WEIGHT_PER_UNIT * (dxs / subLen) else 0.0
             val xs = ArrayList<Double>()
             xs.add(0.0); xs.add(subLen / 2); xs.add(subLen)
             for (l in loads) xs.add(l.along)
-            for (x in xs) {
-                var m = g[2] - g[1] * x - wy * x * (subLen - x) / 2
-                for (l in loads) if (l.along <= x + 1e-9) m -= l.py * (x - l.along)
-                bending = maxOf(bending, abs(m))
-            }
+            for (x in xs) bending = maxOf(bending, abs(internalBending(g, subLen, loads, wy, x)))
             if (len < 1e-9) continue
             val u = axial / BridgeLevels.AXIAL_MAX + bending / BridgeLevels.BENDING_MAX
             if (u > util[sub.parent]) util[sub.parent] = u
@@ -334,6 +326,17 @@ object BridgeRules {
         }
         val forces = worst.toList()
         return if (anyUnstable) TestResult.Unstable else TestResult.Passed(forces)
+    }
+
+    /**
+     * Internal bending moment at distance [x] from the left end of a bar: the left end moment,
+     * the shear and the uniform dead weight `-wy x^2 / 2` (total end-force form, the same
+     * convention as the point-load term `-P (x - a)`), plus every point load already passed.
+     */
+    internal fun internalBending(g: DoubleArray, len: Double, loads: List<PointLoad>, wy: Double, x: Double): Double {
+        var m = g[2] - g[1] * x - wy * x * x / 2
+        for (l in loads) if (l.along <= x + 1e-9) m -= l.py * (x - l.along)
+        return m
     }
 
     /** The index of the beam loaded closest to its limit (largest utilisation; 0 when empty). */

@@ -31,9 +31,19 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
      */
     override fun newState(area: Area): PaperSoccerState = PaperSoccer.start(GameOptions(inset(area)))
 
-    /** A saved pitch of another shape, or on a different board rectangle, is not ours. */
-    override fun validRestored(state: PaperSoccerState): Boolean =
-        state.cols == PaperSoccer.COLS && state.rows == PaperSoccer.ROWS && state.area.isCloseTo(inset(area()))
+    /**
+     * A saved pitch is ours when it has the right shape and still fits the board. Since v0.4.0 the
+     * goal bands are 0.5 cells instead of 1.6, so a 0.3.0 pitch rectangle is smaller but sits
+     * inside the same board: keep it (and its hand-drawn ink) instead of starting a fresh game.
+     */
+    override fun validRestored(state: PaperSoccerState): Boolean {
+        if (state.cols != PaperSoccer.COLS || state.rows != PaperSoccer.ROWS) return false
+        val boardRect = area()
+        val a = state.area
+        return a.width > 0f && a.height > 0f &&
+            a.left >= boardRect.left - 1f && a.top >= boardRect.top - 1f &&
+            a.right <= boardRect.right + 1f && a.bottom <= boardRect.bottom + 1f
+    }
 
     /** A rematch on the current board, with the other player starting. */
     override fun rematch(state: PaperSoccerState): PaperSoccerState = PaperSoccer.rematch(state, inset(area()))
@@ -76,7 +86,7 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
 
         /**
          * The pitch rectangle inside [area], centred, leaving room above and below for the two
-         * goal boxes (each 1.6 cells tall) so no game line ever runs over their colour.
+         * goal boxes (each 0.5 cells deep) so no game line ever runs over their colour.
          */
         fun pitchArea(area: Area, density: Float): Area {
             val m = 8f * density
