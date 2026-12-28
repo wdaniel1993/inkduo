@@ -28,7 +28,7 @@ and in which order.
 ## v0.4.0
 
 - [ ] Bridge Builders: build a bridge together with limited ink
-- [ ] Picture Telephone: draw, describe, draw again
+- [ ] What Is It?: draw a secret prompt, the other guesses, four pictures
 
 ## Later
 
@@ -43,6 +43,8 @@ and in which order.
       targetSdk (Android 16 / targetSdk 36)
 
 ## Ideas, not decided
+
+- Picture Telephone for three or more players
 
 - A full-body Fox for the handover page, to match Owl
 - A finished Folded Monster as README picture

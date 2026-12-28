@@ -128,7 +128,7 @@ class StableBoardTest {
             val activity = controller.get()
             val board = findBoard(activity.window.decorView)!!
             val start = Pair(board.width, board.height)
-            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 8f / 10f, 48f * activity.resources.displayMetrics.density)
+            val pitch = PaperSoccerActivity.pitchArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), activity.resources.displayMetrics.density)
             val sx = pitch.width / 8f
             val sy = pitch.height / 10f
             line(board, Pair(pitch.left + sx, pitch.top + sy), Pair(pitch.left, pitch.top + sy))
@@ -162,7 +162,7 @@ class StableBoardTest {
     private fun paperSoccerArea(): Area {
         val controller = open(PaperSoccerActivity::class.java)
         val board = findBoard(controller.get().window.decorView)!!
-        val area = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 8f / 10f, 48f * controller.get().resources.displayMetrics.density)
+        val area = PaperSoccerActivity.pitchArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), controller.get().resources.displayMetrics.density)
         controller.pause().stop().destroy()
         shadowOf(Looper.getMainLooper()).idle()
         return area

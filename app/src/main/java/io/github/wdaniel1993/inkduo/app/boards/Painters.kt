@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.RectF
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.app.PaperSoccerActivity
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.Pt
@@ -239,35 +240,163 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
 class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerState, SoccerMove> {
     override fun draw(canvas: Canvas, state: PaperSoccerState, paints: BoardPaints) {
         val area = state.area
-        // The pitch is a green wash that covers the whole pitch; no colour in the ink on top.
-        paints.art?.let { paints.wash(canvas, it.leafFill(0), area.inset(-1f)) }
+        val d = paints.density
+        // No watercolour on the pitch: the players still draw here. White paper, ink and dots only.
+        val spacing = area.width / state.cols
+        // Black grid dots instead of grid lines: every line on the pitch is a played move.
+        val dotR = maxOf(2.6f * d, spacing * 0.075f)
         for (x in 0..state.cols) {
-            val px = area.left + area.width * x / state.cols
-            canvas.drawLine(px, area.top, px, area.bottom, paints.faint)
+            for (y in 0..state.rows) {
+                canvas.drawCircle(area.left + area.width * x / state.cols, area.top + area.height * y / state.rows, dotR, paints.fill)
+            }
         }
-        for (y in 0..state.rows) {
-            val py = area.top + area.height * y / state.rows
-            canvas.drawLine(area.left, py, area.right, py, paints.faint)
+        // The outline is clearly stronger than the old thin line; the halfway line is dotted.
+        val outline = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 3.4f * d
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
         }
-        canvas.drawRect(area.left, area.top, area.right, area.bottom, paints.line)
+        canvas.drawRect(area.left, area.top, area.right, area.bottom, outline)
+        val halfway = android.graphics.Paint(outline).apply {
+            strokeWidth = 2.6f * d
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(0.5f * d, 7f * d), 0f)
+            strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        val midY = area.top + area.height * 0.5f
+        canvas.drawLine(area.left, midY, area.right, midY, halfway)
 
         val goalLeft = area.left + area.width * state.goalFrom / state.cols
         val goalRight = area.left + area.width * state.goalTo / state.cols
-        canvas.drawLine(goalLeft, area.top, goalRight, area.top, paints.heavy)
-        canvas.drawLine(goalLeft, area.bottom, goalRight, area.bottom, paints.heavy)
+        val mouth = android.graphics.Paint(outline).apply { strokeWidth = 5.5f * d }
+        canvas.drawLine(goalLeft, area.top, goalRight, area.top, mouth)
+        canvas.drawLine(goalLeft, area.bottom, goalRight, area.bottom, mouth)
 
-        val ball = state.point(state.ball)
-        canvas.drawCircle(ball.x, ball.y, state.spacing * 0.35f, paints.ring)
+        // Both goals as small boxes outside the pitch: Owl scores at the top, Fox at the bottom.
+        drawGoalBox(canvas, paints, state, area, player = 0, top = false, goalLeft = goalLeft, goalRight = goalRight)
+        drawGoalBox(canvas, paints, state, area, player = 1, top = true, goalLeft = goalLeft, goalRight = goalRight)
+
         if (ticks) {
+            // Move hints stay, clearly lighter than the played lines.
+            val hint = android.graphics.Paint(outline).apply {
+                color = android.graphics.Color.rgb(150, 150, 150)
+                strokeWidth = 1.8f * d
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(1f * d, 5f * d), 0f)
+            }
+            val ball = state.point(state.ball)
             for (move in PaperSoccer.legalMoves(state)) {
                 val to = state.point(move.to)
                 canvas.drawLine(
-                    ball.x + (to.x - ball.x) * 0.5f, ball.y + (to.y - ball.y) * 0.5f,
-                    ball.x + (to.x - ball.x) * 0.8f, ball.y + (to.y - ball.y) * 0.8f,
-                    paints.line,
+                    ball.x + (to.x - ball.x) * 0.45f, ball.y + (to.y - ball.y) * 0.45f,
+                    ball.x + (to.x - ball.x) * 0.82f, ball.y + (to.y - ball.y) * 0.82f,
+                    hint,
                 )
             }
         }
+    }
+
+    /** A goal box outside the pitch: white with a narrow strip of the player's colour at the goal
+     *  line; the face and the caption sit on white beside the goal (no text on colour). */
+    private fun drawGoalBox(
+        canvas: Canvas, paints: BoardPaints, state: PaperSoccerState, area: io.github.wdaniel1993.inkduo.core.game.Area,
+        player: Int, top: Boolean, goalLeft: Float, goalRight: Float,
+    ) {
+        val d = paints.density
+        val cell = area.height / state.rows
+        val boxH = cell * PaperSoccerActivity.GOAL_BOX_CELLS
+        val boxTop = if (top) area.top - boxH else area.bottom
+        val boxBottom = boxTop + boxH
+        val white = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; style = android.graphics.Paint.Style.FILL
+        }
+        val frame = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK; style = android.graphics.Paint.Style.STROKE; strokeWidth = 2.4f * d
+        }
+        canvas.drawRect(goalLeft, boxTop, goalRight, boxBottom, white)
+        canvas.drawRect(goalLeft, boxTop, goalRight, boxBottom, frame)
+        // The player's colour: only this narrow strip at the goal, with nothing drawn on top of it.
+        val stripH = boxH * 0.28f
+        val strip = if (top) {
+            io.github.wdaniel1993.inkduo.core.game.Area(goalLeft + 1.5f * d, boxBottom - stripH - 1.5f * d, goalRight - 1.5f * d, boxBottom - 1.5f * d)
+        } else {
+            io.github.wdaniel1993.inkduo.core.game.Area(goalLeft + 1.5f * d, boxTop + 1.5f * d, goalRight - 1.5f * d, boxTop + stripH + 1.5f * d)
+        }
+        paints.art?.let { art -> paints.wash(canvas, art.playerFill(player, if (top) 0 else 1), strip) }
+        // Face and caption on white, next to the goal (right side if it has room, else left).
+        val ctx = paints.context ?: return
+        val inset = cell * 0.12f
+        val faceSize = boxH * 0.92f
+        val spd = ctx.resources.displayMetrics.scaledDensity
+        val floor = 21f * spd
+        val name = io.github.wdaniel1993.inkduo.app.PlayerNames.name(ctx, player)
+        val label = ctx.getString(io.github.wdaniel1993.inkduo.R.string.soccer_goal, name)
+        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            typeface = io.github.wdaniel1993.inkduo.app.Design.typeface(ctx, 600)
+            textSize = maxOf(floor, boxH * 0.60f)
+        }
+        val gap1 = cell * 0.30f
+        val gap2 = cell * 0.18f
+        val rightFaceLeft = goalRight + gap1
+        val rightTextLeft = rightFaceLeft + faceSize + gap2
+        val availRight = canvas.width.toFloat() - inset - rightTextLeft
+        val leftTextRight = goalLeft - gap1 - faceSize - gap2
+        val availLeft = leftTextRight - inset
+        // Prefer the right side only when the caption fits there at the 21 sp floor; else the
+        // left side; if neither has room (a very long name on a phone) take the wider side and
+        // shrink below the floor rather than drawing off the board.
+        text.textSize = floor
+        val widthAtFloor = text.measureText(label)
+        val fitsRight = widthAtFloor <= availRight
+        val fitsLeft = widthAtFloor <= availLeft
+        val useRight = if (fitsRight) true else if (fitsLeft) false else availRight >= availLeft
+        val avail = maxOf(availRight, availLeft).coerceAtLeast(10f)
+        val lowerBound = if (fitsRight || fitsLeft) floor else 12f * spd
+        text.textSize = maxOf(floor, boxH * 0.60f)
+        while (text.measureText(label) > avail && text.textSize > lowerBound) text.textSize = maxOf(lowerBound, text.textSize * 0.94f)
+        val faceLeft = if (useRight) rightFaceLeft else goalLeft - gap1 - faceSize
+        // Label block sits in its band but at least 6 dp away from the pitch outline.
+        val band = boxH + PaperSoccerActivity.PAD_DP * d
+        val gapPitch = 6f * d
+        val regionTop = if (top) area.top - band else area.bottom + gapPitch
+        val regionBottom = if (top) area.top - gapPitch else area.bottom + band
+        val regionMid = (regionTop + regionBottom) / 2f
+        val faceTop = regionMid - faceSize / 2f
+        val face = ctx.resources.getDrawable(
+            if (player == 0) io.github.wdaniel1993.inkduo.R.drawable.token_fox else io.github.wdaniel1993.inkduo.R.drawable.token_owl, null,
+        )
+        face.setBounds(faceLeft.toInt(), faceTop.toInt(), (faceLeft + faceSize).toInt(), (faceTop + faceSize).toInt())
+        face.draw(canvas)
+        val fm = text.fontMetrics
+        val baseline = regionMid - (fm.ascent + fm.descent) / 2f
+        if (useRight) {
+            canvas.drawText(label, rightTextLeft, baseline, text)
+        } else {
+            text.textAlign = android.graphics.Paint.Align.RIGHT
+            canvas.drawText(label, leftTextRight, baseline, text)
+        }
+    }
+
+    /** The ball stays visible on top of the lines: a filled black dot with a white ring. */
+    override fun overlay(canvas: Canvas, state: PaperSoccerState, paints: BoardPaints) {
+        val ball = state.point(state.ball)
+        val d = paints.density
+        val white = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            style = android.graphics.Paint.Style.FILL
+        }
+        val black = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            style = android.graphics.Paint.Style.FILL
+        }
+        val ring = state.spacing * 0.34f
+        val dot = state.spacing * 0.17f
+        canvas.drawCircle(ball.x, ball.y, ring, white)
+        canvas.drawCircle(ball.x, ball.y, ring, android.graphics.Paint(black).apply {
+            style = android.graphics.Paint.Style.STROKE; strokeWidth = 1.8f * d
+        })
+        canvas.drawCircle(ball.x, ball.y, dot, black)
     }
 
     /** Example move: a line from the ball to its first legal neighbour. */
@@ -278,7 +407,7 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         return listOf(Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
     }
 
-    /** Tidy lines: every used line is a straight line between its two grid points. */
+    /** Tidy lines: every used line is a straight line between its two grid points (Fox solid, Owl dashed). */
     override fun tidy(state: PaperSoccerState, ink: List<DrawnStroke>): List<DrawnStroke> {
         val edges = state.used.map { key ->
             state.point(key / PaperSoccerState.KEY_STRIDE) to state.point(key % PaperSoccerState.KEY_STRIDE)

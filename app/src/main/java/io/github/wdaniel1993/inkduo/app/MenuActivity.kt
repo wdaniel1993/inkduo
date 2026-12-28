@@ -222,6 +222,11 @@ class MenuActivity : InkActivity() {
                 "twoHalves" -> io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec.decode(state).let { it.groups.isNotEmpty() || it.phase == 1 }
                 "blindPortrait" -> io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(state).let { it.fox.isNotEmpty() || it.owl.isNotEmpty() }
                 "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(state).lines.isNotEmpty()
+                "whatIsIt" -> io.github.wdaniel1993.inkduo.core.data.WhatIsItCodec.decode(state).let { s ->
+                    s.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS &&
+                        (s.turn > 0 || s.pictures.any { it.drawing.isNotEmpty() || it.guess.isNotEmpty() })
+                }
+                "bridgeBuilders" -> io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec.decode(state).let { s -> s.level > 0 || s.beams.isNotEmpty() }
                 else -> false
             }
         }.getOrDefault(false)
@@ -272,6 +277,11 @@ class MenuActivity : InkActivity() {
                 "blindPortrait" -> io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(session.state).let { if (it.phase == 0) 0 else 1 }
                 // Twelve lines wait for a name, not for a player.
                 "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state).let { if (it.lines.size >= 12) null else it.lines.size % 2 }
+                "whatIsIt" -> io.github.wdaniel1993.inkduo.core.data.WhatIsItCodec.decode(session.state).let {
+                    if (it.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS) io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.player(it.turn) else null
+                }
+                // The bridge is built by both players together: no single player to move.
+                "bridgeBuilders" -> null
                 else -> null
             }
         }.getOrNull()
@@ -311,11 +321,57 @@ class MenuActivity : InkActivity() {
         fillGrid(g)
     }
 
-    /** Six cards in three rows of two: five games of the tab and the Gallery; no scrolling. */
+    private var threeColumnTab = false
+
+    /** Duel: six cards in three rows of two. Together from 750 dp: rows of three, Gallery fills the last two columns. */
     private fun fillGrid(g: Group) {
         grid.removeAllViews()
-        val cards = gamesIn(g).map { gameCard(it) } + galleryCard()
+        threeColumnTab = g == Group.TOGETHER && resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 749f
         val gap = Design.dp(this, if (narrow) 16 else Design.GAP_DP) / 2
+        if (threeColumnTab) {
+            val games = gamesIn(g).map { gameCard(it) }
+            val gallery = galleryCard(showTag = false)
+            grid.columnCount = 1
+            val rows = ArrayList<Pair<List<View>, List<Float>>>()
+            var at = 0
+            while (at < games.size) {
+                val left = games.size - at
+                if (left <= 3) {
+                    if (left == 1) rows.add(listOf(games[at]) to listOf(1f))
+                    else rows.add(games.subList(at, at + left) to List(left) { 1f })
+                    at = games.size
+                } else {
+                    rows.add(games.subList(at, at + 3) to listOf(1f, 1f, 1f))
+                    at += 3
+                }
+            }
+            // The Gallery fills the last two columns of the final row.
+            val last = rows.removeAt(rows.size - 1)
+            rows.add(listOf(last.first.first(), gallery) to listOf(1f, 2f))
+            grid.rowCount = rows.size
+            rows.forEachIndexed { r, (views, weights) ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(gap, gap, gap, gap)
+                }
+                views.forEachIndexed { ci, v ->
+                    val lp = LinearLayout.LayoutParams(0, MATCH_PARENT, weights[ci])
+                    if (ci > 0) lp.marginStart = gap * 2
+                    row.addView(v, lp)
+                }
+                val params = GridLayout.LayoutParams(
+                    GridLayout.spec(r, 1f),
+                    GridLayout.spec(0, 1f),
+                )
+                params.width = 0
+                params.height = 0
+                grid.addView(row, params)
+            }
+            return
+        }
+        grid.columnCount = 2
+        val cards = gamesIn(g).map { gameCard(it) } + galleryCard(showTag = g == Group.DUEL)
+        grid.rowCount = (cards.size + 1) / 2
         cards.forEachIndexed { index, card ->
             val params = GridLayout.LayoutParams(
                 GridLayout.spec(index / 2, 1f),
@@ -329,10 +385,11 @@ class MenuActivity : InkActivity() {
     }
 
     private fun gameCard(game: GameInfo): View =
-        card(getString(game.title), getString(tagOf(game.group)), game.title) { open(game) }
+        // The tab above already says Together; only the Duel cards carry their tag.
+        card(getString(game.title), if (game.group == Group.DUEL) getString(R.string.tag_duel) else "", game.title) { open(game) }
 
-    private fun galleryCard(): View =
-        card(getString(R.string.title_gallery), getString(R.string.tag_gallery), R.string.title_gallery, dashed = true) {
+    private fun galleryCard(showTag: Boolean = true): View =
+        card(getString(R.string.title_gallery), if (showTag) getString(R.string.tag_gallery) else "", R.string.title_gallery, dashed = true) {
             startActivity(Intent(this, GalleryActivity::class.java))
         }
 
@@ -346,14 +403,15 @@ class MenuActivity : InkActivity() {
     private fun tagOf(group: Group): Int = if (group == Group.DUEL) R.string.tag_duel else R.string.tag_together
 
     private fun card(title: String, tag: String, artTag: Int, dashed: Boolean = false, onClick: () -> Unit): View {
+        val compact = narrow || threeColumnTab
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Design.rounded(this@MenuActivity, dashed = dashed)
             setPadding(
-                Design.dp(this@MenuActivity, if (narrow) 14 else 28),
-                Design.dp(this@MenuActivity, if (narrow) 12 else 16),
-                Design.dp(this@MenuActivity, if (narrow) 14 else 28),
-                Design.dp(this@MenuActivity, if (narrow) 12 else 22),
+                Design.dp(this@MenuActivity, if (compact) 14 else 28),
+                Design.dp(this@MenuActivity, if (compact) 12 else 16),
+                Design.dp(this@MenuActivity, if (compact) 14 else 28),
+                Design.dp(this@MenuActivity, if (compact) 12 else 22),
             )
             isClickable = true
             setOnClickListener { onClick() }
@@ -363,11 +421,11 @@ class MenuActivity : InkActivity() {
         card.addView(art, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         // Narrow cards show the title alone: the tab above already says Duel or Together.
         val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-        if (narrow) {
-            footer.addView(FitLabel(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (compact) {
+            footer.addView(FitLabel(this, 31f, 600).apply { text = title; maxLines = 2 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
             footer.addView(Design.text(this, 31f, 600).apply { text = title }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            footer.addView(Design.text(this, 21f, 500).apply { text = tag })
+            if (tag.isNotEmpty()) footer.addView(Design.text(this, 21f, 500).apply { text = tag })
         }
         card.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         return card
@@ -402,6 +460,8 @@ class MenuActivity : InkActivity() {
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
             GameInfo("blindPortrait", R.string.title_blindportrait, R.string.rules_blindportrait, BlindPortraitActivity::class.java, Group.TOGETHER),
             GameInfo("oneLineEach", R.string.title_onelineeach, R.string.rules_onelineeach, OneLineEachActivity::class.java, Group.TOGETHER),
+            GameInfo("whatIsIt", R.string.title_whatisit, R.string.rules_whatisit, WhatIsItActivity::class.java, Group.TOGETHER),
+            GameInfo("bridgeBuilders", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
         fun find(id: String): GameInfo = all.first { it.id == id }
@@ -482,7 +542,54 @@ class MenuArtView(context: Context) : View(context) {
             R.string.title_twohalves -> twoHalves(canvas, cx, cy, s)
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
+            R.string.title_whatisit -> whatIsItArt(canvas, cx, cy, s)
+            R.string.title_bridge -> bridgeArt(canvas, cx, cy, s)
         }
+    }
+
+    /** Bridge Builders: two cliff blocks with a braced beam bridge across the gap. */
+    private fun bridgeArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.leaf(1), cx - s * 0.40f, cy - s * 0.16f, cx + s * 0.40f, cy + s * 0.36f)
+        val left = cx - s * 0.44f
+        val right = cx + s * 0.44f
+        val road = cy - s * 0.16f
+        val floor = cy + s * 0.32f
+        val cliff = s * 0.16f
+        canvas.drawRect(left, road, left + cliff, floor, line)
+        canvas.drawRect(right - cliff, road, right, floor, line)
+        val a = left + cliff
+        val b = right - cliff
+        val j1 = a + (b - a) * 0.25f
+        val j2 = b - (b - a) * 0.25f
+        canvas.drawLine(a, road, j1, road, thick)
+        canvas.drawLine(j1, road, j2, road, thick)
+        canvas.drawLine(j2, road, b, road, thick)
+        canvas.drawLine(a, road + s * 0.22f, j1, road, thick)
+        canvas.drawLine(b, road + s * 0.22f, j2, road, thick)
+        for (x in listOf(a, b)) {
+            canvas.drawCircle(x, road, s * 0.022f, fill)
+            canvas.drawCircle(x, road + s * 0.22f, s * 0.022f, fill)
+        }
+    }
+
+    /** What Is It?: a small drawing with a big question mark. */
+    private fun whatIsItArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.playerWash(0, 1), cx - s * 0.46f, cy - s * 0.28f, cx - s * 0.02f, cy + s * 0.28f)
+        val left = cx - s * 0.42f
+        val top = cy - s * 0.24f
+        val bw = s * 0.34f
+        val bh = s * 0.42f
+        canvas.drawRect(left, top, left + bw, top + bh, line)
+        canvas.drawLine(left + bw * 0.18f, top + bh * 0.72f, left + bw * 0.45f, top + bh * 0.30f, thick)
+        canvas.drawLine(left + bw * 0.45f, top + bh * 0.30f, left + bw * 0.82f, top + bh * 0.66f, thick)
+        canvas.drawCircle(left + bw * 0.78f, top + bh * 0.24f, bw * 0.11f, fill)
+        val q = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK
+            textSize = s * 0.42f
+            typeface = Design.typeface(context, 700)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("?", cx + s * 0.20f, cy + s * 0.16f, q)
     }
 
     private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {

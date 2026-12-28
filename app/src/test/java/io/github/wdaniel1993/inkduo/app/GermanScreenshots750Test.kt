@@ -46,6 +46,9 @@ class GermanScreenshots750Test {
         open(MenuActivity::class.java).let { c ->
             val activity = c.get()
             frame(activity)
+            // The menu screenshot is the Together tab, not the default Duel tab.
+            clickText(activity, activity.getString(R.string.tag_together))
+            frame(activity)
             shot("de-750-menu", activity)
             c.pause().stop().destroy()
         }
@@ -118,7 +121,7 @@ class GermanScreenshots750Test {
 
     private fun clickText(activity: Activity, label: String) {
         fun walk(v: View): Boolean {
-            if (v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label)) {
+            if ((v is android.widget.TextView && v.text.toString() == label) || v.contentDescription?.toString() == label) {
                 v.performClick()
                 shadowOf(Looper.getMainLooper()).idle()
                 return true

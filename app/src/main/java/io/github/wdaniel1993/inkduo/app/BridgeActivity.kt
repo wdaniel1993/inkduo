@@ -1,0 +1,735 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.UndoSnapshot
+import io.github.wdaniel1993.inkduo.core.game.StrokeHit
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.games.bridge.AddResult
+import io.github.wdaniel1993.inkduo.games.bridge.Beam
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
+import io.github.wdaniel1993.inkduo.games.bridge.Pt
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules.Picture
+import io.github.wdaniel1993.inkduo.games.bridge.TestResult
+
+/**
+ * Bridge Builders (Together): the two players build one bridge across a gap with a shared ink
+ * budget. Every pen stroke becomes a straight beam between two snapped points (anchors on the
+ * cliffs or grid dots); the beams use ink, the eraser and Undo give ink back. When a road joins
+ * the two cliffs the bridge can be tested: the truss is solved under the road load and the dead
+ * weight of its own beams, so an unbraced road wobbles and a beam over its limit breaks (bold,
+ * with the weakest beam marked). Erase the weak beam and brace the bridge to try again.
+ */
+class BridgeActivity : TogetherActivity() {
+
+    private enum class Phase { BUILD, PASSED }
+
+    private lateinit var board: InkBoardView
+    private lateinit var levelLabel: TextView
+    private lateinit var inkLabel: TextView
+    private lateinit var inkBar: BridgeInkBar
+    private lateinit var status: TextView
+    private lateinit var undoButton: Button
+    private lateinit var eraserButton: Button
+    private lateinit var testButton: Button
+    private lateinit var cards: List<PlayerCardView>
+    private lateinit var pen: PenSession
+    private var timing: TextView? = null
+
+    private var state = BridgeState(0)
+    private val history = ArrayList<BridgeState>()
+    private var erasing = false
+    private var viewing: List<Picture> = emptyList()
+    private var viewIndex = -1
+    private var currentPicture: Picture? = null
+    private var splash: TextView? = null
+    private var broken: List<Int> = emptyList()
+    private var weakest = -1
+    private var phase = Phase.BUILD
+    private val density get() = resources.displayMetrics.density
+
+    /** For tests: what is on the board and in the ink bar right now. */
+    internal val beamsForTest: List<Beam> get() = state.beams
+    internal val levelForTest: Int get() = state.level
+    internal val inkLeftForTest: Float get() = BridgeRules.inkLeft(state)
+    internal val phasePassedForTest: Boolean get() = phase == Phase.PASSED
+    internal val weakestForTest: Int get() = weakest
+    internal val brokenForTest: List<Int> get() = broken
+    internal val turnForTest: Int get() = state.turn
+    internal val cardCountForTest: Int get() = cards.size
+    internal val cardsForTest: List<PlayerCardView> get() = cards
+    internal val pictureForTest: BridgeRules.Picture? get() = currentPicture
+    internal val viewingForTest: Boolean get() = viewing.isNotEmpty()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startSession()
+        val root = FrameLayout(this)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                Design.dp(this@BridgeActivity, Design.MARGIN_DP), Design.dp(this@BridgeActivity, 24),
+                Design.dp(this@BridgeActivity, Design.MARGIN_DP), Design.dp(this@BridgeActivity, Design.GAP_DP),
+            )
+        }
+        column.addView(
+            Design.header(
+                this,
+                getString(R.string.title_bridge),
+                onBack = { finish() },
+                onHelp = null,
+                onRestart = { restartFromMenu() },
+                onRules = { RuleCard.show(this, GAME_ID) },
+                onMenu = { Design.gameMenu(this, pen, onRestart = { restartFromMenu() }, onRules = { RuleCard.show(this, GAME_ID) }, onBack = { finish() }) },
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        cards = listOf(PlayerCardView(this), PlayerCardView(this))
+        column.addView(
+            rowOf(this, cards[0], cards[1]),
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 132)).apply { topMargin = Design.dp(this@BridgeActivity, Design.GAP_DP / 2) },
+        )
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        levelLabel = Design.text(this, 27f, 600).apply { tag = LEVEL_TAG }
+        head.addView(levelLabel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        inkLabel = Design.text(this, 23f, 500).apply { gravity = Gravity.END; tag = INK_TAG }
+        head.addView(inkLabel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        column.addView(
+            head,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BridgeActivity, Design.GAP_DP) },
+        )
+        inkBar = BridgeInkBar(this)
+        column.addView(
+            inkBar,
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 28)).apply { topMargin = Design.dp(this@BridgeActivity, 8) },
+        )
+        status = Design.text(this, 23f, 500).apply {
+            gravity = Gravity.CENTER
+            tag = BoardGameActivity.STATUS_TAG
+        }
+        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 64)))
+        board = InkBoardView(this)
+        board.underlay = { canvas -> BridgePainter.draw(canvas, geometry(), state, broken, weakest, density, currentPicture, resources) }
+        column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
+        undoButton = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { onUndo() }
+        eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
+        testButton = Ui.button(this, getString(R.string.button_test)) { onTest() }
+        column.addView(Ui.buttonRow(this, undoButton, eraserButton, testButton), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        timing = Ui.debugLabel(this)?.also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        val splashView = TextView(this).apply {
+            text = getString(R.string.bridge_splash)
+            textSize = 40f
+            gravity = Gravity.CENTER
+            setTextColor(Design.INK)
+            typeface = Design.typeface(this@BridgeActivity, 700)
+            background = Design.rounded(this@BridgeActivity, fill = Design.PAPER, stroke = Design.INK, radiusDp = 32)
+            setPadding(Design.dp(this@BridgeActivity, 32), Design.dp(this@BridgeActivity, 24), Design.dp(this@BridgeActivity, 32), Design.dp(this@BridgeActivity, 24))
+            visibility = View.GONE
+            tag = "bridgeSplash"
+        }
+        splash = splashView
+        root.addView(
+            splashView,
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = Design.dp(this@BridgeActivity, 150)
+            },
+        )
+
+        pen = PenSession(this, board)
+        pen.chrome = listOf(levelLabel, inkLabel, status, inkBar, cards[0], cards[1]) + listOfNotNull(timing)
+        pen.onStroke = { stroke -> if (erasing) eraseStroke(stroke) else onStroke(stroke) }
+        pen.onEraseStroke = { stroke -> eraseStroke(stroke) }
+        pen.onTiming = { ms -> showTiming(ms) }
+        pen.onCreate()
+        setContentView(root)
+        insetScreen(root)
+        if (!restore()) freshLevel(0)
+        RuleCard.maybeShow(this, GAME_ID)
+    }
+
+    // ---------- game flow ----------
+
+    private fun geometry(): BridgeGeometry =
+        BridgeGeometry(BridgeRules.level(state), maxOf(1, board.width).toFloat(), maxOf(1, board.height).toFloat())
+
+    private fun updateChrome() {
+        updateCards()
+        val level = BridgeRules.level(state)
+        levelLabel.text = getString(R.string.bridge_level, state.level + 1, BridgeLevels.all.size)
+        val left = BridgeRules.inkLeft(state)
+        inkLabel.text = getString(R.string.bridge_ink, Math.round(left), Math.round(level.ink))
+        inkBar.update(left, level.ink, inkLabel.text.toString())
+        undoButton.isEnabled = history.isNotEmpty() && phase == Phase.BUILD && viewing.isEmpty()
+        undoButton.alpha = if (undoButton.isEnabled) 1f else 0.35f
+        eraserButton.isEnabled = phase == Phase.BUILD && viewing.isEmpty()
+        eraserButton.alpha = if (eraserButton.isEnabled) 1f else 0.35f
+        // When the bridge passes, the one big button fills the whole width like other main buttons.
+        val testLp = testButton.layoutParams as LinearLayout.LayoutParams
+        testLp.marginStart = if (phase == Phase.PASSED) 0 else Design.dp(this, Design.GAP_DP)
+        testButton.layoutParams = testLp
+        if (phase == Phase.PASSED) {
+            undoButton.visibility = View.GONE
+            eraserButton.visibility = View.GONE
+            testButton.visibility = View.VISIBLE
+            testButton.text = getString(
+                if (state.level >= BridgeLevels.all.lastIndex) R.string.button_play_again else R.string.button_next_bridge,
+            )
+            Ui.setOn(testButton, true)
+        } else {
+            undoButton.visibility = View.VISIBLE
+            eraserButton.visibility = View.VISIBLE
+            testButton.text = getString(if (viewing.isNotEmpty()) R.string.bridge_next_picture else R.string.button_test)
+            Ui.setOn(testButton, false)
+            // Test shows up as soon as a road joins the two cliffs.
+            testButton.visibility = if (BridgeRules.roadComplete(state)) View.VISIBLE else View.GONE
+        }
+    }
+
+    /** The two player cards: the player whose turn it is (one beam per turn). */
+    private fun updateCards() {
+        // No card says "Draw a beam" during the picture walk or after a pass.
+        val active = if (phase == Phase.BUILD && viewing.isEmpty()) state.turn else null
+        val instruction = getString(R.string.bridge_turn_beam)
+        for (p in 0..1) {
+            cards[p].bind(
+                player = p,
+                active = active != null && p == active,
+                turnLine = if (active != null && p == active) getString(R.string.your_turn, instruction) else "",
+                badgeText = null,
+            )
+        }
+    }
+
+    private fun freshLevel(level: Int) {
+        state = BridgeState(level)
+        history.clear()
+        broken = emptyList()
+        weakest = -1
+        phase = Phase.BUILD
+        erasing = false
+        viewing = emptyList()
+        viewIndex = -1
+        currentPicture = null
+        splash?.visibility = View.GONE
+        Ui.setOn(eraserButton, false)
+        pen.setInkVisible(true)
+        pen.setSideButtonErase(true)
+        status.text = getString(R.string.bridge_start_hint)
+        updateChrome()
+        save()
+        pen.setPaused(false)
+        pen.requestRedraw(full = true, region = null)
+    }
+
+    private fun onStroke(stroke: Stroke) {
+        if (phase != Phase.BUILD || viewing.isNotEmpty()) return
+        val geo = geometry()
+        val level = BridgeRules.level(state)
+        val first = stroke.points.firstOrNull()
+        val last = stroke.points.lastOrNull()
+        val a = first?.let { BridgeRules.snap(level, geo.toWorld(it.x, it.y)) }
+        val b = last?.let { BridgeRules.snap(level, geo.toWorld(it.x, it.y)) }
+        if (a == null || b == null) {
+            refuse(R.string.bridge_draw_dots)
+            return
+        }
+        when (val result = BridgeRules.tryAdd(state, a, b)) {
+            is AddResult.Ok -> {
+                history.add(state)
+                applyState(BridgeRules.toggleTurn(result.state), null)
+            }
+            is AddResult.Refused -> refuse(
+                when (result.reason) {
+                    AddResult.Reason.NOT_A_POINT -> R.string.bridge_draw_dots
+                    AddResult.Reason.SAME_POINT -> R.string.bridge_same
+                    AddResult.Reason.DUPLICATE -> R.string.bridge_twice
+                    AddResult.Reason.TOO_LONG -> R.string.bridge_too_long
+                    AddResult.Reason.NO_INK -> R.string.bridge_no_ink
+                },
+            )
+        }
+    }
+
+    private fun refuse(message: Int) {
+        status.text = getString(message)
+        pen.requestRedraw(full = false, region = null)
+    }
+
+    /** Every accepted change: clear the old marks, save, show the new frame. */
+    private fun applyState(next: BridgeState, note: String?) {
+        state = next
+        broken = emptyList()
+        weakest = -1
+        viewing = emptyList()
+        viewIndex = -1
+        currentPicture = null
+        splash?.visibility = View.GONE
+        status.text = note ?: if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
+        updateChrome()
+        save()
+        pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun onUndo() {
+        if (phase != Phase.BUILD || viewing.isNotEmpty() || history.isEmpty()) return
+        state = history.removeAt(history.size - 1)
+        broken = emptyList()
+        weakest = -1
+        viewing = emptyList()
+        viewIndex = -1
+        currentPicture = null
+        splash?.visibility = View.GONE
+        status.text = if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
+        updateChrome()
+        save()
+        pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun eraseStroke(stroke: Stroke) {
+        if (phase != Phase.BUILD || viewing.isNotEmpty()) return
+        val geo = geometry()
+        val pic = currentPicture
+        val hit = state.beams.withIndex().filter { (_, beam) ->
+            // After a break the bridge is drawn bent: hit-test the displaced endpoints.
+            val pa = BridgeRules.drawnPoint(pic, beam.a)
+            val pb = BridgeRules.drawnPoint(pic, beam.b)
+            val piece = Stroke(
+                listOf(
+                    InkPoint(geo.viewX(pa.x), geo.viewY(pa.y), 1f),
+                    InkPoint(geo.viewX(pb.x), geo.viewY(pb.y), 1f),
+                ),
+            )
+            StrokeHit.hits(stroke, listOf(piece), ERASE_DP * density)
+        }.map { it.index }
+        if (hit.isEmpty()) {
+            // Nothing there: just clear the swipe off the page again.
+            pen.requestRedraw(full = false, region = null)
+            return
+        }
+        val before = state
+        var next = state
+        hit.sortedDescending().forEach { index -> next = BridgeRules.remove(next, index) }
+        history.add(before)
+        applyState(next, null)
+    }
+
+    private fun setErasing(on: Boolean) {
+        splash?.visibility = View.GONE
+        if (phase != Phase.BUILD) return
+        erasing = on
+        Ui.setOn(eraserButton, on)
+        pen.setInkVisible(!on)
+        // The pen's own side-button eraser works whenever building (not while the walk plays).
+        pen.setSideButtonErase(viewing.isEmpty())
+        status.text = if (on) getString(R.string.bridge_erasing) else if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else ""
+        pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun onTest() {
+        if (phase == Phase.PASSED) {
+            nextLevel()
+            return
+        }
+        if (!BridgeRules.roadComplete(state)) return
+        splash?.visibility = View.GONE
+        if (viewing.isEmpty()) {
+            viewing = BridgeRules.pictures(state)
+            viewIndex = 0
+            pen.setPaused(true)
+            pen.setSideButtonErase(false)
+            setErasing(false)
+        } else {
+            viewIndex++
+        }
+        if (viewIndex < viewing.size) {
+            val pic = viewing[viewIndex]
+            currentPicture = pic
+            broken = pic.broken
+            // The weakest-beam mark is shown only once the walk has stopped (it would cover the faces).
+            weakest = -1
+            if (pic.broken.isNotEmpty() || pic.unstable) {
+                if (pic.broken.isNotEmpty()) weakest = BridgeRules.weakest(pic.utilisation)
+                // The walk stops at this picture: broken halves + splash; the other player starts.
+                viewing = emptyList()
+                viewIndex = -1
+                status.text = getString(if (pic.broken.isNotEmpty()) R.string.bridge_broke else R.string.bridge_wobbles)
+                if (pic.broken.isNotEmpty()) splash?.visibility = View.VISIBLE
+                state = BridgeRules.toggleTurn(state)
+                updateChrome()
+                save()
+                pen.setPaused(false)
+                pen.setSideButtonErase(true)
+                pen.requestRedraw(full = true, region = null)
+                return
+            }
+            status.text = getString(R.string.bridge_picture_step, viewIndex + 1, viewing.size)
+            updateChrome()
+            pen.requestRedraw(full = true, region = null)
+            return
+        }
+        // All five pictures have been shown (across included): apply the outcome.
+        viewing = emptyList()
+        viewIndex = -1
+        currentPicture = null
+        when (val result = BridgeRules.test(state)) {
+            is TestResult.Passed -> {
+                phase = Phase.PASSED
+                state = state.copy(passed = true)
+                broken = emptyList()
+                weakest = BridgeRules.weakest(result.forces)
+                erasing = false
+                Ui.setOn(eraserButton, false)
+                pen.setInkVisible(true)
+                pen.setSideButtonErase(false)
+                pen.setPaused(true)
+                status.text = getString(R.string.bridge_holds)
+                updateChrome()
+                save()
+                pen.requestRedraw(full = true, region = null)
+            }
+            is TestResult.Failed -> {
+                broken = result.broken
+                weakest = result.weakest
+                status.text = getString(R.string.bridge_broke)
+                splash?.visibility = View.VISIBLE
+                state = BridgeRules.toggleTurn(state)
+                updateChrome()
+                save()
+                pen.setPaused(false)
+                pen.setSideButtonErase(true)
+                pen.requestRedraw(full = false, region = null)
+            }
+            TestResult.Unstable -> {
+                broken = emptyList()
+                weakest = -1
+                status.text = getString(R.string.bridge_wobbles)
+                state = BridgeRules.toggleTurn(state)
+                updateChrome()
+                save()
+                pen.setPaused(false)
+                pen.setSideButtonErase(true)
+                pen.requestRedraw(full = false, region = null)
+            }
+        }
+    }
+
+    private fun nextLevel() {
+        val next = if (state.level >= BridgeLevels.all.lastIndex) 0 else state.level + 1
+        freshLevel(next)
+    }
+
+    private fun restartFromMenu() {
+        if (state.beams.isEmpty() && phase == Phase.BUILD) {
+            freshLevel(state.level)
+            return
+        }
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.restart_confirm),
+            positive = R.string.menu_restart,
+            onPositive = { freshLevel(state.level) },
+            negative = R.string.button_cancel,
+        )
+    }
+
+    // ---------- saving and restoring ----------
+
+    private fun save() {
+        if (state.level == 0 && state.beams.isEmpty()) {
+            // Nothing built yet: no session (through the queue, so a wait-ing save cannot bring it back).
+            saver.post { store.clearSession(GAME_ID) }
+            return
+        }
+        saver.save(
+            Session(
+                GAME_ID, BridgeCodec.encode(state),
+                undo = history.map { UndoSnapshot(BridgeCodec.encode(it), 0) },
+            ),
+        )
+    }
+
+    /** Restores the bridge being built (also a passed one); false when there is nothing yet. */
+    private fun restore(): Boolean {
+        val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID } ?: return false
+        val restored = runCatching { BridgeCodec.decode(session.state) }.getOrNull() ?: return false
+        if (restored.level == 0 && restored.beams.isEmpty()) return false
+        state = restored
+        history.clear()
+        // The real undo history comes back from the session; old files fall back to prefixes
+        // with the turns counted from Fox's first beam.
+        val stored = session.undo.mapNotNull { runCatching { BridgeCodec.decode(it.state) }.getOrNull() }
+        if (stored.isNotEmpty()) {
+            history.addAll(stored)
+        } else {
+            for (count in 0 until restored.beams.size) {
+                history.add(restored.copy(beams = restored.beams.take(count), turn = count % 2, passed = false))
+            }
+        }
+        broken = emptyList()
+        weakest = -1
+        erasing = false
+        Ui.setOn(eraserButton, false)
+        pen.setInkVisible(true)
+        pen.setSideButtonErase(false)
+        if (restored.passed) {
+            phase = Phase.PASSED
+            val result = BridgeRules.test(state)
+            weakest = if (result is TestResult.Passed) BridgeRules.weakest(result.forces) else -1
+            status.text = getString(R.string.bridge_holds)
+            updateChrome()
+            pen.setPaused(true)
+            pen.setSideButtonErase(false)
+            pen.requestRedraw(full = true, region = null)
+            return true
+        }
+        phase = Phase.BUILD
+        status.text = if (BridgeRules.roadComplete(state)) getString(R.string.bridge_road_closed) else getString(R.string.bridge_start_hint)
+        updateChrome()
+        pen.setPaused(false)
+        pen.setSideButtonErase(true)
+        pen.requestRedraw(full = true, region = null)
+        return true
+    }
+
+    private fun showTiming(ms: Long) {
+        val label = timing ?: return
+        label.text = getString(R.string.pen_lift_ms, ms)
+        pen.refreshView(label)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        pen.onStart()
+    }
+
+    override fun onStop() {
+        pen.onStop()
+        save()
+        saver.flush()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        pen.onDestroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val GAME_ID = "bridgeBuilders"
+        const val LEVEL_TAG = "bridgeLevel"
+        const val INK_TAG = "bridgeInk"
+        internal const val ERASE_DP = 24f
+    }
+}
+
+/** Draws the bridge page: cliffs, the light grid, the anchors, every beam and the test marks. */
+object BridgePainter {
+
+    /** Pure view-pixel point (kept Android-free so the tests run without graphics). */
+    data class VP(val x: Float, val y: Float)
+
+    /** Pure view-pixel rectangle. */
+    data class VR(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+        fun width(): Float = right - left
+        fun height(): Float = bottom - top
+    }
+
+    /** View points of every beam end as drawn for [picture] (clamped sag); used by drawing and erase. */
+    internal fun beamPoints(
+        geo: BridgeGeometry, state: BridgeState, picture: Picture?,
+    ): List<Pair<VP, VP>> = state.beams.map { beam ->
+        val a = BridgeRules.drawnPoint(picture, beam.a)
+        val b = BridgeRules.drawnPoint(picture, beam.b)
+        VP(geo.viewX(a.x), geo.viewY(a.y)) to VP(geo.viewX(b.x), geo.viewY(b.y))
+    }
+
+    /** Fox's and Owl's face rectangles (view pixels) standing on the bent road or a cliff. */
+    internal fun faceRects(geo: BridgeGeometry, picture: Picture, density: Float): List<VR> {
+        val size = 45f * density // about 1.5 times the old 30 dp faces
+        val gap = geo.level.gap
+        val cliff = BridgeGeometry.CLIFF
+        fun roadY(x: Float): Float {
+            val nodes = picture.nodes
+            var best = 0f
+            var bestD = Float.MAX_VALUE
+            for (i in nodes.indices) {
+                if (nodes[i].y != 0f) continue
+                val dd = kotlin.math.abs(nodes[i].x - x)
+                if (dd < bestD) {
+                    bestD = dd
+                    best = BridgeRules.clampedSag(picture.displacement[i]).y
+                }
+            }
+            return best
+        }
+        fun rectAt(xWorld: Float, yWorld: Float = 0f, s: Float = size): VR {
+            val cx = geo.viewX(xWorld)
+            var top = geo.viewY(yWorld) - s * 0.52f - s / 2f
+            // Never let a face poke out above the board.
+            if (top < 2f * density) top = 2f * density
+            if (top + s > geo.height - 2f * density) top = (geo.height - 2f * density - s).coerceAtLeast(2f * density)
+            return VR(cx - s / 2f, top, cx + s / 2f, top + s)
+        }
+        val same = picture.foxX == picture.owlX
+        return if (same) {
+            // Two faces side by side on a cliff: shrink only if the cliff is too narrow for them.
+            val cliffViewW = geo.viewX(gap + cliff) - geo.viewX(gap)
+            val cliffSize = minOf(size, cliffViewW / 2f - 2f * density)
+            if (picture.foxX <= 1f) {
+                listOf(rectAt(-cliff * 0.72f, 0f, cliffSize), rectAt(-cliff * 0.28f, 0f, cliffSize))
+            } else {
+                listOf(rectAt(gap + cliff * 0.28f, 0f, cliffSize), rectAt(gap + cliff * 0.72f, 0f, cliffSize))
+            }
+        } else {
+            listOf(rectAt(picture.foxX, roadY(picture.foxX)), rectAt(picture.owlX, roadY(picture.owlX)))
+        }
+    }
+
+    fun draw(
+        canvas: Canvas, geo: BridgeGeometry, state: BridgeState, broken: List<Int>, weakest: Int,
+        density: Float, picture: Picture? = null, resources: android.content.res.Resources? = null,
+    ) {
+        val level = BridgeRules.level(state)
+        val w = canvas.width.toFloat()
+        val h = canvas.height.toFloat()
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 3.5f * density; strokeCap = Paint.Cap.ROUND
+        }
+        val faint = Paint(line).apply { color = Color.rgb(150, 150, 150); strokeWidth = 1.8f * density }
+        val hatch = Paint(faint).apply { color = Color.rgb(0xC6, 0xC6, 0xC6); strokeWidth = 1.4f * density }
+        val dash = Paint(faint).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density, 7f * density), 0f) }
+        val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 6f * density; strokeCap = Paint.Cap.ROUND
+        }
+        val heavy = Paint(beamPaint).apply { strokeWidth = 10f * density }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Design.INK; style = Paint.Style.FILL }
+        val paper = Paint(fill).apply { color = Design.PAPER }
+        val cliffFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xEA, 0xEA, 0xEA); style = Paint.Style.FILL }
+
+        val roadY = geo.viewY(0f)
+        val leftWall = geo.viewX(0f)
+        val rightWall = geo.viewX(level.gap)
+        canvas.drawRect(0f, roadY, leftWall, h, cliffFill)
+        canvas.drawRect(rightWall, roadY, w, h, cliffFill)
+        val step = 24f * density
+        fun hatchRegion(left: Float, right: Float) {
+            canvas.save()
+            canvas.clipRect(left, roadY, right, h)
+            var x = left - (h - roadY)
+            while (x < right) {
+                canvas.drawLine(x, h, x + (h - roadY), roadY, hatch)
+                x += step
+            }
+            canvas.restore()
+        }
+        hatchRegion(0f, leftWall)
+        hatchRegion(rightWall, w)
+        canvas.drawLine(leftWall, roadY, leftWall, h, line)
+        canvas.drawLine(rightWall, roadY, rightWall, h, line)
+        canvas.drawLine(0f, roadY, leftWall, roadY, line)
+        canvas.drawLine(rightWall, roadY, w, roadY, line)
+        canvas.drawLine(leftWall, roadY, rightWall, roadY, dash)
+        for (p in BridgeRules.grid(level)) {
+            canvas.drawCircle(geo.viewX(p.x), geo.viewY(p.y), 4f * density, faint)
+        }
+        for (p in BridgeRules.anchors(level)) {
+            canvas.drawCircle(geo.viewX(p.x), geo.viewY(p.y), 5.5f * density, fill)
+        }
+        val placed = beamPoints(geo, state, picture)
+        placed.forEachIndexed { index, (pa, pb) ->
+            if (picture != null && index in broken) {
+                val dx = pb.x - pa.x
+                val dy = pb.y - pa.y
+                val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+                val gap = 0.10f * len
+                val ux = dx / len
+                val uy = dy / len
+                val mx = (pa.x + pb.x) / 2f
+                val my = (pa.y + pb.y) / 2f
+                canvas.drawLine(pa.x, pa.y, mx - ux * gap, my - uy * gap, heavy)
+                canvas.drawLine(mx + ux * gap, my + uy * gap, pb.x, pb.y, heavy)
+            } else {
+                canvas.drawLine(pa.x, pa.y, pb.x, pb.y, if (index in broken) heavy else beamPaint)
+            }
+            if (index == weakest) {
+                val mx = (pa.x + pb.x) / 2f
+                val my = (pa.y + pb.y) / 2f
+                canvas.drawCircle(mx, my, 14f * density, fill)
+                canvas.drawCircle(mx, my, 5.5f * density, paper)
+            }
+        }
+        if (picture != null && !picture.unstable) {
+            val rects = faceRects(geo, picture, density)
+            val fox = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_fox, null)
+            val owl = resources?.getDrawable(io.github.wdaniel1993.inkduo.R.drawable.token_owl, null)
+            if (fox != null) {
+                fox.setBounds(rects[0].left.toInt(), rects[0].top.toInt(), rects[0].right.toInt(), rects[0].bottom.toInt())
+                fox.draw(canvas)
+            }
+            if (owl != null) {
+                owl.setBounds(rects[1].left.toInt(), rects[1].top.toInt(), rects[1].right.toInt(), rects[1].bottom.toInt())
+                owl.draw(canvas)
+            }
+        }
+    }
+}
+
+/** The shared ink bar: how much of the level's ink is left, a black fill inside the pill. */
+class BridgeInkBar(context: Context) : View(context) {
+
+    private val density = resources.displayMetrics.density
+    private var fraction = 1f
+
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 2.5f * density
+    }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Design.INK; style = Paint.Style.FILL }
+
+    /** [left] of [total] ink is still there; [label] is read by TalkBack. */
+    fun update(left: Float, total: Float, label: String) {
+        fraction = if (total > 0f) (left / total).coerceIn(0f, 1f) else 0f
+        contentDescription = label
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val radius = h / 2f
+        val inset = track.strokeWidth / 2f
+        val clip = android.graphics.Path().apply {
+            addRoundRect(inset, inset, w - inset, h - inset, radius, radius, android.graphics.Path.Direction.CW)
+        }
+        canvas.drawPath(clip, track)
+        val fillW = (w - 2f * inset) * fraction
+        if (fillW > 1f) {
+            canvas.save()
+            canvas.clipPath(clip)
+            canvas.drawRect(inset, inset, inset + fillW, h - inset, ink)
+            canvas.restore()
+        }
+    }
+}

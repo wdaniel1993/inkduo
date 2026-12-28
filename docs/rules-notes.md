@@ -122,3 +122,86 @@ change them deliberately.
   (`Area.isCloseTo`, 2 px), so a resized screen cannot shift the grid, dots or fold strips.
 - The gallery is `gallery.json` in the same place, format version 1 (unchanged, so existing
   galleries keep loading); a corrupt or foreign file is ignored, not a crash.
+
+## What Is It? / "Was ist das?" (v0.4.0)
+
+- Four pictures, two drawn by each player, eight turns: Fox draws 1, Owl guesses 1 and draws 2,
+  Fox guesses 2 and draws 3, Owl guesses 3 and draws 4, Fox guesses 4, then the end
+  (`WhatIsItRules.TURN_PLAYER/PICTURE/KIND`). A handover page only when the tablet changes hands,
+  four times (turns 1, 3, 5, 7); between guessing and drawing the same player simply goes on.
+- Drawing: secret prompt, at most ten lines, counter, eraser, undo. Guessing: the drawing on top,
+  two ruled lines below, handwritten guess (eraser and undo work as before). Nobody sees a prompt
+  that is not theirs before the end; four different prompts per game (`WhatIsItPrompts.four`).
+- The end: one page per picture with the real prompt as title, the drawing and the handwritten
+  guess, captions "Fox drew" / "Owl guessed" taken from the turn list. Every picture is saved in
+  the gallery as one picture (two bands), PNG and backup included.
+- Storage key `whatIsIt`; unfinished games from the older Picture Telephone test builds are
+  ignored (old key `pictureTelephone`), saved gallery pictures stay visible (the renderer still
+  draws three-band pictures).
+
+## Bridge Builders (v0.4.0)
+
+- One bridge is built together with a shared ink budget (`BridgeLevels.all`: gap 150 with 400 ink,
+  gap 200 with 460 ink, gap 250 with 560 ink; 100 deep valley, light 50 grid, max beam length 112,
+  snap radius 34). State is `BridgeState(level, beams, turn)` under the new session key
+  "bridgeBuilders" (`BridgeCodec`); a beam is stored only between two snap targets and never twice.
+- A pen stroke becomes one beam between its snapped first and last point (`BridgeRules.snap`,
+  `BridgeRules.tryAdd`): refusals for a point off the grid, the same point, a duplicate, a beam
+  longer than 112 or more ink than is left. The eraser swipe removes crossed beams and gives their
+  ink back, Undo restores it, the eraser is free for both players.
+- **Turns**: `BridgeState.turn` is the player to place the next beam; every accepted beam flips it
+  (`BridgeRules.toggleTurn`), Undo restores the previous turn with the previous state, erasing
+  does not change the turn, and after a failed test the other player starts. The two cards show
+  whose turn it is ("Your turn: Draw a beam").
+- **Physics** (plain Kotlin, `Physics.kt` `Frame`): a 2D rigid frame, three values per joint
+  (x, y, rotation), solved with the stiffness method (EA/L axial, 12EI/L³ shear, 6EI/L² and 4EI/L
+  bending; Gaussian elimination with partial pivoting). Anchors on the cliff walls are **pinned**
+  (position fixed, rotation free). EA = 800 000 and EI = 400 000 (scaled by 200 from the first
+  tuning so forces stay the same and the sag is small: a holding bridge sags at most 15 units;
+  `SAG_LIMIT`; the drawings clamp displacements to it so nothing leaves the board).
+- **Connections**: every beam is split at every anchor or grid point it ends on or passes over
+  (`subdivide`), and the pieces meet there as rigid joints — a support under the middle of a long
+  road beam holds.
+- **Test**: the load walks. Five pictures (start, quarter, half, three quarters, across) are
+  solved with Fox and Owl standing at that position (two point loads of 12 each, 20 apart; both on
+  the left cliff at the start and on the right cliff across), plus each bar's dead weight of 0.06
+  per unit. A bar breaks when `axial / 512 + bending / 768 > 1` (axial force plus the largest
+  internal bending moment from exact statics: sampled at both ends, the midpoint and under every
+  point load, including the uniform dead-weight term `-wy x^2 / 2`). The walk
+  stops at the first picture where a beam breaks; a fully floating piece of frame makes the
+  stiffness singular and is reported as unstable ("It wobbles").
+- **Tuning** (`BridgeTest.theEnumerationFindsEnoughWinningBridgesAndMostFailuresAreBrokenBeams`):
+  the seeded enumeration of road partitions with one or two braces per interior joint finds:
+  level 1 (150, ink 400): 154 complete roads, 116 winners, 38 broken, 0 collapsed;
+  level 2 (200, ink 460): 467 complete, 160 winners, 307 broken, 0 collapsed;
+  level 3 (250, ink 560): 1493 complete, 167 winners, 1326 broken, 0 collapsed
+  (numbers after the correct uniform-load bending term `-wy x^2 / 2` of the final review fix).
+  A plain road fails on all three levels (a broken beam, not a collapse); level 1 winners need at
+  least 3 beams. Hand-calculated tests: a beam with a load in the middle (PL³/48EI, P/2
+  reactions, pins carry no moment), a single beam with a midspan point load (end slopes PL²/16EI),
+  a cantilever (PL³/3EI tip, root moment PL), a floating frame is unstable, mirrored bridges give
+  the same utilisation.
+- **UI**: the five pictures are stepped by tapping Test/Next (no animation); the bridge bends by
+  the solved displacements with Fox's and Owl's faces on the road; a broken beam is drawn as two
+  heavy halves with a gap, then the friendly splash appears and the bridge is kept with the
+  weakest beam marked so players can erase and brace. Passing a level moves to the next (playing
+  again after the third).
+
+## Paper Soccer pitch (v0.4.0)
+
+- The pitch is white paper: no wash under the playable area. Every grid point is a black dot; no
+  grid lines, so every line on the pitch is a played move. The outline is 3.4 dp (goal mouths
+  5.5 dp), the halfway line is dotted (2.6 dp), and move hints are light grey dotted ticks.
+- Fox's lines are solid and Owl's dashed (the ink keeps the stylish `styleFor(owner)`); the played
+  lines are drawn on top of the dots. The ball is drawn in an overlay after the ink: a filled
+  black dot (0.17 x spacing) in a white ring (0.34 x spacing) with a thin black rim, so it stays
+  visible on top of the lines.
+- Both goals are boxes outside the pitch, above and below the goal mouths (BoardGameActivity's
+  pitch area reserves `PaperSoccerActivity.GOAL_BOX_CELLS = 0.5` grid cells above and below — goals about half a cell deep). The
+  top box is Owl's goal (player 1 attacks y == 0), the bottom box Fox's (player 0 attacks
+  y == rows). Each box has that player's wash, face and the caption "Goal for <name>" / "Tor für
+  <name>" with the players' own names; no game line can run over the colour because the boxes sit
+  outside the pitch rectangle.
+- Scoring, bounces, saved games and codecs are unchanged. A saved 0.3.0 soccer game keeps its
+  old (smaller) pitch rectangle and hand-drawn ink: `validRestored` accepts any pitch of the
+  right shape that fits the board, so the update does not discard a game in progress.

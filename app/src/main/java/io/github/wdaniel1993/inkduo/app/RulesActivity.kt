@@ -129,11 +129,71 @@ class RulesView : View {
             "twoHalves" -> drawTwoHalves(canvas, w, h)
             "blindPortrait" -> drawBlindPortrait(canvas, w, h)
             "oneLineEach" -> drawOneLineEach(canvas, w, h)
+            "whatIsIt" -> drawWhatIsIt(canvas, w, h)
+            "bridgeBuilders" -> drawBridge(canvas, w, h)
         }
+    }
+
+    /** Bridge Builders: two solid cliffs, grid dots and anchors, a braced road across the gap. */
+    private fun drawBridge(canvas: Canvas, w: Float, h: Float) {
+        val left = w * 0.22f
+        val right = w * 0.78f
+        val road = h * 0.40f
+        val mid = h * 0.56f
+        val floor = h * 0.74f
+        val cliffFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xEA, 0xEA, 0xEA); style = Paint.Style.FILL }
+        wash(canvas, art.leaf(2), left, road, right, floor)
+        // Two solid cliffs: ground on top and the rock face down past the valley floor.
+        canvas.drawRect(left - w * 0.16f, road, left, floor + h * 0.06f, cliffFill)
+        canvas.drawRect(right, road, right + w * 0.16f, floor + h * 0.06f, cliffFill)
+        canvas.drawLine(left - w * 0.16f, road, left, road, heavy)
+        canvas.drawLine(left, road, left, floor + h * 0.06f, heavy)
+        canvas.drawLine(right + w * 0.16f, road, right, road, heavy)
+        canvas.drawLine(right, road, right, floor + h * 0.06f, heavy)
+        // Grid dots (hollow) and the cliff anchors (solid) at road height and one step down.
+        val j1 = left + (right - left) * 0.25f
+        val j2 = right - (right - left) * 0.25f
+        for (x in listOf(j1, (left + right) / 2f, j2)) for (y in listOf(road, mid)) canvas.drawCircle(x, y, 5f * density, line)
+        for (y in listOf(road, mid)) {
+            canvas.drawCircle(left, y, 8f * density, fill)
+            canvas.drawCircle(right, y, 8f * density, fill)
+        }
+        // The road from dot to dot, braced into a triangle on each cliff.
+        canvas.drawLine(left, road, j1, road, heavy)
+        canvas.drawLine(j1, road, j2, road, heavy)
+        canvas.drawLine(j2, road, right, road, heavy)
+        canvas.drawLine(left, mid, j1, road, heavy)
+        canvas.drawLine(right, mid, j2, road, heavy)
     }
 
     private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {
         art.wash(canvas, res, android.graphics.RectF(left, top, right, bottom))
+    }
+
+    /** What Is It?: a small drawing with a big question mark. */
+    private fun drawWhatIsIt(canvas: Canvas, w: Float, h: Float) {
+        val size = minOf(w, h) * 0.62f
+        val cx = w / 2f
+        val cy = h * 0.5f
+        val left = cx - size * 0.44f
+        val top = cy - size * 0.28f
+        val bw = size * 0.54f
+        val bh = size * 0.56f
+        wash(canvas, art.playerWash(0, 1), left - size * 0.03f, top - size * 0.03f, left + bw + size * 0.03f, top + bh + size * 0.03f)
+        canvas.drawRect(left, top, left + bw, top + bh, heavy)
+        // A small doodle inside the picture: a sun, a hill and a wavy line.
+        canvas.drawCircle(left + bw * 0.74f, top + bh * 0.26f, bh * 0.10f, fill)
+        canvas.drawLine(left + bw * 0.12f, top + bh * 0.78f, left + bw * 0.44f, top + bh * 0.42f, heavy)
+        canvas.drawLine(left + bw * 0.44f, top + bh * 0.42f, left + bw * 0.86f, top + bh * 0.80f, heavy)
+        canvas.drawLine(left + bw * 0.12f, top + bh * 0.84f, left + bw * 0.86f, top + bh * 0.84f, line)
+        // The question mark beside it, in the app font.
+        val q = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK
+            textSize = size * 0.62f
+            typeface = Design.typeface(context, 700)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("?", left + bw + size * 0.20f, top + bh * 0.86f, q)
     }
 
     /** Squiggle: one long line with the sun wash as its reward. */
@@ -242,19 +302,103 @@ class RulesView : View {
 
     /** Paper Soccer: the pitch, its outline, the goals and the ball, all on a green wash. */
     private fun drawSoccer(canvas: Canvas, w: Float, h: Float) {
-        val pitchH = minOf(w, h) * 0.8f
-        val cell = pitchH / 10f
+        // White pitch with black grid dots, strong outline, dotted halfway line, a short real path
+        // from dot to dot (solid, dashed, solid) ending at the ball, and the two goal boxes
+        // outside with a narrow colour strip and face + caption on white beside them.
+        val pad = PaperSoccerActivity.PAD_DP * density
+        val cell = minOf(w * 0.60f / 8f, (h - 2f * pad) / 11.3f)
         val pitchW = cell * 8f
+        val pitchH = cell * 10f
         val left = (w - pitchW) / 2f
         val top = (h - pitchH) / 2f
-        wash(canvas, art.leafFill(0), left, top, left + pitchW, top + pitchH)
-        canvas.drawRect(left, top, left + pitchW, top + pitchH, heavy)
-        canvas.drawLine(left, top + pitchH / 2f, left + pitchW, top + pitchH / 2f, faint)
-        canvas.drawRect(left + pitchW * 0.3f, top + pitchH * 0.2f, left + pitchW * 0.7f, top + pitchH * 0.8f, faint)
-        canvas.drawLine(left + pitchW * 0.38f, top, left + pitchW * 0.62f, top, heavy)
-        canvas.drawLine(left + pitchW * 0.38f, top + pitchH, left + pitchW * 0.62f, top + pitchH, heavy)
-        canvas.drawCircle(left + pitchW * 0.5f, top + pitchH * 0.66f, cell * 0.34f, heavy)
-        canvas.drawCircle(left + pitchW * 0.5f, top + pitchH * 0.86f, cell * 0.1f, fill)
+        val strong = Paint(heavy).apply { strokeWidth = 5f * density }
+        val dots = Paint(fill)
+        for (cx in 0..8) for (cy in 0..10) {
+            canvas.drawCircle(left + cell * cx, top + cell * cy, cell * 0.09f, dots)
+        }
+        canvas.drawRect(left, top, left + pitchW, top + pitchH, strong)
+        val halfway = Paint(line).apply {
+            strokeWidth = 3f * density
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(0.5f * density, 9f * density), 0f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(left, top + pitchH / 2f, left + pitchW, top + pitchH / 2f, halfway)
+        // A real short path from dot to dot: Fox solid, Owl dashed, Fox solid; the ball at its end.
+        fun gx(c: Int) = left + cell * c
+        fun gy(r: Int) = top + cell * r
+        val solid = Paint(heavy).apply { strokeWidth = 4.2f * density }
+        val dashed = Paint(heavy).apply {
+            strokeWidth = 4.2f * density
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(9f * density, 7f * density), 0f)
+        }
+        canvas.drawLine(gx(1), gy(7), gx(2), gy(7), solid)
+        canvas.drawLine(gx(2), gy(7), gx(2), gy(5), dashed)
+        canvas.drawLine(gx(2), gy(5), gx(3), gy(5), solid)
+        // The two goal boxes outside the pitch (same look as the game).
+        for (player in 0..1) {
+            val topBox = player == 1
+            val boxH = cell * PaperSoccerActivity.GOAL_BOX_CELLS
+            val bx0 = left + pitchW / 2f - cell
+            val bx1 = left + pitchW / 2f + cell
+            val by0 = if (topBox) top - boxH else top + pitchH
+            val by1 = by0 + boxH
+            val white = Paint(fill).apply { color = android.graphics.Color.WHITE }
+            canvas.drawRect(bx0, by0, bx1, by1, white)
+            canvas.drawRect(bx0, by0, bx1, by1, Paint(strong).apply { strokeWidth = 2.6f * density })
+            val stripH = boxH * 0.28f
+            val sy0 = if (topBox) by1 - stripH - 1.5f * density else by0 + 1.5f * density
+            wash(canvas, art.playerFill(player, if (topBox) 0 else 1), bx0 + 1.5f * density, sy0, bx1 - 1.5f * density, sy0 + stripH)
+            val ctx = context
+            val faceSize = boxH * 0.92f
+            val spd = ctx.resources.displayMetrics.scaledDensity
+            val floor = 21f * spd
+            val label = ctx.getString(R.string.soccer_goal, Ui.playerName(ctx, player))
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.BLACK
+                textSize = maxOf(floor, boxH * 0.60f)
+                typeface = Design.typeface(ctx, 600)
+            }
+            val gap1 = cell * 0.30f
+            val gap2 = cell * 0.18f
+            val rightFaceLeft = bx1 + gap1
+            val rightTextLeft = rightFaceLeft + faceSize + gap2
+            val availRight = w - 4f * density - rightTextLeft
+            val leftTextRight = bx0 - gap1 - faceSize - gap2
+            val availLeft = leftTextRight - 4f * density
+            text.textSize = floor
+            val widthAtFloor = text.measureText(label)
+            val fitsRight = widthAtFloor <= availRight
+            val fitsLeft = widthAtFloor <= availLeft
+            val useRight = if (fitsRight) true else if (fitsLeft) false else availRight >= availLeft
+            val avail = maxOf(availRight, availLeft).coerceAtLeast(10f)
+            val lowerBound = if (fitsRight || fitsLeft) floor else 12f * spd
+            text.textSize = maxOf(floor, boxH * 0.60f)
+            while (text.measureText(label) > avail && text.textSize > lowerBound) text.textSize = maxOf(lowerBound, text.textSize * 0.94f)
+            val faceLeft = if (useRight) rightFaceLeft else bx0 - gap1 - faceSize
+            val band = boxH + pad
+            val gapPitch = 6f * density
+            val regionTop = if (topBox) top - band else top + pitchH + gapPitch
+            val regionBottom = if (topBox) top - gapPitch else top + pitchH + band
+            val regionMid = (regionTop + regionBottom) / 2f
+            val faceTop = regionMid - faceSize / 2f
+            val face = ctx.getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)?.mutate()
+            face?.setBounds(faceLeft.toInt(), faceTop.toInt(), (faceLeft + faceSize).toInt(), (faceTop + faceSize).toInt())
+            face?.draw(canvas)
+            val fm = text.fontMetrics
+            val baseline = regionMid - (fm.ascent + fm.descent) / 2f
+            if (useRight) {
+                canvas.drawText(label, rightTextLeft, baseline, text)
+            } else {
+                text.textAlign = Paint.Align.RIGHT
+                canvas.drawText(label, leftTextRight, baseline, text)
+            }
+        }
+        // Ball at the end of the path: filled black dot in a white ring, on top of the line.
+        val bx = gx(3)
+        val by = gy(5)
+        canvas.drawCircle(bx, by, cell * 0.34f, Paint(fill).apply { color = android.graphics.Color.WHITE })
+        canvas.drawCircle(bx, by, cell * 0.34f, Paint(strong).apply { strokeWidth = 2.2f * density; style = Paint.Style.STROKE })
+        canvas.drawCircle(bx, by, cell * 0.17f, Paint(fill))
     }
 
     /** Ultimate: three by three small boards, each with three by three cells; one won on a wash. */

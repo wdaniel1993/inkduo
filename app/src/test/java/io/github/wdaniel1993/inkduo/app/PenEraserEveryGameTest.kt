@@ -93,7 +93,7 @@ class PenEraserEveryGameTest {
     @Test
     fun paperSoccerTheEraserTipAndButtonDoNothingAndAPenStrokePlays() {
         checkDuel(PaperSoccerActivity::class.java) { board, activity ->
-            val area = boardArea(board, activity, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS, PaperSoccerActivity.BOARD_INSET_DP)
+            val area = PaperSoccerActivity.pitchArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), activity.resources.displayMetrics.density)
             PaperSoccerPainter().exampleStrokes(PaperSoccer.start(GameOptions(area)))[0]
         }
     }

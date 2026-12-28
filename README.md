@@ -1,6 +1,6 @@
 # inkduo
 
-Ten pen games for two people sharing one Onyx Boox tablet. Lift the pen to play: every move is
+Twelve pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
 drawn by hand and accepted the moment the pen leaves the screen. Fully offline: no account, no
 server, no tracking, no permissions.
 
@@ -17,7 +17,7 @@ down in [docs/rules-notes.md](docs/rules-notes.md).
 
 ## The games
 
-The menu has two tabs, **Duel** and **Together**, five games each plus the Gallery.
+The menu has two tabs, **Duel** (five games) and **Together** (seven games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
 
 **Duel** — two players compete on one board.
 
@@ -26,7 +26,7 @@ The menu has two tabs, **Duel** and **Together**, five games each plus the Galle
 - **Ultimate Tic Tac Toe** — nine small boards in one big one; your cell decides which board the
   other player plays in next.
 - **Dots and Boxes** — 6 × 6 dots (25 boxes) or a quick 4 × 4 board; closing a box gives a turn.
-- **Paper Soccer** — draw from the ball to a neighbour; landing on a line or the border bounces.
+- **Paper Soccer** — draw from the ball to a neighbour; landing on a line or the border bounces. A dot grid on white paper, goals shown in boxes with the scorers' colours.
 - **Sim** — join two dots at a time; whoever completes a triangle loses.
 
 **Together** — both players work on the same picture.
@@ -39,6 +39,14 @@ The menu has two tabs, **Duel** and **Together**, five games each plus the Galle
 - **Blind Portrait** — draw each other; the ink stays hidden until both are done, then both
   portraits are revealed.
 - **One Line Each** — take turns, one line each, twelve lines, then title and save the picture.
+- **What Is It?** — four pictures, two each: Fox draws a secret prompt, Owl writes down what it is
+  and draws the next one, and so on; at the end each picture is shown with its real prompt and the
+  handwritten guess, and saved in the gallery.
+- **Bridge Builders** (prototype, three levels) — take turns drawing beams from dot to dot with
+  shared ink; close the road, brace it and test it with Fox and Owl walking across. A rigid-frame
+  solver shows the bridge bend, mark its weakest beam or break it, and a broken bridge stays so the
+  players can erase and brace it. Bridge test pictures step start → quarter → half → three
+  quarters → across.
 
 Every game shows whose turn it is and what to do, plays a short "rule card" the first time it is
 opened, and **autosaves after every stroke** — sleep, app switching, closing and reopening all
@@ -123,7 +131,7 @@ releases and tells you when a newer one ships.
    `https://github.com/wdaniel1993/inkduo`
 3. Add it; Obtainium picks the release APK asset `inkduo-<version>.apk`. Leave **include
    prereleases** off unless you want the rolling **Test build** (`Inkduo Test`, installs beside
-   the real app). Check the version it offers (currently 0.3.x) and tap **Install**; Android may
+   the real app). Check the version it offers (currently 0.4.x) and tap **Install**; Android may
    ask to allow installing apps from Obtainium.
 4. From then on Obtainium shows a new version when a release is tagged and updates the app in
    place — same signing key, so your gallery and settings stay.

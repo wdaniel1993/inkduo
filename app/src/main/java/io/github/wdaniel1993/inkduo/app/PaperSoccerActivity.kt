@@ -31,15 +31,24 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
      */
     override fun newState(area: Area): PaperSoccerState = PaperSoccer.start(GameOptions(inset(area)))
 
-    /** A saved pitch of another shape, or on a different board rectangle, is not ours. */
-    override fun validRestored(state: PaperSoccerState): Boolean =
-        state.cols == PaperSoccer.COLS && state.rows == PaperSoccer.ROWS && state.area.isCloseTo(inset(area()))
+    /**
+     * A saved pitch is ours when it has the right shape and still fits the board. Since v0.4.0 the
+     * goal bands are 0.5 cells instead of 1.6, so a 0.3.0 pitch rectangle is smaller but sits
+     * inside the same board: keep it (and its hand-drawn ink) instead of starting a fresh game.
+     */
+    override fun validRestored(state: PaperSoccerState): Boolean {
+        if (state.cols != PaperSoccer.COLS || state.rows != PaperSoccer.ROWS) return false
+        val boardRect = area()
+        val a = state.area
+        return a.width > 0f && a.height > 0f &&
+            a.left >= boardRect.left - 1f && a.top >= boardRect.top - 1f &&
+            a.right <= boardRect.right + 1f && a.bottom <= boardRect.bottom + 1f
+    }
 
     /** A rematch on the current board, with the other player starting. */
     override fun rematch(state: PaperSoccerState): PaperSoccerState = PaperSoccer.rematch(state, inset(area()))
 
-    private fun inset(area: Area): Area =
-        Ui.boardArea(area, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS, BOARD_INSET_DP * resources.displayMetrics.density)
+    private fun inset(area: Area): Area = pitchArea(area, resources.displayMetrics.density)
 
     override fun turn(state: PaperSoccerState): Int = state.turn
 
@@ -72,5 +81,28 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
 
     companion object {
         const val BOARD_INSET_DP = 48
+        /** Goal box height in grid cells, above and below the pitch. */
+        const val GOAL_BOX_CELLS = 0.5f
+        /** Extra room on the pitch side of each goal band so the label keeps 6 dp off the outline. */
+        const val PAD_DP = 7.5f
+
+        /**
+         * The pitch rectangle inside [area], centred, leaving room above and below for the two
+         * goal boxes (each 0.5 cells deep) so no game line ever runs over their colour.
+         */
+        fun pitchArea(area: Area, density: Float): Area {
+            val m = 8f * density
+            val availW = (area.width - 2 * m).coerceAtLeast(1f)
+            val availH = (area.height - 2 * m).coerceAtLeast(1f)
+            val factor = 1f + 2f * GOAL_BOX_CELLS / PaperSoccer.ROWS
+            val pad = PAD_DP * density
+            val pitchH = minOf((availH - 2f * pad).coerceAtLeast(1f) / factor, availW * PaperSoccer.ROWS / PaperSoccer.COLS)
+            val pitchW = pitchH * PaperSoccer.COLS / PaperSoccer.ROWS
+            val band = pitchH / PaperSoccer.ROWS * GOAL_BOX_CELLS + pad
+            val totalH = pitchH + 2f * band
+            val left = area.left + (area.width - pitchW) / 2f
+            val top = area.top + (area.height - totalH) / 2f + band
+            return Area(left, top, left + pitchW, top + pitchH)
+        }
     }
 }

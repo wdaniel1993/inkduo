@@ -350,14 +350,14 @@ open class ScreenshotTest {
         shot("game-soccer-start", a2)
         // Seed a bounce: ball at (1, 1), line to the border point (0, 1).
         c2.pause().stop().destroy()
-        val pitch2 = Ui.boardArea(Area(0f, 0f, b2.width.toFloat(), b2.height.toFloat()), 8f / 10f, 48f * a2.resources.displayMetrics.density)
+        val pitch2 = PaperSoccerActivity.pitchArea(Area(0f, 0f, b2.width.toFloat(), b2.height.toFloat()), a2.resources.displayMetrics.density)
         Store(app).saveSession(Session("paperSoccer", PaperSoccerCodec.encode(
             PaperSoccerState(pitch2, PaperSoccer.COLS, PaperSoccer.ROWS, ball = 1 * 9 + 1, used = emptyList(), turn = 0, starter = 0),
         )))
         val c3 = open(PaperSoccerActivity::class.java)
         val a3 = c3.get()
         val b3 = findBoard(a3.window.decorView)!!
-        val real = Ui.boardArea(Area(0f, 0f, b3.width.toFloat(), b3.height.toFloat()), 8f / 10f, 48f * a3.resources.displayMetrics.density)
+        val real = PaperSoccerActivity.pitchArea(Area(0f, 0f, b3.width.toFloat(), b3.height.toFloat()), a3.resources.displayMetrics.density)
         stroke(b3, real.left + real.width / 8f, real.top + real.height / 10f, real.left, real.top + real.height / 10f)
         frame(a3)
         shot("game-soccer-bounce", a3)
@@ -558,6 +558,73 @@ open class ScreenshotTest {
         }
         Store(app).clearSession("squiggle")
         Store(app).clearSession("twoHalves")
+    }
+
+    @Test
+    fun bridgeScreens() {
+        Store(app).clearSession(BridgeActivity.GAME_ID)
+        val c = open(BridgeActivity::class.java)
+        val a = c.get()
+        val board = findBoard(a.window.decorView)!!
+        frame(a)
+        shot("bridge-start", a)
+        fun geo(level: Int) = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
+            io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(level), board.width.toFloat(), board.height.toFloat(),
+        )
+        fun drawWorld(g: io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry, from: io.github.wdaniel1993.inkduo.games.bridge.Pt, to: io.github.wdaniel1993.inkduo.games.bridge.Pt) {
+            val p0 = g.toView(from); val p1 = g.toView(to)
+            stroke(board, p0.x, p0.y, p1.x, p1.y)
+            frame(a)
+        }
+        fun cleanWinner(level: Int): io.github.wdaniel1993.inkduo.games.bridge.BridgeState {
+            val gap = io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(level).gap
+            return io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winners(level, 200).firstOrNull { st ->
+                st.beams.all { b ->
+                    (b.a.y == 0f && b.b.y == 0f) || b.a.x == 0f || b.a.x == gap || b.b.x == 0f || b.b.x == gap
+                }
+            } ?: io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winner(level)!!
+        }
+        val winner = cleanWinner(0)
+        assertNotNull("a winning bridge exists", winner)
+        val g0 = geo(0)
+        for (beam in winner!!.beams) drawWorld(g0, beam.a, beam.b)
+        shot("bridge-road", a)
+        clickText(a, "Test")
+        frame(a)
+        shot("bridge-test-start", a)
+        clickText(a, "Next")
+        frame(a)
+        shot("bridge-quarter", a)
+        clickText(a, "Next")
+        frame(a)
+        shot("bridge-half", a)
+        clickText(a, "Next")
+        frame(a)
+        shot("bridge-threequarters", a)
+        clickText(a, "Next")
+        frame(a)
+        shot("bridge-across", a)
+        clickText(a, "Next")
+        frame(a)
+        shot("bridge-passed", a)
+        clickText(a, "Next bridge")
+        frame(a)
+        // A plain road on level 2 breaks: the walk stops at that picture with the splash.
+        val g1 = geo(1)
+        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(50f, 0f))
+        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(50f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
+        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(150f, 0f))
+        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(150f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(200f, 0f))
+        clickText(a, "Test")
+        frame(a)
+        var guard = 0
+        while (guard++ < 6 && statusOf(a).startsWith("Picture ")) {
+            clickText(a, "Next")
+            frame(a)
+        }
+        shot("bridge-break", a)
+        c.pause().stop().destroy()
+        Store(app).clearSession(BridgeActivity.GAME_ID)
     }
 
     @Test

@@ -108,7 +108,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private lateinit var newGameButton: Button
     private lateinit var store: Store
     private lateinit var saver: SessionSaver
-    private val paints by lazy { BoardPaints(resources.displayMetrics.density, Design.Art(this)) }
+    private val paints by lazy { BoardPaints(resources.displayMetrics.density, Design.Art(this), this) }
     private var history: UndoHistory<S>? = null
     private var exampleActive = false
     private lateinit var flow: GridFlow
@@ -134,6 +134,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         board.underlay = { canvas -> history?.let { painter.draw(canvas, it.state, paints) } }
+        board.overlay = { canvas -> history?.let { painter.overlay(canvas, it.state, paints) } }
         // The dotted example of a move shows until the first valid move (guidance).
         board.example = { canvas ->
             val h = history
@@ -541,6 +542,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     }
 
     private fun state(): S? = history?.state
+
+    /** For tests: the state the board is showing (restored or fresh). */
+    internal fun stateForTest(): S? = history?.state
 
     private fun now(): Long = SystemClock.uptimeMillis()
 

@@ -125,7 +125,7 @@ class PhoneFingerTest {
         try {
             val activity = c.get()
             val board = board(activity)
-            val pitch = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS, PaperSoccerActivity.BOARD_INSET_DP * activity.resources.displayMetrics.density)
+            val pitch = PaperSoccerActivity.pitchArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), activity.resources.displayMetrics.density)
             val state = PaperSoccer.start(GameOptions(pitch))
             val from = state.point(state.ball)
             val to = state.point(state.index(4, 6))

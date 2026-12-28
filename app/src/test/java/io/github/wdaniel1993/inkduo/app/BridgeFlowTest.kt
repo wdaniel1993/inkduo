@@ -1,0 +1,392 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.games.bridge.Beam
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
+import io.github.wdaniel1993.inkduo.games.bridge.Pt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w992dp-h1323dp-300dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BridgeFlowTest {
+
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val w get() = app.resources.displayMetrics.widthPixels
+    private val h get() = app.resources.displayMetrics.heightPixels
+
+    @Before
+    fun clean() {
+        app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
+        Store(app).clearSession(BridgeActivity.GAME_ID)
+    }
+
+    private fun open(): ActivityController<BridgeActivity> {
+        val c = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(c.get())
+        return c
+    }
+
+    @Test
+    fun aStrokeBecomesASnappedBeamAndClosesTheRoad() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val test = button(a, a.getString(R.string.button_test))
+        assertEquals("Test hides until the road is closed", View.GONE, test.visibility)
+        draw(a, board, Pt(0f, 0f), Pt(50f, 0f))
+        frame(a)
+        assertEquals(listOf(Beam.of(Pt(0f, 0f), Pt(50f, 0f))), a.beamsForTest)
+        assertEquals("a 50 unit beam uses 50 ink of 400", 350f, a.inkLeftForTest, 0.01f)
+        assertEquals("the other player is next", 1, a.turnForTest)
+        assertEquals("two player cards like the other games", 2, a.cardCountForTest)
+        assertEquals("one beam is not a road yet", "", status(a))
+        draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
+        frame(a)
+        draw(a, board, Pt(100f, 0f), Pt(150f, 0f))
+        frame(a)
+        assertEquals("the road is closed", a.getString(R.string.bridge_road_closed), status(a))
+        assertEquals("Test appears on a closed road", View.VISIBLE, button(a, a.getString(R.string.button_test)).visibility)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun refusalsShowTheirReasonAndNeverAddABeam() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        draw(a, board, Pt(25f, 25f), Pt(50f, 0f))
+        frame(a)
+        assertTrue("no beam from a point off the grid", a.beamsForTest.isEmpty())
+        assertEquals(a.getString(R.string.bridge_draw_dots), status(a))
+        draw(a, board, Pt(0f, 0f), Pt(100f, 100f))
+        frame(a)
+        assertTrue(a.beamsForTest.isEmpty())
+        assertEquals(a.getString(R.string.bridge_too_long), status(a))
+        draw(a, board, Pt(0f, 0f), Pt(50f, 0f))
+        frame(a)
+        draw(a, board, Pt(0f, 0f), Pt(50f, 0f))
+        frame(a)
+        assertEquals("the duplicate was refused", 1, a.beamsForTest.size)
+        assertEquals(a.getString(R.string.bridge_twice), status(a))
+        // Spend the ink: road 150 + three braces of 70.7 each leaves 37.9 of 400.
+        draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
+        frame(a)
+        draw(a, board, Pt(100f, 0f), Pt(150f, 0f))
+        frame(a)
+        draw(a, board, Pt(0f, 50f), Pt(50f, 0f))
+        frame(a)
+        draw(a, board, Pt(100f, 0f), Pt(150f, 50f))
+        frame(a)
+        draw(a, board, Pt(50f, 50f), Pt(100f, 0f))
+        frame(a)
+        assertEquals(6, a.beamsForTest.size)
+        assertTrue("ink is nearly gone: ${a.inkLeftForTest}", a.inkLeftForTest < 40f)
+        draw(a, board, Pt(0f, 50f), Pt(0f, 100f))
+        frame(a)
+        assertEquals("no beam without ink", 6, a.beamsForTest.size)
+        assertEquals(a.getString(R.string.bridge_no_ink), status(a))
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun undoAndTheEraserGiveInkBack() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        draw(a, board, Pt(0f, 0f), Pt(50f, 0f))
+        frame(a)
+        draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
+        frame(a)
+        assertEquals(2, a.beamsForTest.size)
+        assertEquals(300f, a.inkLeftForTest, 0.01f)
+        clickText(a, a.getString(R.string.button_undo))
+        frame(a)
+        assertEquals("Undo takes the last beam back", 1, a.beamsForTest.size)
+        assertEquals(350f, a.inkLeftForTest, 0.01f)
+        assertEquals("Undo gives the turn back", 1, a.turnForTest)
+        clickText(a, a.getString(R.string.button_eraser))
+        frame(a)
+        assertTrue("the eraser is on", Ui.isOn(button(a, a.getString(R.string.button_eraser))))
+        draw(a, board, Pt(25f, -8f), Pt(25f, 8f))
+        frame(a)
+        assertTrue("the beam is erased", a.beamsForTest.isEmpty())
+        assertEquals("its ink came back", 400f, a.inkLeftForTest, 0.01f)
+        assertEquals("erasing is free: the turn stays", 1, a.turnForTest)
+        clickText(a, a.getString(R.string.button_undo))
+        frame(a)
+        assertEquals("Undo brings the erased beam back", 1, a.beamsForTest.size)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theTestWalksFivePicturesAndPassesEveryLevel() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        for (level in 0..2) {
+            val winner = BridgeSearch.winner(level)
+            assertNotNull("a winning bridge exists for level ${level + 1}", winner)
+            winner!!
+            for (beam in winner.beams) {
+                draw(a, board, beam.a, beam.b)
+                frame(a)
+            }
+            assertEquals("all beams of the winner are on the board", winner.beams.size, a.beamsForTest.size)
+            assertTrue("while building, a card says Draw a beam", a.cardsForTest.any { it.lineText.contains("Draw a beam") })
+            // First tap starts the walk: no card may say Draw a beam, the weakest mark is hidden,
+            // and Undo/Eraser are off while the pictures are stepping.
+            clickText(a, a.getString(R.string.button_test))
+            frame(a)
+            assertTrue("viewing the pictures", a.viewingForTest)
+            assertTrue("no Draw a beam card during the walk", a.cardsForTest.none { it.lineText.isNotEmpty() })
+            assertEquals("no weakest mark during the walk", -1, a.weakestForTest)
+            assertFalse("Undo is off during the walk", button(a, a.getString(R.string.button_undo)).isEnabled)
+            // Finish stepping.
+            var guard = 0
+            while (guard++ < 7) {
+                val st = status(a)
+                if (!(st.startsWith("Picture ") || st.startsWith("Bild "))) break
+                button(a, a.getString(R.string.bridge_next_picture)).performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+                frame(a)
+            }
+            assertTrue("level ${level + 1} passes", a.phasePassedForTest)
+            assertEquals(a.getString(R.string.bridge_holds), status(a))
+            assertTrue("the weakest beam is on the board", a.weakestForTest in winner.beams.indices)
+            assertTrue("no Draw a beam card after the pass", a.cardsForTest.none { it.lineText.isNotEmpty() })
+            val next = button(a, a.getString(if (level < 2) R.string.button_next_bridge else R.string.button_play_again))
+            assertEquals("the next-bridge button fills the row", 0, (next.layoutParams as android.widget.LinearLayout.LayoutParams).marginStart)
+            assertEquals("the next-bridge button fills the full width", (next.parent as View).width, next.width)
+            next.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            frame(a)
+            assertEquals("next level", (level + 1) % 3, a.levelForTest)
+            assertTrue(a.beamsForTest.isEmpty())
+        }
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun aBrokenBridgeIsKeptMarkedAndShowsTheSplash() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        // A plain road bends and breaks under the walking load.
+        draw(a, board, Pt(0f, 0f), Pt(50f, 0f))
+        frame(a)
+        draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
+        frame(a)
+        draw(a, board, Pt(100f, 0f), Pt(150f, 0f))
+        frame(a)
+        runTest(a)
+        assertFalse("a plain road does not pass", a.phasePassedForTest)
+        assertEquals(a.getString(R.string.bridge_broke), status(a))
+        assertTrue("a beam broke", a.brokenForTest.isNotEmpty())
+        assertTrue("the weakest beam is marked", a.weakestForTest >= 0)
+        assertEquals("the bridge is kept to brace", 3, a.beamsForTest.size)
+        assertEquals("after the failure the other player starts", 0, a.turnForTest)
+        val splash = find(a.window.decorView) { it.tag == "bridgeSplash" }
+        assertNotNull("the friendly splash is there", splash)
+        assertEquals(View.VISIBLE, splash!!.visibility)
+        assertTrue("after a failure the other player sees Draw a beam again", a.cardsForTest.any { it.lineText.isNotEmpty() })
+        // The bridge is drawn bent; erasing along the drawn broken beam must hit it.
+        val pic = a.pictureForTest
+        assertNotNull("the breaking picture stays for drawing", pic)
+        val bi = a.brokenForTest.first()
+        val geo = BridgeGeometry(BridgeLevels.level(a.levelForTest), board.width.toFloat(), board.height.toFloat())
+        val (pa, pb) = BridgePainter.beamPoints(geo, BridgeState(a.levelForTest, a.beamsForTest), pic)[bi]
+        val mx = (pa.x + pb.x) / 2f
+        val my = (pa.y + pb.y) / 2f
+        val dx = pb.x - pa.x
+        val dy = pb.y - pa.y
+        val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+        val px = -dy / len * 18f
+        val py = dx / len * 18f
+        clickText(a, a.getString(R.string.button_eraser))
+        frame(a)
+        strokeView(board, mx - px, my - py, mx + px, my + py)
+        frame(a)
+        assertEquals("the bent beam can be erased where it is drawn", 2, a.beamsForTest.size)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun aSavedBridgeComesBackWithItsTestButton() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        draw(a, board, Pt(0f, 0f), Pt(50f, 0f))
+        frame(a)
+        draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
+        frame(a)
+        draw(a, board, Pt(100f, 0f), Pt(150f, 0f))
+        frame(a)
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        val again = open()
+        val b = again.get()
+        assertEquals("three beams come back", 3, b.beamsForTest.size)
+        assertEquals("the closed road offers Test again", b.getString(R.string.bridge_road_closed), status(b))
+        assertEquals(View.VISIBLE, button(b, b.getString(R.string.button_test)).visibility)
+        again.pause().stop().destroy()
+    }
+
+    @Test
+    fun undoAfterReopenGivesTheRightTurnBack() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        draw(a, board, Pt(0f, 0f), Pt(50f, 0f))
+        frame(a)
+        assertEquals(1, a.turnForTest)
+        draw(a, board, Pt(50f, 0f), Pt(100f, 0f))
+        frame(a)
+        assertEquals("after two beams it is Fox's turn again", 0, a.turnForTest)
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        val again = open()
+        val b = again.get()
+        assertEquals(2, b.beamsForTest.size)
+        assertEquals(0, b.turnForTest)
+        clickText(b, b.getString(R.string.button_undo))
+        frame(b)
+        assertEquals("Undo takes Owl's beam back", 1, b.beamsForTest.size)
+        assertEquals("and gives Owl the turn back", 1, b.turnForTest)
+        clickText(b, b.getString(R.string.button_undo))
+        frame(b)
+        assertEquals(0, b.beamsForTest.size)
+        assertEquals("Fox's turn again", 0, b.turnForTest)
+        again.pause().stop().destroy()
+    }
+
+    @Test
+    fun aPassedBridgeComesBackPassed() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val winner = BridgeSearch.winner(0)!!
+        for (beam in winner.beams) {
+            draw(a, board, beam.a, beam.b)
+            frame(a)
+        }
+        runTest(a)
+        assertTrue(a.phasePassedForTest)
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        val again = open()
+        val b = again.get()
+        assertTrue("a passed bridge reopens passed", b.phasePassedForTest)
+        assertEquals(b.getString(R.string.bridge_holds), status(b))
+        assertTrue("its weakest beam is marked", b.weakestForTest in winner.beams.indices)
+        assertTrue("Next bridge is offered", button(b, b.getString(R.string.button_next_bridge)).visibility == View.VISIBLE)
+        assertTrue("no Draw a beam card after a pass", b.cardsForTest.none { it.lineText.isNotEmpty() })
+        again.pause().stop().destroy()
+    }
+
+    // ---------- helpers ----------
+
+    /** Taps Test, then Next until the walk ends (it stops early at a breaking picture). */
+    private fun runTest(a: BridgeActivity) {
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        var guard = 0
+        while (guard++ < 7) {
+            val st = status(a)
+            val stepping = st.startsWith("Picture ") || st.startsWith("Bild ")
+            if (!stepping) break
+            val next = button(a, a.getString(R.string.bridge_next_picture))
+            if (next.visibility != View.VISIBLE) break
+            next.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            frame(a)
+        }
+    }
+
+    private fun draw(activity: BridgeActivity, board: InkBoardView, from: Pt, to: Pt) {
+        val geo = BridgeGeometry(
+            BridgeLevels.level(activity.levelForTest),
+            board.width.toFloat(),
+            board.height.toFloat(),
+        )
+        val p0 = geo.toView(from)
+        val p1 = geo.toView(to)
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, p0.x, p0.y, 0)
+        board.dispatchTouchEvent(down); down.recycle()
+        val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, (p0.x + p1.x) / 2f, (p0.y + p1.y) / 2f, 0)
+        board.dispatchTouchEvent(move); move.recycle()
+        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, p1.x, p1.y, 0)
+        board.dispatchTouchEvent(up); up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun strokeView(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y0, 0)
+        board.dispatchTouchEvent(down); down.recycle()
+        val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, (x0 + x1) / 2f, (y0 + y1) / 2f, 0)
+        board.dispatchTouchEvent(move); move.recycle()
+        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, x1, y1, 0)
+        board.dispatchTouchEvent(up); up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun status(activity: Activity): String =
+        (find(activity.window.decorView) { it.tag == BoardGameActivity.STATUS_TAG } as? TextView)?.text?.toString() ?: ""
+
+    private fun button(activity: Activity, label: String): Button =
+        find(activity.window.decorView) { v -> v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label) } as Button
+
+    private fun findBoard(activity: Activity): InkBoardView =
+        find(activity.window.decorView) { it is InkBoardView } as InkBoardView
+
+    private fun find(v: View, pred: (View) -> Boolean): View? {
+        if (pred(v)) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i), pred)?.let { return it }
+        return null
+    }
+
+    private fun frame(activity: Activity) {
+        val decor = activity.window.decorView
+        decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, w, h)
+        decor.draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun clickText(activity: Activity, label: String) {
+        val found = find(activity.window.decorView) { v ->
+            v.visibility == View.VISIBLE && ((v is Button && v.text.toString() == label) || v.contentDescription?.toString() == label)
+        }
+        assertNotNull("button $label", found)
+        found!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+}
