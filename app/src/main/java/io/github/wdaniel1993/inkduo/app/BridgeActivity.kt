@@ -139,7 +139,7 @@ class BridgeActivity : TogetherActivity() {
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
         undoButton = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { onUndo() }
         eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
-        skipButton = Ui.button(this, getString(R.string.button_skip)) { onSkip() }
+        skipButton = Ui.button(this, getString(R.string.bridge_skip)) { onSkip() }
         testButton = Ui.button(this, getString(R.string.button_test)) { onTest() }
         column.addView(Ui.buttonRow(this, undoButton, eraserButton, skipButton, testButton), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         timing = Ui.debugLabel(this)?.also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }

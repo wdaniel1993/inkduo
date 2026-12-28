@@ -567,62 +567,24 @@ open class ScreenshotTest {
         val a = c.get()
         val board = findBoard(a.window.decorView)!!
         frame(a)
-        shot("bridge-start", a)
-        fun geo(level: Int) = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
-            io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(level), board.width.toFloat(), board.height.toFloat(),
-        )
-        fun drawWorld(g: io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry, from: io.github.wdaniel1993.inkduo.games.bridge.Pt, to: io.github.wdaniel1993.inkduo.games.bridge.Pt) {
-            val p0 = g.toView(from); val p1 = g.toView(to)
+        fun drawWorld(from: io.github.wdaniel1993.inkduo.games.bridge.Pt, to: io.github.wdaniel1993.inkduo.games.bridge.Pt) {
+            val g = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
+                io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(a.levelForTest),
+                board.width.toFloat(), board.height.toFloat(),
+            )
+            val p0 = g.toView(from)
+            val p1 = g.toView(to)
             stroke(board, p0.x, p0.y, p1.x, p1.y)
             frame(a)
         }
-        fun cleanWinner(level: Int): io.github.wdaniel1993.inkduo.games.bridge.BridgeState {
-            val gap = io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(level).gap
-            return io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winners(level, 200).firstOrNull { st ->
-                st.beams.all { b ->
-                    (b.a.y == 0f && b.b.y == 0f) || b.a.x == 0f || b.a.x == gap || b.b.x == 0f || b.b.x == gap
-                }
-            } ?: io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winner(level)!!
-        }
-        val winner = cleanWinner(0)
-        assertNotNull("a winning bridge exists", winner)
-        val g0 = geo(0)
-        for (beam in winner!!.beams) drawWorld(g0, beam.a, beam.b)
-        shot("bridge-road", a)
-        clickText(a, "Test")
-        frame(a)
-        shot("bridge-test-start", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-quarter", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-half", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-threequarters", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-across", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-passed", a)
-        clickText(a, "Next bridge")
-        frame(a)
-        // A plain road on level 2 breaks: the walk stops at that picture with the splash.
-        val g1 = geo(1)
-        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(50f, 0f))
-        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(50f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
-        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(150f, 0f))
-        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(150f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(200f, 0f))
-        clickText(a, "Test")
-        frame(a)
-        var guard = 0
-        while (guard++ < 6 && statusOf(a).startsWith("Picture ")) {
-            clickText(a, "Next")
-            frame(a)
-        }
-        shot("bridge-break", a)
+        BridgeScreenScript.run(
+            a = a,
+            frame = { frame(a) },
+            click = { label -> clickText(a, label) },
+            status = { statusOf(a) },
+            drawWorld = { from, to -> drawWorld(from, to) },
+            shot = { name -> shot(name, a) },
+        )
         c.pause().stop().destroy()
         Store(app).clearSession(BridgeActivity.GAME_ID)
     }

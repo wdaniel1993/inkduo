@@ -384,6 +384,10 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
     private val line = Design.text(context, 23f, 500)
     private val badge = Design.text(context, 68f, 700)
 
+    /** Badge sizes: a single mark (X / O) or a score is big; a word ("Wood") must not squeeze the line. */
+    private val badgeBigSp: Float
+    private val badgeWordSp: Float
+
     init {
         // The design tokens are sized for the 992 dp tablet. A narrower screen (750 dp) scales
         // the card's chrome and text with its width; the instruction keeps its 21 sp floor and
@@ -395,7 +399,9 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         val padStart = if (narrow) 6 else maxOf(10, Math.round(18 * scale).toInt())
         val padEnd = if (narrow) 8 else maxOf(14, Math.round(28 * scale).toInt())
         line.textSize = maxOf(21f, 23f * scale)
-        badge.textSize = if (narrow) 26f else maxOf(28f, 68f * scale)
+        badgeBigSp = if (narrow) 26f else maxOf(28f, 68f * scale)
+        badgeWordSp = if (narrow) 21f else maxOf(21f, 27f * scale)
+        badge.textSize = badgeBigSp
         // An instruction is never shortened: a long one ("Choose any board") wraps, up to three
         // lines on a narrow card.
         line.maxLines = if (narrow) 4 else 2
@@ -425,6 +431,7 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         line.setTextColor(ink)
         line.visibility = if (turnLine.isEmpty()) GONE else VISIBLE
         badge.text = badgeText ?: ""
+        badge.textSize = if ((badgeText?.length ?: 0) > 2) badgeWordSp else badgeBigSp
         badge.setTextColor(ink)
         badge.visibility = if (badgeText.isNullOrEmpty()) GONE else VISIBLE
     }

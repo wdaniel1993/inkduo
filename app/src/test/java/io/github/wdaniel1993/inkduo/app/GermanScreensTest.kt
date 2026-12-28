@@ -42,7 +42,7 @@ open class GermanScreensTest {
         app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
         Store(app).clearGallery()
         for (game in listOf("ticTacToe", "dotsAndBoxes-6", "dotsAndBoxes-4", "paperSoccer", "sim", "ultimate",
-            "squiggle", "foldedMonster", "twoHalves", "blindPortrait", "oneLineEach", "bridgeBuilders")) Store(app).clearSession(game)
+            "squiggle", "foldedMonster", "twoHalves", "blindPortrait", "oneLineEach", "bridgeBuilders2")) Store(app).clearSession(game)
     }
 
     @Test

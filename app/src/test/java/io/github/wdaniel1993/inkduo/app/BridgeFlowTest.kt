@@ -164,7 +164,7 @@ class BridgeFlowTest {
                 // One piece per turn, one material per player: skip until this hand can place it.
                 var guardHand = 0
                 while (BridgeRules.materialFor(a.levelForTest, a.turnForTest) != beam.material && guardHand++ < 4) {
-                    clickText(a, a.getString(R.string.button_skip))
+                    clickText(a, a.getString(R.string.bridge_skip))
                     frame(a)
                 }
                 draw(a, board, beam.a, beam.b)

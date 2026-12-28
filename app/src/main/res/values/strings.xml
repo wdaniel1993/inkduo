@@ -46,6 +46,7 @@
     <string name="bridge_turn_rope">Draw rope</string>
     <string name="bridge_material_wood">Wood</string>
     <string name="bridge_material_rope">Rope</string>
+    <string name="bridge_skip">Skip</string>
     <string name="button_skip">Skip</string>
     <string name="bridge_rope_road">Rope cannot be the road: wood carries the road.</string>
     <string name="bridge_blocked">Blocked: you cannot build there.</string>
