@@ -545,7 +545,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             cards[player].bind(
                 player = player,
                 active = yours,
-                turnLine = if (yours) getString(R.string.your_turn, instruction(s)) else "",
+                // Owl is the bot: its card never asks the human to draw (the status line says
+                // "Owl is thinking…" only when the answer takes longer).
+                turnLine = if (yours && !(owlMode && player == 1)) getString(R.string.your_turn, instruction(s)) else "",
                 badgeText = badge(s, player),
                 nameText = nameOf(player),
             )

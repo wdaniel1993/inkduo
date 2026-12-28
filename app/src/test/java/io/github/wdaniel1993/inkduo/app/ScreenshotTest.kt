@@ -31,6 +31,8 @@ import io.github.wdaniel1993.inkduo.games.sim.SimEdge
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -319,6 +321,51 @@ open class ScreenshotTest {
         shot("game-tictactoe-win", activity)
         c.pause().stop().destroy()
         Store(app).clearSession("ticTacToe")
+    }
+
+    /** The opponent page and a game against Owl: the page, the thinking label, Owl's marked answer. */
+    @Test
+    fun duelModeAndOwlScreens() {
+        app.getSharedPreferences("inkduo", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        Store(app).clearSession("ticTacToe")
+        Store(app).clearSession("ticTacToe-owl")
+        val c = open(TicTacToeActivity::class.java, Intent().putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true))
+        val a = c.get()
+        shot("duel-mode-two", a)
+        clickText(a, "modeOwl")
+        clickText(a, "modeMedium")
+        frame(a)
+        shot("duel-mode-owl", a)
+        // A slow Owl (test seam) lets the thinking label show after the half-second pause.
+        a.botComputeDelayForTestMs = 800L
+        clickText(a, "modeStart")
+        frame(a)
+        val board = findBoard(a.window.decorView)!!
+        val area = (a.stateForTest() as TicTacToeState).area
+        val cw = area.width / 3f
+        val ch = area.height / 3f
+        stroke(board, area.left + cw * 0.3f, area.top + ch * 0.3f, area.left + cw * 0.7f, area.top + ch * 0.7f)
+        frame(a)
+        advance(250)
+        frame(a)
+        assertTrue("no thinking label during the pause", statusOf(a) != a.getString(R.string.bot_thinking))
+        advance(350)
+        frame(a)
+        shot("duel-owl-thinking", a)
+        // Wait (real time) for the slow answer, then shoot the marked board.
+        val end = System.currentTimeMillis() + 4000
+        while (System.currentTimeMillis() < end) {
+            advance(100)
+            frame(a)
+            if ((a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2) break
+            Thread.sleep(40)
+        }
+        assertEquals("Owl answered", 2, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        shot("duel-owl-answered", a)
+        c.pause().stop().destroy()
+        Store(app).clearSession("ticTacToe")
+        Store(app).clearSession("ticTacToe-owl")
+        app.getSharedPreferences("inkduo", android.content.Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
