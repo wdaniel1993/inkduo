@@ -765,7 +765,7 @@ object BridgePainter {
             }
             canvas.restore()
             canvas.drawRect(l, t, r, b, faint)
-            if (blk.y0 >= 0f) drawBoat(canvas, (l + r) / 2f, t + (b - t) * 0.42f, density, line, paper)
+            if (blk.y0 >= 0f) drawBoat(canvas, (l + r) / 2f, geo.viewY(level.depth) - 24f * density, density, line, paper)
             else drawRockEdge(canvas, l, r, b, density, line)
         }
         for (p in BridgeRules.grid(level)) {
@@ -843,7 +843,7 @@ object BridgePainter {
                 drawTokens(cliffFaces(geo, density))
             } else {
                 val v = Vehicles.of(level.vehicle)
-                drawVehicle(canvas, geo, level.vehicle, listOf(-BridgeGeometry.CLIFF * 0.55f - v.length / 2f, -BridgeGeometry.CLIFF * 0.55f + v.length / 2f), null, density)
+                drawVehicle(canvas, geo, level.vehicle, listOf(-BridgeGeometry.CLIFF * 0.5f - v.length / 2f, -BridgeGeometry.CLIFF * 0.5f + v.length / 2f), null, density)
             }
         }
     }

@@ -556,6 +556,8 @@ object BridgeRules {
                 history.add(active.toList())
                 break
             }
+            // A rope switched off in this round is only eligible to come back next round.
+            val activeAtRoundStart = active.copyOf()
             var changed = false
             for ((k, bi) in order.withIndex()) {
                 if (!bars[bi].rope) continue
@@ -568,7 +570,7 @@ object BridgeRules {
             // A slack rope never stays off for good: if its ends moved apart beyond its rest
             // length after other ropes changed, it pulls again in the next round.
             for (bi in bars.indices) {
-                if (!bars[bi].rope || active[bi]) continue
+                if (!bars[bi].rope || active[bi] || activeAtRoundStart[bi]) continue
                 val bar = bars[bi]
                 val pa = points[bar.a]
                 val pb = points[bar.b]
@@ -940,7 +942,6 @@ object BridgeSearch {
                 if (allAnchors.isNotEmpty()) {
                     for (deep in listOf(true, false)) {
                         val pattern = ArrayList<Triple<Pt, Pt, Material>>()
-                        var ok = true
                         for (j in joints) {
                             val feet = below.filter { kotlin.math.abs(it.x - j.x) < 1e-3f }
                             val foot = (if (deep) feet.maxByOrNull { it.y } else feet.minByOrNull { it.y }) ?: continue
@@ -953,7 +954,7 @@ object BridgeSearch {
                                 if (dl <= BridgeLevels.MAX_ROPE) pattern.add(Triple(a, foot, Material.ROPE))
                             }
                         }
-                        if (ok) base.add(pattern)
+                        base.add(pattern)
                     }
                 }
             }

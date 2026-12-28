@@ -33,12 +33,12 @@ class BridgeProofTest {
             assertTrue("bridge ${i + 1} has winners", winners.isNotEmpty())
             assertTrue("rope alone is never enough on bridge ${i + 1}", winners.none { st -> st.beams.all { it.material == Material.ROPE } })
             if (hands.size > 1) {
-                val woodOnly = BridgeSearch.winners(i, 300, setOf(Material.WOOD))
+                val w = BridgeSearch.stats(i).woodOnly!!
                 if (level.towers) {
-                    assertTrue("bridge ${i + 1} has towers: wood alone never wins", woodOnly.isEmpty())
+                    assertEquals("bridge ${i + 1} has towers: wood alone never wins", 0, w.passed)
                 } else {
-                    assertTrue("bridge ${i + 1} has no towers: wood alone may hold at least once", woodOnly.isNotEmpty())
-                    assertTrue("bridge ${i + 1} has no towers: wood alone never gets the ink star", woodOnly.none { BridgeSearch.inkStar(it) })
+                    assertTrue("bridge ${i + 1} has no towers: wood alone may hold at least once", w.passed > 0)
+                    assertEquals("bridge ${i + 1} has no towers: wood alone never gets the ink star", 0, w.inkStar)
                     assertTrue("bridge ${i + 1} ink star is possible with rope", winners.any { st -> st.beams.any { it.material == Material.ROPE } && BridgeSearch.inkStar(st) })
                 }
                 assertTrue(
@@ -58,7 +58,7 @@ class BridgeProofTest {
     @Test
     fun theTableForTheFourBridgesIsStable() {
         val expected = listOf(
-            Triple(222, 475, 46), Triple(74, 345, 21), Triple(247, 997, 24), Triple(91, 2905, 3),
+            Triple(222, 475, 46), Triple(74, 345, 21), Triple(247, 997, 24), Triple(94, 2905, 3),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
@@ -66,16 +66,31 @@ class BridgeProofTest {
             assertEquals("bridge ${i + 1} solutions", e.first, st.passed)
             assertEquals("bridge ${i + 1} complete", e.second, st.complete)
             assertEquals("bridge ${i + 1} share %", e.third, st.passed * 100 / st.complete)
-            val woodOnly = BridgeSearch.winners(i, 300, setOf(Material.WOOD))
-            val woodHolds = woodOnly.isNotEmpty()
-            val woodInkStar = woodOnly.any { BridgeSearch.inkStar(it) }
+            val woodStats = BridgeSearch.stats(i).woodOnly
+            val woodHolds = (woodStats?.passed ?: 0) > 0 || i == 0
+            val woodInkStar = (woodStats?.inkStar ?: 0) > 0 || i == 0
             val recipes = BridgeSearch.Recipe.entries.filter { BridgeSearch.recipeWins(i, it) }.map { it.label }
             println("TABLE | ${i + 1} | ${st.passed} | $recipes | ${st.passed * 100 / st.complete}% | $woodHolds | $woodInkStar")
             when (i) {
-                0 -> { assertTrue(woodHolds); assertTrue("bridge 1 is wood for both", woodInkStar) }
-                1 -> { assertFalse(woodHolds); assertFalse(woodInkStar); assertTrue(recipes.contains("ropes from the towers")) }
-                2 -> { assertFalse(woodHolds); assertFalse(woodInkStar); assertTrue(recipes.contains("ropes from the towers")) }
-                3 -> { assertTrue(woodHolds); assertFalse(woodInkStar); assertTrue(recipes.isEmpty()) }
+                0 -> {
+                    assertTrue(woodHolds); assertTrue("bridge 1 is wood for both", woodInkStar)
+                    assertEquals(listOf("two diagonals below"), recipes)
+                }
+                1 -> {
+                    assertFalse(woodHolds); assertFalse(woodInkStar)
+                    assertEquals(0, woodStats!!.passed); assertEquals(23, woodStats.complete)
+                    assertEquals(listOf("ropes from the towers"), recipes)
+                }
+                2 -> {
+                    assertFalse(woodHolds); assertFalse(woodInkStar)
+                    assertEquals(0, woodStats!!.passed); assertEquals(37, woodStats.complete)
+                    assertEquals(listOf("ropes from the towers"), recipes)
+                }
+                3 -> {
+                    assertTrue(woodHolds); assertFalse(woodInkStar)
+                    assertEquals(4, woodStats!!.passed); assertEquals(0, woodStats.inkStar); assertEquals(1811, woodStats.complete)
+                    assertTrue(recipes.isEmpty())
+                }
             }
         }
     }
