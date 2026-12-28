@@ -1,6 +1,10 @@
 package io.github.wdaniel1993.inkduo.app
 
 import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.core.bot.DotsAndBoxesBot
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.bot.Bot
 import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.DotsAndBoxesPainter
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
@@ -64,8 +68,17 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
         val outcome = DotsAndBoxes.outcome(state) as? Outcome.Scored ?: return null
         val a = outcome.scores[0]
         val b = outcome.scores[1]
-        return if (a >= b) getString(R.string.dnb_result, Ui.playerName(this, 0), a, b)
-        else getString(R.string.dnb_result, Ui.playerName(this, 1), b, a)
+        return if (a >= b) getString(R.string.dnb_result, nameOf(0), a, b)
+        else getString(R.string.dnb_result, nameOf(1), b, a)
+    }
+
+
+    private val bot = DotsAndBoxesBot()
+    override fun botFor(level: BotLevel): Bot<DotsAndBoxesState, Edge> = bot
+    override fun botStroke(state: DotsAndBoxesState, move: Edge): Stroke {
+        val a = state.dot(move.row, move.col)
+        val b = if (move.horizontal) state.dot(move.row, move.col + 1) else state.dot(move.row + 1, move.col)
+        return BotInk.line(a, b)
     }
 
     companion object {

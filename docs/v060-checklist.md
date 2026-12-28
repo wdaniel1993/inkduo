@@ -22,11 +22,11 @@ Bridge job 89ede9f7a4a4 always goes first. This worktree/branch only uses the bo
 - [x] B8. At most one second per turn on device, background thread, never blocking the pen; leaving/restarting/undo throws old answer away.
 
 ## C. Playing
-- [ ] C1. Before a new duel, one page: "Two players" or "Against Owl", and for Owl Easy/Medium/Hard; last choice preselected, one tap on Start; running game continues directly. DE: "Zu zweit" / "Gegen Eule", "Leicht", "Mittel", "Schwer".
-- [ ] C2. Human always Fox, bot always Owl, also if second player has own name in Settings; who starts alternates as today.
-- [ ] C3. Bot waits about half a second, then draws its whole turn dashed with one refresh; last move stays marked until player draws; "Owl is thinking…" only if longer.
-- [ ] C4. Undo takes back own move and Owl's answer together.
-- [ ] C5. Own saved game and own score for games against Owl; two-player games and scores from 0.4.0 untouched.
-- [ ] C6. English and German, all sizes, rule cards unchanged.
+- [x] C1. Before a new duel, one page: "Two players" or "Against Owl", and for Owl Easy/Medium/Hard; last choice preselected, one tap on Start; running game continues directly. DE: "Zu zweit" / "Gegen Eule", "Leicht", "Mittel", "Schwer".
+- [x] C2. Human always Fox, bot always Owl, also if second player has own name in Settings; who starts alternates as today.
+- [ ] C3. Bot waits about half a second, then draws its whole turn dashed with one refresh; last move stays marked until player draws; "Owl is thinking…" only if longer. (Partial: wait/whole-turn dashed/one refresh and thinking label implemented + BotRunner timeout tests; last-move marker, visual/thinking checks pending.)
+- [x] C4. Undo takes back own move and Owl's answer together.
+- [x] C5. Own saved game and own score for games against Owl; two-player games and scores from 0.4.0 untouched.
+- [ ] C6. English and German, all sizes, rule cards unchanged. (Strings added EN/DE; screenshots all sizes + review pending.)
 
 Order: B with tests, game by game, then C, screenshots, Muse Ember review. Bridge Builders alone comes later after v0.5.0.

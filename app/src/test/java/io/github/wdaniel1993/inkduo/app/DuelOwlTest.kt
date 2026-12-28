@@ -1,0 +1,181 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w992dp-h1323dp-300dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class DuelOwlTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val w get() = app.resources.displayMetrics.widthPixels
+    private val h get() = app.resources.displayMetrics.heightPixels
+
+    @Before
+    fun clean() {
+        app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
+        Store(app).clearSession("ticTacToe")
+        Store(app).clearSession("ticTacToe-owl")
+    }
+
+    private fun open(extra: Boolean): ActivityController<TicTacToeActivity> {
+        val intent = Intent(app, TicTacToeActivity::class.java)
+        if (extra) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
+        val c = Robolectric.buildActivity(TicTacToeActivity::class.java, intent).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(c.get())
+        return c
+    }
+
+    private fun frame(a: android.app.Activity) {
+        val decor = a.window.decorView
+        decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, w, h)
+        decor.draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun findBoard(root: View): InkBoardView? {
+        if (root is InkBoardView) return root
+        if (root is ViewGroup) for (i in 0 until root.childCount) findBoard(root.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun findText(root: View, label: String): View? {
+        if (root.visibility == View.VISIBLE && ((root is Button && root.text.toString() == label) || root is TextView && root.text.toString() == label)) return root
+        if (root is ViewGroup) for (i in 0 until root.childCount) findText(root.getChildAt(i), label)?.let { return it }
+        return null
+    }
+
+    private fun stroke(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y0, 0); board.dispatchTouchEvent(down); down.recycle()
+        val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, (x0 + x1) / 2f, (y0 + y1) / 2f, 0); board.dispatchTouchEvent(move); move.recycle()
+        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, x1, y1, 0); board.dispatchTouchEvent(up); up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun waitForBot(a: BoardGameActivity<*, *>, timeoutMs: Long = 3000, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            shadowOf(Looper.getMainLooper()).idle()
+            frame(a)
+            if (done()) return
+            Thread.sleep(40)
+        }
+    }
+
+    @Test
+    fun modePageIsOneTapWithLastChoicePreselected() {
+        val c = open(true)
+        val a = c.get()
+        assertTrue("a fresh duel shows the choice page", a.showingModePageForTest)
+        assertNotNull(a.modeView("modeTwo")); assertNotNull(a.modeView("modeOwl")); assertNotNull(a.modeView("modeStart"))
+        assertEquals(DuelMode.TWO, a.modeChoiceForTest().mode)
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeHard")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertFalse(a.showingModePageForTest)
+        assertTrue("Owl is the second player", a.owlModeForTest)
+        assertEquals(BotLevel.HARD, a.owlLevelForTest)
+        assertEquals("ticTacToe-owl", a.activeSessionKeyForTest)
+        assertEquals("ticTacToe-owl", a.activeScoreKeyForTest)
+        assertEquals("Owl", a.nameForTest(1))
+        c.pause().stop().destroy()
+        // Last choice is preselected next time: a single tap on Start plays against Owl again.
+        Store(app).clearSession("ticTacToe-owl")
+        val c2 = open(true)
+        val a2 = c2.get()
+        assertTrue(a2.showingModePageForTest)
+        assertTrue(a2.modeChoiceForTest().mode == DuelMode.OWL && a2.modeChoiceForTest().level == BotLevel.HARD)
+        c2.pause().stop().destroy()
+    }
+
+    @Test
+    fun foxMovesThenOwlAnswersDashedAndUndoTakesBothBack() {
+        val c = open(true)
+        val a = c.get()
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeMedium")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        val board = findBoard(a.window.decorView)!!
+        val bw = board.width.toFloat(); val bh = board.height.toFloat()
+        stroke(board, bw * 0.05f, bh * 0.05f, bw * 0.25f, bh * 0.25f)
+        frame(a)
+        var s = a.stateForTest() as TicTacToeState
+        assertEquals("Fox's move is played", 1, s.cells.count { it != null })
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        s = a.stateForTest() as TicTacToeState
+        assertEquals("Owl answered", 2, s.cells.count { it != null })
+        assertEquals("the second mark belongs to Owl", 1, s.cells[s.cells.indexOf(1)])
+        assertEquals("the turn is back with Fox", 0, s.turn)
+        assertEquals("no loose mode page", false, a.showingModePageForTest)
+        val undo = findText(a.window.decorView, a.getString(io.github.wdaniel1993.inkduo.R.string.button_undo))!!
+        undo.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        s = a.stateForTest() as TicTacToeState
+        assertEquals("Undo takes back Fox's move and Owl's answer together", 0, s.cells.count { it != null })
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun owlGameHasItsOwnSaveAndTwoPlayerStaysUntouched() {
+        val c = open(true)
+        val a = c.get()
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeEasy")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        val board = findBoard(a.window.decorView)!!
+        stroke(board, board.width * 0.05f, board.height * 0.05f, board.width * 0.25f, board.height * 0.25f)
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        assertTrue("Owl has its own saved game", Store(app).sessionSavedAt("ticTacToe-owl") > 0)
+        assertEquals("the two-player save is untouched", 0L, Store(app).sessionSavedAt("ticTacToe"))
+        // Reopening with the extra continues the running Owl game directly, no page.
+        val c2 = open(true)
+        val a2 = c2.get()
+        assertFalse("running Owl game continues directly", a2.showingModePageForTest)
+        assertTrue(a2.owlModeForTest)
+        assertEquals("ticTacToe-owl", a2.activeSessionKeyForTest)
+        c2.pause().stop().destroy()
+        // A direct launch without the menu extra keeps the old two-player screen untouched.
+        val c3 = open(false)
+        val a3 = c3.get()
+        assertFalse(a3.showingModePageForTest)
+        assertFalse(a3.owlModeForTest)
+        assertEquals("ticTacToe", a3.activeSessionKeyForTest)
+        assertEquals("ticTacToe", a3.activeScoreKeyForTest)
+        c3.pause().stop().destroy()
+    }
+}

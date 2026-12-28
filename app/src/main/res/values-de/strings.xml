@@ -86,6 +86,14 @@
     <string name="button_done">Fertig</string>
     <string name="button_undo">Rückgängig</string>
     <string name="button_redraw">Rückgängig</string>
+    <string name="duel_mode_title">Wer spielt?</string>
+    <string name="duel_mode_two">Zu zweit</string>
+    <string name="duel_mode_owl">Gegen Eule</string>
+    <string name="duel_mode_start">Start</string>
+    <string name="bot_easy">Leicht</string>
+    <string name="bot_medium">Mittel</string>
+    <string name="bot_hard">Schwer</string>
+    <string name="bot_thinking">Eule denkt nach…</string>
     <string name="button_new_game">Neues Spiel</string>
     <string name="button_name">Benennen</string>
     <string name="button_ok">OK</string>

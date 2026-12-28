@@ -434,6 +434,10 @@ class MenuActivity : InkActivity() {
     private fun open(game: GameInfo, key: String? = null) {
         Store(this).recordPlayed(game.id)
         val intent = Intent(this, game.activity)
+        if (game.activity == TicTacToeActivity::class.java || game.activity == UltimateActivity::class.java ||
+            game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
+            game.activity == SimActivity::class.java
+        ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
         // Resuming a quick 4x4 Dots and Boxes opens that board, not the 6x6 one.
         if (game.id == DotsAndBoxesActivity.GAME_ID && key == "dotsAndBoxes-4") {
             intent.putExtra(DotsAndBoxesActivity.EXTRA_QUICK, true)
