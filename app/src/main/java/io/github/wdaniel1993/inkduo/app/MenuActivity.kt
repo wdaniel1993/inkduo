@@ -222,6 +222,10 @@ class MenuActivity : InkActivity() {
                 "twoHalves" -> io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec.decode(state).let { it.groups.isNotEmpty() || it.phase == 1 }
                 "blindPortrait" -> io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(state).let { it.fox.isNotEmpty() || it.owl.isNotEmpty() }
                 "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(state).lines.isNotEmpty()
+                "pictureTelephone" -> io.github.wdaniel1993.inkduo.core.data.PictureTelephoneCodec.decode(state).let { s ->
+                    s.turn < io.github.wdaniel1993.inkduo.core.data.TelephoneRules.TURNS &&
+                        (s.turn > 0 || s.chains.any { it.drawing1.isNotEmpty() || it.sentence.isNotEmpty() || it.drawing2.isNotEmpty() })
+                }
                 else -> false
             }
         }.getOrDefault(false)
@@ -272,6 +276,9 @@ class MenuActivity : InkActivity() {
                 "blindPortrait" -> io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec.decode(session.state).let { if (it.phase == 0) 0 else 1 }
                 // Twelve lines wait for a name, not for a player.
                 "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state).let { if (it.lines.size >= 12) null else it.lines.size % 2 }
+                "pictureTelephone" -> io.github.wdaniel1993.inkduo.core.data.PictureTelephoneCodec.decode(session.state).let {
+                    if (it.turn < io.github.wdaniel1993.inkduo.core.data.TelephoneRules.TURNS) io.github.wdaniel1993.inkduo.core.data.TelephoneRules.player(it.turn) else null
+                }
                 else -> null
             }
         }.getOrNull()
@@ -315,6 +322,7 @@ class MenuActivity : InkActivity() {
     private fun fillGrid(g: Group) {
         grid.removeAllViews()
         val cards = gamesIn(g).map { gameCard(it) } + galleryCard()
+        grid.rowCount = (cards.size + 1) / 2
         val gap = Design.dp(this, if (narrow) 16 else Design.GAP_DP) / 2
         cards.forEachIndexed { index, card ->
             val params = GridLayout.LayoutParams(
@@ -402,6 +410,7 @@ class MenuActivity : InkActivity() {
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
             GameInfo("blindPortrait", R.string.title_blindportrait, R.string.rules_blindportrait, BlindPortraitActivity::class.java, Group.TOGETHER),
             GameInfo("oneLineEach", R.string.title_onelineeach, R.string.rules_onelineeach, OneLineEachActivity::class.java, Group.TOGETHER),
+            GameInfo("pictureTelephone", R.string.title_picturetelephone, R.string.rules_picturetelephone, PictureTelephoneActivity::class.java, Group.TOGETHER),
         )
 
         fun find(id: String): GameInfo = all.first { it.id == id }
@@ -482,7 +491,25 @@ class MenuArtView(context: Context) : View(context) {
             R.string.title_twohalves -> twoHalves(canvas, cx, cy, s)
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
+            R.string.title_picturetelephone -> telephoneArt(canvas, cx, cy, s)
         }
+    }
+
+    /** Picture Telephone: two cards with an arrow passing the message along. */
+    private fun telephoneArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.playerWash(0, 1), cx - s * 0.44f, cy - s * 0.26f, cx - s * 0.02f, cy + s * 0.26f)
+        wash(canvas, art.playerWash(1, 2), cx + s * 0.02f, cy - s * 0.26f, cx + s * 0.44f, cy + s * 0.26f)
+        val bw = s * 0.30f
+        val bh = s * 0.26f
+        canvas.drawRect(cx - s * 0.40f, cy - bh / 2f, cx - s * 0.40f + bw, cy + bh / 2f, line)
+        canvas.drawRect(cx + s * 0.10f, cy - bh / 2f, cx + s * 0.10f + bw, cy + bh / 2f, line)
+        canvas.drawLine(cx - s * 0.40f + bw * 0.25f, cy, cx - s * 0.40f + bw * 0.75f, cy - s * 0.10f, thin)
+        canvas.drawLine(cx - s * 0.40f + bw * 0.25f, cy, cx - s * 0.40f + bw * 0.70f, cy + s * 0.10f, thin)
+        canvas.drawLine(cx + s * 0.10f + bw * 0.30f, cy - s * 0.08f, cx + s * 0.10f + bw * 0.75f, cy, thin)
+        canvas.drawLine(cx + s * 0.10f + bw * 0.30f, cy + s * 0.08f, cx + s * 0.10f + bw * 0.75f, cy, thin)
+        canvas.drawLine(cx - s * 0.06f, cy, cx + s * 0.06f, cy, thick)
+        canvas.drawLine(cx + s * 0.06f, cy, cx + s * 0.00f, cy - s * 0.05f, thick)
+        canvas.drawLine(cx + s * 0.06f, cy, cx + s * 0.00f, cy + s * 0.05f, thick)
     }
 
     private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {
