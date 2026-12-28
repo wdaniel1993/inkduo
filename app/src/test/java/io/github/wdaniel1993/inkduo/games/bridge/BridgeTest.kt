@@ -184,12 +184,17 @@ class BridgeTest {
 
     @Test
     fun aNewCodecKeepsMaterialsAndRefusesOldOrBlockedFiles() {
-        val state = road(BridgeState(0), 0f, 50f)
-        val rope = (BridgeRules.tryAdd(state, p(50f, 0f), p(100f, 50f), Material.ROPE, enforceHand = false) as AddResult.Ok).state
+        val state = road(BridgeState(1), 0f, 50f)
+        val rope = (BridgeRules.tryAdd(state, p(50f, 0f), p(100f, -150f), Material.ROPE, enforceHand = false) as AddResult.Ok).state
         val back = BridgeCodec.decode(BridgeCodec.encode(rope))
         assertEquals("bridgeBuilders2", BridgeCodec.gameId)
         assertEquals(rope, back)
         assertEquals(Material.ROPE, back.beams[1].material)
+        // A saved trick/old file is refused: clamp beam between anchors on one cliff, rope on bridge 1.
+        val clamp = BridgeState(0, listOf(Beam.of(p(0f, 0f), p(0f, 50f), Material.WOOD)))
+        val ropeOnBridge1 = BridgeState(0, listOf(Beam.of(p(0f, 0f), p(50f, 0f), Material.WOOD), Beam.of(p(50f, 0f), p(100f, 50f), Material.ROPE)))
+        assertNull(runCatching { BridgeCodec.decode(BridgeCodec.encode(clamp)) }.getOrNull())
+        assertNull(runCatching { BridgeCodec.decode(BridgeCodec.encode(ropeOnBridge1)) }.getOrNull())
         assertNull(runCatching { BridgeCodec.decode(io.github.wdaniel1993.inkduo.core.data.parseJson("""{"level":0,"beams":[[0,0,50,0]]}""")) }.getOrNull())
     }
 

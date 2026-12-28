@@ -36,18 +36,18 @@ class BridgeProofTest {
             assertTrue("bridge ${i + 1} smallest winning design ($minPieces) >= ${requiredPieces[i]}", minPieces >= requiredPieces[i])
             if (i >= 1) {
                 assertTrue(
-                    "bridge ${i + 1}: every winner needs at least two ropes",
+                    "bridge ${i + 1}: every seed-search winner needs at least two ropes",
                     winners.all { st2 -> st2.beams.count { it.material == Material.ROPE } >= 2 },
                 )
-                assertEquals("bridge ${i + 1}: wood alone never wins", 0, st.woodOnly!!.passed)
-                assertEquals("bridge ${i + 1}: wood alone never ink star", 0, st.woodOnly.inkStar)
+                assertEquals("bridge ${i + 1}: wood alone never wins in the seed search", 0, st.woodOnly!!.passed)
+                assertEquals("bridge ${i + 1}: wood alone never ink star in the seed search", 0, st.woodOnly.inkStar)
             }
         }
     }
 
     @Test
     fun tryingAllSmallerDesignsNeverWins() {
-        val expectedTried = listOf(3, 85, 31309, 241133)
+        val expectedTried = listOf(3, 99, 65110, 487719)
         for (i in BridgeLevels.all.indices) {
             val limit = requiredPieces[i] - 1
             val r = BridgeExhaustive.check(i, limit)
@@ -77,7 +77,7 @@ class BridgeProofTest {
                     }
                     if (!valid || !BridgeRules.roadComplete(st)) continue
                     assertFalse(
-                        "winning design of bridge ${i + 1} also wins bridge ${j + 1}",
+                        "seed-search winning design of bridge ${i + 1} also wins bridge ${j + 1}",
                         BridgeRules.test(st) is TestResult.Passed,
                     )
                 }

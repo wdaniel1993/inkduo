@@ -676,24 +676,28 @@ object BridgeCodec : StateCodec<BridgeState> {
         require(levelIndex in BridgeLevels.all.indices) { "unknown bridge level $levelIndex" }
         val level = BridgeLevels.level(levelIndex)
         val targets = BridgeRules.snapTargets(level).toSet()
-        val beams = o.arr("beams").items.map { item ->
+        var st = BridgeState(levelIndex, emptyList(), 0, false)
+        for (item in o.arr("beams").items) {
             val arr = (item as Json.Arr).items
             require(arr.size == 5) { "a piece has four coordinates and a material" }
             val v = arr.take(4).map { (it as Json.Num).value.toFloat() }
             val material = runCatching { Material.valueOf((arr[4] as Json.Str).value) }.getOrNull()
             require(material != null) { "unknown material" }
+            require(material in BridgeRules.materialsForLevel(levelIndex)) { "material $material is not used on bridge ${levelIndex + 1}" }
             val beam = Beam.of(Pt(v[0], v[1]), Pt(v[2], v[3]), material!!)
             require(beam.a != beam.b && beam.a in targets && beam.b in targets) { "piece $beam is not on the grid" }
-            require(!BridgeRules.blockedSegment(level, beam.a, beam.b)) { "piece $beam crosses blocked space" }
-            require(!(material == Material.ROPE && beam.a.y == 0f && beam.b.y == 0f)) { "rope cannot be road" }
-            beam
+            // Replay every piece through the game rules: same-cliff, blocked, length, ink,
+            // duplicates and rope-not-road are all enforced here, so an old trick file is refused.
+            val r = BridgeRules.tryAdd(st, beam.a, beam.b, material, enforceHand = false)
+            require(r is AddResult.Ok) { "piece $beam is not legal: $r" }
+            st = r.state
         }
-        require(beams.distinct().size == beams.size) { "a piece appears twice" }
-        val turn = o.fields["turn"]?.let { (it as Json.Num).value.toInt() } ?: 0
+        val turn = o.fields["turn"]?.let { (it as Json.Num).value.toInt() } ?: BridgeRules.startTurn(levelIndex)
         require(turn in 0..1) { "bridge turn out of range: $turn" }
         val passed = (o.fields["passed"] as? Json.Bool)?.value ?: false
-        return BridgeState(levelIndex, beams, turn, passed)
+        return st.copy(turn = turn, passed = passed)
     }
+
 }
 
 /** Seeded search over bridge designs of a level (tests, screenshots and the proofs). */

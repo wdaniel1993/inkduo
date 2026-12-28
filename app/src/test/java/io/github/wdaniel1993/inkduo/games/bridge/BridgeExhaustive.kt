@@ -76,7 +76,8 @@ object BridgeExhaustive {
                 val next = LinkedHashSet<Set<Beam>>()
                 for (state in frontier) {
                     val active = HashSet<Pt>(anchors)
-                    for (b in state) { active.add(b.a); active.add(b.b) }
+                    val st = BridgeState(levelIndex, state.toList(), turn = 0)
+                    for (sub in BridgeRules.subdivide(st, level)) { active.add(sub.a); active.add(sub.b) }
                     for (p in supports) {
                         if (p in state) continue
                         if (p.a !in active && p.b !in active) continue

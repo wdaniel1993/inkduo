@@ -522,7 +522,7 @@ class BridgeActivity : TogetherActivity() {
             history.addAll(stored)
         } else {
             for (count in 0 until restored.beams.size) {
-                history.add(restored.copy(beams = restored.beams.take(count), turn = count % 2, passed = false))
+                history.add(restored.copy(beams = restored.beams.take(count), turn = (BridgeRules.startTurn(restored.level) + count) % 2, passed = false))
             }
         }
         broken = emptyList()
@@ -855,9 +855,9 @@ object BridgePainter {
                 val floorY = geo.viewY(level.depth)
                 val waterH = (floorY - roadY).coerceAtLeast(1f)
                 val baseH = 90f * density
-                val k = minOf(1f, ((waterH - 10f * density) / baseH).coerceAtLeast(0.15f))
+                val k = minOf(1f, ((waterH - 12f * density) / baseH).coerceAtLeast(0.01f))
                 val cy = floorY - 18f * density * k - 6f * density
-                if (cy - 72f * density * k >= roadY + 2f * density) drawBoat(canvas, (l + r) / 2f, cy, density, line, paper, k)
+                drawBoat(canvas, (l + r) / 2f, cy, density, line, paper, k)
             } else {
                 drawRockEdge(canvas, l, r, visB, density, line)
             }

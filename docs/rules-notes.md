@@ -162,14 +162,12 @@ change them deliberately.
   target 70, bicycle; 3 cells 4, dots above, boat below, ink 560, target 30, bus; 4 cells 5,
   rock above, no lower anchors, ink 850, target 100, bus.
 - **Proofs:** exhaustive test tries ALL road-complete designs with fewer pieces than the
-  minimum: 1 (<4, 3 tried), 2 (<5, 85), 3 (<6, 31,309), 4 (<7, 241,133) — none wins. Every
-  winner from bridge 2 on uses at least two ropes; wood alone never wins bridges 2–4. Seeded
+  minimum: 1 (<4, 3 tried), 2 (<5, 99), 3 (<6, 65,110), 4 (<7, 487,719) — none wins. In the seeded search every winner from bridge 2 on uses at least two ropes and wood alone never wins bridges 2–4 (the exhaustive test covers only designs below the minimum sizes). Seeded
   search table: 1: 119 solutions, 3.6% hold, smallest 4 pieces/0 ropes, recipe two diagonals
   below, wood-only holds+ink star (wood for both); 2: 516, 12.7%, 5 pieces/2 ropes, ropes from
   the towers; 3: 35, 0.9%, 9 pieces/2 ropes, wooden frame above; 4: 29, 0.4%, 10 pieces/4
   ropes, no recipe. No winning design of one bridge wins another. Storage `bridgeBuilders2`.
-- **Pictures:** towers are slim wooden posts standing on cliffs with anchors only at their
-  tops; boat floats fully visible above the buttons at every size; rock hangs 62 dp above the
+- **Pictures:** towers are slim wooden posts standing on cliffs with no anchors above the road except their tops (road-end anchors remain); boat floats fully visible above the buttons at every supported UI size (it shrinks to fit); rock hangs 62 dp above the
   road with clearance for the vehicle; vehicles stand completely on the cliff (preview
   shrinks uniformly to fit); ropes 3.2 dp vs wood 6 dp; rule card picture shows wood (thick
   road/towers) and rope (thin stays), no watercolour.
