@@ -123,7 +123,7 @@ class GermanScreenshots376Test {
 
     private fun clickText(activity: Activity, label: String) {
         fun walk(v: View): Boolean {
-            if (v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label)) {
+            if ((v is android.widget.TextView && v.text.toString() == label) || v.contentDescription?.toString() == label) {
                 v.performClick()
                 shadowOf(Looper.getMainLooper()).idle()
                 return true
