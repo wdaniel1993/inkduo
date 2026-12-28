@@ -116,7 +116,7 @@ class GuidanceTest {
         try {
             val activity = controller.get()
             val board = findBoard(activity.window.decorView)!!
-            val real = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 8f / 10f, 48f * activity.resources.displayMetrics.density)
+            val real = PaperSoccerActivity.pitchArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), activity.resources.displayMetrics.density)
             val sx = real.width / 8f
             val sy = real.height / 10f
             val from = Pair(real.left + 1 * sx, real.top + 1 * sy)
@@ -154,7 +154,7 @@ class GuidanceTest {
     private fun paperSoccerArea(): Area {
         val controller = open(PaperSoccerActivity::class.java)
         val board = findBoard(controller.get().window.decorView)!!
-        val area = Ui.boardArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), 8f / 10f, 48f * controller.get().resources.displayMetrics.density)
+        val area = PaperSoccerActivity.pitchArea(Area(0f, 0f, board.width.toFloat(), board.height.toFloat()), controller.get().resources.displayMetrics.density)
         controller.pause().stop().destroy()
         shadowOf(Looper.getMainLooper()).idle()
         return area

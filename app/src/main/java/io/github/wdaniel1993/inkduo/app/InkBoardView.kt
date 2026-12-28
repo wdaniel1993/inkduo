@@ -30,6 +30,9 @@ class InkBoardView(context: Context) : View(context) {
     /** The dotted example move, drawn under the ink until the first valid move (guidance). */
     var example: ((Canvas) -> Unit)? = null
 
+    /** Drawn above all ink (the Paper Soccer ball stays visible on top of the played lines). */
+    var overlay: ((Canvas) -> Unit)? = null
+
     /**
      * Masking (spec 4.3). While a fold [maskStrip] is set, strokes before [visibleFrom] are
      * clipped to that strip and strokes from [visibleFrom] on stay visible; with [visibleFrom] at
@@ -142,6 +145,7 @@ class InkBoardView(context: Context) : View(context) {
         underlay?.invoke(canvas)
         example?.invoke(canvas)
         if (hideInk) {
+            overlay?.invoke(canvas)
             drawn = true
             if (pending) scheduleDelivery()
             return
@@ -151,6 +155,7 @@ class InkBoardView(context: Context) : View(context) {
             for (s in tidyNow) palette.draw(canvas, s)
             val tidyLive = fallback?.liveStroke()
             if (tidyLive != null && tidyLive.isNotEmpty()) palette.drawPath(canvas, tidyLive, liveStyle)
+            overlay?.invoke(canvas)
             drawn = true
             if (pending) scheduleDelivery()
             return
@@ -168,6 +173,7 @@ class InkBoardView(context: Context) : View(context) {
             for (i in seamSplit until strokes.size) palette.draw(canvas, strokes[i])
             val seamLive = fallback?.liveStroke()
             if (seamLive != null && seamLive.isNotEmpty()) palette.drawPath(canvas, seamLive, liveStyle)
+            overlay?.invoke(canvas)
             drawn = true
             if (pending) scheduleDelivery()
             return
@@ -189,6 +195,7 @@ class InkBoardView(context: Context) : View(context) {
         for (i in split until strokes.size) palette.draw(canvas, strokes[i])
         val live = fallback?.liveStroke()
         if (live != null && live.isNotEmpty()) palette.drawPath(canvas, live, liveStyle)
+        overlay?.invoke(canvas)
         drawn = true
         if (pending) scheduleDelivery()
     }

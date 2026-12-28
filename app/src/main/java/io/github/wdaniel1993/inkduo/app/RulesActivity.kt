@@ -310,19 +310,64 @@ class RulesView : View {
 
     /** Paper Soccer: the pitch, its outline, the goals and the ball, all on a green wash. */
     private fun drawSoccer(canvas: Canvas, w: Float, h: Float) {
-        val pitchH = minOf(w, h) * 0.8f
+        // White pitch, grid dots, strong outline, dotted halfway line; goal boxes outside with
+        // the scorers' faces, washes and names (no colour under the playable pitch).
+        val boxH = minOf(w, h) * 0.13f
+        val pitchH = minOf(w * 1.25f, h - 3.4f * boxH).coerceAtMost(h * 0.68f)
         val cell = pitchH / 10f
         val pitchW = cell * 8f
         val left = (w - pitchW) / 2f
         val top = (h - pitchH) / 2f
-        wash(canvas, art.leafFill(0), left, top, left + pitchW, top + pitchH)
-        canvas.drawRect(left, top, left + pitchW, top + pitchH, heavy)
-        canvas.drawLine(left, top + pitchH / 2f, left + pitchW, top + pitchH / 2f, faint)
-        canvas.drawRect(left + pitchW * 0.3f, top + pitchH * 0.2f, left + pitchW * 0.7f, top + pitchH * 0.8f, faint)
-        canvas.drawLine(left + pitchW * 0.38f, top, left + pitchW * 0.62f, top, heavy)
-        canvas.drawLine(left + pitchW * 0.38f, top + pitchH, left + pitchW * 0.62f, top + pitchH, heavy)
-        canvas.drawCircle(left + pitchW * 0.5f, top + pitchH * 0.66f, cell * 0.34f, heavy)
-        canvas.drawCircle(left + pitchW * 0.5f, top + pitchH * 0.86f, cell * 0.1f, fill)
+        val strong = Paint(heavy).apply { strokeWidth = 5f * density }
+        val dots = Paint(fill)
+        for (cx in 0..8) for (cy in 0..10) {
+            canvas.drawCircle(left + cell * cx, top + cell * cy, cell * 0.085f, dots)
+        }
+        canvas.drawRect(left, top, left + pitchW, top + pitchH, strong)
+        val halfway = Paint(line).apply {
+            strokeWidth = 3f * density
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(0.5f * density, 9f * density), 0f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(left, top + pitchH / 2f, left + pitchW, top + pitchH / 2f, halfway)
+        // Played lines: Fox solid, Owl dashed; the ball sits on top with its white ring.
+        val foxY = top + cell * 5.6f
+        val owlY = top + cell * 4.4f
+        canvas.drawLine(left + cell * 3f, foxY, left + cell * 5f, foxY, Paint(heavy).apply { strokeWidth = 4.2f * density })
+        val dash = Paint(heavy).apply {
+            strokeWidth = 4.2f * density
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(9f * density, 7f * density), 0f)
+        }
+        canvas.drawLine(left + cell * 3f, owlY, left + cell * 5f, owlY, dash)
+        // Goal boxes: Owl's at the top, Fox's at the bottom, each with wash, face and caption.
+        for (player in 0..1) {
+            val topBox = player == 1
+            val bw = cell * 4.2f
+            val bx = left + pitchW / 2f - bw / 2f
+            val by = if (topBox) top - cell * 1.6f else top + pitchH + cell * 0.1f
+            wash(canvas, art.playerFill(player, if (topBox) 0 else 1), bx, by, bx + bw, by + cell * 1.5f)
+            canvas.drawRect(bx, by, bx + bw, by + cell * 1.5f, Paint(strong).apply { strokeWidth = 3f * density })
+            val ctx = context
+            val face = ctx.getDrawable(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)?.mutate()
+            val fs = cell * 1.1f
+            face?.setBounds((bx + cell * 0.2f).toInt(), (by + cell * 0.2f).toInt(), (bx + cell * 0.2f + fs).toInt(), (by + cell * 0.2f + fs).toInt())
+            face?.draw(canvas)
+            val label = ctx.getString(R.string.soccer_goal, Ui.playerName(ctx, player))
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.BLACK
+                textSize = cell * 0.42f
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            }
+            val room = bw - fs - cell * 0.55f
+            while (text.measureText(label) > room && text.textSize > 6f * density) text.textSize *= 0.92f
+            val fm = text.fontMetrics
+            canvas.drawText(label, bx + cell * 0.3f + fs, by + cell * 0.75f - (fm.ascent + fm.descent) / 2f, text)
+        }
+        // Ball: filled black dot in a white ring, on top of the lines.
+        val bx2 = left + cell * 4f
+        canvas.drawCircle(bx2, foxY, cell * 0.42f, Paint(fill).apply { color = android.graphics.Color.WHITE })
+        canvas.drawCircle(bx2, foxY, cell * 0.42f, Paint(strong).apply { strokeWidth = 2.2f * density; style = Paint.Style.STROKE })
+        canvas.drawCircle(bx2, foxY, cell * 0.2f, Paint(fill))
     }
 
     /** Ultimate: three by three small boards, each with three by three cells; one won on a wash. */

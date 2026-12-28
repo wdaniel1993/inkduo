@@ -192,3 +192,20 @@ change them deliberately.
   heavy halves with a gap, then the friendly splash appears and the bridge is kept with the
   weakest beam marked so players can erase and brace. Passing a level moves to the next (playing
   again after the third).
+
+## Paper Soccer pitch (v0.4.0)
+
+- The pitch is white paper: no wash under the playable area. Every grid point is a black dot; no
+  grid lines, so every line on the pitch is a played move. The outline is 3.4 dp (goal mouths
+  5.5 dp), the halfway line is dotted (2.6 dp), and move hints are light grey dotted ticks.
+- Fox's lines are solid and Owl's dashed (the ink keeps the stylish `styleFor(owner)`); the played
+  lines are drawn on top of the dots. The ball is drawn in an overlay after the ink: a filled
+  black dot (0.17 x spacing) in a white ring (0.34 x spacing) with a thin black rim, so it stays
+  visible on top of the lines.
+- Both goals are boxes outside the pitch, above and below the goal mouths (BoardGameActivity's
+  pitch area reserves `PaperSoccerActivity.GOAL_BOX_CELLS = 1.6` grid cells above and below). The
+  top box is Owl's goal (player 1 attacks y == 0), the bottom box Fox's (player 0 attacks
+  y == rows). Each box has that player's wash, face and the caption "Goal for <name>" / "Tor für
+  <name>" with the players' own names; no game line can run over the colour because the boxes sit
+  outside the pitch rectangle.
+- Scoring, bounces, saved games and codecs are unchanged.

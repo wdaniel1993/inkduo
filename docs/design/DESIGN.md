@@ -4,6 +4,10 @@ Black ink first, watercolour as the reward. The files in `targets/` show the tar
 files are the reference, the HTML files hold exact sizes, paths and colours drawn at 930 x 1240
 units for a 3:4 portrait screen. `screens/` holds screenshots of what the app actually draws.
 
+**No watercolour under an area where players still draw.** A playable pitch, board or canvas
+stays white paper (black ink, dots and lines only). Colour is fine for finished cells, the menu,
+rule cards, result and reveal pages, and the goal boxes outside the pitch.
+
 ## Principles
 
 1. **Ink carries the meaning.** Every screen must work in pure black and white.

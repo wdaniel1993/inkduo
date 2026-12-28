@@ -34,7 +34,7 @@
     <string name="rules_tictactoe">Lift the pen to claim a cell with your mark; more strokes finish the mark. %1$s is X, %2$s is O. Three in a row wins.</string>
     <string name="rules_monster">%1$s draws the head, %2$s the body, %1$s the legs. You only see a thin strip at the fold above your zone. Then the monster is named.</string>
     <string name="rules_dotsandboxes">Join two neighbouring dots with one line. Closing a box claims it and gives another turn. The most boxes wins.</string>
-    <string name="rules_papersoccer">Draw from the ball to a neighbour and lift the pen. A border or taken point bounces the ball back to you. No legal move loses.</string>
+    <string name="rules_papersoccer">Draw from the ball to a neighbouring dot. On a border or a dot already used, the ball bounces and you go again. Reach your goal to win; if you cannot move, you lose.</string>
     <string name="rules_ultimate">Your cell decides which board comes next. If that board is finished, they choose freely. Three won boards in a row win.</string>
     <string name="rules_sim">Six dots in a circle. Take turns joining any two dots that are not joined yet. Whoever completes a triangle with their own lines loses — the losing triangle is shown.</string>
     <string name="rules_twohalves">Both get the same prompt. %1$s draws the left half, %2$s the right half, seeing only a strip at the seam. Then the two halves are revealed as one picture.</string>

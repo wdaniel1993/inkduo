@@ -1,5 +1,6 @@
 package io.github.wdaniel1993.inkduo.app.boards
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -12,7 +13,7 @@ import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import android.graphics.Path
 
 /** Paints for the board artwork drawn under the ink; one density-scaled set per Activity. */
-class BoardPaints(val density: Float, val art: Design.Art? = null) {
+class BoardPaints(val density: Float, val art: Design.Art? = null, val context: Context? = null) {
 
     /** The dotted line of the example move shown until the first valid move. */
     val example = Design.dotted(density)
@@ -116,6 +117,9 @@ interface BoardPainter<S, M> {
      * null when only the stroke's own bounds changed.
      */
     fun changedArea(state: S, move: M, before: S): Rect? = null
+
+    /** Drawn on top of the ink (e.g. the Paper Soccer ball that stays visible over the lines). */
+    fun overlay(canvas: Canvas, state: S, paints: BoardPaints) {}
 
     /**
      * Tidy lines (duels only): the ink shown for [state] instead of the hand-drawn [ink] —

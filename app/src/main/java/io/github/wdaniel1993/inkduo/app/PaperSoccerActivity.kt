@@ -38,8 +38,7 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
     /** A rematch on the current board, with the other player starting. */
     override fun rematch(state: PaperSoccerState): PaperSoccerState = PaperSoccer.rematch(state, inset(area()))
 
-    private fun inset(area: Area): Area =
-        Ui.boardArea(area, PaperSoccer.COLS.toFloat() / PaperSoccer.ROWS, BOARD_INSET_DP * resources.displayMetrics.density)
+    private fun inset(area: Area): Area = pitchArea(area, resources.displayMetrics.density)
 
     override fun turn(state: PaperSoccerState): Int = state.turn
 
@@ -72,5 +71,25 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
 
     companion object {
         const val BOARD_INSET_DP = 48
+        /** Goal box height in grid cells, above and below the pitch. */
+        const val GOAL_BOX_CELLS = 1.6f
+
+        /**
+         * The pitch rectangle inside [area], centred, leaving room above and below for the two
+         * goal boxes (each 1.6 cells tall) so no game line ever runs over their colour.
+         */
+        fun pitchArea(area: Area, density: Float): Area {
+            val m = 8f * density
+            val availW = (area.width - 2 * m).coerceAtLeast(1f)
+            val availH = (area.height - 2 * m).coerceAtLeast(1f)
+            val factor = 1f + 2f * GOAL_BOX_CELLS / PaperSoccer.ROWS
+            val pitchH = minOf(availH / factor, availW * PaperSoccer.ROWS / PaperSoccer.COLS)
+            val pitchW = pitchH * PaperSoccer.COLS / PaperSoccer.ROWS
+            val boxH = pitchH / PaperSoccer.ROWS * GOAL_BOX_CELLS
+            val totalH = pitchH + 2f * boxH
+            val left = area.left + (area.width - pitchW) / 2f
+            val top = area.top + (area.height - totalH) / 2f + boxH
+            return Area(left, top, left + pitchW, top + pitchH)
+        }
     }
 }

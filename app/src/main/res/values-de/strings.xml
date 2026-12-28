@@ -34,7 +34,7 @@
     <string name="rules_tictactoe">Heb den Stift, um ein Feld mit deinem Zeichen zu belegen; weitere Striche vervollständigen es. %1$s zeichnet X, %2$s zeichnet O. Drei in einer Reihe gewinnen.</string>
     <string name="rules_monster">%1$s zeichnet den Kopf, %2$s den Körper, %1$s die Beine. Über deinem Feld siehst du nur einen schmalen Streifen am Falz. Danach bekommt das Monster einen Namen.</string>
     <string name="rules_dotsandboxes">Verbinde zwei benachbarte Punkte mit einer Linie. Schließt du einen Kasten, gehört er dir und du bist noch einmal dran. Die meisten Kästen gewinnen.</string>
-    <string name="rules_papersoccer">Zeichne vom Ball zu einem Nachbarn und heb den Stift. Rand oder besetzter Punkt lassen den Ball zu dir zurückprallen. Ohne Zug verlierst du.</string>
+    <string name="rules_papersoccer">Zeichne vom Ball zu einem Nachbarpunkt. Am Rand oder an einem benutzten Punkt prallt der Ball ab und du bist noch einmal dran. Triff dein Tor und gewinne; wer nicht mehr ziehen kann, verliert.</string>
     <string name="rules_ultimate">Dein Feld bestimmt, welches Brett als Nächstes drankommt. Ist es fertig, wählt der andere frei. Drei gewonnene Bretter in einer Reihe gewinnen.</string>
     <string name="rules_sim">Sechs Punkte im Kreis. Abwechselnd zwei noch nicht verbundene Punkte verbinden. Wer mit den eigenen Linien ein Dreieck schließt, verliert — das Dreieck wird gezeigt.</string>
     <string name="rules_twohalves">Beide bekommen dieselbe Aufgabe. %1$s zeichnet die linke Hälfte, %2$s die rechte, und sieht nur einen Streifen an der Naht. Dann werden beide Hälften zu einem Bild.</string>
