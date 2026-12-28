@@ -141,39 +141,38 @@ change them deliberately.
 
 ## Bridge Builders (v0.5.0)
 
-- **Materials:** wood is stiff, pushes and pulls, and is the only material that can be road;
-  rope only pulls, goes slack under pressure, costs half the ink per unit, may be longer than
-  wood (rope 170 vs wood 112) and connects only at its two ends (it is not split at the grid
-  points it passes). Bridge 1 is wood for both; from bridge 2 the hands swap every bridge
-  (`BridgeRules.materialsForLevel`). One piece per turn plus Skip, shared ink.
-- **Physics:** the rigid-frame solver stays. Ropes are pinned bars without bending; a point
-  held only by ropes has its rotation fixed and gets a tiny grounded stiffness in x and y
-  (1e-6 of EA) so a single rope or two ropes in a line are not singular and the other forces
-  do not change. Each round solves, switches off ropes under pressure (not pulling), switches a
-  slack rope back on when its ends moved apart after another rope dropped out, and solves again;
-  at most 16 rounds. If the rounds end without settling, the picture is never a pass.
-- **Above and below:** tower bridges have anchors only at the tower tops three rows above the
-  road (and at the road ends); wood cannot reach them, only rope can. Towerless bridges anchor
-  at the road and (except bridge 4) below it. Blocked space (boat below, overhanging rock above)
-  has no dots and no piece may cross it. Bridge 4 has no anchors below the road: only the cliff
-  tops anchor.
-- **Vehicles:** on foot (24, gap 20), bicycle (36), loaded cart (50), bus (82), elephant (110,
-  short). Two axles each, weight split over the axles; five pictures
-  start/quarter/half/three quarters/across. Bus is clearly heavier than cart and lighter than
-  elephant.
-- **Bridges 1–4:** 1 wood below, easy (on foot, ink 360, ink target 60); 2 rope from towers,
-  easy (bicycle, ink 320, target 40); 3 boat below, build only above (cart, ink 460, target 50);
-  4 overhanging rock, build only below (bus, ink 650, target 120). Bridge 4: wood-only designs
-  hold but never reach the ink target; rope designs reach it. Tower bridges: wood alone never
-  holds. Bridge 1 is wood for both by rule (its ink star is reached with wood).
-- **Storage:** new key `bridgeBuilders2`; old 0.4.0 bridge files are ignored without a crash.
-- **Proofs (`BridgeProofTest`, `BridgeSearch`):** every bridge has at least 10 solutions; no
-  recipe (two diagonals below, row of triangles below, ropes from the towers, wooden frame
-  above) wins more than 3 bridges; rope alone never wins; each player has at least 2 useful
-  pieces; table for bridges 1–4 (seeded search): 1: 222 solutions, 46% hold, two diagonals
-  below; 2: 74, 21%, ropes from the towers; 3: 247, 24%, ropes from the towers; 4: 91, 3%, no
-  recipe. Wood-only holds / wood-only ink star: 1 yes/yes (both wood by rule), 2 no/no, 3 no/no,
-  4 yes/no.
+- **Materials and turns:** wood is stiff, pushes and pulls and is the only road; rope only
+  pulls, goes slack under pressure, costs half ink, may be longer (170 vs 112) and connects
+  only at its ends. Bridge 1 is wood for both; later bridges swap wood and rope after every
+  bridge. **The wood player starts every bridge** (bridge 3: Owl on wood, turn 1); Skip lets the
+  rope player pass. One piece per turn, shared ink.
+- **Same cliff:** a piece with both ends on anchors of the same cliff is refused (it would
+  clamp the road flat on the wall). Rules, search and recipes use the same rule.
+- **Physics:** frame solver with pinned, bending-free rope bars; rope-only points get 1e-6·EA
+  stiffness in x/y; each round switches off ropes under pressure and switches back slack ropes
+  whose ends moved apart; 16 rounds; a non-converged result is never a pass.
+- **Space:** tower tops only (three rows above the road) anchor bridge 2 (wood cannot reach,
+  only rope); bridge 3 has no towers, dots above the road and a boat blocking everything below,
+  so a wooden frame above with hanging ropes wins; bridge 4 has the overhanging rock above and
+  no anchors below the cliff tops (wood posts below held by ropes from the cliff tops). Grid
+  and anchors obey blocked space; no beam or rope crosses it.
+- **Vehicles:** on foot 42, bicycle 36, loaded cart 78, bus 96, elephant 118 (short, very
+  heavy); two axles; five pictures. Bus is clearly heavier than cart and lighter than elephant.
+- **Four bridges:** 1 cells 5, ink 620, target 120, on foot; 2 cells 5 with towers, ink 560,
+  target 70, bicycle; 3 cells 4, dots above, boat below, ink 560, target 30, bus; 4 cells 5,
+  rock above, no lower anchors, ink 850, target 100, bus.
+- **Proofs:** exhaustive test tries ALL road-complete designs with fewer pieces than the
+  minimum: 1 (<4, 3 tried), 2 (<5, 85), 3 (<6, 31,309), 4 (<7, 241,133) — none wins. Every
+  winner from bridge 2 on uses at least two ropes; wood alone never wins bridges 2–4. Seeded
+  search table: 1: 119 solutions, 3.6% hold, smallest 4 pieces/0 ropes, recipe two diagonals
+  below, wood-only holds+ink star (wood for both); 2: 516, 12.7%, 5 pieces/2 ropes, ropes from
+  the towers; 3: 35, 0.9%, 9 pieces/2 ropes, wooden frame above; 4: 29, 0.4%, 10 pieces/4
+  ropes, no recipe. No winning design of one bridge wins another. Storage `bridgeBuilders2`.
+- **Pictures:** towers are slim wooden posts standing on cliffs with anchors only at their
+  tops; boat floats fully visible above the buttons at every size; rock hangs 62 dp above the
+  road with clearance for the vehicle; vehicles stand completely on the cliff (preview
+  shrinks uniformly to fit); ropes 3.2 dp vs wood 6 dp; rule card picture shows wood (thick
+  road/towers) and rope (thin stays), no watercolour.
 
 ## Paper Soccer pitch (v0.4.0)
 

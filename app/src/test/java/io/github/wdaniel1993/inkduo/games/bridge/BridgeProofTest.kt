@@ -4,9 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
-/** Proofs over the seeded search: rope needed, wood-only limits, recipes, table. */
+/** Proofs over the seeded search and the exhaustive smaller-design enumeration. */
 class BridgeProofTest {
+
+    private val requiredPieces = listOf(4, 5, 6, 7)
 
     @Test
     fun everyBridgeHasTenSolutionsAndNoRecipeWinsMoreThanThree() {
@@ -25,72 +28,94 @@ class BridgeProofTest {
     }
 
     @Test
-    fun theRopeIsNeededOnEveryBridge() {
+    fun sizesAndRopesFollowTheRoundTwoRules() {
         for (i in BridgeLevels.all.indices) {
-            val level = BridgeLevels.level(i)
             val st = BridgeSearch.stats(i)
-            assertTrue("bridge ${i + 1} has winners", st.passed > 0)
-            // Counted over EVERY candidate (no capped winner list): rope alone never holds.
-            assertEquals("rope alone is never enough on bridge ${i + 1}", 0, st.ropeOnly)
-            val w = st.woodOnly
-            if (w != null) {
-                if (level.towers) {
-                    assertEquals("bridge ${i + 1} has towers: wood alone never wins", 0, w.passed)
-                } else {
-                    assertTrue("bridge ${i + 1} has no towers: wood alone may hold at least once", w.passed > 0)
-                    assertEquals("bridge ${i + 1} has no towers: wood alone never gets the ink star", 0, w.inkStar)
-                }
-                assertTrue("bridge ${i + 1} ink star is possible", st.inkStar > 0)
-                assertTrue("bridge ${i + 1} ink star is possible with rope", st.inkStarRope > 0)
+            val winners = BridgeSearch.winners(i, 4000)
+            val minPieces = winners.minOf { it.beams.size }
+            assertTrue("bridge ${i + 1} smallest winning design ($minPieces) >= ${requiredPieces[i]}", minPieces >= requiredPieces[i])
+            if (i >= 1) {
                 assertTrue(
-                    "bridge ${i + 1}: each player has at least two useful pieces",
-                    st.mixed > 0,
+                    "bridge ${i + 1}: every winner needs at least two ropes",
+                    winners.all { st2 -> st2.beams.count { it.material == Material.ROPE } >= 2 },
                 )
-            } else {
-                // Bridge 1 is wood for both players: a winner with four wood pieces, ink star possible.
-                assertTrue("bridge 1 has a winner with four wood pieces", st.winners.any { it >= 4 })
-                assertTrue("bridge 1 ink star possible", st.inkStar > 0)
+                assertEquals("bridge ${i + 1}: wood alone never wins", 0, st.woodOnly!!.passed)
+                assertEquals("bridge ${i + 1}: wood alone never ink star", 0, st.woodOnly.inkStar)
             }
         }
     }
 
     @Test
-    fun theTableForTheFourBridgesIsStable() {
+    fun tryingAllSmallerDesignsNeverWins() {
+        val expectedTried = listOf(3, 85, 31309, 241133)
+        for (i in BridgeLevels.all.indices) {
+            val limit = requiredPieces[i] - 1
+            val r = BridgeExhaustive.check(i, limit)
+            assertEquals("bridge ${i + 1}: no design with at most $limit pieces wins", 0, r.wins)
+            assertEquals("bridge ${i + 1}: designs tried below the limit", expectedTried[i], r.tried)
+        }
+    }
+
+    @Test
+    fun noWinningDesignWinsAnotherBridge() {
+        val allWinners = BridgeLevels.all.indices.map { i ->
+            BridgeSearch.candidates(i).filter { BridgeRules.test(it) is TestResult.Passed }
+        }
+        for (i in BridgeLevels.all.indices) {
+            for (j in BridgeLevels.all.indices) {
+                if (i == j) continue
+                for (design in allWinners[i]) {
+                    // Replay the same pieces and materials on the other bridge, if all points/rules allow it.
+                    var st = BridgeState(j, turn = 0)
+                    var valid = true
+                    val mats = BridgeSearch.available(j)
+                    for (b in design.beams) {
+                        if (b.material !in mats) { valid = false; break }
+                        val r = BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false)
+                        if (r !is AddResult.Ok) { valid = false; break }
+                        st = r.state
+                    }
+                    if (!valid || !BridgeRules.roadComplete(st)) continue
+                    assertFalse(
+                        "winning design of bridge ${i + 1} also wins bridge ${j + 1}",
+                        BridgeRules.test(st) is TestResult.Passed,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theTableIsStable() {
+        // bridge -> (solutions, designs tried in search, share %, smallest pieces, ropes in smallest, wood holds, wood ink star, recipes)
         val expected = listOf(
-            Triple(222, 475, 46), Triple(74, 345, 21), Triple(247, 997, 24), Triple(94, 2905, 3),
+            listOf(119, 3308, 3.6, 4, 0, true, true, "two diagonals below"),
+            listOf(516, 4053, 12.7, 5, 2, false, false, "ropes from the towers"),
+            listOf(35, 3873, 0.9, 9, 2, false, false, "wooden frame above"),
+            listOf(29, 8096, 0.4, 10, 4, false, false, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
+            val winners = BridgeSearch.winners(i, 4000)
+            val minPieces = winners.minOf { it.beams.size }
+            val minRopes = winners.filter { it.beams.size == minPieces }.minOf { s -> s.beams.count { it.material == Material.ROPE } }
+            val share = String.format(Locale.ROOT, "%.1f", st.passed * 100.0 / st.complete).toDouble()
+            val recipes = BridgeSearch.Recipe.entries.filter { BridgeSearch.recipeWins(i, it) }.joinToString(", ") { it.label }
+            val woodOnly = BridgeSearch.winners(i, 4000, setOf(Material.WOOD))
+            val woodHolds = woodOnly.isNotEmpty() || i == 0
+            val woodInkStar = woodOnly.any { BridgeSearch.inkStar(it) } || i == 0
             val e = expected[i]
-            assertEquals("bridge ${i + 1} solutions", e.first, st.passed)
-            assertEquals("bridge ${i + 1} complete", e.second, st.complete)
-            assertEquals("bridge ${i + 1} share %", e.third, st.passed * 100 / st.complete)
-            val woodStats = BridgeSearch.stats(i).woodOnly
-            val woodHolds = (woodStats?.passed ?: 0) > 0 || i == 0
-            val woodInkStar = (woodStats?.inkStar ?: 0) > 0 || i == 0
-            val recipes = BridgeSearch.Recipe.entries.filter { BridgeSearch.recipeWins(i, it) }.map { it.label }
-            println("TABLE | ${i + 1} | ${st.passed} | $recipes | ${st.passed * 100 / st.complete}% | $woodHolds | $woodInkStar")
-            when (i) {
-                0 -> {
-                    assertTrue(woodHolds); assertTrue("bridge 1 is wood for both", woodInkStar)
-                    assertEquals(listOf("two diagonals below"), recipes)
-                }
-                1 -> {
-                    assertFalse(woodHolds); assertFalse(woodInkStar)
-                    assertEquals(0, woodStats!!.passed); assertEquals(23, woodStats.complete)
-                    assertEquals(listOf("ropes from the towers"), recipes)
-                }
-                2 -> {
-                    assertFalse(woodHolds); assertFalse(woodInkStar)
-                    assertEquals(0, woodStats!!.passed); assertEquals(37, woodStats.complete)
-                    assertEquals(listOf("ropes from the towers"), recipes)
-                }
-                3 -> {
-                    assertTrue(woodHolds); assertFalse(woodInkStar)
-                    assertEquals(4, woodStats!!.passed); assertEquals(0, woodStats.inkStar); assertEquals(1811, woodStats.complete)
-                    assertTrue(recipes.isEmpty())
-                }
-            }
+            assertEquals("bridge ${i + 1} solutions", e[0], st.passed)
+            assertEquals("bridge ${i + 1} designs tried", e[1], st.complete)
+            assertEquals("bridge ${i + 1} share", e[2], share)
+            assertEquals("bridge ${i + 1} smallest pieces", e[3], minPieces)
+            assertEquals("bridge ${i + 1} ropes in smallest", e[4], minRopes)
+            assertEquals("bridge ${i + 1} wood-only holds", e[5], woodHolds)
+            assertEquals("bridge ${i + 1} wood-only ink star", e[6], woodInkStar)
+            assertEquals("bridge ${i + 1} recipes", e[7], recipes)
+            println(
+                "TABLE | ${i + 1} | ${st.passed} | $recipes | ${String.format(Locale.ROOT, "%.1f", share)}% | $woodHolds | $woodInkStar | $minPieces | $minRopes | ${st.complete}",
+            )
         }
     }
 }

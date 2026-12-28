@@ -304,6 +304,7 @@ class BridgeActivity : TogetherActivity() {
                     AddResult.Reason.WRONG_MATERIAL -> R.string.bridge_wrong_material
                     AddResult.Reason.NOT_ROAD -> R.string.bridge_rope_road
                     AddResult.Reason.BLOCKED -> R.string.bridge_blocked
+                    AddResult.Reason.SAME_CLIFF -> R.string.bridge_same_cliff
                 },
             )
         }
@@ -658,10 +659,10 @@ object BridgePainter {
         }
     }
 
-    /** A little boat on the blocked water below the road. */
-    private fun drawBoat(canvas: Canvas, cx: Float, cy: Float, density: Float, line: Paint, paper: Paint) {
-        val hw = 52f * density
-        val h = 20f * density
+    /** A little boat on the blocked water below the road (scaled to fit the water at any size). */
+    private fun drawBoat(canvas: Canvas, cx: Float, cy: Float, density: Float, line: Paint, paper: Paint, k: Float) {
+        val hw = 48f * density * k
+        val h = 18f * density * k
         val hull = android.graphics.Path().apply {
             moveTo(cx - hw, cy)
             lineTo(cx + hw, cy)
@@ -671,12 +672,12 @@ object BridgePainter {
         }
         canvas.drawPath(hull, paper)
         canvas.drawPath(hull, line)
-        val mastTop = cy - 72f * density
+        val mastTop = cy - 72f * density * k
         canvas.drawLine(cx, cy, cx, mastTop, line)
         val sail = android.graphics.Path().apply {
-            moveTo(cx + 5f * density, mastTop + 4f * density)
-            lineTo(cx + 44f * density, cy - 24f * density)
-            lineTo(cx + 5f * density, cy - 24f * density)
+            moveTo(cx + 5f * density * k, mastTop + 4f * density * k)
+            lineTo(cx + 42f * density * k, cy - 22f * density * k)
+            lineTo(cx + 5f * density * k, cy - 22f * density * k)
             close()
         }
         canvas.drawPath(sail, paper)
@@ -790,7 +791,7 @@ object BridgePainter {
         val roadY = geo.viewY(0f)
         val leftWall = geo.viewX(0f)
         val rightWall = geo.viewX(level.gap)
-        val cliffTop = if (level.towers && level.aboveCells > 0) geo.viewY(-level.above) - 6f * density else roadY
+        val cliffTop = roadY
         canvas.drawRect(0f, cliffTop, leftWall, h, cliffFill)
         canvas.drawRect(rightWall, cliffTop, w, h, cliffFill)
         val step = 24f * density
@@ -814,6 +815,19 @@ object BridgePainter {
         canvas.drawLine(0f, roadY, leftWall, roadY, line)
         canvas.drawLine(rightWall, roadY, w, roadY, line)
         canvas.drawLine(leftWall, roadY, rightWall, roadY, dash)
+        // Towers: slim wooden posts standing on the cliffs, their tops the only anchors up high.
+        if (level.towers && level.aboveCells > 0) {
+            val towerTopY = geo.viewY(-level.above)
+            val half = 4f * density
+            for (tx in listOf(0f, level.gap)) {
+                val cx = geo.viewX(tx)
+                canvas.drawRect(cx - half, towerTopY, cx + half, roadY, paper)
+                canvas.drawLine(cx - half, roadY, cx - half, towerTopY, line)
+                canvas.drawLine(cx + half, roadY, cx + half, towerTopY, line)
+                canvas.drawLine(cx - half, towerTopY, cx + half, towerTopY, line)
+                canvas.drawLine(cx - half, roadY, cx + half, roadY, line)
+            }
+        }
         // Blocked space (boat below, overhanging rock above): no dots, nothing may cross it.
         for (blk in level.blocks) {
             val l = maxOf(leftWall, geo.viewX(blk.x0))
@@ -821,17 +835,32 @@ object BridgePainter {
             val t = maxOf(0f, geo.viewY(blk.y0))
             val b = minOf(h, geo.viewY(blk.y1))
             if (r <= l || b <= t) continue
-            canvas.save()
-            canvas.clipRect(l, t, r, b)
-            var xx = l - (b - t)
-            while (xx < r) {
-                canvas.drawLine(xx, b, xx + (b - t), t, hatch)
-                xx += step
+            val isAbove = blk.y0 < 0f && blk.y1 <= 0f
+            // The rock hangs higher: leave room for the vehicle between the rock and the road.
+            val clearance = 62f * density
+            val visB = if (isAbove) maxOf(t, minOf(b, roadY - clearance)) else b
+            if (visB > t) {
+                canvas.save()
+                canvas.clipRect(l, t, r, visB)
+                var xx = l - (visB - t)
+                while (xx < r) {
+                    canvas.drawLine(xx, visB, xx + (visB - t), t, hatch)
+                    xx += step
+                }
+                canvas.restore()
+                canvas.drawRect(l, t, r, visB, faint)
             }
-            canvas.restore()
-            canvas.drawRect(l, t, r, b, faint)
-            if (blk.y0 >= 0f) drawBoat(canvas, (l + r) / 2f, geo.viewY(level.depth) - 24f * density, density, line, paper)
-            else drawRockEdge(canvas, l, r, b, density, line)
+            if (blk.y0 >= 0f) {
+                // Float the boat near the valley floor (geo.viewY(level.depth)), fully in the water.
+                val floorY = geo.viewY(level.depth)
+                val waterH = (floorY - roadY).coerceAtLeast(1f)
+                val baseH = 90f * density
+                val k = minOf(1f, ((waterH - 10f * density) / baseH).coerceAtLeast(0.15f))
+                val cy = floorY - 18f * density * k - 6f * density
+                if (cy - 72f * density * k >= roadY + 2f * density) drawBoat(canvas, (l + r) / 2f, cy, density, line, paper, k)
+            } else {
+                drawRockEdge(canvas, l, r, visB, density, line)
+            }
         }
         for (p in BridgeRules.grid(level)) {
             canvas.drawCircle(geo.viewX(p.x), geo.viewY(p.y), 4f * density, faint)
@@ -840,9 +869,9 @@ object BridgePainter {
             canvas.drawCircle(geo.viewX(p.x), geo.viewY(p.y), 5.5f * density, fill)
         }
         val ropeThin = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 1.8f * density; strokeCap = Paint.Cap.ROUND
+            color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 3.2f * density; strokeCap = Paint.Cap.ROUND
         }
-        val ropeHeavy = Paint(ropeThin).apply { strokeWidth = 3.2f * density }
+        val ropeHeavy = Paint(ropeThin).apply { strokeWidth = 4.8f * density }
         val placed = beamPoints(geo, state, picture)
         placed.forEachIndexed { index, (pa, pb) ->
             val rope = state.beams.getOrNull(index)?.material == Material.ROPE

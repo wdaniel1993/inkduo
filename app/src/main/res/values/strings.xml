@@ -49,6 +49,7 @@
     <string name="bridge_skip">Skip</string>
     <string name="button_skip">Skip</string>
     <string name="bridge_rope_road">Rope cannot be the road: wood carries the road.</string>
+    <string name="bridge_same_cliff">Anchors on the same cliff cannot be joined.</string>
     <string name="bridge_blocked">Blocked: you cannot build there.</string>
     <string name="bridge_wrong_material">That is not your material this turn.</string>
     <string name="bridge_vehicle_start">%1$s must cross. Draw a road.</string>

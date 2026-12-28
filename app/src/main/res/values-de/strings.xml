@@ -49,6 +49,7 @@
     <string name="bridge_skip">Passen</string>
     <string name="button_skip">Überspringen</string>
     <string name="bridge_rope_road">Seil kann keine Straße sein: Holz trägt die Straße.</string>
+    <string name="bridge_same_cliff">Anker an derselben Klippe dürfen nicht verbunden werden.</string>
     <string name="bridge_blocked">Versperrt: dort kannst du nicht bauen.</string>
     <string name="bridge_wrong_material">Das ist diese Runde nicht dein Material.</string>
     <string name="bridge_vehicle_start">%1$s soll hinüber. Zeichne eine Straße.</string>
