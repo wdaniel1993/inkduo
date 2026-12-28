@@ -698,6 +698,8 @@ object BridgeSearch {
         /** Passing designs made of rope only (never allowed) and of at least two wood and two rope pieces. */
         val ropeOnly: Int = 0,
         val mixed: Int = 0,
+        /** Passing designs that reach the ink star and use at least one rope. */
+        val inkStarRope: Int = 0,
     )
 
     fun inkStar(state: BridgeState): Boolean {
@@ -726,14 +728,17 @@ object BridgeSearch {
 
     private fun computeStats(levelIndex: Int, materials: Set<Material>, withWoodOnly: Boolean): Stats {
         var complete = 0; var passed = 0; var broken = 0; var collapsed = 0; var inkStar = 0
-        var ropeOnly = 0; var mixed = 0
+        var ropeOnly = 0; var mixed = 0; var inkStarRope = 0
         val winners = ArrayList<Int>()
         for (st in candidates(levelIndex, materials)) {
             complete++
             when (BridgeRules.test(st)) {
                 is TestResult.Passed -> {
                     passed++; winners.add(st.beams.size)
-                    if (inkStar(st)) inkStar++
+                    if (inkStar(st)) {
+                        inkStar++
+                        if (st.beams.any { it.material == Material.ROPE }) inkStarRope++
+                    }
                     if (st.beams.all { it.material == Material.ROPE }) ropeOnly++
                     if (st.beams.count { it.material == Material.WOOD } >= 2 && st.beams.count { it.material == Material.ROPE } >= 2) mixed++
                 }
@@ -742,7 +747,7 @@ object BridgeSearch {
             }
         }
         val wood = if (withWoodOnly) computeStats(levelIndex, setOf(Material.WOOD), false) else null
-        return Stats(levelIndex, complete, passed, broken, collapsed, inkStar, winners, wood, ropeOnly, mixed)
+        return Stats(levelIndex, complete, passed, broken, collapsed, inkStar, winners, wood, ropeOnly, mixed, inkStarRope)
     }
 
     enum class Recipe(val label: String) {

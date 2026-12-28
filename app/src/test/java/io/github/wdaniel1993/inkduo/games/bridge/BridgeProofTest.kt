@@ -41,6 +41,7 @@ class BridgeProofTest {
                     assertEquals("bridge ${i + 1} has no towers: wood alone never gets the ink star", 0, w.inkStar)
                 }
                 assertTrue("bridge ${i + 1} ink star is possible", st.inkStar > 0)
+                assertTrue("bridge ${i + 1} ink star is possible with rope", st.inkStarRope > 0)
                 assertTrue(
                     "bridge ${i + 1}: each player has at least two useful pieces",
                     st.mixed > 0,
