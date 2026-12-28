@@ -101,7 +101,12 @@ class InkBoardView(context: Context) : View(context) {
      * [region] (view pixels) is the changed area when [full] is false; null there means the whole
      * board. Overlapping requests union their regions and a full refresh wins over a partial one.
      */
+    /** The last region a redraw was requested for (null = whole board), for tests. */
+    var lastRequestedRegion: Rect? = null
+        private set
+
     fun requestRedraw(full: Boolean, region: Rect? = null) {
+        lastRequestedRegion = region?.let { Rect(it) }
         generation++
         retries = 0
         scheduled = false

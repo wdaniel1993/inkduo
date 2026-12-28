@@ -184,6 +184,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         botThinkingText = getString(R.string.bot_thinking)
         RuleCard.maybeShow(this, gameId)
         pen = PenSession(this, board)
+        // The soccer goal box caption uses the screen's player names ("Owl" in a game against Owl).
+        paints.nameOf = { player -> nameOf(player) }
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onPenDown = { send(FlowEvent.PenDown(now())) }
         pen.onPenLift = { stroke -> send(FlowEvent.PenUp(now(), stroke)) }
@@ -463,8 +465,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private fun apply(effect: FlowEffect) {
         when (effect) {
-            // A dialog is up: nothing (not even a restored Start) may switch the pen on behind it.
-            is FlowEffect.SetPen -> pen.setPaused(!effect.on || pen.dialogDepth > 0)
+            // A dialog or the opponent page is up: nothing (not even a restored Start) may switch the pen on behind it.
+            is FlowEffect.SetPen -> pen.setPaused(!effect.on || pen.dialogDepth > 0 || modePageShown)
             is FlowEffect.Redraw -> {
                 syncUi()
                 pen.requestRedraw(effect.full, effect.region?.toRect())

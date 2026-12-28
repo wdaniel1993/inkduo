@@ -205,3 +205,26 @@ change them deliberately.
 - Scoring, bounces, saved games and codecs are unchanged. A saved 0.3.0 soccer game keeps its
   old (smaller) pitch rectangle and hand-drawn ink: `validRestored` accepts any pitch of the
   right shape that fits the board, so the update does not discard a game in progress.
+
+## Duels against Owl (v0.6.0)
+
+- A new duel starts with a choice page: "Two players" / "Against Owl" and, for Owl, Easy / Medium /
+  Hard. The last choice is preselected and one tap on Start begins; a running saved game resumes
+  directly (newest of the two saves). The game menu offers "Change opponent" / "Gegner wechseln"
+  to reopen the page, and "Play again" (New game after a result) starts a rematch with the same
+  opponent and level without the page.
+- Human is always Fox, the bot is always Owl (also with a custom second-player name); the starter
+  alternates as before. Two-player and Owl games keep separate session and running-score keys
+  (`<key>` and `<key>-owl`); an Owl session also stores its level, so a running game remembers
+  the strength it was started with.
+- Owl thinks on a background thread, at most 300 ms for the whole turn (bounces and extra boxes
+  included): every bot honours that deadline and returns its best move so far, else a quick legal
+  move. The runner's safety net (1 s) also answers with a quick legal move, so Owl always moves;
+  leaving, restarting or Undo interrupts the worker and throws the old answer away. Owl waits
+  about half a second and then draws the whole turn dashed with one refresh; "Owl is thinking…"
+  appears only when the answer takes longer. Owl's last move carries a small dot in its cell
+  corner (or on the edge midpoint) until the player draws; the dot's area is part of the next
+  partial refresh. Undo in Owl mode takes back the player's move and Owl's whole answer.
+- The bot levels separate on every game (200 games per matchup, sides swapped, 300 ms per turn):
+  Medium beats Easy and Hard beats Medium in at least 65% of decided games; Tic Tac Toe Hard
+  never loses.

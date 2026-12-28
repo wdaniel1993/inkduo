@@ -158,6 +158,29 @@ class DuelOwlTest {
         c.pause().stop().destroy()
     }
 
+    /** P1: an Owl turn that overruns the runner timeout still answers (quick legal move), once. */
+    @Test
+    fun owlStillMovesWhenItsTurnOverrunsTheRunnerTimeout() {
+        val c = open(true)
+        val a = c.get()
+        a.botComputeDelayForTestMs = 1200L
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeMedium")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        val board = findBoard(a.window.decorView)!!
+        stroke(board, board.width * 0.05f, board.height * 0.05f, board.width * 0.25f, board.height * 0.25f)
+        frame(a)
+        // Way past BOT_TIMEOUT_MS (1000 ms): the fallback move lands instead of hanging in a loop.
+        waitForBot(a, timeoutMs = 5000) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        assertEquals("Owl answered despite the overrun", 2, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        // No restart loop on the same state: nothing moves while Fox does not draw.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        frame(a)
+        assertEquals("no repeated auto-move after the answer", 2, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        c.pause().stop().destroy()
+    }
+
     @Test
     fun foxMovesThenOwlAnswersDashedAndUndoTakesBothBack() {
         val c = open(true)
@@ -218,9 +241,17 @@ class DuelOwlTest {
         val cx = area.left + (free % 3) * cw
         val cy = area.top + (free / 3) * ch
         stroke(board, cx + cw * 0.3f, cy + ch * 0.3f, cx + cw * 0.7f, cy + ch * 0.7f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(450))
         frame(a)
         assertNull("the player's own move clears Owl's mark", a.lastMoveMarkForTest())
         assertEquals("and the dot is gone from the board", 0, darkAround(board, markX, markY, minOf(cw, ch) * 0.06f))
+        // The refresh that cleared the dot must cover the dot's own area, not only the new stroke.
+        val region = board.lastRequestedRegion
+        assertNotNull("the clearing stroke asked for a partial refresh", region)
+        assertTrue(
+            "the cleared mark's area is inside the refresh region ($region)",
+            markX >= region!!.left - 1 && markX <= region.right + 1 && markY >= region.top - 1 && markY <= region.bottom + 1,
+        )
         assertTrue("Fox's move was accepted", (a.stateForTest() as TicTacToeState).cells.count { it != null } >= 3)
         c.pause().stop().destroy()
     }

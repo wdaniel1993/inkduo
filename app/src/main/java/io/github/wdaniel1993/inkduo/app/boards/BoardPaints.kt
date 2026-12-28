@@ -15,6 +15,9 @@ import android.graphics.Path
 /** Paints for the board artwork drawn under the ink; one density-scaled set per Activity. */
 class BoardPaints(val density: Float, val art: Design.Art? = null, val context: Context? = null) {
 
+    /** Player name for captions (the duel screens pass the Owl-aware name); null = the settings names. */
+    var nameOf: ((Int) -> String)? = null
+
     /** The dotted line of the example move shown until the first valid move. */
     val example = Design.dotted(density)
 

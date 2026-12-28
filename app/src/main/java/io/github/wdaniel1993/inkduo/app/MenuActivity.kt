@@ -167,9 +167,11 @@ class MenuActivity : InkActivity() {
     /** The board the Keep playing banner resumed (a quick 4x4 Dots and Boxes must reopen as 4x4). */
     private var keepKey: String? = null
 
-    /** The saved sessions of a game, newest first: Dots and Boxes has a 4x4 and a 6x6 board. */
+    /** The saved sessions of a game, newest first: Dots and Boxes has 4x4 and 6x6 boards, and
+     *  every duel grid game has its own save against Owl (`-owl`). */
     private fun savedSessions(gameId: String, store: Store): List<Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>> {
-        val keys = if (gameId == DotsAndBoxesActivity.GAME_ID) listOf("dotsAndBoxes-4", "dotsAndBoxes-6") else listOf(gameId)
+        val base = if (gameId == DotsAndBoxesActivity.GAME_ID) listOf("dotsAndBoxes-4", "dotsAndBoxes-6") else listOf(gameId)
+        val keys = if (gameId in DUEL_GRID_GAMES) base + base.map { "$it-owl" } else base
         return keys.mapNotNull { key ->
             store.loadSession(key)?.takeIf { it.game == key }?.let { key to it }
         }.sortedByDescending { store.sessionSavedAt(it.first) }
@@ -396,8 +398,12 @@ class MenuActivity : InkActivity() {
     /** "Dots and Boxes, Fox to move" for every game that knows whose turn it is; else the title. */
     private fun keepPlayingLine(game: GameInfo): String {
         val title = getString(game.title)
-        val player = playerToMove(game.id, Store(this))
-        return if (player != null) getString(R.string.keep_playing_turn, title, Ui.playerName(this, player)) else title
+        val store = Store(this)
+        val key = savedKey(game.id, store)?.first
+        val player = playerToMove(game.id, store) ?: return title
+        // A game against Owl names the bot "Owl" (player 1), like the game screen does.
+        val name = if (key?.endsWith("-owl") == true && player == 1) getString(R.string.player_b) else Ui.playerName(this, player)
+        return getString(R.string.keep_playing_turn, title, name)
     }
 
     private fun tagOf(group: Group): Int = if (group == Group.DUEL) R.string.tag_duel else R.string.tag_together
@@ -438,8 +444,8 @@ class MenuActivity : InkActivity() {
             game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
             game.activity == SimActivity::class.java
         ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
-        // Resuming a quick 4x4 Dots and Boxes opens that board, not the 6x6 one.
-        if (game.id == DotsAndBoxesActivity.GAME_ID && key == "dotsAndBoxes-4") {
+        // Resuming a quick 4x4 Dots and Boxes opens that board, not the 6x6 one (also against Owl).
+        if (game.id == DotsAndBoxesActivity.GAME_ID && key?.startsWith("dotsAndBoxes-4") == true) {
             intent.putExtra(DotsAndBoxesActivity.EXTRA_QUICK, true)
         }
         startActivity(intent)
@@ -452,6 +458,9 @@ class MenuActivity : InkActivity() {
 
     companion object {
         const val SETTINGS_TAG = "menuSettings"
+
+        /** Games with a separate "Against Owl" save per board (`<key>-owl`). */
+        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim")
 
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
