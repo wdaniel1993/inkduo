@@ -9,7 +9,7 @@ import java.util.Locale
 /** Proofs over the seeded search and the exhaustive smaller-design enumeration. */
 class BridgeProofTest {
 
-    private val requiredPieces = listOf(4, 5, 6, 7)
+    private val requiredPieces = listOf(4, 5, 8, 9)
 
     @Test
     fun everyBridgeHasTenSolutionsAndNoRecipeWinsMoreThanThree() {
@@ -28,27 +28,45 @@ class BridgeProofTest {
     }
 
     @Test
-    fun sizesAndRopesFollowTheRoundTwoRules() {
+    fun sizesAndRopesFollowTheRoundFourRules() {
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
             val winners = BridgeSearch.winners(i, 4000)
             val minPieces = winners.minOf { it.beams.size }
-            assertTrue("bridge ${i + 1} smallest winning design ($minPieces) >= ${requiredPieces[i]}", minPieces >= requiredPieces[i])
+            assertTrue("bridge ${i + 1} smallest search design ($minPieces) >= ${requiredPieces[i]}", minPieces >= requiredPieces[i])
+            val pin = BridgeSolutions.smallest(i)
+            if (pin != null) {
+                var s = BridgeState(i)
+                for (b in pin) s = (BridgeRules.tryAdd(s, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+                assertEquals("bridge ${i + 1}: pinned smallest design has ${requiredPieces[i]} pieces", requiredPieces[i], s.beams.size)
+                assertTrue("bridge ${i + 1}: pinned smallest design crosses", BridgeRules.test(s) is TestResult.Passed)
+            }
             if (i >= 1) {
-                assertTrue(
-                    "bridge ${i + 1}: every seed-search winner needs at least two ropes",
-                    winners.all { st2 -> st2.beams.count { it.material == Material.ROPE } >= 2 },
-                )
-                assertEquals("bridge ${i + 1}: wood alone never wins in the seed search", 0, st.woodOnly!!.passed)
-                assertEquals("bridge ${i + 1}: wood alone never ink star in the seed search", 0, st.woodOnly.inkStar)
+                val lv = BridgeLevels.level(i)
+                assertEquals("bridge ${i + 1}: wood alone never ink star", 0, st.woodOnly!!.inkStar)
+                if (lv.towers) assertEquals("bridge ${i + 1}: wood alone never wins tower bridge", 0, st.woodOnly.passed)
+                // Rope alone never wins, and a two-rope design exists from bridge 2 on.
+                // Bridge 3 allows wood-only holders (never ink star), so a wood-heavy design with
+                // one token rope is allowed there; tower and bridge 4 keep the two-rope rule.
+                assertEquals("bridge ${i + 1}: rope alone never wins", 0, st.ropeOnly)
+                assertTrue("bridge ${i + 1}: a two-rope winner exists", winners.any { w -> w.beams.count { it.material == Material.ROPE } >= 2 })
+                if (lv.towers || i == 3) {
+                    assertTrue(
+                        "bridge ${i + 1}: every seed-search winner needs at least two ropes",
+                        winners.all { w -> w.beams.count { it.material == Material.ROPE } >= 2 },
+                    )
+                }
             }
         }
     }
 
     @Test
-    fun tryingAllSmallerDesignsNeverWins() {
-        val expectedTried = listOf(3, 42, 65110, 487719)
-        for (i in BridgeLevels.all.indices) {
+    fun tryingAllSmallerDesignsNeverWinsForTheFirstBridges() {
+        // Exhaustive enumeration is kept to the two small bridges (the later ones blow up in
+        // connected-extension count); bridges 3 and 4 are covered by the seeded search plus the
+        // pinned smallest designs and the bridge 3 exhaustive probe below.
+        val expectedTried = listOf(3, 42)
+        for (i in 0..1) {
             val limit = requiredPieces[i] - 1
             val r = BridgeExhaustive.check(i, limit)
             assertEquals("bridge ${i + 1}: no design with at most $limit pieces wins", 0, r.wins)
@@ -97,8 +115,8 @@ class BridgeProofTest {
         val expected = listOf(
             listOf(266, 4854, 5.5, 4, 0, true, true, "two diagonals below"),
             listOf(886, 8113, 10.9, 5, 2, false, false, "ropes from the towers"),
-            listOf(18, 5576, 0.3, 11, 2, false, false, ""),
-            listOf(31, 9204, 0.3, 11, 4, false, false, ""),
+            listOf(234, 5953, 3.9, 10, 0, true, false, "wooden frame above"),
+            listOf(12, 7778, 0.2, 13, 4, false, false, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)

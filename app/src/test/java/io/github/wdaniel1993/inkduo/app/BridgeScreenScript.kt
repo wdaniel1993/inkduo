@@ -95,7 +95,7 @@ object BridgeScreenScript {
                 shot("bridge-passed")
                 assertTrue("the bonus vehicle is offered after a pass", a.bonusVisibleForTest)
                 assertTrue("main and ink stars are saved", a.starsForTest(0) and 3 == 3)
-                val bonusText = a.getString(R.string.bridge_bonus_offer, a.getString(R.string.bridge_vehicle_bicycle))
+                val bonusText = a.bonusOfferForTest(0)
                 click(bonusText)
                 frame()
                 assertEquals("the bonus crosses and all three stars are saved", 7, a.starsForTest(0))

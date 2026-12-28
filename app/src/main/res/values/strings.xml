@@ -44,6 +44,28 @@
     <string name="bridge_choose">Choose a bridge</string>
     <string name="bridge_card">Bridge %1$d   %2$s</string>
     <string name="bridge_locked">locked</string>
+
+    <string name="bridge_card_title">Bridge %1$d</string>
+    <string name="bridge_bonus_offer_bicycle">Send the bicycle, too?</string>
+    <string name="bridge_bonus_offer_cart">Send the loaded cart, too?</string>
+    <string name="bridge_bonus_offer_bus">Send the bus, too?</string>
+    <string name="bridge_bonus_offer_elephant">Send the elephant, too?</string>
+    <string name="bridge_bonus_offer_foot">Send Fox and Owl, too?</string>
+    <string name="bridge_bonus_ok_bicycle">Bicycle crossed too!</string>
+    <string name="bridge_bonus_ok_cart">Loaded cart crossed too!</string>
+    <string name="bridge_bonus_ok_bus">Bus crossed too!</string>
+    <string name="bridge_bonus_ok_elephant">Elephant crossed too!</string>
+    <string name="bridge_bonus_ok_foot">Fox and Owl crossed too!</string>
+    <string name="bridge_bonus_broke_bicycle">Bicycle broke the bridge. Your bridge still counts.</string>
+    <string name="bridge_bonus_broke_cart">Loaded cart broke the bridge. Your bridge still counts.</string>
+    <string name="bridge_bonus_broke_bus">Bus broke the bridge. Your bridge still counts.</string>
+    <string name="bridge_bonus_broke_elephant">Elephant broke the bridge. Your bridge still counts.</string>
+    <string name="bridge_bonus_broke_foot">Fox and Owl broke the bridge. Your bridge still counts.</string>
+    <string name="bridge_bonus_goal_bicycle">Bonus: Bicycle</string>
+    <string name="bridge_bonus_goal_cart">Bonus: Loaded cart</string>
+    <string name="bridge_bonus_goal_bus">Bonus: Bus</string>
+    <string name="bridge_bonus_goal_elephant">Bonus: Elephant</string>
+    <string name="bridge_bonus_goal_foot">Bonus: Fox and Owl</string>
     <string name="bridge_bonus_offer">Send the %1$s, too?</string>
     <string name="bridge_bonus_ok">%1$s crossed too!</string>
     <string name="bridge_bonus_broke">%1$s broke the bridge. Your bridge still counts.</string>
@@ -62,6 +84,7 @@
     <string name="bridge_blocked">Blocked: you cannot build there.</string>
     <string name="bridge_wrong_material">That is not your material this turn.</string>
     <string name="bridge_vehicle_start">%1$s must cross. Draw a road.</string>
+    <string name="bridge_vehicle_start_foot">Fox and Owl must cross. Draw a road.</string>
     <string name="bridge_skipped">Skipped.</string>
     <string name="bridge_vehicle_foot">Fox and Owl</string>
     <string name="bridge_vehicle_bicycle">Bicycle</string>
