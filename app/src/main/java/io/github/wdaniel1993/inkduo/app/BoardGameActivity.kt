@@ -147,6 +147,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private val activeSessionKey: String get() = OpponentPrefs.sessionKey(sessionKey, if (owlMode) DuelMode.OWL else DuelMode.TWO)
     private val activeScoreKey: String get() = OpponentPrefs.scoreKey(gameId, if (owlMode) DuelMode.OWL else DuelMode.TWO)
+    private val modeEnabled: Boolean get() = intent?.getBooleanExtra(EXTRA_MODE_PAGE, false) == true
 
     protected fun nameOf(player: Int): String =
         if (owlMode && player == 1) getString(R.string.player_b) else Ui.playerName(this, player)
@@ -253,6 +254,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                     onRules = { RuleCard.show(this, gameId) },
                     onBack = { finish() },
                     onResetScore = if (wins.first + wins.second > 0) ({ confirmResetScore() }) else null,
+                    onMode = if (modeEnabled) ({ changeOpponent() }) else null,
                 )
             },
         )
@@ -648,7 +650,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     // ---------- opponent choice page and Owl bot ----------
 
     private fun initDuelMode() {
-        if (intent?.getBooleanExtra(EXTRA_MODE_PAGE, false) != true) {
+        if (!modeEnabled) {
             owlMode = false
             modePageShown = false
             modePageView?.visibility = View.GONE
@@ -756,6 +758,33 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         } else {
             begin()
         }
+    }
+
+    /**
+     * "Change opponent" in the game menu: the running game stays saved under its own key
+     * (two players or Owl are separate saves), and the choice page opens again.
+     */
+    private fun changeOpponent() {
+        if (!modeEnabled) return
+        cancelBot()
+        // Make sure the game we leave is on disk before the other mode's save is read back.
+        saveNow()
+        saver.flush()
+        lastMoveMark = null
+        scoredWinner = null
+        history = null
+        board.clearStrokes()
+        showModePage()
+    }
+
+    /** Shows the choice page with the current opponent and level preselected; the pen stays off. */
+    private fun showModePage() {
+        modeChoice = DuelChoice(if (owlMode) DuelMode.OWL else DuelMode.TWO, owlLevel)
+        modePageShown = true
+        updateModePage()
+        modePageView?.visibility = View.VISIBLE
+        send(FlowEvent.DialogClosed(now(), true))
+        pen.setPaused(true)
     }
 
     private fun findTagged(v: View?, tag: String): View? {

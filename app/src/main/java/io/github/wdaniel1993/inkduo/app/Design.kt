@@ -242,7 +242,7 @@ object Design {
     }
 
     /** The game menu in the header: Restart, Rules, Back to games; the pen is off while it is open. */
-    fun gameMenu(context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?, onResetScore: (() -> Unit)? = null) {
+    fun gameMenu(context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?, onResetScore: (() -> Unit)? = null, onMode: (() -> Unit)? = null) {
         val items = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
         if (onRestart != null) {
@@ -252,6 +252,10 @@ object Design {
         if (onRules != null) {
             items.add(context.getString(R.string.menu_rules))
             actions.add(onRules)
+        }
+        if (onMode != null) {
+            items.add(context.getString(R.string.menu_change_opponent))
+            actions.add(onMode)
         }
         if (onResetScore != null) {
             items.add(context.getString(R.string.menu_reset_score))

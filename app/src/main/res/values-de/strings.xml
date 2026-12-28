@@ -104,6 +104,7 @@
     <string name="menu_restart">Neustart</string>
     <string name="menu_rules">Regeln</string>
     <string name="menu_back_to_games">Zurück zu den Spielen</string>
+    <string name="menu_change_opponent">Gegner wechseln</string>
     <string name="menu_reset_score">Punktestand zurücksetzen</string>
     <string name="reset_score_confirm">Den laufenden Punktestand dieses Spiels auf 0 : 0 zurücksetzen?</string>
     <string name="duel_score">%1$s %2$d : %3$d %4$s</string>

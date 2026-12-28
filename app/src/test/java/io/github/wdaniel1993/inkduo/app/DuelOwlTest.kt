@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.bot.BotLevel
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
@@ -26,6 +27,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -259,5 +261,61 @@ class DuelOwlTest {
         assertEquals("ticTacToe", a3.activeSessionKeyForTest)
         assertEquals("ticTacToe", a3.activeScoreKeyForTest)
         c3.pause().stop().destroy()
+    }
+
+    /** P4: the game menu switches opponent through the choice page; both games stay saved. */
+    @Test
+    fun changeOpponentInTheMenuSwitchesAndKeepsBothGamesSaved() {
+        val c = open(true)
+        val a = c.get()
+        a.modeView("modeTwo")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertFalse("two-player game started", a.owlModeForTest)
+        val board = findBoard(a.window.decorView)!!
+        stroke(board, board.width * 0.05f, board.height * 0.05f, board.width * 0.25f, board.height * 0.25f)
+        frame(a)
+        assertEquals("one move in the two-player game", 1, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+
+        // Change opponent from the game menu opens the choice page.
+        findText(a.window.decorView, "≡")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val menu = ShadowAlertDialog.getLatestAlertDialog()!!
+        val adapter = menu.listView.adapter
+        val labels = (0 until adapter.count).map { adapter.getItem(it).toString() }
+        val idx = labels.indexOf(a.getString(R.string.menu_change_opponent))
+        assertTrue("the game menu offers Change opponent ($labels)", idx >= 0)
+        shadowOf(menu).clickOnItem(idx)
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertTrue("the choice page opens from the menu", a.showingModePageForTest)
+
+        // Pick Owl (Easy) and start: a fresh Owl game begins.
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeEasy")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertTrue(a.owlModeForTest)
+        assertEquals(0, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        val owlBoard = findBoard(a.window.decorView)!!
+        stroke(owlBoard, owlBoard.width * 0.05f, owlBoard.height * 0.05f, owlBoard.width * 0.25f, owlBoard.height * 0.25f)
+        frame(a)
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        assertTrue("the two-player game is still saved", Store(app).sessionSavedAt("ticTacToe") > 0)
+        assertTrue("the Owl game has its own save", Store(app).sessionSavedAt("ticTacToe-owl") > 0)
+
+        // Switch back: the two-player game is restored exactly as it was left.
+        findText(a.window.decorView, "≡")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val menu2 = ShadowAlertDialog.getLatestAlertDialog()!!
+        shadowOf(menu2).clickOnItem(idx)
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertTrue(a.showingModePageForTest)
+        a.modeView("modeTwo")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertFalse("back with two players", a.owlModeForTest)
+        assertEquals("the two-player game continues where it was left", 1, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        assertEquals("ticTacToe", a.activeSessionKeyForTest)
+        c.pause().stop().destroy()
     }
 }
