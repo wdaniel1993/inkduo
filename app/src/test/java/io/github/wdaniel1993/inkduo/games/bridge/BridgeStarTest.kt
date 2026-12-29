@@ -89,6 +89,38 @@ class BridgeStarTest {
     }
 
     @Test
+    fun thePinnedDesignsOnBridgesFiveToSevenMatchTheDocumentedCostAndInkLeft() {
+        // bridge -> (allStar pieces, allStar cost, allStar ink left); smallest -> (pieces, cost, ink left)
+        val allStars = mapOf(
+            4 to Triple(15, 832.3, 167.7),
+            5 to Triple(14, 840.0, 160.0),
+            6 to Triple(19, 1061.6, 338.4),
+        )
+        val smallests = mapOf(
+            4 to Triple(8, 596.9, 403.1),
+            5 to Triple(8, 573.8, 426.2),
+            6 to Triple(8, 649.5, 750.5),
+        )
+        fun build(i: Int, design: List<Beam>): BridgeState {
+            var st = BridgeState(i, turn = 0)
+            for (b in design) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+            return st
+        }
+        for ((i, e) in allStars) {
+            val st = build(i, BridgeSolutions.allStar(i)!!)
+            assertEquals("bridge ${i + 1} all-star pieces", e.first, st.beams.size)
+            assertEquals("bridge ${i + 1} all-star cost", e.second, BridgeRules.usedInk(st).toDouble(), 0.06)
+            assertEquals("bridge ${i + 1} all-star ink left", e.third, BridgeRules.inkLeft(st).toDouble(), 0.06)
+        }
+        for ((i, e) in smallests) {
+            val st = build(i, BridgeSolutions.smallest(i)!!)
+            assertEquals("bridge ${i + 1} smallest pieces", e.first, st.beams.size)
+            assertEquals("bridge ${i + 1} smallest cost", e.second, BridgeRules.usedInk(st).toDouble(), 0.06)
+            assertEquals("bridge ${i + 1} smallest ink left", e.third, BridgeRules.inkLeft(st).toDouble(), 0.06)
+        }
+    }
+
+    @Test
     fun theOnFootVehicleUsesOneWeightValue() {
         assertEquals("on-foot weight is 24", 24f, Vehicles.foot.weight, 0f)
         assertEquals("the two walking faces share 12 + 12 = 24", 12.0, BridgeRules.onFootHalfWeight(), 0.0)

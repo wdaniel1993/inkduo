@@ -201,7 +201,8 @@ change them deliberately.
   piece essential). 160 of 8062 seeded bridges hold (2.0%), 136/160 fail the bus bonus; 26
   ink-star winners; 136 unstable (rope rounds did not settle) and never counted as a pass;
   wood-only holds 2 seeded (cheapest 873.9, leaves 126.1 — never the ink star) and never gets all
-  three stars; no recipe wins. Pinned 15-piece all-star leaves 167.7 ink, no loose ropes;
+  three stars; no recipe wins. Pinned 15-piece all-star costs 832.3, leaves 167.7 ink, no loose
+  rope in its last picture (main or bus; a mid-walk picture may have one slack rope);
   removing all ropes fails it. Bridge 5 is as found and accepted by Daniel (Round 6).
 - **Bridge 6 tuning (Round 6):** 5 cells, depth 2, one row of sky, boat in the middle (block
   75..175 below the road), anchors on both cliffs, cart 78, ink 1000, target 130, bus 160.
@@ -210,8 +211,9 @@ change them deliberately.
   hold (2.3%), 324/369 fail the bus bonus; 130 ink-star winners; 1345 unstable (rope rounds did
   not settle) and never counted as a pass; wood-only holds 234 seeded but only 4 reach the ink
   star and none gets all three stars (exhaustive wood-only <=7 with cost <= 870: 1,086,662
-  designs, 0 all-three-star wins); no recipe wins. Pinned 14-piece all-star leaves 160.0 ink, no
-  loose ropes; removing all ropes fails it. The smallest seeded design has 13 pieces; shrink
+  designs, 0 all-three-star wins); no recipe wins. Pinned 14-piece all-star costs 840.0, leaves
+  160.0 ink, no loose rope in its last picture (main or bus); removing all ropes fails it. The
+  smallest seeded design has 13 pieces; shrink
   swaps found the 8-piece design below the seed's reach (attainability, not minimality).
 - **Bridge 7 tuning (Round 6):** 6 cells, depth 1, two rows of sky beside the rock, rock hanging
   over the middle two cells (block 100..200 above the road), anchors on both cliffs, cart 78,
@@ -221,7 +223,8 @@ change them deliberately.
   bonus; 90 ink-star winners; 758 unstable (rope rounds did not settle) and never counted as a
   pass; wood-only holds 2 seeded designs (19 and 21 pieces: one reaches the ink star, neither
   all three stars); no recipe wins. Pinned 19-piece all-star costs 1061.6, leaves 338.4 ink, no
-  loose ropes; removing all ropes fails it. The smallest seeded design has 13 pieces (4 ropes);
+  loose rope in its last picture (main or bus; mid-walk pictures may have one slack rope);
+  removing all ropes fails it. The smallest seeded design has 13 pieces (4 ropes);
   shrink swaps found the 8-piece design below the seed's reach (attainability, not minimality).
 - **Softened rules for bridges 5–10 (Daniel, Round 6):** wood alone may reach the ink star but
   no wood-only design may get all three stars (bridges 2–4 keep: wood never ink star); "no shared
@@ -229,17 +232,21 @@ change them deliberately.
   Bridge 5's pinned designs carry ropes, so they cannot be replayed on the wood-only bridge 1.
   `BridgeProofTest` encodes the softer rules for bridges 5-10 (seeded wood-only and the
   exhaustive wood-only walk test all three stars; the cross-bridge test uses the pinned designs
-  only) and keeps the stricter rules for bridges 1-4.
+  only, and pins the replays it actually exercises: 50 bridge 1 winners replayed on bridge 5 and
+  1 on bridge 6 — every other pair has no legal, road-complete replay because the grid points,
+  materials, blocks or bridge length differ) and keeps the stricter rules for bridges 1-4.
 
 - **Proofs/tests:** `BridgeProofTest` exhausts all designs for bridges 1 and 2 (3 / 42 designs,
   0 wins); every bridge from 2 on also exhausts ALL wood-only designs up to 7 pieces costing at
-  most ink - target (bridge 2: 4,715 designs; bridge 3: 504,303; bridge 4: exhaustive at cap 590;
-  bridge 5: exhaustive at cap 870; bridge 6: exhaustive at cap 870, 1,086,662 designs ~100 s;
-  bridge 7: exhaustive at cap 1310, 1,767,342 designs ~210 s) and
-  finds no wood-only ink star on 2-4 and no wood-only all three stars on 5+. Bridges 3-7 pin
-  smallest-known designs (8 / 7 / 8 / 8 / 8 pieces); every piece of a pinned smallest design is
-  essential; every pinned all-star from bridge 2 on has no slack rope and fails when all ropes
-  are removed. The 7-piece gap on bridge 3, the 6-piece gap on bridge 4 and any gap below bridge
+  most ink - target (bridge 2: 4,715 designs; bridge 3: 504,303; bridge 4: cap 590, 504,303;
+  bridge 5: cap 870, 151,933; bridge 6: cap 870, 1,086,662; bridge 7: cap 1310, 1,767,342) and
+  the tried counts are pinned in `BridgeProofTest`, so a broken connected walk cannot pass by
+  trying fewer designs; it finds no wood-only ink star on 2-4 and no wood-only all three stars on
+  5+. Bridges 3-7 pin smallest-known designs (8 / 7 / 8 / 8 / 8 pieces); every piece of a pinned
+  smallest design is essential and every pinned smallest from bridge 3 on fails the bonus
+  vehicle; every pinned all-star from bridge 2 on has no slack rope in its last picture (main
+  and bonus vehicle) and fails when all ropes are removed. The 7-piece gap on bridge 3, the
+  6-piece gap on bridge 4 and any gap below bridge
   5's, bridge 6's and bridge 7's pinned 8 are NOT excluded exhaustively; offline probes found no
   smaller design, and those probes are not checked in.
   Table: B1 266 solutions, 5.5%, 4 pieces/0 ropes; B2 886, 10.9%, 5/2; B3 234, 3.9%, seed min

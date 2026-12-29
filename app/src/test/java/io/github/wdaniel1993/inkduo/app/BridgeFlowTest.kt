@@ -556,8 +556,8 @@ class BridgeFlowTest {
     }
 
     @Test
-    fun bonusOnBridgesThreeToFivePutsTheBusOnTheRightCliff() {
-        for (level in listOf(2, 3, 4)) {
+    fun bonusOnBridgesThreeToSevenPutsTheBusOnTheRightCliff() {
+        for (level in listOf(2, 3, 4, 5, 6)) {
             app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
             Store(app).clearSession(BridgeActivity.GAME_ID)
             val c = openAtStart()

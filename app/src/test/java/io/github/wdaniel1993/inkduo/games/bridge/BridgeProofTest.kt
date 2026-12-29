@@ -91,6 +91,9 @@ class BridgeProofTest {
     fun noWinningDesignWinsAnotherBridge() {
         // Bridges 1-4: no seeded or pinned winner of one bridge wins another. From bridge 5 on
         // (Daniel's softened rule) only the pinned designs must not win another bridge.
+        var tested = 0
+        var testedZeroToFour = 0
+        var testedZeroToFive = 0
         val allWinners = BridgeLevels.all.indices.map { i ->
             val seeded = if (i <= 3) {
                 BridgeSearch.candidates(i).filter { BridgeRules.test(it) is TestResult.Passed }
@@ -119,6 +122,9 @@ class BridgeProofTest {
                         st = r.state
                     }
                     if (!valid || !BridgeRules.roadComplete(st)) continue
+                    tested++
+                    if (i == 0 && j == 4) testedZeroToFour++
+                    if (i == 0 && j == 5) testedZeroToFive++
                     assertFalse(
                         "seed-search winning design of bridge ${i + 1} also wins bridge ${j + 1}",
                         BridgeRules.test(st) is TestResult.Passed,
@@ -126,6 +132,12 @@ class BridgeProofTest {
                 }
             }
         }
+        // The replay counts are pinned: a regression that silently refuses every replay must fail.
+        // All other pairs have no legal, road-complete replay (different grid points, materials,
+        // blocks or bridge length), so these 51 are the whole cross-bridge coverage.
+        assertEquals("replays of bridge 1 winners on bridge 5", 50, testedZeroToFour)
+        assertEquals("replays of bridge 1 winners on bridge 6", 1, testedZeroToFive)
+        assertEquals("total cross-bridge replays actually tested", 51, tested)
     }
 
     @Test
@@ -180,6 +192,7 @@ class BridgeProofTest {
             }
             if (i == 5) {
                 assertEquals("bridge 6 wood-only holds", 234, st.woodOnly!!.passed)
+                assertEquals("bridge 6 wood-only ink-star holders", 4, st.woodOnly!!.inkStar)
                 assertEquals("bridge 6 ink-star winners", 130, st.inkStar)
                 assertEquals("bridge 6 bonus failures", 324, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
                 assertEquals("bridge 6 unstable designs", 1345, st.collapsed)
@@ -202,13 +215,18 @@ class BridgeProofTest {
         // Bridge 1 is wood for both players, so wood-only is the normal game there.
         // Bridges 2-4: wood alone never reaches the ink star. Bridges 5-10 (softer rule): wood alone
         // may reach the ink star but no wood-only design gets all three stars.
+        val expectedTried = mapOf(1 to 4715, 2 to 504303, 3 to 504303, 4 to 151933, 5 to 1086662, 6 to 1767342)
         for (i in 1 until BridgeLevels.all.size) {
             val lv = BridgeLevels.level(i)
+            val r = if (i <= 3) {
+                BridgeExhaustive.check(i, 7, onlyWood = true, maxCost = lv.ink - lv.inkTarget)
+            } else {
+                BridgeExhaustive.check(i, 7, onlyWood = true, maxCost = lv.ink - lv.inkTarget, bonusVehicle = lv.bonus)
+            }
+            assertEquals("bridge ${i + 1}: wood-only designs tried (a broken walk would try fewer)", expectedTried[i], r.tried)
             if (i <= 3) {
-                val r = BridgeExhaustive.check(i, 7, onlyWood = true, maxCost = lv.ink - lv.inkTarget)
                 assertEquals("bridge ${i + 1}: no wood-only design up to 7 pieces reaches the ink star (first ${r.firstWin})", 0, r.wins)
             } else {
-                val r = BridgeExhaustive.check(i, 7, onlyWood = true, maxCost = lv.ink - lv.inkTarget, bonusVehicle = lv.bonus)
                 assertEquals("bridge ${i + 1}: no wood-only design up to 7 pieces gets all three stars (first ${r.firstWin})", 0, r.wins)
             }
         }
@@ -244,8 +262,13 @@ class BridgeProofTest {
             var st = BridgeState(i, turn = 0)
             for (b in all) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
             if (i >= 1) {
-                val sl = BridgeRules.pictures(st).last().slack
-                assertTrue("bridge ${i + 1}: pinned all-star has no loose rope", sl.none { it })
+                val lv = BridgeLevels.level(i)
+                // The last picture (vehicle across) must have no loose rope for both vehicles;
+                // a rope may go slack at a mid-walk picture under that load position.
+                for ((kindName, kind) in listOf("main" to lv.vehicle, "bonus" to lv.bonus!!)) {
+                    val sl = BridgeRules.pictures(st, kind).last().slack
+                    assertTrue("bridge ${i + 1}: pinned all-star has no loose rope in its last $kindName picture", sl.none { it })
+                }
                 val noRopes = st.copy(beams = st.beams.filter { it.material != Material.ROPE })
                 assertTrue("bridge ${i + 1}: pinned all-star fails without its ropes", BridgeRules.test(noRopes) !is TestResult.Passed)
             }
@@ -257,6 +280,12 @@ class BridgeProofTest {
                     val red = ss.copy(beams = ss.beams.filterIndexed { idx, _ -> idx != k })
                     val wins = BridgeRules.roadComplete(red) && BridgeRules.test(red) is TestResult.Passed
                     assertTrue("bridge ${i + 1}: smallest design piece ${k + 1} is essential", !wins)
+                }
+                if (i >= 2) {
+                    assertTrue(
+                        "bridge ${i + 1}: smallest design fails the bonus vehicle",
+                        BridgeRules.test(ss, bonus) !is TestResult.Passed,
+                    )
                 }
             }
         }
