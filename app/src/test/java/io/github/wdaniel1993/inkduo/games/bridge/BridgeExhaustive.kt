@@ -116,7 +116,7 @@ object BridgeExhaustive {
                     for (sub in BridgeRules.subdivide(st, level)) { active.add(sub.a); active.add(sub.b) }
                     for (p in supports) {
                         if (stopRequested) break
-                        if (p in state) continue
+                        if (state.any { it.a == p.a && it.b == p.b }) continue
                         if (!connects(p, active)) continue
                         if (p.material == Material.WOOD && state.any { BridgeRules.overlaps(it, p.a, p.b) }) continue
                         val ns = LinkedHashSet(state); ns.add(p)

@@ -190,11 +190,12 @@ change them deliberately.
   ink target 80, bicycle required, loaded cart bonus. Road (three 100-unit pieces) plus
   R(0,-100)-(100,0) and R(200,0)-(300,-100) carries the bicycle at 0.758; the 11-piece
   all-star adds six pieces and costs 759.1 (ink left 90.9); wood-only has no all-star design.
-  Rope-only points use 1e-9·EA (pivot tolerance 1e-20·scale, slack threshold 1e-12) so ropes
+  Rope-only points use 1e-9·EA (pivot tolerance 1e-12·scale, slack threshold 1e-12) so ropes
   tied to free dots change the road strain by <1%. Overlapping wood is refused in tryAdd,
   search, exhaustive walk and codec; bridge 4's pinned smallest design is the legal 10-piece
   design. The rule for every bridge with a rope is now: wood alone may hold and reach the ink
-  star, but never all three stars. Seeded table: B1 376/4635 (8.1%, 4 pieces, 0 ropes, all-star
+  star, but never all three stars (checked across seeded winners and every wood-only design
+  up to 7 pieces; no counterexample known). Seeded table: B1 376/4635 (8.1%, 4 pieces, 0 ropes, all-star
   52); B2 2226/9362 (23.8%, 5/2, bonus fails 2218, unstable 1036, all-star 1); B3 251/5790
   (4.3%, 9/3, wood holds 24, bonus fails 240, unstable 340, ink-star 55); B4 11/3954 (0.3%,
   10/4, wood holds 0, ink-star 0, bonus fails 6, unstable 165, pinned 12-piece all-star still
@@ -203,30 +204,22 @@ change them deliberately.
   unstable 1265, all-star 11); B7 83/15370 (0.5%, 13/4, wood holds 1/1 ink star, bonus fails
   81, unstable 786, all-star 2). Pinned all-star designs all still pass main, ink and bonus;
   pinned smallest designs are essential and fail the bonus.
-- **Proofs/tests:** `BridgeProofTest` exhausts all designs for bridges 1 and 2 (3 / 61 designs,
-  0 wins); every bridge from 2 on also exhausts ALL wood-only designs up to 7 pieces costing at
-  most ink - target (bridge 2: 33,748 designs; bridge 3: 247,739; bridge 4: cap 590, 247,739;
-  bridge 5: cap 870, 63,677; bridge 6: cap 870, 645,585; bridge 7: cap 1310, 1,142,436) and
-  the tried counts are pinned in `BridgeProofTest`, so a broken connected walk cannot pass by
-  trying fewer designs; it finds no wood-only ink star on 2-4 and no wood-only all three stars on
-  5+. Bridges 3-7 pin smallest-known designs (8 / 7 / 8 / 8 / 8 pieces); every piece of a pinned
-  smallest design is essential and every pinned smallest from bridge 3 on fails the bonus
-  vehicle; every pinned all-star from bridge 2 on has no slack rope in its last picture (main
-  and bonus vehicle) and fails when all ropes are removed. The 7-piece gap on bridge 3, the
-  6-piece gap on bridge 4 and any gap below bridge
-  5's, bridge 6's and bridge 7's pinned 8 are NOT excluded exhaustively; offline probes found no
-  smaller design, and those probes are not checked in.
-  Table: B1 266 solutions, 5.5%, 4 pieces/0 ropes; B2 886, 10.9%, 5/2; B3 217, 3.7%, seed min
-  10 (pinned 8)/0, wood-only holds + never ink star, recipe wooden frame above; B4 17, 0.4%, seed
-  min 8 (pinned 7)/2, wood-only holds but never ink star, no recipe; B5 214, 2.6%, seed min 12
-  (pinned 8)/4, wood-only holds 2 seeded (no ink star, no all three stars), no recipe, 144
-  unstable designs; B6 369, 2.3%, seed min 13 (pinned 8)/1, wood-only holds 234 seeded (4 ink
-  star, no all three stars), no recipe, 1345 unstable designs; B7 95, 0.6%, seed min 13 (pinned
-  8)/4, wood-only holds 2 seeded (1 ink star, no all three stars), no recipe, 732 unstable
-  designs. The seeded search draws its materials in canonical Material order (WOOD, ROPE), so its
-  counts do not depend on the order materialsForLevel lists them. No seeded winner of bridges 1-4
-  wins another bridge; from bridge 5 on no pinned design wins another bridge; same-cliff refused;
-  storage `bridgeBuilders2`.
+- **Proofs/tests:** `BridgeProofTest` exhausts all designs for bridges 1 and 2 (3 / 61
+  designs, 0 wins); every bridge from 2 on also exhausts ALL wood-only designs up to 7 pieces
+  costing at most ink - target (bridge 2: 33,748 designs; bridge 3: 247,739; bridge 4: cap
+  590, 247,739; bridge 5: cap 870, 63,677; bridge 6: cap 870, 645,585; bridge 7: cap 1310,
+  1,142,436) and the tried counts are pinned in `BridgeProofTest`, so a broken connected walk
+  cannot pass by trying fewer designs; it finds no wood-only all-three-star design on bridges
+  2-7. Bridges 3-7 pin smallest-known designs (8 / 10 / 8 / 8 / 8 pieces); every piece of a
+  pinned smallest design is essential and every pinned smallest from bridge 3 on fails the
+  bonus vehicle; every pinned all-star from bridge 2 on has no slack rope in its last picture
+  (main and bonus vehicle) and fails when all ropes are removed. Gaps below/around the pinned
+  smallest designs are not excluded exhaustively; offline probes found no smaller design and
+  are not checked in. The seeded table is in the Round 8 bullet above. The seeded search draws
+  its materials in canonical Material order (WOOD, ROPE), so its counts do not depend on how
+  materialsForLevel lists them. No pinned design of any bridge wins another bridge (pinned
+  count 0 legal road-complete replays); same-cliff anchors are refused; storage
+  `bridgeBuilders2`.
 - **Pictures:** tower posts slim with top anchors; boat fits the valley floor at every size; rock
   hangs 62 dp above road; imposter preview shrinks onto the cliff; ropes 3.2 dp vs wood 6 dp; rule
   card shows wood/rope, no watercolour.

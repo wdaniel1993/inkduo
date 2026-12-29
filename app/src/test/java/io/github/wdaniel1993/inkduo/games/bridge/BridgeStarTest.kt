@@ -148,27 +148,37 @@ class BridgeStarTest {
             val anchors = BridgeRules.anchors(level).toSet()
             val free = BridgeRules.snapTargets(level).filter { it !in used && it !in anchors }
             val existing = st.beams.flatMap { listOf(it.a, it.b) }.distinct()
-            var added = 0
+            val addedIndices = ArrayList<Int>()
+            val freeSet = free.toMutableSet()
             for (f in free) {
-                if (added >= 3) break
+                if (addedIndices.size >= 3) break
                 val near = existing.filter { e ->
                     val len = hypot((e.x - f.x).toDouble(), (e.y - f.y).toDouble())
-                    len <= BridgeRules.maxLength(Material.ROPE) && !(e == f)
+                    len <= BridgeRules.maxLength(Material.ROPE) && !(e == f) && e !in anchors
                 }.sortedBy { e -> hypot((e.x - f.x).toDouble(), (e.y - f.y).toDouble()) }.firstOrNull() ?: continue
                 if (f in anchors && near in anchors) continue
                 val r = BridgeRules.tryAdd(st, f, near, Material.ROPE)
-                if (r is AddResult.Ok) { st = r.state; added++ }
+                if (r is AddResult.Ok) {
+                    st = r.state
+                    addedIndices.add(st.beams.size - 1)
+                    freeSet.remove(f)
+                }
             }
-            assertTrue("bridge ${i + 1}: free-dot ropes were added ($added)", added >= 1)
-            val base = BridgeRules.pictures(BridgeState(i, beams = design), level.vehicle)
-            val with = BridgeRules.pictures(st, level.vehicle)
-            for (k in 0 until original) {
-                val b = base.maxOf { it.utilisation.getOrElse(k) { 0.0 } }
-                val a = with.maxOf { it.utilisation.getOrElse(k) { 0.0 } }
+            assertTrue("bridge ${i + 1}: free-dot ropes were added (${addedIndices.size})", addedIndices.isNotEmpty())
+            val kinds = listOf(level.vehicle) + listOfNotNull(level.bonus)
+            val basePics = kinds.associateWith { BridgeRules.pictures(BridgeState(i, beams = design), it) }
+            val withPics = kinds.associateWith { BridgeRules.pictures(st, it) }
+            val taut = addedIndices.count { idx ->
+                kinds.any { k -> withPics[k]!!.any { p -> !p.unstable && !p.slack.getOrElse(idx) { true } } }
+            }
+            assertTrue("bridge ${i + 1}: at least one added free-dot rope is taut in a picture", taut >= 1)
+            for (kind in kinds) for (k in 0 until original) {
+                val b = basePics[kind]!!.filter { !it.unstable }.maxOfOrNull { it.utilisation.getOrElse(k) { 0.0 } } ?: continue
+                val a = withPics[kind]!!.filter { !it.unstable }.maxOfOrNull { it.utilisation.getOrElse(k) { 0.0 } } ?: continue
                 val diff = kotlin.math.abs(a - b)
                 assertTrue(
-                    "bridge ${i + 1}: free-dot rope changed beam ${k + 1} strain ${b} -> ${a}",
-                    diff <= 0.01 * maxOf(kotlin.math.abs(b), 1e-9),
+                    "bridge ${i + 1} $kind: free-dot rope changed beam ${k + 1} strain $b -> $a",
+                    diff <= 0.01 * kotlin.math.abs(b) + 1e-9,
                 )
             }
         }

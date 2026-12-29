@@ -642,6 +642,16 @@ class BridgeFlowTest {
             for (ax in pic.axleXs) {
                 val vx = geo.viewX(ax)
                 assertTrue("axle $ax covered", vx >= r.left && vx <= r.right)
+                val vy = geo.viewY(io.github.wdaniel1993.inkduo.games.bridge.BridgeRules.roadSagAt(pic, ax))
+                assertTrue("axle height covered", vy >= r.top && vy <= r.bottom)
+            }
+            for ((idx, beam) in st.beams.withIndex()) {
+                if (beam.a.y != 0f || beam.b.y != 0f) continue
+                for (q in io.github.wdaniel1993.inkduo.games.bridge.BridgeRules.roadCurve(pic, beam.a, beam.b, 8)) {
+                    val qx = geo.viewX(q.x); val qy = geo.viewY(q.y)
+                    assertTrue("road curve point $idx covered in x", qx >= r.left && qx <= r.right)
+                    assertTrue("road curve point $idx covered in y", qy >= r.top && qy <= r.bottom)
+                }
             }
         }
         // A fallen bridge and vehicle stay inside the board region too.
@@ -655,6 +665,13 @@ class BridgeFlowTest {
         var st2 = BridgeState(2)
         for (beam in BridgeSolutions.allStar(2)!!) st2 = (BridgeRules.tryAdd(st2, beam.a, beam.b, beam.material) as io.github.wdaniel1993.inkduo.games.bridge.AddResult.Ok).state
         val p2 = BridgeRules.pictures(st2, BridgeLevels.level(2).vehicle)
+        val driveRegion = BridgePainter.changedRegion(geo2, st2, 1.875f, p2[2], p2[3], 0f, w.toInt(), h.toInt())!!
+        for (ax in p2[3].axleXs) {
+            val wheelX = geo2.viewX(ax + io.github.wdaniel1993.inkduo.games.bridge.BridgeRules.roadDxAt(p2[3], ax))
+            val wheelY = geo2.viewY(io.github.wdaniel1993.inkduo.games.bridge.BridgeRules.roadSagAt(p2[3], ax))
+            assertTrue("vehicle wheel $ax inside drive region x", wheelX >= driveRegion.left && wheelX <= driveRegion.right)
+            assertTrue("vehicle wheel $ax inside drive region y", wheelY >= driveRegion.top && wheelY <= driveRegion.bottom)
+        }
         val lowSame = BridgePainter.changedRegion(geo2, st2, 1.875f, p2[3], p2[4], 120f, w.toInt(), h.toInt())
         val step = BridgePainter.changedRegion(geo2, st2, 1.875f, p2[3], p2[4], 120f, w.toInt(), h.toInt(), fromFall = 60f)
         assertNotNull("a fall step has a region", step)

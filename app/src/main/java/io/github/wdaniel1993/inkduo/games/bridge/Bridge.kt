@@ -181,7 +181,7 @@ object BridgeRules {
     }
 
     /**
-     * Anchors on the cliffs. Tower bridges have only the tower top (three rows above the road)
+     * Anchors on the cliffs. Tower bridges have only the tower top (aboveCells rows above the road)
      * and the road ends as anchors: wood (max 112) cannot reach the tower top, only a rope can.
      * Other bridges anchor at the road and below it.
      */
@@ -505,6 +505,38 @@ object BridgeRules {
         return y.coerceIn(-BridgeLevels.SAG_LIMIT, BridgeLevels.SAG_LIMIT)
     }
 
+    /** Horizontal drawn shift of the smooth road at world x (cubic Hermite, 4x clamped). */
+    fun roadDxAt(picture: Picture?, x: Float): Float {
+        if (picture == null) return 0f
+        val xs = ArrayList<Float>()
+        val ds = ArrayList<Float>()
+        for (i in picture.nodes.indices) {
+            if (picture.nodes[i].y != 0f) continue
+            xs.add(picture.nodes[i].x)
+            ds.add(clampedSag(picture.displacement.getOrElse(i) { Pt(0f, 0f) }).x)
+        }
+        if (xs.isEmpty()) return 0f
+        val order = xs.indices.sortedBy { xs[it] }
+        val sx = order.map { xs[it] }.toFloatArray()
+        val sd = order.map { ds[it] }.toFloatArray()
+        if (x <= sx.first()) return sd.first()
+        if (x >= sx.last()) return sd.last()
+        var i = 0
+        while (i < sx.size - 2 && x > sx[i + 1]) i++
+        val x0 = sx[i]; val x1 = sx[i + 1]
+        val y0 = sd[i]; val y1 = sd[i + 1]
+        val h = x1 - x0
+        if (h < 1e-6f) return y0
+        val m0 = if (i > 0) (y1 - sd[i - 1]) / (x1 - sx[i - 1]) else (y1 - y0) / h
+        val m1 = if (i + 2 < sx.size) (sd[i + 2] - y0) / (sx[i + 2] - x0) else (y1 - y0) / h
+        val t = (x - x0) / h
+        val t2 = t * t
+        val t3 = t2 * t
+        val d = (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * h * m0 +
+            (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * h * m1
+        return d.coerceIn(-BridgeLevels.SAG_LIMIT, BridgeLevels.SAG_LIMIT)
+    }
+
     /** Points along a road beam following the smooth displaced road; other beams stay straight. */
     fun roadCurve(picture: Picture?, a: Pt, b: Pt, steps: Int = 8): List<Pt> {
         if (picture == null) return listOf(a, b)
@@ -513,7 +545,7 @@ object BridgeRules {
         for (k in 0..steps) {
             val t = k.toFloat() / steps
             val x = a.x + (b.x - a.x) * t
-            out.add(Pt(x, roadSagAt(picture, x)))
+            out.add(Pt(x + roadDxAt(picture, x), roadSagAt(picture, x)))
         }
         return out
     }

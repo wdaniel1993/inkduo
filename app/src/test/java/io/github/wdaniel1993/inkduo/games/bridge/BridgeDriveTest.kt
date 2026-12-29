@@ -153,6 +153,8 @@ class BridgeDriveTest {
             if (b - a < 20f) continue
             val curve = BridgeRules.roadCurve(pic, Pt(a, 0f), Pt(b, 0f), 8)
             assertEquals(9, curve.size)
+            assertEquals("curve starts at the drawn dot", BridgeRules.drawnPoint(pic, Pt(a, 0f)), curve.first())
+            assertEquals("curve ends at the drawn dot", BridgeRules.drawnPoint(pic, Pt(b, 0f)), curve.last())
             for (q in curve) assertTrue("curve stays inside the sag limit", kotlin.math.abs(q.y) <= BridgeLevels.SAG_LIMIT + 1e-3f)
             val mid = BridgeRules.roadSagAt(pic, (a + b) / 2f)
             val linear = (BridgeRules.roadSagAt(pic, a) + BridgeRules.roadSagAt(pic, b)) / 2f

@@ -1180,7 +1180,10 @@ object BridgePainter {
                 listOf(faceRect(geo, density, gap + cliff * 0.28f, 0f, cliffSize), faceRect(geo, density, gap + cliff * 0.72f, 0f, cliffSize))
             }
         } else {
-            listOf(faceRect(geo, density, picture.foxX, roadY(picture.foxX) + fall, size), faceRect(geo, density, picture.owlX, roadY(picture.owlX) + fall, size))
+            listOf(
+                faceRect(geo, density, picture.foxX + BridgeRules.roadDxAt(picture, picture.foxX), roadY(picture.foxX) + fall, size),
+                faceRect(geo, density, picture.owlX + BridgeRules.roadDxAt(picture, picture.owlX), roadY(picture.owlX) + fall, size),
+            )
         }
     }
 
@@ -1325,20 +1328,36 @@ object BridgePainter {
             }
         }
         for ((pic, picFall) in listOfNotNull(from?.let { it to fromFall }, to?.let { it to fall })) {
-            for ((pa, pb) in beamPoints(geo, state, pic, picFall)) {
+            for ((idx, pair) in beamPoints(geo, state, pic, picFall).withIndex()) {
+                val (pa, pb) = pair
                 add(minOf(pa.x, pb.x) - pad, minOf(pa.y, pb.y) - pad, maxOf(pa.x, pb.x) + pad, maxOf(pa.y, pb.y) + pad)
+                val beam = state.beams.getOrNull(idx)
+                if (pic != null && beam != null && beam.a.y == 0f && beam.b.y == 0f) {
+                    for (q in BridgeRules.roadCurve(pic, beam.a, beam.b, 8)) {
+                        val qx = geo.viewX(q.x)
+                        val qy = geo.viewY(q.y + picFall)
+                        add(qx - pad, qy - pad, qx + pad, qy + pad)
+                    }
+                }
             }
             if (pic.vehicle == VehicleKind.ON_FOOT) {
                 for (vr in faceRects(geo, pic, density, picFall)) add(vr.left - pad, vr.top - pad, vr.right + pad, vr.bottom + pad)
             } else if (pic.axleXs.size >= 2) {
                 val (vl, vr) = vehicleExtent(geo, pic.vehicle, pic.axleXs, density)
-                val roadYs = pic.nodes.indices.filter { pic.nodes[it].y == 0f }.map { i ->
-                    val d = BridgeRules.clampedSag(pic.displacement.getOrElse(i) { Pt(0f, 0f) })
-                    geo.viewY(d.y + picFall)
+                val roadYs = ArrayList<Float>()
+                for (i in pic.nodes.indices) if (pic.nodes[i].y == 0f) {
+                    roadYs.add(geo.viewY(BridgeRules.clampedSag(pic.displacement.getOrElse(i) { Pt(0f, 0f) }).y + picFall))
                 }
+                for (ax in pic.axleXs) roadYs.add(geo.viewY(BridgeRules.roadSagAt(pic, ax) + picFall))
                 val top = (roadYs.minOrNull() ?: geo.viewY(picFall)) - tall
                 val bottom = (roadYs.maxOrNull() ?: geo.viewY(picFall)) + pad
-                add(vl - pad, top, vr + pad, bottom)
+                var lx = vl
+                var rx = vr
+                for (ax in pic.axleXs) {
+                    val dx = geo.viewX(ax + BridgeRules.roadDxAt(pic, ax)) - geo.viewX(ax)
+                    lx = minOf(lx, vl + dx); rx = maxOf(rx, vr + dx)
+                }
+                add(lx - pad, top, rx + pad, bottom)
             }
         }
         if (r <= l || b <= t) return null
@@ -1588,8 +1607,8 @@ object BridgePainter {
             VehicleKind.ELEPHANT -> 4.5f * density
             else -> 5.5f * density
         }
-        val x1 = geo.viewX(axleXs[0])
-        val x2 = geo.viewX(axleXs[1])
+        val x1 = geo.viewX(axleXs[0] + BridgeRules.roadDxAt(picture, axleXs[0]))
+        val x2 = geo.viewX(axleXs[1] + BridgeRules.roadDxAt(picture, axleXs[1]))
         val y1 = geo.viewY(sagAt(axleXs[0]) + fall) - r
         val y2 = geo.viewY(sagAt(axleXs[1]) + fall) - r
         val wheel = Paint(stroke).apply { strokeWidth = 2.4f * density }

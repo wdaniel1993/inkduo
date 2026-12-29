@@ -56,8 +56,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Decide whether bridge proofs changed
-        id: changes
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Run bridge proofs when bridge code or proof tests changed
         env:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -72,21 +76,13 @@ jobs:
           else
             FILES=$(git diff --name-only "$BASE" "$HEAD")
           fi
-          echo "$FILES" | sed '/^$/d' | head -100
-          if echo "$FILES" | grep -Eq '^(app/src/main/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/games/bridge/|\.github/workflows/(ci|release)\.yml$|app/build\.gradle\.kts$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
+          CHANGED=$(printf '%s\n' "$FILES" | grep -E '^(app/src/main/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/games/bridge/|\.github/workflows/(ci|release)\.yml$|app/build\.gradle\.kts$)' || true)
+          if [ -n "$CHANGED" ]; then
+            echo "$CHANGED"
+            ./gradlew :app:bridgeProofs
           else
-            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No bridge/proof changes; skipping bridge proofs."
           fi
-      - if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - if: steps.changes.outputs.run == 'true'
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - if: steps.changes.outputs.run == 'true'
-        run: ./gradlew :app:bridgeProofs
 
   # Rolling "Test build" prerelease for the tablet: only after a green build on main or on a PR
   # from this repository (never a fork). Only this job has contents: write, and it uses neither

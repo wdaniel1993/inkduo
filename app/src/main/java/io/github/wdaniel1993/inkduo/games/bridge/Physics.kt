@@ -217,7 +217,7 @@ object Frame {
         val rhs = b.copyOf()
         var scale = 0.0
         for (row in m) for (v in row) scale = maxOf(scale, abs(v))
-        val eps = 1e-20 * maxOf(scale, 1.0)
+        val eps = 1e-12 * maxOf(scale, 1.0)
         for (col in 0 until n) {
             var pivot = col
             for (row in col + 1 until n) if (abs(m[row][col]) > abs(m[pivot][col])) pivot = row

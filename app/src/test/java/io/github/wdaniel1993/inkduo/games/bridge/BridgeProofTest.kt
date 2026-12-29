@@ -85,9 +85,7 @@ class BridgeProofTest {
     fun noWinningDesignWinsAnotherBridge() {
         // Bridges 1-4: no seeded or pinned winner of one bridge wins another. From bridge 5 on
         // (Daniel's softened rule) only the pinned designs must not win another bridge.
-        var tested = 0
-        var testedZeroToFour = 0
-        var testedZeroToFive = 0
+        var replayed = 0
         // The softened rule counts only pinned designs: no pinned design of one bridge may
         // win another (seeded non-pinned winners need not be unique).
         val allWinners = BridgeLevels.all.indices.map { i ->
@@ -112,9 +110,7 @@ class BridgeProofTest {
                         st = r.state
                     }
                     if (!valid || !BridgeRules.roadComplete(st)) continue
-                    tested++
-                    if (i == 0 && j == 4) testedZeroToFour++
-                    if (i == 0 && j == 5) testedZeroToFive++
+                    replayed++
                     assertFalse(
                         "pinned design of bridge ${i + 1} also wins bridge ${j + 1}",
                         BridgeRules.test(st) is TestResult.Passed,
@@ -123,11 +119,8 @@ class BridgeProofTest {
             }
         }
         // All pinned pairs have no legal, road-complete replay on another bridge (different
-        // grids, materials, blocks or length); counted so a regression that silently skips the
-        // check cannot pass.
-        assertEquals("replays of bridge 1 pinned designs on bridge 5", 0, testedZeroToFour)
-        assertEquals("replays of bridge 1 pinned designs on bridge 6", 0, testedZeroToFive)
-        assertEquals("total cross-bridge replays actually tested", 0, tested)
+        // grids, materials, blocks or length); pinned count keeps a silent skip from passing.
+        assertEquals("total legal cross-bridge replays", 0, replayed)
     }
 
     @Test
