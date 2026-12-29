@@ -50,7 +50,7 @@ open class GermanScreensTest {
         assertEquals("Settings in German", "Einstellungen", app.getString(R.string.title_settings))
         assertEquals("default player name", "Fuchs", PlayerNames.name(app, 0))
         assertEquals("default player name", "Eule", PlayerNames.name(app, 1))
-        assertEquals("instructions name the players", "Dran: zeichne ein X", app.getString(R.string.your_turn, app.getString(R.string.how_ttt_x)))
+        assertEquals("instructions name the players", "Dran:\nzeichne ein X", app.getString(R.string.your_turn_ttt, app.getString(R.string.how_ttt_x)))
         assertEquals(
             "a rule refusal is shown in German",
             "Das Feld ist schon belegt",

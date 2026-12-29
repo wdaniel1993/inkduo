@@ -255,6 +255,31 @@ class BridgeProofTest {
     }
 
     @Test
+    fun everyPinnedRopeCarriesRealForceInAtLeastOnePicture() {
+        for (i in BridgeLevels.all.indices) {
+            val lv = BridgeLevels.level(i)
+            for ((designName, design) in listOf("all-star" to BridgeSolutions.allStar(i), "smallest" to BridgeSolutions.smallest(i))) {
+                val beams = design ?: continue
+                var st = BridgeState(i, turn = 0)
+                for (b in beams) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+                val kinds = listOf(lv.vehicle) + listOfNotNull(lv.bonus)
+                for (k in st.beams.indices) {
+                    val beam = st.beams[k]
+                    if (beam.material != Material.ROPE) continue
+                    val best = kinds.maxOf { kind ->
+                        BridgeRules.pictures(st, kind).filter { !it.unstable }
+                            .maxOfOrNull { it.utilisation.getOrElse(k) { 0.0 } } ?: 0.0
+                    }
+                    assertTrue(
+                        "bridge ${i + 1} $designName rope ${k + 1} ${beam.a}-${beam.b} carries no real force in any picture (max utilisation $best)",
+                        best > 1e-6,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun pinnedRopesCarryLoadAndPinnedSmallestDesignsAreEssential() {
         for (i in BridgeLevels.all.indices) {
             val bonus = BridgeLevels.level(i).bonus!!

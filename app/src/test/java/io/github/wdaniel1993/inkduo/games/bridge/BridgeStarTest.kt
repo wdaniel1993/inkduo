@@ -94,7 +94,7 @@ class BridgeStarTest {
         val allStars = mapOf(
             4 to Triple(15, 832.3, 167.7),
             5 to Triple(14, 840.0, 160.0),
-            6 to Triple(19, 1061.6, 338.4),
+            6 to Triple(18, 1011.6, 388.4),
         )
         val smallests = mapOf(
             4 to Triple(8, 596.9, 403.1),

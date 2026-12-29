@@ -50,6 +50,8 @@ class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
     override fun instruction(state: TicTacToeState): String =
         getString(if (state.turn == 0) R.string.how_ttt_x else R.string.how_ttt_o)
 
+    override fun turnLine(state: TicTacToeState): String = getString(R.string.your_turn_ttt, instruction(state))
+
     override fun resultText(state: TicTacToeState): String? = when (val outcome = TicTacToe.outcome(state)) {
         null -> null
         is Outcome.Winner -> getString(R.string.result_win, nameOf(outcome.player))

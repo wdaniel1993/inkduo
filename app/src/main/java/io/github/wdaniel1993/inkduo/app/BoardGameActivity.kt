@@ -154,6 +154,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     protected fun nameOf(player: Int): String =
         if (owlMode && player == 1) getString(R.string.player_b) else Ui.playerName(this, player)
 
+    /** The active card's line; Tic Tac Toe breaks it after "Your turn:" so the X or O is not left alone. */
+    protected open fun turnLine(state: S): String = getString(R.string.your_turn, instruction(state))
+
     protected open fun botFor(level: BotLevel): Bot<S, M>? = null
     protected open fun botStroke(state: S, move: M): Stroke? = null
 
@@ -587,7 +590,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 active = yours,
                 // Owl is the bot: its card never asks the human to draw (the status line says
                 // "Owl is thinking…" only when the answer takes longer).
-                turnLine = if (yours && !(owlMode && player == 1)) getString(R.string.your_turn, instruction(s)) else "",
+                turnLine = if (yours && !(owlMode && player == 1)) turnLine(s) else "",
                 badgeText = badge(s, player),
                 nameText = nameOf(player),
             )
@@ -725,13 +728,21 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun buildModePage(): LinearLayout {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundColor(Design.PAPER)
-            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP))
+            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.GAP_DP))
             visibility = View.GONE
             tag = "modePage"
         }
-        page.addView(Design.text(this, 34f, 600).apply {
+        page.addView(
+            Design.header(this, getString(titleRes), onBack = { finish() }, onHelp = null),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        content.addView(Design.text(this, 34f, 600).apply {
             text = getString(R.string.duel_mode_title)
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -749,7 +760,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             modeChoice = modeChoice.copy(mode = DuelMode.OWL); updateModePage()
         }
         for (b in listOf(modeTwo!!, modeOwl!!)) {
-            page.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 92)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
+            content.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 92)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
         }
         // Never baseline-aligned: the row's buttons share one height and sit centred in it.
         val levels = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
@@ -761,13 +772,14 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         levels.addView(levelButtons[0], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginEnd = Design.dp(this@BoardGameActivity, 8) })
         levels.addView(levelButtons[1], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 4); marginEnd = Design.dp(this@BoardGameActivity, 4) })
         levels.addView(levelButtons[2], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 8) })
-        page.addView(levels, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
+        content.addView(levels, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
         modeStart = Ui.button(this, getString(R.string.duel_mode_start)) { startFromModePage() }.apply {
             tag = "modeStart"
             contentDescription = getString(R.string.duel_mode_start)
             Ui.setOn(this, true)
         }
-        page.addView(modeStart, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 104)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP * 2) })
+        content.addView(modeStart, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 104)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP * 2) })
+        page.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         return page
     }
 

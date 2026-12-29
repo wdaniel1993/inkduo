@@ -9,6 +9,7 @@
     <string name="tag_duel">Duell</string>
     <string name="tag_together">Gemeinsam</string>
     <string name="your_turn">Dran: %1$s</string>
+    <string name="your_turn_ttt">Dran:\n%1$s</string>
     <string name="keep_playing">Weiterspielen</string>
     <string name="keep_playing_turn">%1$s, %2$s ist dran</string>
     <string name="tag_gallery">Deine Bilder</string>

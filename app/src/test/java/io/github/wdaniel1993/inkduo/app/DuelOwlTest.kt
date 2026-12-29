@@ -184,6 +184,20 @@ class DuelOwlTest {
     }
 
     @Test
+    fun choicePageShowsTheNormalHeaderWithBackArrowAndGameName() {
+        val c = open(true)
+        val a = c.get()
+        assertTrue(a.showingModePageForTest)
+        val title = findText(a.window.decorView, a.getString(io.github.wdaniel1993.inkduo.R.string.title_tictactoe))
+        val back = findText(a.window.decorView, "←")
+        assertNotNull("the normal header names the game", title)
+        assertNotNull("the normal header has the back arrow", back)
+        back!!.performClick()
+        assertTrue("the back arrow leaves the game", a.isFinishing)
+        c.pause().stop().destroy()
+    }
+
+    @Test
     fun foxMovesThenOwlAnswersDashedAndUndoTakesBothBack() {
         val c = open(true)
         val a = c.get()
