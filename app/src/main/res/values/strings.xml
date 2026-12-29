@@ -98,6 +98,7 @@
     <string name="bridge_wobbles">It wobbles — brace it with triangles.</string>
     <string name="bridge_next_picture">Next</string>
     <string name="bridge_picture_step">Picture %1$d of %2$d</string>
+    <string name="bridge_testing">Testing…</string>
     <string name="bridge_splash">Oops! Try again.</string>
     <string name="bridge_draw_dots">Draw from dot to dot.</string>
     <string name="bridge_same">A beam needs two dots.</string>

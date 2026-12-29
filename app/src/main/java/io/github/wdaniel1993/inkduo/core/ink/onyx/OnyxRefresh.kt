@@ -32,6 +32,23 @@ object OnyxRefresh {
         call("GU region") { EpdController.refreshScreenRegion(view, r.left, r.top, r.right, r.bottom, UpdateMode.GU) }
     }
 
+    /**
+     * One fast black-and-white animation frame for the bridge drive: the changed board region
+     * only, 4–6 frames per second on the tablet. ANIMATION_MONO is the SDK's mono animation mode;
+     * if a device refuses it, fall back to the plain fast DU mode. One clean full refresh follows
+     * when the drive ends.
+     */
+    fun animation(view: View, region: Rect?) {
+        val r = clamp(view, region ?: Rect(0, 0, view.width, view.height)) ?: return
+        try {
+            EpdController.refreshScreenRegion(view, r.left, r.top, r.right, r.bottom, UpdateMode.ANIMATION_MONO)
+        } catch (e: RuntimeException) {
+            call("DU animation fallback") { EpdController.refreshScreenRegion(view, r.left, r.top, r.right, r.bottom, UpdateMode.DU) }
+        } catch (e: LinkageError) {
+            call("DU animation fallback") { EpdController.refreshScreenRegion(view, r.left, r.top, r.right, r.bottom, UpdateMode.DU) }
+        }
+    }
+
     /** The part of [region] inside the view, or null when nothing of it is on screen. */
     fun clamp(view: View, region: Rect): Rect? {
         val left = region.left.coerceIn(0, view.width)

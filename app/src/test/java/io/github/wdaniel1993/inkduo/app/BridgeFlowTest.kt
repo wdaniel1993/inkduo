@@ -92,6 +92,7 @@ class BridgeFlowTest {
         val bonusLabel = a.bonusOfferForTest(0)
         clickText(a, bonusLabel)
         frame(a)
+        skipDrive(a)
         assertEquals("a bonus break leaves the saved stars unchanged", before, a.starsForTest(0))
         assertTrue("the bridge still counts as passed", a.phasePassedForTest)
         assertEquals(a.getString(R.string.bridge_bonus_broke_bicycle), status(a))
@@ -180,6 +181,7 @@ class BridgeFlowTest {
         val bonusLabel = a.bonusOfferForTest(0)
         clickText(a, bonusLabel)
         frame(a)
+        skipDrive(a)
         assertTrue("the bonus vehicle crosses too", a.starsForTest(0) and 4 == 4)
         assertEquals("all three stars", 7, a.starsForTest(0))
         val pic = a.pictureForTest
@@ -316,22 +318,13 @@ class BridgeFlowTest {
                 frame(a)
             }
             assertTrue("the winner's pieces are on the board (level ${level + 1})", a.beamsForTest.isNotEmpty())
-            // First tap starts the walk: no card may say Draw a beam, the weakest mark is hidden,
-            // and Undo/Eraser are off while the pictures are stepping.
+            // Test starts one slow drive (no Next button); skipping by a tap goes to the result.
             clickText(a, a.getString(R.string.button_test))
             frame(a)
-            assertTrue("viewing the pictures", a.viewingForTest)
-            assertEquals("no weakest mark during the walk", -1, a.weakestForTest)
-            assertFalse("Undo is off during the walk", button(a, a.getString(R.string.button_undo)).isEnabled)
-            // Finish stepping.
-            var guard = 0
-            while (guard++ < 7) {
-                val st = status(a)
-                if (!(st.startsWith("Picture ") || st.startsWith("Bild "))) break
-                button(a, a.getString(R.string.bridge_next_picture)).performClick()
-                shadowOf(Looper.getMainLooper()).idle()
-                frame(a)
-            }
+            assertTrue("the drive is running", a.drivingForTest)
+            assertEquals("no weakest mark during the drive", -1, a.weakestForTest)
+            assertFalse("Undo is off during the drive", button(a, a.getString(R.string.button_undo)).isEnabled)
+            skipDrive(a)
             assertTrue("level ${level + 1} passes", a.phasePassedForTest)
             assertEquals(a.getString(R.string.bridge_holds), status(a))
             assertTrue("the weakest beam is on the board", a.weakestForTest in winner.beams.indices)
@@ -458,21 +451,28 @@ class BridgeFlowTest {
 
     // ---------- helpers ----------
 
-    /** Taps Test, then Next until the walk ends (it stops early at a breaking picture). */
+    /** Taps Test, then skips the drive to its end (the break keeps the bridge ready to brace). */
     private fun runTest(a: BridgeActivity) {
         clickText(a, a.getString(R.string.button_test))
         frame(a)
+        skipDrive(a)
+    }
+
+    private fun skipDrive(a: BridgeActivity) {
+        assertTrue("the drive started", a.drivingForTest)
+        val tap = find(a.window.decorView) { it.tag == "bridgeDriveTap" }
+        assertNotNull("the skip tap catcher covers the screen", tap)
+        tap!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        // The plan is computed on a background thread; wait for the skip to reach its end.
         var guard = 0
-        while (guard++ < 7) {
-            val st = status(a)
-            val stepping = st.startsWith("Picture ") || st.startsWith("Bild ")
-            if (!stepping) break
-            val next = button(a, a.getString(R.string.bridge_next_picture))
-            if (next.visibility != View.VISIBLE) break
-            next.performClick()
-            shadowOf(Looper.getMainLooper()).idle()
+        while (a.drivingForTest && guard++ < 100) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
             frame(a)
+            Thread.sleep(15)
         }
+        frame(a)
+        assertFalse("skipping ends the drive", a.drivingForTest)
     }
 
     private fun draw(activity: BridgeActivity, board: InkBoardView, from: Pt, to: Pt, material: Material = Material.WOOD) {
@@ -548,6 +548,7 @@ class BridgeFlowTest {
         assertTrue("main passes", a.phasePassedForTest)
         clickText(a, a.bonusOfferForTest(0))
         frame(a)
+        skipDrive(a)
         assertEquals("bonus success text", a.getString(R.string.bridge_bonus_ok_bicycle), status(a))
         assertTrue("bonus picture is the bicycle across", a.pictureForTest?.vehicle == VehicleKind.BICYCLE)
         c.pause().stop().destroy()
@@ -580,6 +581,7 @@ class BridgeFlowTest {
             assertTrue("bridge ${level + 1} passes", a.phasePassedForTest)
             clickText(a, a.bonusOfferForTest(level))
             frame(a)
+            skipDrive(a)
             assertEquals("bus bonus ok on bridge ${level + 1}", a.getString(R.string.bridge_bonus_ok_bus), status(a))
             val pic = a.pictureForTest
             assertTrue("bus shown across on bridge ${level + 1}", pic != null && pic.vehicle == VehicleKind.BUS)

@@ -98,6 +98,7 @@
     <string name="bridge_wobbles">Sie wackelt — stütze sie mit Dreiecken.</string>
     <string name="bridge_next_picture">Weiter</string>
     <string name="bridge_picture_step">Bild %1$d von %2$d</string>
+    <string name="bridge_testing">Wird getestet…</string>
     <string name="bridge_splash">Hoppla! Nochmal.</string>
     <string name="bridge_draw_dots">Zeichne von Punkt zu Punkt.</string>
     <string name="bridge_same">Ein Balken braucht zwei Punkte.</string>
