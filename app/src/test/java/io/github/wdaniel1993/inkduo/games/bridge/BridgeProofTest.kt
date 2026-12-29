@@ -9,7 +9,7 @@ import java.util.Locale
 /** Proofs over the seeded search and the exhaustive smaller-design enumeration. */
 class BridgeProofTest {
 
-    private val requiredPieces = listOf(4, 5, 8, 7, 8, 8, 8)
+    private val requiredPieces = listOf(4, 5, 8, 7, 8, 8, 8, 8)
 
     @Test
     fun everyBridgeHasTenSolutionsAndNoRecipeWinsMoreThanThree() {
@@ -94,6 +94,7 @@ class BridgeProofTest {
         var tested = 0
         var testedZeroToFour = 0
         var testedZeroToFive = 0
+        var testedTwoToSeven = 0
         val allWinners = BridgeLevels.all.indices.map { i ->
             val seeded = if (i <= 3) {
                 BridgeSearch.candidates(i).filter { BridgeRules.test(it) is TestResult.Passed }
@@ -125,6 +126,7 @@ class BridgeProofTest {
                     tested++
                     if (i == 0 && j == 4) testedZeroToFour++
                     if (i == 0 && j == 5) testedZeroToFive++
+                    if (i == 2 && j == 7) testedTwoToSeven++
                     assertFalse(
                         "seed-search winning design of bridge ${i + 1} also wins bridge ${j + 1}",
                         BridgeRules.test(st) is TestResult.Passed,
@@ -134,10 +136,13 @@ class BridgeProofTest {
         }
         // The replay counts are pinned: a regression that silently refuses every replay must fail.
         // All other pairs have no legal, road-complete replay (different grid points, materials,
-        // blocks or bridge length), so these 51 are the whole cross-bridge coverage.
+        // blocks or bridge length), so these 52 are the whole cross-bridge coverage: the 50 bridge 1
+        // winners that fit on the 5-cell bridge 5, the single bridge 1 winner on bridge 6, and the
+        // single bridge 3 winner that fits on bridge 8's two sky dots and four-cell road.
         assertEquals("replays of bridge 1 winners on bridge 5", 50, testedZeroToFour)
         assertEquals("replays of bridge 1 winners on bridge 6", 1, testedZeroToFive)
-        assertEquals("total cross-bridge replays actually tested", 51, tested)
+        assertEquals("replays of bridge 3 winners on bridge 8", 1, testedTwoToSeven)
+        assertEquals("total cross-bridge replays actually tested", 52, tested)
     }
 
     @Test
@@ -151,6 +156,7 @@ class BridgeProofTest {
             listOf(160, 8062, 2.0, 11, 3, true, false, ""),
             listOf(369, 16240, 2.3, 13, 1, true, true, ""),
             listOf(96, 15434, 0.6, 13, 4, true, true, ""),
+            listOf(399, 5284, 7.6, 8, 1, true, false, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
@@ -204,6 +210,13 @@ class BridgeProofTest {
                 assertEquals("bridge 7 bonus failures", 96, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
                 assertEquals("bridge 7 unstable designs", 758, st.collapsed)
             }
+            if (i == 7) {
+                assertEquals("bridge 8 wood-only holds", 44, st.woodOnly!!.passed)
+                assertEquals("bridge 8 wood-only ink star", 0, st.woodOnly!!.inkStar)
+                assertEquals("bridge 8 ink-star winners", 27, st.inkStar)
+                assertEquals("bridge 8 bonus failures", 268, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 8 unstable designs", 229, st.collapsed)
+            }
             println(
                 "TABLE | ${i + 1} | ${st.passed} | $recipes | ${String.format(Locale.ROOT, "%.1f", share)}% | $woodHolds | $woodInkStar | $minPieces | $minRopes | ${st.complete}",
             )
@@ -215,7 +228,7 @@ class BridgeProofTest {
         // Bridge 1 is wood for both players, so wood-only is the normal game there.
         // Bridges 2-4: wood alone never reaches the ink star. Bridges 5-10 (softer rule): wood alone
         // may reach the ink star but no wood-only design gets all three stars.
-        val expectedTried = mapOf(1 to 4715, 2 to 504303, 3 to 504303, 4 to 151933, 5 to 1086662, 6 to 1767342)
+        val expectedTried = mapOf(1 to 4715, 2 to 504303, 3 to 504303, 4 to 151933, 5 to 1086662, 6 to 1767342, 7 to 8596)
         for (i in 1 until BridgeLevels.all.size) {
             val lv = BridgeLevels.level(i)
             val r = if (i <= 3) {

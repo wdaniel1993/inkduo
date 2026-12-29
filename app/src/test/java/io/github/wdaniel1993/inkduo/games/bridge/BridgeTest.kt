@@ -177,9 +177,32 @@ class BridgeTest {
 
     @Test
     fun levelsAreFourWideEnoughProblemsWithATenCellLimit() {
-        assertEquals(7, BridgeLevels.all.size)
+        assertEquals(8, BridgeLevels.all.size)
         assertTrue(BridgeLevels.all.all { it.cells <= 6 })
-        assertEquals("seven bridges have seven levels so far", 7, BridgeLevels.all.size)
+        assertEquals("eight bridges have eight levels so far", 8, BridgeLevels.all.size)
+    }
+
+    @Test
+    fun bridgeEightIsTheFourCellBusOverABoatWithARockOverhangOnTheRightEnd() {
+        val level = BridgeLevels.level(7)
+        val targets = BridgeRules.snapTargets(level)
+        assertEquals("four cells", 200f, level.gap)
+        assertEquals("the long bus crosses", VehicleKind.BUS, level.vehicle)
+        assertEquals("the heavy elephant is the bonus", VehicleKind.ELEPHANT, level.bonus)
+        assertEquals("little ink: 700 ink", 700f, level.ink, 0f)
+        assertEquals("80 ink left for the ink star", 80f, level.inkTarget, 0f)
+        assertTrue("no dots below the boat", targets.none { it.y > 0f })
+        assertTrue("the road ends are the only anchors (no below-road anchors)", targets.filter { it.x == 0f || it.x == 200f }.all { it.y == 0f })
+        assertTrue("two sky dots on the left stay", Pt(50f, -50f) in targets && Pt(100f, -50f) in targets)
+        assertFalse("the rock overhang takes the third sky dot", Pt(150f, -50f) in targets)
+        assertTrue("only one sky row", targets.none { it.y <= -100f })
+        val rock = level.blocks.last { it.y1 <= 0f }
+        assertTrue("the rock hangs over the right end", rock.x0 > 100f && rock.x1 >= level.gap && rock.y1 < 0f)
+        val r = BridgeRules.tryAdd(BridgeState(7), Pt(100f, -50f), Pt(150f, -50f), Material.WOOD, enforceHand = false)
+        assertTrue("a piece under the rock is refused", r is AddResult.Refused)
+        assertTrue("a piece running into the rock is blocked", BridgeRules.blockedSegment(level, Pt(50f, -50f), Pt(150f, -50f)))
+        assertEquals("boat block below plus the rock block above", 2, level.blocks.size)
+        assertTrue("a brace down through the boat is refused", BridgeRules.blockedSegment(level, Pt(50f, 0f), Pt(50f, 50f)))
     }
 
     @Test

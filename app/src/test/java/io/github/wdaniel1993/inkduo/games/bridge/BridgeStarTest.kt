@@ -89,17 +89,19 @@ class BridgeStarTest {
     }
 
     @Test
-    fun thePinnedDesignsOnBridgesFiveToSevenMatchTheDocumentedCostAndInkLeft() {
+    fun thePinnedDesignsOnBridgesFiveToEightMatchTheDocumentedCostAndInkLeft() {
         // bridge -> (allStar pieces, allStar cost, allStar ink left); smallest -> (pieces, cost, ink left)
         val allStars = mapOf(
             4 to Triple(15, 832.3, 167.7),
             5 to Triple(14, 840.0, 160.0),
             6 to Triple(19, 1061.6, 338.4),
+            7 to Triple(11, 588.6, 111.4),
         )
         val smallests = mapOf(
             4 to Triple(8, 596.9, 403.1),
             5 to Triple(8, 573.8, 426.2),
             6 to Triple(8, 649.5, 750.5),
+            7 to Triple(8, 563.4, 136.6),
         )
         fun build(i: Int, design: List<Beam>): BridgeState {
             var st = BridgeState(i, turn = 0)
