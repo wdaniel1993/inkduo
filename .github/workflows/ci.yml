@@ -20,7 +20,26 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4 (v4 tag -> 0b6dd653 -> 48b5f213 -> this commit)
-      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+      # The build stamp names the commit in the APK's file name: a pull request's head commit
+      # (not github.sha, which on a pull request is a temporary merge commit) and that commit's
+      # time (not the build time, so a rebuild of the same commit stays identical).
+      - name: Tests, debug APK and lint
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          COMMIT="${HEAD_SHA:-$GITHUB_SHA}"
+          COMMIT_TIME=$(git show -s --format=%ct "$COMMIT" 2>/dev/null || true)
+          if [ -z "$COMMIT_TIME" ]; then
+            # A pull_request checkout is the merge commit only; ask the API for the head's time.
+            ISO=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq '.commit.committer.date')
+            COMMIT_TIME=$(date -u -d "$ISO" +%s)
+          fi
+          echo "build commit $COMMIT at $COMMIT_TIME"
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug \
+            -PcommitSha="$COMMIT" -PcommitTime="$COMMIT_TIME" \
+            -PprNumber="${{ github.event.pull_request.number }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: inkduo-debug-apk
@@ -108,6 +127,13 @@ jobs:
           SHORT="${COMMIT:0:7}"
           FILE="inkduo-${LABEL}-${SHORT}.apk"
           cp dist/app-debug.apk "dist/$FILE"
+          # The commit stamped into the APK must be the one in its file name.
+          APK_COMMIT=$(unzip -p "dist/$FILE" assets/build-info.txt 2>/dev/null | sed -n 's/^commit=//p' || true)
+          if [ "$APK_COMMIT" != "$COMMIT" ]; then
+            echo "::error::the APK says commit '${APK_COMMIT:-missing}' but its file name ${FILE} expects ${COMMIT}"
+            exit 1
+          fi
+          echo "APK build stamp: $APK_COMMIT"
           SHA=$(sha256sum "dist/$FILE" | cut -d' ' -f1)
           cat > notes.md <<EOF
           Rolling **Test build** — replaced on every green CI run on \`main\` and on PRs from this repository (never forks).

@@ -72,7 +72,13 @@ class SettingsTest {
             val decor = activity.window.decorView
             val version = tagged(decor, SettingsActivity.VERSION_TAG) as? TextView
             assertNotNull("the version line is shown", version)
-            assertTrue("it names the version", version!!.text.toString().startsWith("Version "))
+            val versionText = version!!.text.toString()
+            // Robolectric runs the debug build, which is a test build: it names the commit.
+            assertTrue(
+                "a test build names its commit: $versionText",
+                versionText.startsWith("Test build ${AppVersion.shortCommit(io.github.wdaniel1993.inkduo.BuildInfo.COMMIT)}"),
+            )
+            assertTrue("and the version it belongs to: $versionText", versionText.contains("version ${io.github.wdaniel1993.inkduo.BuildInfo.VERSION_NAME}"))
             assertEquals("Fox by default", "Fox", PlayerNames.name(app, 0))
             assertEquals("Owl by default", "Owl", PlayerNames.name(app, 1))
 
@@ -279,6 +285,10 @@ class SettingsTest {
                 assertNotNull("the report is on the clipboard", text)
                 assertTrue("names the app and version: $text", text!!.startsWith("inkduo "))
                 assertTrue("carries the build number", text.contains("(build "))
+                assertTrue(
+                    "carries the commit the APK was built from",
+                    text.contains("commit ${AppVersion.shortCommit(io.github.wdaniel1993.inkduo.BuildInfo.COMMIT)}"),
+                )
                 assertTrue("carries the package", text.contains("Package: " + app.packageName))
                 assertTrue("carries the device model", text.contains("Device: ") && text.contains(Build.MODEL))
                 assertTrue(

@@ -90,8 +90,11 @@ The menu's Settings page holds everything that is not a game:
 - **Backup**: export all pictures with their titles to one file and import them again through
   the Android file picker — no storage permission needed. Importing the same file twice adds
   no duplicates, and an existing gallery is kept.
-- **About**: version and build number, the licences, and **Copy problem report** — version,
-  package, device model, Android version and pen state only, no personal data.
+- **About**: the build stamp, the licences, and **Copy problem report** — version, commit,
+  package, device model, Android version and pen state only, no personal data. A test build
+  shows `Test build <commit> · PR #<n>` and the commit time (e.g. `29 Dec 2026, 09:54 · for
+  version 0.5.0`), plus the short commit in small grey type at the bottom of the start screen;
+  a real release shows `Version 0.5.0 (<commit>)` and carries no stamp.
 - The app follows the device language: English and German, with English as the fallback.
 
 The pen plays and the finger navigates. On a device without a pen (a phone or tablet with the
@@ -194,17 +197,24 @@ rolling prerelease [**Test build**](https://github.com/wdaniel1993/inkduo/releas
 one APK, debug-signed with the test-only key in the repo, as **Inkduo Test**
 (`io.github.wdaniel1993.inkduo.test`) so it installs next to the real app. The file name carries
 the PR number (or `main`) and the short commit; the release notes carry the commit and its SHA-256.
+The commit is stamped into the APK at build time — the pull request's head commit, not the
+temporary merge commit, with that commit's time (not the build time, so a rebuild stays
+identical) — and `publish-test` refuses to publish when the commit inside the APK does not
+match its file name.
 
 ## Releases (maintainer only)
 
 1. The signing keystore stays off the repository. Its four secrets live in the GitHub environment
    `release`, which only accepts `v*` tags: `INKDUO_KEYSTORE_BASE64` (base64 of the `.p12`),
    `INKDUO_KEYSTORE_PASSWORD`, `INKDUO_KEY_ALIAS` (`inkduo`), `INKDUO_KEY_PASSWORD`.
-2. Write the release notes in `docs/release-notes/v<version>.md` (e.g. `v0.2.0.md`). The workflow
+2. Raise `versionName` and `versionCode` (`MAJOR*1000000 + MINOR*1000 + PATCH`) in
+   `gradle.properties` at the start of every new version. The release still takes its number
+   from the tag and fails when `gradle.properties` says something else.
+3. Write the release notes in `docs/release-notes/v<version>.md` (e.g. `v0.2.0.md`). The workflow
    publishes exactly this file as the release body and **fails if it is missing**.
-3. Commit the notes, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-4. The `Release` workflow checks the notes file, runs the unit tests, builds a signed release APK,
-   verifies the signature, writes `SHA256SUMS` and publishes a GitHub release.
+4. Commit the notes, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+5. The `Release` workflow checks the notes file and the version, runs the unit tests, builds a
+   signed release APK, verifies the signature, writes `SHA256SUMS` and publishes a GitHub release.
 
 Release certificate (SHA-256 fingerprint, RSA 4096, valid until 2054-05-12):
 

@@ -381,10 +381,7 @@ class SettingsActivity : InkActivity() {
         backupStatus.visibility = View.VISIBLE
     }
 
-    private fun versionLine(): String {
-        val info = packageManager.getPackageInfo(packageName, 0)
-        return getString(R.string.settings_version, info.versionName ?: "?", info.longVersionCode)
-    }
+    private fun versionLine(): String = AppVersion.aboutText(this)
 
     companion object {
         private const val DRAFT_NAMES = "settingsDraftNames"

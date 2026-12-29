@@ -73,6 +73,19 @@ class MenuActivity : InkActivity() {
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@MenuActivity, if (narrow) Design.GAP_DP / 2 else Design.GAP_DP / 2) })
 
+        // Test builds name the commit right on the start screen (small, grey, at the bottom); a
+        // real release shows nothing here.
+        AppVersion.menuStamp(this)?.let { stamp ->
+            val label = Design.text(this, 21f, 500, Color.DKGRAY).apply {
+                text = stamp
+                gravity = Gravity.CENTER
+                tag = BUILD_STAMP_TAG
+            }
+            root.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = Design.dp(this@MenuActivity, if (narrow) 2 else 6)
+            })
+        }
+
         setContentView(root)
         insetScreen(root)
         selectTab(Group.DUEL)
@@ -467,6 +480,7 @@ class MenuActivity : InkActivity() {
 
     companion object {
         const val SETTINGS_TAG = "menuSettings"
+        const val BUILD_STAMP_TAG = "menuBuildStamp"
 
         /** Games with a separate "Against Owl" save per board (`<key>-owl`). */
         val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim")
