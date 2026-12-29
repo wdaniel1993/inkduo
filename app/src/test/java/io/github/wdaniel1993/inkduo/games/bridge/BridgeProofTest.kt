@@ -143,14 +143,17 @@ class BridgeProofTest {
     @Test
     fun theTableIsStable() {
         // bridge -> (solutions, designs tried in search, share %, smallest pieces, ropes in smallest, wood holds, wood ink star, recipes)
+        // Re-pinned after A+B: free building lists the materials as [WOOD, ROPE] for every level with
+        // rope, and the seeded search now takes them in canonical Material order, so the two-hand
+        // levels (bridge 3, 5, 7) draw a different seeded set. The rules behind the pins are unchanged.
         val expected = listOf(
             listOf(266, 4854, 5.5, 4, 0, true, true, "two diagonals below"),
             listOf(886, 8113, 10.9, 5, 2, false, false, "ropes from the towers"),
-            listOf(234, 5953, 3.9, 10, 0, true, false, "wooden frame above"),
+            listOf(217, 5910, 3.7, 10, 0, true, false, "wooden frame above"),
             listOf(17, 4070, 0.4, 8, 2, true, false, ""),
-            listOf(160, 8062, 2.0, 11, 3, true, false, ""),
+            listOf(214, 8135, 2.6, 12, 4, true, false, ""),
             listOf(369, 16240, 2.3, 13, 1, true, true, ""),
-            listOf(96, 15434, 0.6, 13, 4, true, true, ""),
+            listOf(95, 15188, 0.6, 13, 4, true, true, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
@@ -173,8 +176,8 @@ class BridgeProofTest {
             assertEquals("bridge ${i + 1} recipes", e[7], recipes)
             if (i == 2) {
                 assertEquals("bridge 3 wood-only holders", 24, st.woodOnly!!.passed)
-                assertEquals("bridge 3 ink-star winners", 49, st.inkStar)
-                assertEquals("bridge 3 bonus failures", 227, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 3 ink-star winners", 46, st.inkStar)
+                assertEquals("bridge 3 bonus failures", 206, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
             }
             if (i == 3) {
                 assertEquals("bridge 4 solutions", 17, st.passed)
@@ -186,9 +189,9 @@ class BridgeProofTest {
             }
             if (i == 4) {
                 assertEquals("bridge 5 wood-only holds", 2, st.woodOnly!!.passed)
-                assertEquals("bridge 5 ink-star winners", 26, st.inkStar)
-                assertEquals("bridge 5 bonus failures", 136, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
-                assertEquals("bridge 5 unstable designs", 136, st.collapsed)
+                assertEquals("bridge 5 ink-star winners", 35, st.inkStar)
+                assertEquals("bridge 5 bonus failures", 180, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 5 unstable designs", 144, st.collapsed)
             }
             if (i == 5) {
                 assertEquals("bridge 6 wood-only holds", 234, st.woodOnly!!.passed)
@@ -200,9 +203,9 @@ class BridgeProofTest {
             if (i == 6) {
                 assertEquals("bridge 7 wood-only holds", 2, st.woodOnly!!.passed)
                 assertEquals("bridge 7 wood-only ink star", 1, st.woodOnly!!.inkStar)
-                assertEquals("bridge 7 ink-star winners", 90, st.inkStar)
-                assertEquals("bridge 7 bonus failures", 96, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
-                assertEquals("bridge 7 unstable designs", 758, st.collapsed)
+                assertEquals("bridge 7 ink-star winners", 81, st.inkStar)
+                assertEquals("bridge 7 bonus failures", 80, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 7 unstable designs", 732, st.collapsed)
             }
             println(
                 "TABLE | ${i + 1} | ${st.passed} | $recipes | ${String.format(Locale.ROOT, "%.1f", share)}% | $woodHolds | $woodInkStar | $minPieces | $minRopes | ${st.complete}",

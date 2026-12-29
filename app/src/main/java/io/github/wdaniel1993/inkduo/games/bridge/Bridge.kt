@@ -1220,7 +1220,9 @@ object BridgeSearch {
                 val variants = ArrayList<BridgeState>()
                 variants.add(seed)
                 var st = seed
-                val mats = materials.toList()
+                // Canonical Material order (WOOD, ROPE): the seeded search must not depend on
+                // how materialsForLevel happens to list the set.
+                val mats = Material.entries.filter { it in materials }
                 repeat(260) {
                     val existing = st.beams.flatMap { listOf(it.a, it.b) }.distinct()
                     if (existing.isEmpty()) return@repeat
