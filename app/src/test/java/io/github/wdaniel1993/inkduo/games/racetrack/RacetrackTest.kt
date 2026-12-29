@@ -5,6 +5,7 @@ import io.github.wdaniel1993.inkduo.core.TestInk.pt
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.game.Outcome
 import io.github.wdaniel1993.inkduo.core.game.Pt
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import org.junit.Assert.assertEquals
@@ -295,6 +296,192 @@ class RacetrackTest {
         )
     }
 
+    // --- one lap: the start line, crossing it backwards, the last move and the result ---
+
+    @Test
+    fun bothCarsStartSideBySideOnTheStartLine() {
+        for (track in listOf(ring) + RacetrackTracks.ready) {
+            val line = track.startLine
+            val fox = Pt(line.foxDot.first.toFloat(), line.foxDot.second.toFloat())
+            val owl = Pt(line.owlDot.first.toFloat(), line.owlDot.second.toFloat())
+            assertTrue("Fox's start dot is on the road", Racetrack.onTrack(track, fox))
+            assertTrue("Owl's start dot is on the road", Racetrack.onTrack(track, owl))
+            assertTrue("different dots", line.foxDot != line.owlDot)
+            assertEquals("Fox stands on the start line", 0f, line.side(fox.x, fox.y), 0.001f)
+            assertEquals("Owl stands on the start line", 0f, line.side(owl.x, owl.y), 0.001f)
+            assertEquals("side by side across the road", 2f, kotlin.math.hypot(owl.x - fox.x, owl.y - fox.y), 0.001f)
+            val race = Racetrack.start(tablet, track)
+            assertEquals(Car(line.foxDot.first, line.foxDot.second), race.fox)
+            assertEquals(Car(line.owlDot.first, line.owlDot.second), race.owl)
+            assertEquals("Fox moves first", 0, race.turn)
+            assertEquals("no lap yet", 0, race.foxCrossings)
+            assertEquals("no lap yet", 0, race.owlCrossings)
+            assertFalse(race.finished(0))
+            assertNull("the race is on", Racetrack.outcome(race))
+        }
+    }
+
+    @Test
+    fun theStartDotsOfTheReadyTracksSitOnTheTopStraight() {
+        // All three ready tracks start on the top straight, running to the right: Fox left of it, Owl right.
+        for (track in RacetrackTracks.ready) {
+            val line = track.startLine
+            assertEquals("the lap runs to the right", 1f, line.normal.x, 0.001f)
+            assertEquals("Fox and Owl share the column", line.foxDot.first, line.owlDot.first)
+            assertTrue("Fox above the centreline, Owl below it", line.foxDot.second < line.owlDot.second)
+        }
+    }
+
+    @Test
+    fun theRingStartsAtTenThreeAndTenFive() {
+        val line = ring.startLine
+        assertEquals(10 to 3, line.foxDot)
+        assertEquals(10 to 5, line.owlDot)
+        assertEquals("the lap runs to the right", 1f, line.normal.x, 0.001f)
+        assertEquals("past the line is x beyond 10", 2f, line.side(12f, 4f), 0.001f)
+        assertEquals("behind the line is x before 10", -1f, line.side(9f, 4f), 0.001f)
+    }
+
+    @Test
+    fun crossingTheStartLineForwardCountsALap() {
+        val s0 = RacetrackState(tablet, ring, fox = Car(8, 4, dx = 2, dy = 0), owl = Car(15, 22), turn = 0)
+        val s1 = Racetrack.play(s0, RacetrackMove(11, 4, sameAgain = false))!!
+        assertEquals("crossing forward is one lap", 1, s1.foxCrossings)
+        assertTrue("Fox finished", s1.finished(0))
+        assertTrue("Owl gets one last move", s1.lastChance)
+        assertEquals("it is Owl's turn", 1, s1.turn)
+        assertNull("the race is not decided yet", Racetrack.outcome(s1))
+        assertEquals("Owl's crossing count is untouched", 0, s1.owlCrossings)
+    }
+
+    @Test
+    fun crossingBackwardsCountsMinusOneSoTheShortcutDoesNotWork() {
+        val s0 = RacetrackState(tablet, ring, fox = Car(12, 4, dx = -2, dy = 0), owl = Car(15, 22), turn = 0)
+        val s1 = Racetrack.play(s0, RacetrackMove(9, 4, sameAgain = false))!!
+        assertEquals("backwards over the line is minus one", -1, s1.foxCrossings)
+        assertFalse("a backward crossing is no lap", s1.finished(0))
+        assertNull("the race goes on", Racetrack.outcome(s1))
+        assertFalse("no last move is handed out", s1.lastChance)
+        // Driving forward over the line again only gets the count back to zero.
+        val s2 = RacetrackState(tablet, ring, fox = Car(8, 4, dx = 3, dy = 0), owl = Car(15, 22), turn = 0, foxCrossings = -1)
+        val s3 = Racetrack.play(s2, RacetrackMove(11, 4, sameAgain = false))!!
+        assertEquals("still no lap", 0, s3.foxCrossings)
+        assertFalse(s3.finished(0))
+        assertFalse("no last move yet", s3.lastChance)
+    }
+
+    @Test
+    fun standingOnTheStartLineCountsAsPastIt() {
+        // From behind the line onto it: already past it, so that move is a lap.
+        val onto = Racetrack.play(
+            RacetrackState(tablet, ring, fox = Car(7, 4, dx = 3, dy = 0), owl = Car(15, 22), turn = 0),
+            RacetrackMove(10, 4, sameAgain = true),
+        )!!
+        assertEquals("landing on the line counts as past it", 1, onto.foxCrossings)
+        // Standing on the line and driving on forward: no crossing.
+        val away = Racetrack.play(
+            RacetrackState(tablet, ring, fox = Car(10, 4), owl = Car(15, 22), turn = 0),
+            RacetrackMove(11, 4, sameAgain = false),
+        )!!
+        assertEquals("leaving the line forward is no crossing", 0, away.foxCrossings)
+        // Standing on the line and driving off behind it: backwards, minus one.
+        val back = Racetrack.play(
+            RacetrackState(tablet, ring, fox = Car(10, 4), owl = Car(15, 22), turn = 0),
+            RacetrackMove(9, 4, sameAgain = false),
+        )!!
+        assertEquals("leaving the line backwards is minus one", -1, back.foxCrossings)
+        // A car that starts on the line and drives forward never counts the start as a lap.
+        val start = Racetrack.start(tablet, ring)
+        val driven = Racetrack.play(start, Racetrack.moves(start, 0).first { it.x > start.fox.x })!!
+        assertEquals("the start is not a lap", 0, driven.foxCrossings)
+    }
+
+    @Test
+    fun theFarSideOfTheLoopIsNoLapCrossing() {
+        // The oval's start line is the vertical x = 10; the loop crosses that line again at the bottom.
+        val oval = RacetrackTracks.oval
+        val s0 = RacetrackState(tablet, oval, fox = Car(8, 23, dx = 3, dy = 0), owl = Car(10, 4), turn = 0)
+        val far = Racetrack.moves(s0, 0).firstOrNull { it.x == 11 && it.y == 23 }
+        assertNotNull("the dot across the bottom is offered", far)
+        val s1 = Racetrack.play(s0, far!!)!!
+        assertEquals("crossing the same line at the bottom is no lap", 0, s1.foxCrossings)
+    }
+
+    @Test
+    fun foxFinishesFirstAndOwlGetsOneLastMove() {
+        val foxFinish = Racetrack.play(
+            RacetrackState(tablet, ring, fox = Car(8, 4, dx = 2, dy = 0), owl = Car(15, 22), turn = 0),
+            RacetrackMove(11, 4, sameAgain = false),
+        )!!
+        val owlLast = Racetrack.play(foxFinish, RacetrackMove(14, 21, sameAgain = false))!!
+        assertTrue("Owl's last move ends the race", owlLast.over)
+        assertEquals("Owl did not finish, so Fox wins", Outcome.Winner(0), Racetrack.outcome(owlLast))
+        assertNull("no move after the race is over", Racetrack.play(owlLast, RacetrackMove(15, 22, sameAgain = false)))
+    }
+
+    @Test
+    fun owlFinishesFirstAndFoxGetsOneLastMove() {
+        // Fox stands behind the line, Owl is a move from crossing it.
+        val owlFinish = Racetrack.play(
+            RacetrackState(tablet, ring, fox = Car(8, 4, dx = 1, dy = 0), owl = Car(7, 4, dx = 2, dy = 0), turn = 1),
+            RacetrackMove(10, 4, sameAgain = false),
+        )!!
+        assertTrue("Owl crossed forward: one lap", owlFinish.finished(1))
+        assertEquals("Fox gets one last move", 0, owlFinish.turn)
+        assertTrue(owlFinish.lastChance)
+        assertNull("the race is not decided yet", Racetrack.outcome(owlFinish))
+        val foxLast = Racetrack.play(owlFinish, RacetrackMove(9, 4, sameAgain = false))!!
+        assertTrue(foxLast.over)
+        assertEquals("Fox did not finish, so Owl wins", Outcome.Winner(1), Racetrack.outcome(foxLast))
+    }
+
+    @Test
+    fun bothFinishAndTheOneFurtherPastTheLineWins() {
+        // Fox already finished on (11, 4); Owl crosses to (12, 4), a cell further past the line.
+        val state = RacetrackState(
+            tablet, ring, fox = Car(11, 4, dx = 3, dy = 2), owl = Car(8, 4, dx = 3, dy = 0), turn = 1,
+            foxCrossings = 1, lastChance = true,
+        )
+        val owlFarther = Racetrack.play(state, RacetrackMove(12, 4, sameAgain = false))!!
+        assertEquals("Owl's last move finished too", 1, owlFarther.owlCrossings)
+        assertTrue(owlFarther.over)
+        assertEquals("Owl is further past the line", Outcome.Winner(1), Racetrack.outcome(owlFarther))
+        // The other way round: Fox's last move lands one cell further past the line than Owl's finish.
+        val other = RacetrackState(
+            tablet, ring, fox = Car(8, 4, dx = 3, dy = 0), owl = Car(11, 4, dx = 3, dy = 2), turn = 0,
+            owlCrossings = 1, lastChance = true,
+        )
+        val foxFarther = Racetrack.play(other, RacetrackMove(12, 4, sameAgain = false))!!
+        assertTrue(foxFarther.over)
+        assertEquals("Fox is further past the line", Outcome.Winner(0), Racetrack.outcome(foxFarther))
+    }
+
+    @Test
+    fun bothFinishingOnTheLineIsADraw() {
+        // Fox lands exactly on the line at (10, 4); Owl's last move lands on it at (10, 3): equally far past.
+        val state = RacetrackState(
+            tablet, ring, fox = Car(10, 4, dx = 3, dy = 0), owl = Car(7, 3, dx = 3, dy = 0), turn = 1,
+            foxCrossings = 1, lastChance = true,
+        )
+        val owlOnLine = Racetrack.play(state, RacetrackMove(10, 3, sameAgain = true))!!
+        assertTrue("landing on the line finished Owl", owlOnLine.finished(1))
+        assertTrue("the last move ended the race", owlOnLine.over)
+        assertEquals("equally far past the line: a draw", Outcome.Draw, Racetrack.outcome(owlOnLine))
+    }
+
+    @Test
+    fun aLastMoveThatIsACrashStillEndsTheRace() {
+        // Owl is parked where no dot is left; Fox crosses the line and Owl's last chance is a crash.
+        val foxFinish = Racetrack.play(
+            RacetrackState(tablet, ring, fox = Car(8, 4, dx = 2, dy = 0), owl = Car(18, 3, dx = 2, dy = -2), turn = 0),
+            RacetrackMove(11, 4, sameAgain = false),
+        )!!
+        assertTrue("Fox finished and Owl has no dot left", foxFinish.over)
+        assertEquals("Owl stays where it is, speed zero", Car(18, 3, 0, 0), foxFinish.owl)
+        assertEquals(Outcome.Winner(0), Racetrack.outcome(foxFinish))
+    }
+
+
     // --- choosing a track: three ready loops, or one closed loop drawn with the pen ---
 
     @Test
@@ -337,6 +524,18 @@ class RacetrackTest {
         assertTrue("the loop is long enough", Racetrack.loopLength(track.centre) >= Racetrack.MIN_TRACK_LENGTH)
         assertTrue("every centre point is on the road", track.centre.all { Racetrack.distanceTo(track, it) < 0.01f })
         assertTrue("the smoothed loop has many points", track.centre.size > 30)
+        // A drawn track has a start line too: two dots on its road, side by side, and Fox can set off.
+        val line = track.startLine
+        val foxDot = Pt(line.foxDot.first.toFloat(), line.foxDot.second.toFloat())
+        val owlDot = Pt(line.owlDot.first.toFloat(), line.owlDot.second.toFloat())
+        assertTrue("Fox's start dot is on the road", Racetrack.onTrack(track, foxDot))
+        assertTrue("Owl's start dot is on the road", Racetrack.onTrack(track, owlDot))
+        assertTrue("different start dots", line.foxDot != line.owlDot)
+        assertEquals("Fox stands on the start line", 0f, line.side(foxDot.x, foxDot.y), 0.001f)
+        assertEquals("Owl stands on the start line", 0f, line.side(owlDot.x, owlDot.y), 0.001f)
+        val race = Racetrack.start(tablet, track)
+        assertTrue("Fox has somewhere to drive", Racetrack.moves(race, 0).isNotEmpty())
+        assertTrue("Owl has somewhere to drive", Racetrack.moves(race, 1).isNotEmpty())
     }
 
     @Test

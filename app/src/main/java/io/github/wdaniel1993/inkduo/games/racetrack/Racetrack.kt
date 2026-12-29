@@ -3,6 +3,7 @@ package io.github.wdaniel1993.inkduo.games.racetrack
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.game.Outcome
 import io.github.wdaniel1993.inkduo.core.game.Pt
 import io.github.wdaniel1993.inkduo.core.game.styleFor
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -25,6 +26,24 @@ data class Car(val x: Int, val y: Int, val dx: Int = 0, val dy: Int = 0)
 data class RacetrackMove(val x: Int, val y: Int, val sameAgain: Boolean)
 
 /**
+ * The start line across the road: the two dots the cars start on, side by side, and [normal], the
+ * unit direction the lap runs across it. A car's [side] is its signed distance past the line in
+ * cells: 0 on the line, positive past it, negative behind it.
+ */
+data class StartLine(
+    val foxDot: Pair<Int, Int>,
+    val owlDot: Pair<Int, Int>,
+    val normal: Pt,
+    val origin: Pt,
+) {
+    /** Signed distance past the start line in cells: 0 on the line, positive past it. */
+    fun side(x: Float, y: Float): Float = (x - origin.x) * normal.x + (y - origin.y) * normal.y
+
+    /** Signed distance of a car's dot past the start line in cells. */
+    fun side(car: Car): Float = side(car.x.toFloat(), car.y.toFloat())
+}
+
+/**
  * A closed racing track: [centre] is its centreline in grid units (dots sit at whole numbers,
  * x 0..[Racetrack.COLS], y 0..[Racetrack.ROWS]), closed from the last point back to the first.
  * [start] is the point on it where the start line crosses. The road is about four cells wide.
@@ -33,12 +52,18 @@ data class Track(val centre: List<Pt>, val start: Pt) {
     init {
         require(centre.size >= 3) { "a track needs at least three centre points" }
     }
+
+    /** The start line across the road, worked out once from the centreline and [start]. */
+    val startLine: StartLine by lazy { Racetrack.buildStartLine(this) }
 }
 
 /**
  * Racetrack on the same 20 x 26 grid of cells on every device: dots at x 0..[Racetrack.COLS]
  * and y 0..[Racetrack.ROWS]. Fox is player 0, Owl player 1; [turn] is the player to move next.
  * Cars stand on dots on [track] and move from dot to dot, so a move is the car's new speed.
+ * [foxCrossings] and [owlCrossings] count the start-line crossings: +1 forward, -1 backward.
+ * [lastChance] is true while the player to move takes the one last move after the other finished;
+ * [over] is true once that last move is played: the race is decided.
  */
 data class RacetrackState(
     val area: Area,
@@ -46,11 +71,21 @@ data class RacetrackState(
     val fox: Car,
     val owl: Car,
     val turn: Int = 0,
+    val foxCrossings: Int = 0,
+    val owlCrossings: Int = 0,
+    val lastChance: Boolean = false,
+    val over: Boolean = false,
 ) {
     fun car(player: Int): Car = if (player == 0) fox else owl
 
     fun with(player: Int, car: Car): RacetrackState =
         if (player == 0) copy(fox = car) else copy(owl = car)
+
+    /** The start-line crossings the player has made: +1 forward, -1 backward. */
+    fun crossings(player: Int): Int = if (player == 0) foxCrossings else owlCrossings
+
+    /** Whether the player has crossed the start line forward: one lap done. */
+    fun finished(player: Int): Boolean = crossings(player) >= Racetrack.LAP
 }
 
 object Racetrack {
@@ -158,9 +193,99 @@ object Racetrack {
         return MoveResult.Accepted(move)
     }
 
-    /** Play the accepted [step] of the player to move, or null when it is no longer one of [moves]. */
-    fun play(state: RacetrackState, step: RacetrackMove): RacetrackState? =
-        move(state, state.turn, step.x, step.y)?.let { settle(it) }
+    /** A lap is one crossing of the start line forward. */
+    const val LAP = 1
+
+    /** How close to the start line a dot counts as standing on it, in cells. */
+    private const val ON_LINE = 1e-4f
+
+    /** Two cars this close to the same distance past the line are equally far past it. */
+    private const val TIE = 0.01f
+
+    /**
+     * Play the accepted [step] of the player to move, or null when it is not one of [moves] or the
+     * race is over. A move that crosses the start line counts +1 forward and -1 backward; standing
+     * on the line counts as past it. A player who crosses forward finishes: the other player gets
+     * one last move ([RacetrackState.lastChance]). After that last move the race is over and
+     * [outcome] decides it. A player with no allowed dot left crashes, as [settle] says, unless the
+     * race is decided by the move.
+     */
+    fun play(state: RacetrackState, step: RacetrackMove): RacetrackState? {
+        if (outcome(state) != null) return null
+        val p = state.turn
+        val moved = move(state, p, step.x, step.y) ?: return null
+        val crossed = crossing(state.track, state.car(p), moved.car(p))
+        var s = if (p == 0) {
+            moved.copy(foxCrossings = moved.foxCrossings + crossed)
+        } else {
+            moved.copy(owlCrossings = moved.owlCrossings + crossed)
+        }
+        if (state.lastChance) return s.copy(over = true)
+        if (s.finished(p)) {
+            s = s.copy(lastChance = true)
+            return if (crashes(s)) {
+                val o = s.turn
+                s.with(o, s.car(o).copy(dx = 0, dy = 0)).copy(over = true)
+            } else {
+                s
+            }
+        }
+        return settle(s)
+    }
+
+    /**
+     * How a move from [from] to [to] changes the player's crossing count: +1 when the line is
+     * crossed from behind to past it (the way the lap runs), -1 when it is crossed backwards, 0
+     * otherwise. Standing on the line counts as past it. A crossing anywhere but at the start
+     * line on this road (the far side of the loop) does not count.
+     */
+    private fun crossing(track: Track, from: Car, to: Car): Int {
+        val line = track.startLine
+        val a = line.side(from.x.toFloat(), from.y.toFloat())
+        val b = line.side(to.x.toFloat(), to.y.toFloat())
+        val pastA = a >= -ON_LINE
+        val pastB = b >= -ON_LINE
+        if (pastA == pastB) return 0
+        val t = a / (a - b)
+        val cx = from.x + (to.x - from.x) * t
+        val cy = from.y + (to.y - from.y) * t
+        if (hypot(cx - track.start.x, cy - track.start.y) > CROSSING_REACH) return 0
+        return if (!pastA) 1 else -1
+    }
+
+    /**
+     * How the race stands: null while it is still on. When a player finishes, the other gets one
+     * last move. If both finished, the one further past the start line wins, otherwise it is a
+     * draw; if only one finished, that player wins.
+     */
+    fun outcome(state: RacetrackState): Outcome? {
+        if (!state.over) return null
+        val foxDone = state.finished(0)
+        val owlDone = state.finished(1)
+        if (foxDone && owlDone) {
+            val line = state.track.startLine
+            val f = line.side(state.fox.x.toFloat(), state.fox.y.toFloat())
+            val o = line.side(state.owl.x.toFloat(), state.owl.y.toFloat())
+            return when {
+                f > o + TIE -> Outcome.Winner(0)
+                o > f + TIE -> Outcome.Winner(1)
+                else -> Outcome.Draw
+            }
+        }
+        return when {
+            foxDone -> Outcome.Winner(0)
+            owlDone -> Outcome.Winner(1)
+            else -> null
+        }
+    }
+
+    /** A fresh race on [track]: both cars stand side by side on the start line, Fox to move. */
+    fun start(area: Area, track: Track): RacetrackState {
+        val line = track.startLine
+        val (fx, fy) = line.foxDot
+        val (ox, oy) = line.owlDot
+        return RacetrackState(area, track, fox = Car(fx, fy), owl = Car(ox, oy), turn = 0)
+    }
 
     /**
      * A player with no allowed dot left crashes: the car stays where it is, its speed is zero and
@@ -188,6 +313,9 @@ object Racetrack {
 
     /** The road is about four cells wide. */
     const val ROAD_WIDTH = ROAD_HALF * 2
+
+    /** How far from [Track.start] a crossing still counts: the road's half width plus two cells. */
+    private const val CROSSING_REACH = ROAD_HALF + 2f
 
     /** A loop shorter than this (in cells along its centreline) is refused: a lap needs room. */
     const val MIN_TRACK_LENGTH = 40f
@@ -314,6 +442,124 @@ object Racetrack {
         val s = cell(area)
         val o = origin(area)
         return Pt((p.x - o.x) / s, (p.y - o.y) / s)
+    }
+
+    /** How far along the track from [Track.start] a dot may sit and still be a start dot, in cells. */
+    private const val START_ALONG = 1.5f
+
+    /** A grid dot near the start line, with its distance along the track and its side of the line. */
+    private data class StartDot(val x: Int, val y: Int, val side: Float, val along: Float)
+
+    /** How far either side of [Track.start] the tangent is read along the centreline, in cells. */
+    private const val TANGENT_REACH = 1f
+
+    /** A point [cells] along the centreline from the point at fraction [t] of segment [seg], forward or backward. */
+    private fun alongCentreline(centre: List<Pt>, seg: Int, t: Float, cells: Float, forward: Boolean): Pt {
+        val n = centre.size
+        var i = seg
+        var frac = t
+        var left = cells
+        var guard = 0
+        while (guard <= n) {
+            guard++
+            val a = centre[i]
+            val b = centre[(i + 1) % n]
+            val len = hypot(b.x - a.x, b.y - a.y)
+            if (len <= 0f) {
+                i = if (forward) (i + 1) % n else (i - 1 + n) % n
+                frac = if (forward) 0f else 1f
+                continue
+            }
+            val toEnd = if (forward) len * (1f - frac) else len * frac
+            if (left <= toEnd) {
+                val u = frac + if (forward) left / len else -left / len
+                return Pt(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u)
+            }
+            left -= toEnd
+            if (forward) {
+                i = (i + 1) % n
+                frac = 0f
+            } else {
+                i = (i - 1 + n) % n
+                frac = 1f
+            }
+        }
+        return centre[seg]
+    }
+
+    /**
+     * The direction the lap runs at [Track.start]: the direction of the centreline from a point a
+     * cell behind the start to a point a cell ahead of it, so a coarse polygon corner or an
+     * unevenly sampled loop still gives the direction along the road.
+     */
+    private fun startDirection(track: Track): Pt {
+        val c = track.centre
+        val n = c.size
+        var seg = 0
+        var tAt = 0f
+        var best = Float.MAX_VALUE
+        for (i in 0 until n) {
+            val a = c[i]
+            val b = c[(i + 1) % n]
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val len2 = dx * dx + dy * dy
+            if (len2 <= 0f) continue
+            val t = (((track.start.x - a.x) * dx + (track.start.y - a.y) * dy) / len2).coerceIn(0f, 1f)
+            val d = hypot(track.start.x - (a.x + t * dx), track.start.y - (a.y + t * dy))
+            if (d < best) {
+                best = d
+                seg = i
+                tAt = t
+            }
+        }
+        val ahead = alongCentreline(c, seg, tAt, TANGENT_REACH, forward = true)
+        val behind = alongCentreline(c, seg, tAt, TANGENT_REACH, forward = false)
+        val dx = ahead.x - behind.x
+        val dy = ahead.y - behind.y
+        val len = hypot(dx, dy)
+        return if (len <= 0f) Pt(1f, 0f) else Pt(dx / len, dy / len)
+    }
+
+    /**
+     * The start line of [track]: the two dots on the road nearest to the line across the
+     * centreline at [Track.start], one either side of it, and the direction the lap runs there.
+     */
+    fun buildStartLine(track: Track): StartLine {
+        val f = startDirection(track)
+        val across = Pt(-f.y, f.x)
+        val s = track.start
+        val dots = ArrayList<StartDot>()
+        for (x in 0..COLS) {
+            for (y in 0..ROWS) {
+                if (!onTrack(track, Pt(x.toFloat(), y.toFloat()))) continue
+                val along = (x - s.x) * f.x + (y - s.y) * f.y
+                if (kotlin.math.abs(along) > START_ALONG) continue
+                val side = (x - s.x) * across.x + (y - s.y) * across.y
+                if (kotlin.math.abs(side) > ROAD_HALF + 0.001f) continue
+                dots.add(StartDot(x, y, side, along))
+            }
+        }
+        require(dots.isNotEmpty()) { "a track needs dots on its road at the start line" }
+        // Dots nearest the start line along the track first, then nearest the centreline across it:
+        // the two start dots sit side by side across the road, not along it.
+        val nearest = compareBy<StartDot>({ kotlin.math.abs(it.along) }, { kotlin.math.abs(it.side) })
+        val left = dots.filter { it.side < -ON_LINE }.minWithOrNull(nearest)
+        val right = dots.filter { it.side > ON_LINE }.minWithOrNull(nearest)
+        val onLine = dots.filter { kotlin.math.abs(it.side) <= ON_LINE }.minWithOrNull(nearest)
+        val fox = left ?: onLine ?: right ?: dots.minWithOrNull(nearest)!!
+        val owl = right ?: onLine?.takeIf { it != fox } ?: dots.firstOrNull { it != fox } ?: fox
+        val d = Pt((owl.x - fox.x).toFloat(), (owl.y - fox.y).toFloat())
+        val dl = hypot(d.x, d.y)
+        val raw = if (dl <= 0f) across else Pt(d.y / dl, -d.x / dl)
+        val normal = if (raw.x * f.x + raw.y * f.y < 0f) Pt(-raw.x, -raw.y) else raw
+        return StartLine(fox.x to fox.y, owl.x to owl.y, normal, Pt(fox.x.toFloat(), fox.y.toFloat()))
+    }
+
+    /** The two dots the cars start on, side by side on the start line: Fox's dot and Owl's dot. */
+    fun startDots(track: Track): Pair<Pair<Int, Int>, Pair<Int, Int>> {
+        val line = track.startLine
+        return line.foxDot to line.owlDot
     }
 
     /**
