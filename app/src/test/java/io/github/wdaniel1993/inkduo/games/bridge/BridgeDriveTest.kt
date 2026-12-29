@@ -35,7 +35,7 @@ class BridgeDriveTest {
         val result = plain.result
         assertTrue("a plain road fails", result is TestResult.Failed)
         assertTrue("it breaks at one of the five positions", plain.breakAt in 0..4)
-        val firstBroken = plain.pictures.indexOfFirst { it.broken.isNotEmpty() || it.unstable }
+        val firstBroken = plain.pictures.indexOfFirst { !it.unstable && it.broken.isNotEmpty() }
         assertEquals("the break time is the first breaking picture", firstBroken, plain.breakAt)
         assertEquals(
             "the break happens at that picture's share of the drive",
@@ -46,6 +46,24 @@ class BridgeDriveTest {
         for (p in 0 until plain.breakAt) {
             assertTrue("picture $p before the break is intact", plain.pictures[p].broken.isEmpty() && !plain.pictures[p].unstable)
         }
+    }
+
+    @Test
+    fun aFailedDriveBreaksAtItsFirstBrokenPictureNotAtAnEarlierUnstableOne() {
+        val pics = BridgeRules.pictures(roadOn(0), BridgeLevels.level(0).vehicle).mapIndexed { i, p ->
+            when (i) {
+                1 -> p.copy(unstable = true, broken = emptyList())
+                2 -> p.copy(unstable = false, broken = listOf(0))
+                else -> p.copy(unstable = false, broken = emptyList())
+            }
+        }
+        val failed = TestResult.Failed(broken = listOf(0), weakest = 0, forces = emptyList())
+        assertEquals(
+            "an unstable picture before the break does not move the break (BridgeRules.test skips it)",
+            2, BridgeDrive.breakIndex(failed, pics),
+        )
+        assertEquals("an unstable drive stops at its first unstable picture", 1, BridgeDrive.breakIndex(TestResult.Unstable, pics))
+        assertEquals("a pass never breaks", -1, BridgeDrive.breakIndex(TestResult.Passed(emptyList()), pics))
     }
 
     @Test

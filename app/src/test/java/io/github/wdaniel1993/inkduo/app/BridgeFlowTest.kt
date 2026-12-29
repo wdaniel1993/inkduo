@@ -619,6 +619,26 @@ class BridgeFlowTest {
         val low = BridgePainter.changedRegion(geo, st, 1.875f, pics[3], pics[4], 300f, w.toInt(), h.toInt())
         assertNotNull("a falling frame also has a region", low)
         assertTrue("the region reaches further down", low!!.bottom >= r.bottom)
+        // During the fall the previous frame was drawn at an earlier, higher fall: the region
+        // reaches up to where the previous picture still was (checked on a vehicle bridge, where
+        // the top edge follows the vehicle) and covers the preview that waited on the left cliff.
+        val geo2 = BridgeGeometry(BridgeLevels.level(2), 900f * 1.875f, 1100f * 1.875f)
+        var st2 = BridgeState(2)
+        for (beam in BridgeSolutions.allStar(2)!!) st2 = (BridgeRules.tryAdd(st2, beam.a, beam.b, beam.material) as io.github.wdaniel1993.inkduo.games.bridge.AddResult.Ok).state
+        val p2 = BridgeRules.pictures(st2, BridgeLevels.level(2).vehicle)
+        val lowSame = BridgePainter.changedRegion(geo2, st2, 1.875f, p2[3], p2[4], 120f, w.toInt(), h.toInt())
+        val step = BridgePainter.changedRegion(geo2, st2, 1.875f, p2[3], p2[4], 120f, w.toInt(), h.toInt(), fromFall = 60f)
+        assertNotNull("a fall step has a region", step)
+        assertNotNull("a same-fall region exists", lowSame)
+        assertTrue("the previous frame's higher position is covered: ${step!!.top} vs ${lowSame!!.top}", step.top < lowSame.top)
+        for ((pa, pb) in BridgePainter.beamPoints(geo2, st2, p2[3], 60f)) {
+            assertTrue("previous picture's beam y covered", pa.y >= step.top && pb.y >= step.top && pa.y <= step.bottom && pb.y <= step.bottom)
+        }
+        val first = BridgePainter.changedRegion(geo2, st2, 1.875f, null, p2[0], 0f, w.toInt(), h.toInt())
+        assertNotNull("the first frame covers the preview", first)
+        val (previewLeft, previewRight) = BridgePainter.previewExtent(geo2, io.github.wdaniel1993.inkduo.games.bridge.Vehicles.of(BridgeLevels.level(2).vehicle), 1.875f)
+        assertTrue("the preview vehicle on the left cliff is in the region", first!!.left <= previewLeft + 1f && first.right >= previewRight - 1f)
+        assertTrue("and its height above the road too", first.top <= (geo2.viewY(0f) - 56f * 1.875f - 16f * 1.875f).toInt() + 1)
     }
 
     @Test

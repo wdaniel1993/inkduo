@@ -134,6 +134,8 @@ class BridgeActivity : TogetherActivity() {
     private var driveFall = 0f
     private var driveSkipRequested = false
     private var lastFramePicture: Picture? = null
+    /** The fall [lastFramePicture] was drawn with: the previous frame stays part of the next region. */
+    private var lastFrameFall = 0f
     private var splashShowing = false
     private var starRevealCount: Int? = null
     private var starToken = 0
@@ -667,9 +669,11 @@ class BridgeActivity : TogetherActivity() {
         val region = if (onyx) {
             BridgePainter.changedRegion(
                 geometry(), state, density, lastFramePicture, currentPicture, driveFall, board.width, board.height,
+                fromFall = lastFrameFall,
             )
         } else null
         lastFramePicture = currentPicture
+        lastFrameFall = driveFall
         board.invalidate()
         if (onyx) {
             val obs = board.viewTreeObserver
@@ -708,6 +712,7 @@ class BridgeActivity : TogetherActivity() {
         weakest = -1
         driveFall = 0f
         lastFramePicture = null
+        lastFrameFall = 0f
         splashShowing = false
         pen.setInkVisible(true)
         pen.setSideButtonErase(false)
@@ -733,6 +738,7 @@ class BridgeActivity : TogetherActivity() {
         drivePlan = plan
         driveStart = SystemClock.uptimeMillis()
         driveFall = 0f
+        lastFrameFall = 0f
         if (driveSkipRequested) { finishDrive(skip = true); return }
         if (!animationsEnabled()) {
             // System animations off: only the start picture and then the result.
@@ -777,7 +783,9 @@ class BridgeActivity : TogetherActivity() {
         val lastStep = plan.pictures.lastIndex.coerceAtLeast(1)
         currentPicture = BridgeDrive.interpolate(plan.pictures, bp.toFloat() / lastStep)
         broken = pic.broken
-        weakest = if (pic.broken.isNotEmpty()) BridgeRules.weakest(pic.utilisation) else -1
+        weakest = if (pic.broken.isNotEmpty()) {
+            (plan.result as? TestResult.Failed)?.weakest ?: BridgeRules.weakest(pic.utilisation)
+        } else -1
         val maxFall = BridgeRules.level(state).depth + 200f
         when {
             since < BridgeDrive.BREAK_PAUSE_MS -> {
@@ -844,6 +852,7 @@ class BridgeActivity : TogetherActivity() {
         splash?.visibility = View.GONE
         splashShowing = false
         lastFramePicture = null
+        lastFrameFall = 0f
         driveFall = 0f
         drivePlan = null
         val mode = driveMode
@@ -881,9 +890,9 @@ class BridgeActivity : TogetherActivity() {
                 pen.requestRedraw(full = true, region = null)
             }
             is TestResult.Failed -> {
-                val pic = plan.pictures.getOrNull(plan.breakAt.coerceIn(0, plan.pictures.lastIndex)) ?: plan.pictures.last()
-                broken = pic.broken
-                weakest = if (broken.isNotEmpty()) BridgeRules.weakest(pic.utilisation) else -1
+                // The same break and weakest mark BridgeRules.test reported over all five pictures.
+                broken = result.broken
+                weakest = result.weakest
                 phase = Phase.BUILD
                 recordFailure()
                 status.text = getString(R.string.bridge_broke)
@@ -1058,6 +1067,7 @@ class BridgeActivity : TogetherActivity() {
         drivePlan = null
         driveFall = 0f
         lastFramePicture = null
+        lastFrameFall = 0f
         splashShowing = false
         tapCatcher.visibility = View.GONE
         splash?.visibility = View.GONE
@@ -1075,6 +1085,8 @@ class BridgeActivity : TogetherActivity() {
     override fun onStop() {
         if (driveRunning) cancelDriveOnLeave()
         cancelStarReveal()
+        // A reveal that was stopped mid-way must not leave the older, partial star count on the label.
+        updateChrome()
         pen.onStop()
         save()
         saver.flush()
@@ -1286,13 +1298,16 @@ object BridgePainter {
     }
 
     /**
-     * The board region (view pixels) that a drive frame can change: every beam of the bridge, and
-     * the vehicle or the two faces, in both the previous and the new picture. Null when nothing
-     * of it lies on the board.
+     * The board region (view pixels) that a drive frame can change: every beam of the previous
+     * picture at its own [fromFall] (the frame before this one) and of the new picture at [fall],
+     * the vehicle or faces on both, and — when there was no previous drive frame ([from] is null)
+     * — the preview that waited on the left cliff (faces, or the vehicle stood on the cliff).
+     * Null when nothing of it lies on the board.
      */
     internal fun changedRegion(
         geo: BridgeGeometry, state: BridgeState, density: Float,
         from: Picture?, to: Picture?, fall: Float, width: Int, height: Int,
+        fromFall: Float = fall,
     ): android.graphics.Rect? {
         var l = Float.MAX_VALUE
         var t = Float.MAX_VALUE
@@ -1303,20 +1318,31 @@ object BridgePainter {
         }
         val pad = 16f * density
         val tall = 56f * density
-        for (pic in listOfNotNull(from, to)) {
-            for ((pa, pb) in beamPoints(geo, state, pic, fall)) {
+        if (from == null) {
+            // What was on the page before the drive: the preview waiting on the left cliff.
+            val level = BridgeRules.level(state)
+            val roadY = geo.viewY(0f)
+            if (level.vehicle == VehicleKind.ON_FOOT) {
+                for (vr in cliffFaces(geo, density)) add(vr.left - pad, vr.top - pad, vr.right + pad, vr.bottom + pad)
+            } else {
+                val (vl, vr) = previewExtent(geo, Vehicles.of(level.vehicle), density)
+                add(vl - pad, roadY - tall - pad, vr + pad, roadY + pad)
+            }
+        }
+        for ((pic, picFall) in listOfNotNull(from?.let { it to fromFall }, to?.let { it to fall })) {
+            for ((pa, pb) in beamPoints(geo, state, pic, picFall)) {
                 add(minOf(pa.x, pb.x) - pad, minOf(pa.y, pb.y) - pad, maxOf(pa.x, pb.x) + pad, maxOf(pa.y, pb.y) + pad)
             }
             if (pic.vehicle == VehicleKind.ON_FOOT) {
-                for (vr in faceRects(geo, pic, density, fall)) add(vr.left - pad, vr.top - pad, vr.right + pad, vr.bottom + pad)
+                for (vr in faceRects(geo, pic, density, picFall)) add(vr.left - pad, vr.top - pad, vr.right + pad, vr.bottom + pad)
             } else if (pic.axleXs.size >= 2) {
                 val (vl, vr) = vehicleExtent(geo, pic.vehicle, pic.axleXs, density)
                 val roadYs = pic.nodes.indices.filter { pic.nodes[it].y == 0f }.map { i ->
                     val d = BridgeRules.clampedSag(pic.displacement.getOrElse(i) { Pt(0f, 0f) })
-                    geo.viewY(d.y + fall)
+                    geo.viewY(d.y + picFall)
                 }
-                val top = (roadYs.minOrNull() ?: geo.viewY(fall)) - tall
-                val bottom = (roadYs.maxOrNull() ?: geo.viewY(fall)) + pad
+                val top = (roadYs.minOrNull() ?: geo.viewY(picFall)) - tall
+                val bottom = (roadYs.maxOrNull() ?: geo.viewY(picFall)) + pad
                 add(vl - pad, top, vr + pad, bottom)
             }
         }

@@ -53,6 +53,7 @@ class GermanAppVersionTest {
 
     @Test
     fun theGermanSettingsScreenShowsTheGermanTestBuildLines() {
+        org.junit.Assume.assumeTrue("a debug build only", AppVersion.isTestBuild(app))
         val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         try {
             val activity = c.get()

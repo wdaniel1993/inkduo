@@ -73,7 +73,7 @@ jobs:
             FILES=$(git diff --name-only "$BASE" "$HEAD")
           fi
           echo "$FILES" | sed '/^$/d' | head -100
-          if echo "$FILES" | grep -Eq '^(app/src/main/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/app/BridgeProofTest\.kt|\.github/workflows/(ci|release)\.yml$|app/build\.gradle\.kts$)'; then
+          if echo "$FILES" | grep -Eq '^(app/src/main/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/games/bridge/|\.github/workflows/(ci|release)\.yml$|app/build\.gradle\.kts$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"

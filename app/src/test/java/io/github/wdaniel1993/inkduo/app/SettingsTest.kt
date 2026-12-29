@@ -73,12 +73,15 @@ class SettingsTest {
             val version = tagged(decor, SettingsActivity.VERSION_TAG) as? TextView
             assertNotNull("the version line is shown", version)
             val versionText = version!!.text.toString()
-            // Robolectric runs the debug build, which is a test build: it names the commit.
-            assertTrue(
-                "a test build names its commit: $versionText",
-                versionText.startsWith("Test build ${AppVersion.shortCommit(io.github.wdaniel1993.inkduo.BuildInfo.COMMIT)}"),
-            )
-            assertTrue("and the version it belongs to: $versionText", versionText.contains("version ${io.github.wdaniel1993.inkduo.BuildInfo.VERSION_NAME}"))
+            val commit = AppVersion.shortCommit(io.github.wdaniel1993.inkduo.BuildInfo.COMMIT)
+            val versionName = io.github.wdaniel1993.inkduo.BuildInfo.VERSION_NAME
+            if (AppVersion.isTestBuild(app)) {
+                // A debug build is a test build: it names the commit and the version it belongs to.
+                assertTrue("a test build names its commit: $versionText", versionText.startsWith("Test build $commit"))
+                assertTrue("and the version it belongs to: $versionText", versionText.contains("version $versionName"))
+            } else {
+                assertEquals("a release names version and commit", "Version $versionName ($commit)", versionText)
+            }
             assertEquals("Fox by default", "Fox", PlayerNames.name(app, 0))
             assertEquals("Owl by default", "Owl", PlayerNames.name(app, 1))
 

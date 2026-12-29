@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -80,7 +81,7 @@ class AppVersionTest {
 
     @Test
     fun theDebugBuildShowsTheTestStampInSettingsTheMenuAndTheReport() {
-        assertTrue("a debug build is a test build", AppVersion.isTestBuild(app))
+        assumeTrue("a debug build only (the release variant shows no test stamp)", AppVersion.isTestBuild(app))
         val short = AppVersion.shortCommit(BuildInfo.COMMIT)
         val expectedLine = AppVersion.testBuildLine(app, short, BuildInfo.PR_NUMBER)
 

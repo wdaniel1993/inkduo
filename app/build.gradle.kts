@@ -163,12 +163,15 @@ tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricSdk)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+    // Heavy bridge proofs (exhaustive walks and seeded searches) never run in a unit-test task,
+    // whatever the variant: only :app:bridgeProofs runs them.
+    if (name == "testDebugUnitTest" || name == "testReleaseUnitTest") {
+        filter { excludeTestsMatching("*BridgeProofTest*") }
+    }
 }
 
 afterEvaluate {
     val unit = tasks.named<Test>("testDebugUnitTest").get()
-    // Heavy bridge proofs (exhaustive walks and seeded searches) are not part of normal tests.
-    unit.filter { excludeTestsMatching("*BridgeProofTest*") }
     tasks.register<Test>("bridgeProofs") {
         group = "verification"
         description = "Heavy bridge proofs: exhaustive walks and seeded searches (not in normal tests)"

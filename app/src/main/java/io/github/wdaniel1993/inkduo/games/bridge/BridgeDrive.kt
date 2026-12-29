@@ -27,13 +27,22 @@ object BridgeDrive {
     fun plan(state: BridgeState, kind: VehicleKind): Plan {
         val pictures = BridgeRules.pictures(state, kind)
         val result = BridgeRules.test(state, kind)
-        val breakAt = when (result) {
-            is TestResult.Failed -> pictures.indexOfFirst { it.broken.isNotEmpty() || it.unstable }.let { if (it < 0) pictures.lastIndex else it }
-            TestResult.Unstable -> pictures.indexOfFirst { it.unstable }.coerceAtLeast(0)
-            is TestResult.Passed -> -1
-        }
+        val breakAt = breakIndex(result, pictures)
         val failTime = if (breakAt >= 0) ((breakAt / 4f) * DURATION_MS).toLong().coerceAtLeast(0L) else DURATION_MS
         return Plan(kind, pictures, result, breakAt, failTime)
+    }
+
+    /**
+     * The picture a drive stops at: for a failure the first picture with a broken beam — the
+     * same picture [BridgeRules.test] reports [TestResult.Failed] at (an earlier unstable picture
+     * is only noted, the drive does not break there); for [TestResult.Unstable] the first
+     * unstable picture; -1 for a pass.
+     */
+    fun breakIndex(result: TestResult, pictures: List<Picture>): Int = when (result) {
+        is TestResult.Failed ->
+            pictures.indexOfFirst { !it.unstable && it.broken.isNotEmpty() }.let { if (it < 0) pictures.lastIndex else it }
+        TestResult.Unstable -> pictures.indexOfFirst { it.unstable }.coerceAtLeast(0)
+        is TestResult.Passed -> -1
     }
 
     /** The bending at [fraction] (0..1 across the five known positions), linearly interpolated. */
