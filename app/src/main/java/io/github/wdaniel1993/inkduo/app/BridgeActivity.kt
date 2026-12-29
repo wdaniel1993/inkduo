@@ -98,16 +98,18 @@ class BridgeActivity : TogetherActivity() {
     private lateinit var goalLabel: TextView
     private lateinit var status: TextView
     private lateinit var undoButton: Button
-    private lateinit var eraserButton: Button
-    private lateinit var skipButton: Button
+    private lateinit var eraserButton: BridgeToolButton
+    private lateinit var woodButton: BridgeToolButton
+    private lateinit var ropeButton: BridgeToolButton
     private lateinit var testButton: Button
-    private lateinit var cards: List<PlayerCardView>
+    private enum class Tool { WOOD, ROPE, ERASER }
+    private var tool = Tool.WOOD
     private lateinit var pen: PenSession
     private var timing: TextView? = null
 
     private var state = BridgeState(0)
     private val history = ArrayList<BridgeState>()
-    private var erasing = false
+    private val erasing: Boolean get() = tool == Tool.ERASER
     private var viewing: List<Picture> = emptyList()
     private var viewIndex = -1
     private var currentPicture: Picture? = null
@@ -125,8 +127,14 @@ class BridgeActivity : TogetherActivity() {
     internal val weakestForTest: Int get() = weakest
     internal val brokenForTest: List<Int> get() = broken
     internal val turnForTest: Int get() = state.turn
-    internal val cardCountForTest: Int get() = cards.size
-    internal val cardsForTest: List<PlayerCardView> get() = cards
+    internal val toolForTest: String get() = tool.name
+    internal val ropeVisibleForTest: Boolean get() = ::ropeButton.isInitialized && ropeButton.visibility == View.VISIBLE
+    internal fun toolButtonForTest(kind: BridgeToolButton.Kind): BridgeToolButton =
+        when (kind) {
+            BridgeToolButton.Kind.WOOD -> woodButton
+            BridgeToolButton.Kind.ROPE -> ropeButton
+            BridgeToolButton.Kind.ERASER -> eraserButton
+        }
     internal val pictureForTest: BridgeRules.Picture? get() = currentPicture
     internal val viewingForTest: Boolean get() = viewing.isNotEmpty()
     internal val showingStartForTest: Boolean get() = showingStart
@@ -169,10 +177,20 @@ class BridgeActivity : TogetherActivity() {
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
-        cards = listOf(PlayerCardView(this), PlayerCardView(this))
+        woodButton = BridgeToolButton(this, BridgeToolButton.Kind.WOOD) { selectTool(Tool.WOOD) }
+        ropeButton = BridgeToolButton(this, BridgeToolButton.Kind.ROPE) { selectTool(Tool.ROPE) }
+        eraserButton = BridgeToolButton(this, BridgeToolButton.Kind.ERASER) { selectTool(Tool.ERASER) }
+        val toolRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+        }
+        toolRow.addView(woodButton, LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginEnd = Design.dp(this@BridgeActivity, 8) })
+        toolRow.addView(ropeButton, LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BridgeActivity, 4); marginEnd = Design.dp(this@BridgeActivity, 4) })
+        toolRow.addView(eraserButton, LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BridgeActivity, 8) })
         column.addView(
-            rowOf(this, cards[0], cards[1]),
-            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 132)).apply { topMargin = Design.dp(this@BridgeActivity, Design.GAP_DP / 2) },
+            toolRow,
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 88)).apply { topMargin = Design.dp(this@BridgeActivity, Design.GAP_DP / 2) },
         )
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -205,10 +223,8 @@ class BridgeActivity : TogetherActivity() {
         board.underlay = { canvas -> BridgePainter.draw(canvas, geometry(), state, broken, weakest, density, currentPicture, resources, hint) }
         column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
         undoButton = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { onUndo() }
-        eraserButton = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
-        skipButton = Ui.button(this, getString(R.string.bridge_skip)) { onSkip() }
         testButton = Ui.button(this, getString(R.string.button_test)) { onTest() }
-        column.addView(Ui.buttonRow(this, undoButton, eraserButton, skipButton, testButton), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(Ui.buttonRow(this, undoButton, testButton), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         hintButton = Ui.button(this, getString(R.string.bridge_hint)) { onHint() }
         hintButton.visibility = View.GONE
         column.addView(hintButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
@@ -266,7 +282,7 @@ class BridgeActivity : TogetherActivity() {
         root.addView(startPage, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         pen = PenSession(this, board)
-        pen.chrome = listOf(levelLabel, inkLabel, status, inkBar, cards[0], cards[1]) + listOfNotNull(timing)
+        pen.chrome = listOf(levelLabel, inkLabel, status, inkBar, woodButton, ropeButton, eraserButton) + listOfNotNull(timing)
         pen.onStroke = { stroke -> if (erasing) eraseStroke(stroke) else onStroke(stroke) }
         pen.onEraseStroke = { stroke -> eraseStroke(stroke) }
         pen.onTiming = { ms -> showTiming(ms) }
@@ -286,7 +302,7 @@ class BridgeActivity : TogetherActivity() {
         BridgeGeometry(BridgeRules.level(state), maxOf(1, board.width).toFloat(), maxOf(1, board.height).toFloat())
 
     private fun updateChrome() {
-        updateCards()
+        updateTools()
         val level = BridgeRules.level(state)
         levelLabel.text = getString(R.string.bridge_level, state.level + 1, BridgeLevels.all.size) + "  " + starsText(progress.stars(state.level))
         hintButton.visibility = if (!showingStart && phase == Phase.BUILD && viewing.isEmpty() && progress.fails(state.level) >= 3) View.VISIBLE else View.GONE
@@ -303,18 +319,16 @@ class BridgeActivity : TogetherActivity() {
         inkBar.update(left, level.ink, inkLabel.text.toString(), level.inkTarget)
         undoButton.isEnabled = history.isNotEmpty() && phase == Phase.BUILD && viewing.isEmpty()
         undoButton.alpha = if (undoButton.isEnabled) 1f else 0.35f
+        woodButton.isEnabled = phase == Phase.BUILD && viewing.isEmpty()
+        ropeButton.isEnabled = phase == Phase.BUILD && viewing.isEmpty()
         eraserButton.isEnabled = phase == Phase.BUILD && viewing.isEmpty()
-        eraserButton.alpha = if (eraserButton.isEnabled) 1f else 0.35f
-        skipButton.visibility = if (phase == Phase.PASSED || viewing.isNotEmpty()) View.GONE else View.VISIBLE
-        skipButton.isEnabled = phase == Phase.BUILD && viewing.isEmpty()
+        for (b in listOf(woodButton, ropeButton, eraserButton)) b.alpha = if (b.isEnabled) 1f else 0.35f
         // When the bridge passes, the one big button fills the whole width like other main buttons.
         val testLp = testButton.layoutParams as LinearLayout.LayoutParams
         testLp.marginStart = if (phase == Phase.PASSED) 0 else Design.dp(this, Design.GAP_DP)
         testButton.layoutParams = testLp
         if (phase == Phase.PASSED) {
             undoButton.visibility = View.GONE
-            eraserButton.visibility = View.GONE
-            skipButton.visibility = View.GONE
             testButton.visibility = View.VISIBLE
             testButton.text = getString(
                 if (state.level >= BridgeLevels.all.lastIndex) R.string.button_play_again else R.string.button_next_bridge,
@@ -322,8 +336,6 @@ class BridgeActivity : TogetherActivity() {
             Ui.setOn(testButton, true)
         } else {
             undoButton.visibility = View.VISIBLE
-            eraserButton.visibility = View.VISIBLE
-            skipButton.visibility = if (viewing.isNotEmpty()) View.GONE else View.VISIBLE
             testButton.text = getString(if (viewing.isNotEmpty()) R.string.bridge_next_picture else R.string.button_test)
             Ui.setOn(testButton, false)
             // Test shows up as soon as a road joins the two cliffs.
@@ -331,21 +343,14 @@ class BridgeActivity : TogetherActivity() {
         }
     }
 
-    /** The two player cards: the player whose turn it is (one beam per turn). */
-    private fun updateCards() {
-        // No card says "Draw a beam" during the picture walk or after a pass.
-        val active = if (phase == Phase.BUILD && viewing.isEmpty()) state.turn else null
-        val materials = BridgeRules.materialsForLevel(state.level)
-        for (p in 0..1) {
-            val material = materials[p]
-            val instruction = getString(if (material == Material.ROPE) R.string.bridge_turn_rope else R.string.bridge_turn_wood)
-            cards[p].bind(
-                player = p,
-                active = active != null && p == active,
-                turnLine = if (active != null && p == active) getString(R.string.your_turn, instruction) else "",
-                badgeText = getString(if (material == Material.ROPE) R.string.bridge_material_rope else R.string.bridge_material_wood),
-            )
-        }
+    /** The free-building tool bar: Wood, Rope (bridge 2+), Eraser; one is active. */
+    private fun updateTools() {
+        val rope = state.level > 0
+        ropeButton.visibility = if (rope) View.VISIBLE else View.GONE
+        if (!rope && tool == Tool.ROPE) tool = Tool.WOOD
+        woodButton.active = tool == Tool.WOOD
+        ropeButton.active = tool == Tool.ROPE
+        eraserButton.active = tool == Tool.ERASER
     }
 
     private fun vehicleName(kind: VehicleKind): String = when (kind) {
@@ -467,12 +472,6 @@ class BridgeActivity : TogetherActivity() {
         else -> getString(R.string.bridge_start_hint)
     }
 
-    private fun onSkip() {
-        if (phase != Phase.BUILD || viewing.isNotEmpty()) return
-        history.add(state)
-        applyState(BridgeRules.skip(state), getString(R.string.bridge_skipped))
-    }
-
     private fun freshLevel(level: Int) {
         state = BridgeState(level)
         history.clear()
@@ -481,12 +480,11 @@ class BridgeActivity : TogetherActivity() {
         hint = null
         failureRecorded = false
         phase = Phase.BUILD
-        erasing = false
+        tool = Tool.WOOD
         viewing = emptyList()
         viewIndex = -1
         currentPicture = null
         splash?.visibility = View.GONE
-        Ui.setOn(eraserButton, false)
         pen.setInkVisible(true)
         pen.setSideButtonErase(true)
         status.text = idleStatus()
@@ -494,6 +492,26 @@ class BridgeActivity : TogetherActivity() {
         save()
         pen.setPaused(false)
         pen.requestRedraw(full = true, region = null)
+    }
+
+    /** All snap points on the straight line between the snapped ends, in stroke order. */
+    private fun woodLinePoints(level: BridgeLevel, geo: BridgeGeometry, stroke: Stroke, a: Pt, b: Pt): List<Pt> {
+        if (a == b) return listOf(a, b)
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val len2 = dx * dx + dy * dy
+        val pts = ArrayList<Pair<Float, Pt>>()
+        for (p in BridgeRules.snapTargets(level)) {
+            val t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2
+            if (t < -1e-3f || t > 1f + 1e-3f) continue
+            val px = a.x + t * dx
+            val py = a.y + t * dy
+            val dist = kotlin.math.hypot((p.x - px).toDouble(), (p.y - py).toDouble()).toFloat()
+            if (dist <= 0.75f) pts.add(t to p)
+        }
+        pts.sortBy { it.first }
+        val out = pts.map { it.second }.distinct()
+        return if (out.size >= 2) out else listOf(a, b)
     }
 
     private fun onStroke(stroke: Stroke) {
@@ -508,11 +526,12 @@ class BridgeActivity : TogetherActivity() {
             refuse(R.string.bridge_draw_dots)
             return
         }
-        val material = BridgeRules.allowedMaterial(state)
-        when (val result = BridgeRules.tryAdd(state, a, b, material)) {
+        val material = if (tool == Tool.ROPE) Material.ROPE else Material.WOOD
+        val points = if (material == Material.WOOD) woodLinePoints(level, geo, stroke, a, b) else listOf(a, b)
+        when (val result = BridgeRules.tryAddLine(state, points, material)) {
             is AddResult.Ok -> {
                 history.add(state)
-                applyState(BridgeRules.toggleTurn(result.state), null)
+                applyState(result.state, null)
             }
             is AddResult.Refused -> refuse(
                 when (result.reason) {
@@ -595,15 +614,16 @@ class BridgeActivity : TogetherActivity() {
         applyState(next, null)
     }
 
-    private fun setErasing(on: Boolean) {
+    private fun selectTool(next: Tool) {
         splash?.visibility = View.GONE
-        if (phase != Phase.BUILD) return
-        erasing = on
-        Ui.setOn(eraserButton, on)
-        pen.setInkVisible(!on)
-        // The pen's own side-button eraser works whenever building (not while the walk plays).
-        pen.setSideButtonErase(viewing.isEmpty())
-        status.text = if (on) getString(R.string.bridge_erasing) else idleStatus()
+        if (phase != Phase.BUILD || viewing.isNotEmpty()) return
+        if (next == Tool.ROPE && state.level == 0) return
+        tool = next
+        pen.setInkVisible(next != Tool.ERASER)
+        // The pen's own side-button eraser works with every tool while building.
+        pen.setSideButtonErase(true)
+        status.text = if (next == Tool.ERASER) getString(R.string.bridge_erasing) else idleStatus()
+        updateChrome()
         pen.requestRedraw(full = false, region = null)
     }
 
@@ -620,7 +640,7 @@ class BridgeActivity : TogetherActivity() {
             viewIndex = 0
             pen.setPaused(true)
             pen.setSideButtonErase(false)
-            setErasing(false)
+            pen.setInkVisible(true)
         } else {
             viewIndex++
         }
@@ -632,13 +652,14 @@ class BridgeActivity : TogetherActivity() {
             weakest = -1
             if (pic.broken.isNotEmpty() || pic.unstable) {
                 if (pic.broken.isNotEmpty()) weakest = BridgeRules.weakest(pic.utilisation)
-                // The walk stops at this picture: broken halves + splash; the other player starts.
+                // The bridge stands straight again at once, the broken beam is marked, and both
+                // players can go on building without any tap.
                 viewing = emptyList()
                 viewIndex = -1
+                currentPicture = null
+                splash?.visibility = View.GONE
                 status.text = getString(if (pic.broken.isNotEmpty()) R.string.bridge_broke else R.string.bridge_wobbles)
-                if (pic.broken.isNotEmpty()) splash?.visibility = View.VISIBLE
                 recordFailure()
-                state = BridgeRules.toggleTurn(state)
                 updateChrome()
                 save()
                 pen.setPaused(false)
@@ -662,8 +683,6 @@ class BridgeActivity : TogetherActivity() {
                 progress.award(state.level, 1 or (if (BridgeRules.inkStar(state)) 2 else 0))
                 broken = emptyList()
                 weakest = BridgeRules.weakest(result.forces)
-                erasing = false
-                Ui.setOn(eraserButton, false)
                 pen.setInkVisible(true)
                 pen.setSideButtonErase(false)
                 pen.setPaused(true)
@@ -677,8 +696,8 @@ class BridgeActivity : TogetherActivity() {
                 weakest = result.weakest
                 recordFailure()
                 status.text = getString(R.string.bridge_broke)
-                splash?.visibility = View.VISIBLE
-                state = BridgeRules.toggleTurn(state)
+                splash?.visibility = View.GONE
+                currentPicture = null
                 updateChrome()
                 save()
                 pen.setPaused(false)
@@ -690,7 +709,7 @@ class BridgeActivity : TogetherActivity() {
                 weakest = -1
                 recordFailure()
                 status.text = getString(R.string.bridge_wobbles)
-                state = BridgeRules.toggleTurn(state)
+                currentPicture = null
                 updateChrome()
                 save()
                 pen.setPaused(false)
@@ -749,17 +768,16 @@ class BridgeActivity : TogetherActivity() {
             history.addAll(stored)
         } else {
             for (count in 0 until restored.beams.size) {
-                history.add(restored.copy(beams = restored.beams.take(count), turn = (BridgeRules.startTurn(restored.level) + count) % 2, passed = false))
+                history.add(restored.copy(beams = restored.beams.take(count), turn = 0, passed = false))
             }
         }
         broken = emptyList()
         weakest = -1
         hint = null
         failureRecorded = false
-        erasing = false
-        Ui.setOn(eraserButton, false)
+        tool = Tool.WOOD
         pen.setInkVisible(true)
-        pen.setSideButtonErase(false)
+        pen.setSideButtonErase(true)
         if (restored.passed) {
             phase = Phase.PASSED
             progress.award(state.level, 1 or (if (BridgeRules.inkStar(state)) 2 else 0))

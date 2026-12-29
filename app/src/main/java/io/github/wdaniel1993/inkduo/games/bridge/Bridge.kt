@@ -45,11 +45,12 @@ object Vehicles {
     }
 }
 
-/** Progress of one bridge: the pieces laid so far and whose turn it is. New storage key. */
+/** Progress of one bridge: the pieces laid so far. Both players build together, no turns. */
 data class BridgeState(
     val level: Int,
     val beams: List<Beam> = emptyList(),
-    val turn: Int = BridgeRules.startTurn(level),
+    /** Kept for old session files only; free building has no turns and never changes it. */
+    val turn: Int = 0,
     val passed: Boolean = false,
 )
 
@@ -241,19 +242,9 @@ object BridgeRules {
     fun snap(level: BridgeLevel, p: Pt): Pt? = snapTargets(level).minByOrNull { hypot(it.x - p.x, it.y - p.y) }
         ?.takeIf { hypot(it.x - p.x, it.y - p.y) <= BridgeLevels.SNAP }
 
-    /** Bridge 1 is wood for both; from bridge 2 the hand swaps after every bridge. */
-    fun materialsForLevel(levelIndex: Int): List<Material> = when {
-        levelIndex == 0 -> listOf(Material.WOOD, Material.WOOD)
-        levelIndex % 2 == 1 -> listOf(Material.WOOD, Material.ROPE)
-        else -> listOf(Material.ROPE, Material.WOOD)
-    }
-
-    fun materialFor(levelIndex: Int, turn: Int): Material = materialsForLevel(levelIndex)[turn]
-
-    /** The player holding wood starts every bridge (both hold wood on bridge 1: Fox starts). */
-    fun startTurn(levelIndex: Int): Int = materialsForLevel(levelIndex).indexOf(Material.WOOD).let { if (it < 0) 0 else it }
-
-    fun allowedMaterial(state: BridgeState): Material = materialFor(state.level, state.turn)
+    /** Materials both players may pick freely: wood everywhere, rope from bridge 2 on. */
+    fun materialsForLevel(levelIndex: Int): List<Material> =
+        if (levelIndex == 0) listOf(Material.WOOD) else listOf(Material.WOOD, Material.ROPE)
 
     fun onFootHalfWeight(): Double = Vehicles.foot.weight / 2.0
 
@@ -294,10 +285,9 @@ object BridgeRules {
 
     fun hintPair(state: BridgeState, broken: List<Int> = emptyList(), weakest: Int = -1): Pair<Pt, Pt>? {
         val level = level(state)
-        val hand = allowedMaterial(state)
         val design = BridgeSolutions.allStar(state.level)
         fun placeable(a: Pt, b: Pt, m: Material): Boolean =
-            tryAdd(state, a, b, m, enforceHand = false) is AddResult.Ok
+            tryAdd(state, a, b, m) is AddResult.Ok
 
         if (design != null) {
             // Still on the pinned route: every placed piece is a piece of that design.
@@ -305,7 +295,7 @@ object BridgeRules {
             if (onRoute) {
                 val missing = design.filter { b -> state.beams.none { it.a == b.a && it.b == b.b } }
                 val options = missing.filter { b -> b.material in materialsForLevel(state.level) && placeable(b.a, b.b, b.material) }
-                val pick = options.firstOrNull { it.material == hand } ?: options.firstOrNull()
+                val pick = options.firstOrNull()
                 if (pick != null) return pick.a to pick.b
             }
         }
@@ -332,7 +322,6 @@ object BridgeRules {
                 if (spotPoints.isEmpty() && !meetsExisting) continue
                 var score = 0
                 if (touchesSpot) score += 100
-                if (m == hand) score += 40
                 if (a in anchors || b in anchors) score += 10
                 if (a in statePoints || b in statePoints) score += 5
                 cands.add(Cand(a, b, m, score))
@@ -347,7 +336,6 @@ object BridgeRules {
         from: Pt,
         to: Pt,
         material: Material = Material.WOOD,
-        enforceHand: Boolean = true,
     ): AddResult {
         if (from == to) return AddResult.Refused(AddResult.Reason.SAME_POINT)
         val level = level(state)
@@ -360,21 +348,38 @@ object BridgeRules {
         if (material == Material.ROPE && from.y == 0f && to.y == 0f) {
             return AddResult.Refused(AddResult.Reason.NOT_ROAD)
         }
+        if (material !in materialsForLevel(state.level)) return AddResult.Refused(AddResult.Reason.WRONG_MATERIAL)
         val beam = Beam.of(from, to, material)
         if (state.beams.any { it.a == beam.a && it.b == beam.b }) {
             return AddResult.Refused(AddResult.Reason.DUPLICATE)
         }
         if (beam.length > maxLength(material) + 1e-3f) return AddResult.Refused(AddResult.Reason.TOO_LONG)
-        if (enforceHand && material != allowedMaterial(state)) return AddResult.Refused(AddResult.Reason.WRONG_MATERIAL)
         if (cost(beam) > inkLeft(state) + 1e-3f) return AddResult.Refused(AddResult.Reason.NO_INK)
         return AddResult.Ok(state.copy(beams = state.beams + beam))
     }
 
-    /** A piece was placed (or the turn skipped): it is the other player's turn. */
-    fun toggleTurn(state: BridgeState): BridgeState = state.copy(turn = 1 - state.turn)
-
-    /** Skip the turn without spending ink. */
-    fun skip(state: BridgeState): BridgeState = toggleTurn(state)
+    /**
+     * One stroke can lay every beam along a line of dots at once (the whole road in one go).
+     * Existing beams on the same line are left as they are; if any new beam is refused (not
+     * enough ink for the whole stroke included) nothing is built.
+     */
+    fun tryAddLine(state: BridgeState, points: List<Pt>, material: Material): AddResult {
+        if (points.size < 2) return AddResult.Refused(AddResult.Reason.SAME_POINT)
+        var cur = state
+        var added = 0
+        for (i in 0 until points.size - 1) {
+            val a = points[i]
+            val b = points[i + 1]
+            if (a == b) continue
+            val beam = Beam.of(a, b, material)
+            if (cur.beams.any { it.a == beam.a && it.b == beam.b }) continue
+            when (val r = tryAdd(cur, a, b, material)) {
+                is AddResult.Ok -> { cur = r.state; added++ }
+                is AddResult.Refused -> return r
+            }
+        }
+        return if (added == 0) AddResult.Refused(AddResult.Reason.DUPLICATE) else AddResult.Ok(cur)
+    }
 
     /** A point as the painter draws it: moved by the picture's clamped sag. */
     fun drawnPoint(picture: Picture?, p: Pt): Pt {
@@ -775,14 +780,12 @@ object BridgeCodec : StateCodec<BridgeState> {
             require(beam.a != beam.b && beam.a in targets && beam.b in targets) { "piece $beam is not on the grid" }
             // Replay every piece through the game rules: same-cliff, blocked, length, ink,
             // duplicates and rope-not-road are all enforced here, so an old trick file is refused.
-            val r = BridgeRules.tryAdd(st, beam.a, beam.b, material, enforceHand = false)
+            val r = BridgeRules.tryAdd(st, beam.a, beam.b, material)
             require(r is AddResult.Ok) { "piece $beam is not legal: $r" }
             st = r.state
         }
-        val turn = o.fields["turn"]?.let { (it as Json.Num).value.toInt() } ?: BridgeRules.startTurn(levelIndex)
-        require(turn in 0..1) { "bridge turn out of range: $turn" }
         val passed = (o.fields["passed"] as? Json.Bool)?.value ?: false
-        return st.copy(turn = turn, passed = passed)
+        return st.copy(passed = passed)
     }
 
 }
@@ -871,7 +874,7 @@ object BridgeSearch {
             val part = minOf(2, level.cells - x)
             val a = Pt(x * BridgeLevels.GRID, 0f)
             val b = Pt((x + part) * BridgeLevels.GRID, 0f)
-            val r = BridgeRules.tryAdd(road, a, b, Material.WOOD, enforceHand = false)
+            val r = BridgeRules.tryAdd(road, a, b, Material.WOOD)
             if (r !is AddResult.Ok) return null
             road = r.state
             x += part
@@ -957,7 +960,7 @@ object BridgeSearch {
         }
         var st = road
         for ((a, b, m) in extras) {
-            val r = BridgeRules.tryAdd(st, a, b, m, enforceHand = false)
+            val r = BridgeRules.tryAdd(st, a, b, m)
             if (r !is AddResult.Ok) return null
             st = r.state
         }
@@ -982,7 +985,7 @@ object BridgeSearch {
         var s = state
         for ((a, b, m) in list) {
             if (m !in allowed) return null
-            val r = BridgeRules.tryAdd(s, a, b, m, enforceHand = false)
+            val r = BridgeRules.tryAdd(s, a, b, m)
             if (r !is AddResult.Ok) return null
             s = r.state
         }
@@ -1011,7 +1014,7 @@ object BridgeSearch {
             for (part in parts) {
                 val a = Pt(x * BridgeLevels.GRID, 0f)
                 val b = Pt((x + part) * BridgeLevels.GRID, 0f)
-                val r = BridgeRules.tryAdd(road, a, b, Material.WOOD, enforceHand = false)
+                val r = BridgeRules.tryAdd(road, a, b, Material.WOOD)
                 if (r is AddResult.Ok) road = r.state else { ok = false; break }
                 if (x > 0) joints.add(a)
                 x += part
@@ -1162,7 +1165,7 @@ object BridgeSearch {
                     }
                     if (options.isEmpty()) return@repeat
                     val b = options[random.nextInt(options.size)]
-                    val r = BridgeRules.tryAdd(st, a, b, material, enforceHand = false)
+                    val r = BridgeRules.tryAdd(st, a, b, material)
                     if (r is AddResult.Ok) {
                         st = r.state
                         variants.add(st)
@@ -1187,7 +1190,7 @@ object BridgeSearch {
                         }
                         if (options.isEmpty()) continue
                         val b = options[random.nextInt(options.size)]
-                        val r = BridgeRules.tryAdd(branch, a, b, material, enforceHand = false)
+                        val r = BridgeRules.tryAdd(branch, a, b, material)
                         if (r is AddResult.Ok) {
                             branch = r.state
                             added++

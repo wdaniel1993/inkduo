@@ -449,6 +449,9 @@ class MenuActivity : InkActivity() {
         if (key != null && game.activity in listOf(TicTacToeActivity::class.java, UltimateActivity::class.java,
                 DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java)) {
             intent.putExtra(BoardGameActivity.EXTRA_FORCE_MODE, if (key.endsWith("-owl")) "owl" else "two")
+            // The Keep-playing banner goes straight into the game; tapping a game card always
+            // opens "Who is playing?" instead.
+            intent.putExtra(BoardGameActivity.EXTRA_DIRECT_CONTINUE, true)
         }
         // Resuming a quick 4x4 Dots and Boxes opens that board, not the 6x6 one (also against Owl).
         if (game.id == DotsAndBoxesActivity.GAME_ID && key?.startsWith("dotsAndBoxes-4") == true) {

@@ -11,22 +11,26 @@ class BridgeTest {
 
     private fun p(x: Float, y: Float) = Pt(x, y)
     private fun road(state: BridgeState, from: Float, to: Float, m: Material = Material.WOOD): BridgeState =
-        (BridgeRules.tryAdd(state, p(from, 0f), p(to, 0f), m, enforceHand = false) as AddResult.Ok).state
+        (BridgeRules.tryAdd(state, p(from, 0f), p(to, 0f), m) as AddResult.Ok).state
 
     @Test
-    fun materialsSwapAfterEveryBridgeAndBridge1IsWoodForBoth() {
-        assertEquals(listOf(Material.WOOD, Material.WOOD), BridgeRules.materialsForLevel(0))
-        assertEquals(listOf(Material.WOOD, Material.ROPE), BridgeRules.materialsForLevel(1))
-        assertEquals(listOf(Material.ROPE, Material.WOOD), BridgeRules.materialsForLevel(2))
-        assertEquals(listOf(Material.WOOD, Material.ROPE), BridgeRules.materialsForLevel(3))
-        val s = BridgeState(1, turn = 0)
-        assertEquals(Material.WOOD, BridgeRules.allowedMaterial(s))
-        assertEquals(Material.ROPE, BridgeRules.allowedMaterial(BridgeRules.skip(s)))
-        assertTrue("skip spends no ink", BridgeRules.usedInk(BridgeRules.skip(s)) == 0f)
-        // Wood on the rope player's turn is refused.
-        val wrong = BridgeRules.tryAdd(BridgeState(1, turn = 1), p(0f, 0f), p(50f, 0f), Material.WOOD)
-        assertTrue(wrong is AddResult.Refused)
-        assertEquals(AddResult.Reason.WRONG_MATERIAL, (wrong as AddResult.Refused).reason)
+    fun woodAndRopeAreFreeForBothAndBridge1HasWoodOnly() {
+        assertEquals(listOf(Material.WOOD), BridgeRules.materialsForLevel(0))
+        for (i in 1 until BridgeLevels.all.size) assertEquals(listOf(Material.WOOD, Material.ROPE), BridgeRules.materialsForLevel(i))
+        val bridge1 = BridgeState(0)
+        val rope1 = BridgeRules.tryAdd(bridge1, p(0f, 50f), p(50f, 0f), Material.ROPE)
+        assertTrue("bridge 1 has no rope", rope1 is AddResult.Refused && (rope1 as AddResult.Refused).reason == AddResult.Reason.WRONG_MATERIAL)
+        val s = BridgeState(1)
+        val wood = BridgeRules.tryAdd(s, p(0f, 0f), p(50f, 0f), Material.WOOD)
+        assertTrue("wood is free on bridge 2", wood is AddResult.Ok)
+        val rope = BridgeRules.tryAdd(s, p(0f, -150f), p(50f, 0f), Material.ROPE)
+        assertTrue("rope is free on bridge 2", rope is AddResult.Ok)
+        assertEquals("no turn changes when a piece is placed", 0, (wood as AddResult.Ok).state.turn)
+        val line = BridgeRules.tryAddLine(BridgeState(0), listOf(p(0f, 0f), p(50f, 0f), p(100f, 0f), p(150f, 0f), p(200f, 0f), p(250f, 0f)), Material.WOOD)
+        assertTrue("one wood stroke lays the whole road", line is AddResult.Ok && (line as AddResult.Ok).state.beams.size == 5)
+        val poor = BridgeState(0).copy(beams = List(20) { Beam.of(p(0f, 0f), p(50f, 0f)) })
+        val tooMuch = BridgeRules.tryAddLine(poor, listOf(p(50f, 0f), p(100f, 0f), p(150f, 0f)), Material.WOOD)
+        assertTrue("not enough ink builds nothing", tooMuch is AddResult.Refused && (tooMuch as AddResult.Refused).reason == AddResult.Reason.NO_INK)
     }
 
     @Test
@@ -37,10 +41,10 @@ class BridgeTest {
         assertEquals(rope.length * 0.5f, BridgeRules.cost(rope), 1e-3f)
         assertTrue(BridgeRules.maxLength(Material.ROPE) > BridgeRules.maxLength(Material.WOOD))
         val level1 = BridgeState(1)
-        val ropeRoad = BridgeRules.tryAdd(level1, p(0f, 0f), p(50f, 0f), Material.ROPE, enforceHand = false)
+        val ropeRoad = BridgeRules.tryAdd(level1, p(0f, 0f), p(50f, 0f), Material.ROPE)
         assertTrue("rope cannot be road", ropeRoad is AddResult.Refused && (ropeRoad as AddResult.Refused).reason == AddResult.Reason.NOT_ROAD)
         // A rope connects only at its two ends: never split at a grid point it passes over.
-        val ropeState = (BridgeRules.tryAdd(level1, p(0f, -150f), p(50f, 0f), Material.ROPE, enforceHand = false) as AddResult.Ok).state
+        val ropeState = (BridgeRules.tryAdd(level1, p(0f, -150f), p(50f, 0f), Material.ROPE) as AddResult.Ok).state
         assertEquals(1, BridgeRules.subdivide(ropeState, BridgeRules.level(ropeState)).size)
         val woodState = road(BridgeState(0), 0f, 100f)
         assertEquals("wood is split at the grid point it passes over", 2, BridgeRules.subdivide(woodState, BridgeRules.level(woodState)).size)
@@ -56,7 +60,7 @@ class BridgeTest {
         assertTrue("rock level has no dots above", BridgeRules.snapTargets(rock).none { it.y < 0f })
         assertTrue("rock level has dots below", BridgeRules.snapTargets(rock).any { it.y > 0f })
         assertTrue("a line through blocked space is refused", BridgeRules.blockedSegment(boat, p(0f, 0f), p(50f, 50f)))
-        val blocked = BridgeRules.tryAdd(BridgeState(2), p(0f, 0f), p(50f, 50f), Material.WOOD, enforceHand = false)
+        val blocked = BridgeRules.tryAdd(BridgeState(2), p(0f, 0f), p(50f, 50f), Material.WOOD)
         assertTrue("a piece on a blocked dot is refused", blocked is AddResult.Refused)
         assertTrue("a beam through blocked space is refused", BridgeRules.blockedSegment(rock, p(0f, 0f), p(0f, -50f)))
         val towers = BridgeLevels.level(1)
@@ -103,7 +107,7 @@ class BridgeTest {
         val gap = BridgeRules.level(good).gap
         var mirrored = BridgeState(0)
         for (b in good.beams) {
-            val r = BridgeRules.tryAdd(mirrored, p(gap - b.a.x, b.a.y), p(gap - b.b.x, b.b.y), b.material, enforceHand = false)
+            val r = BridgeRules.tryAdd(mirrored, p(gap - b.a.x, b.a.y), p(gap - b.b.x, b.b.y), b.material)
             assertTrue("mirrored piece ${b.a}->${b.b} is valid: $r", r is AddResult.Ok)
             mirrored = (r as AddResult.Ok).state
         }
@@ -130,7 +134,7 @@ class BridgeTest {
                     if (a == b) continue
                     val state = BridgeState(levelIndex)
                     for (m in BridgeSearch.available(levelIndex)) {
-                        val r = BridgeRules.tryAdd(state, a, b, m, enforceHand = false)
+                        val r = BridgeRules.tryAdd(state, a, b, m)
                         assertTrue(
                             "bridge ${levelIndex + 1}: $a-$b with $m on the same cliff must be refused",
                             r is AddResult.Refused && (r as AddResult.Refused).reason == AddResult.Reason.SAME_CLIFF,
@@ -143,19 +147,6 @@ class BridgeTest {
                 assertFalse("no winner uses a piece between anchors on the same cliff", BridgeRules.sameCliffAnchors(level, b.a, b.b))
             }
         }
-    }
-
-    @Test
-    fun theWoodPlayerStartsEveryBridge() {
-        for (levelIndex in BridgeLevels.all.indices) {
-            val st = BridgeState(levelIndex)
-            assertEquals("bridge ${levelIndex + 1} starts with wood", Material.WOOD, BridgeRules.allowedMaterial(st))
-            val woodPlayer = BridgeRules.materialsForLevel(levelIndex).indexOf(Material.WOOD)
-            assertEquals("the starting player is the wood holder", woodPlayer, st.turn)
-        }
-        // Bridge 3 has Owl (player 1) on wood; Skipping lets the rope player pass.
-        assertEquals(1, BridgeState(2).turn)
-        assertEquals(Material.ROPE, BridgeRules.allowedMaterial(BridgeRules.skip(BridgeState(2))))
     }
 
     @Test
@@ -196,7 +187,7 @@ class BridgeTest {
         assertEquals("one rock block", 1, level.blocks.size)
         assertTrue("the rock hangs over the middle two cells", level.blocks[0].x0 == 100f && level.blocks[0].x1 == 200f && level.blocks[0].y1 <= 0f)
         // A piece may not cross the rock.
-        val r = BridgeRules.tryAdd(BridgeState(6), Pt(100f, -50f), Pt(200f, -50f), Material.WOOD, enforceHand = false)
+        val r = BridgeRules.tryAdd(BridgeState(6), Pt(100f, -50f), Pt(200f, -50f), Material.WOOD)
         assertTrue("a beam through the rock is refused", r is AddResult.Refused && r.reason == AddResult.Reason.BLOCKED)
     }
 
@@ -225,7 +216,7 @@ class BridgeTest {
         assertTrue("one row of sky dots above the road", targets.any { it.y == -50f } && targets.none { it.y <= -100f })
         assertTrue("the boat block floats in the middle", level.blocks.size == 1 && level.blocks[0].x0 > 0f && level.blocks[0].x0 < level.gap)
         // A piece may not cross the boat's water.
-        val r = BridgeRules.tryAdd(BridgeState(5), Pt(50f, 50f), Pt(150f, 0f), Material.WOOD, enforceHand = false)
+        val r = BridgeRules.tryAdd(BridgeState(5), Pt(50f, 50f), Pt(150f, 0f), Material.WOOD)
         assertTrue("a brace through the boat is refused", r is AddResult.Refused && r.reason == AddResult.Reason.BLOCKED)
         assertEquals("five cells", 250f, level.gap)
     }
@@ -233,7 +224,7 @@ class BridgeTest {
     @Test
     fun aNewCodecKeepsMaterialsAndRefusesOldOrBlockedFiles() {
         val state = road(BridgeState(1), 0f, 50f)
-        val rope = (BridgeRules.tryAdd(state, p(50f, 0f), p(100f, -150f), Material.ROPE, enforceHand = false) as AddResult.Ok).state
+        val rope = (BridgeRules.tryAdd(state, p(50f, 0f), p(100f, -150f), Material.ROPE) as AddResult.Ok).state
         val back = BridgeCodec.decode(BridgeCodec.encode(rope))
         assertEquals("bridgeBuilders2", BridgeCodec.gameId)
         assertEquals(rope, back)

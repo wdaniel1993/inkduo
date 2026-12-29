@@ -136,6 +136,7 @@
     <string name="duel_mode_two">Two players</string>
     <string name="duel_mode_owl">Against Owl</string>
     <string name="duel_mode_start">Start</string>
+    <string name="duel_continue">Continue</string>
     <string name="bot_easy">Easy</string>
     <string name="bot_medium">Medium</string>
     <string name="bot_hard">Hard</string>

@@ -184,6 +184,58 @@ class DuelOwlTest {
     }
 
     @Test
+    fun choicePageButtonsFollowTheSavedGamesOfTheSelectedMode() {
+        val area = boardArea()
+        fun state(cell: Int): TicTacToeState = TicTacToe.play(TicTacToe.start(GameOptions(area)), Cell(cell / 3, cell % 3))
+
+        // No saved game: Start, no smaller New game.
+        var c = open(true)
+        var a = c.get()
+        assertEquals("Start", a.modeButtonTextForTest())
+        assertFalse(a.modeNewVisibleForTest())
+        c.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle()
+
+        // Only a two-player game: Continue + smaller New game; switching to Owl shows Start.
+        Store(app).saveSession(Session("ticTacToe", TicTacToeCodec.encode(state(0))))
+        c = open(true); a = c.get()
+        assertEquals(DuelMode.TWO, a.modeChoiceForTest().mode)
+        assertEquals("Continue", a.modeButtonTextForTest())
+        assertTrue(a.modeNewVisibleForTest())
+        a.modeView("modeOwl")!!.performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Start", a.modeButtonTextForTest())
+        assertFalse(a.modeNewVisibleForTest())
+        a.modeView("modeTwo")!!.performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Continue", a.modeButtonTextForTest())
+        c.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle()
+
+        // Only an Owl game: Continue + smaller New game; switching to Two shows Start.
+        Store(app).clearSession("ticTacToe")
+        Thread.sleep(30)
+        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(state(4)), level = BotLevel.MEDIUM.name))
+        c = open(true); a = c.get()
+        assertEquals(DuelMode.OWL, a.modeChoiceForTest().mode)
+        assertEquals("Continue", a.modeButtonTextForTest())
+        assertTrue(a.modeNewVisibleForTest())
+        a.modeView("modeTwo")!!.performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Start", a.modeButtonTextForTest())
+        a.modeView("modeOwl")!!.performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Continue", a.modeButtonTextForTest())
+        c.pause().stop().destroy(); shadowOf(Looper.getMainLooper()).idle()
+
+        // Both saved: switching between them keeps Continue + smaller New game.
+        Store(app).saveSession(Session("ticTacToe", TicTacToeCodec.encode(state(1))))
+        c = open(true); a = c.get()
+        assertEquals("Continue", a.modeButtonTextForTest())
+        a.modeView("modeTwo")!!.performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Continue", a.modeButtonTextForTest())
+        assertTrue(a.modeNewVisibleForTest())
+        a.modeView("modeOwl")!!.performClick(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Continue", a.modeButtonTextForTest())
+        assertTrue(a.modeNewVisibleForTest())
+        c.pause().stop().destroy()
+    }
+
+    @Test
     fun choicePageShowsTheNormalHeaderWithBackArrowAndGameName() {
         val c = open(true)
         val a = c.get()
@@ -315,10 +367,18 @@ class DuelOwlTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
         assertTrue("Owl has its own saved game", Store(app).sessionSavedAt("ticTacToe-owl") > 0)
         assertEquals("the two-player save is untouched", 0L, Store(app).sessionSavedAt("ticTacToe"))
-        // Reopening with the extra continues the running Owl game directly, no page.
+        // Tapping the game always opens the choice page; the saved Owl game is preselected
+        // with its stored level, the big button says Continue and the smaller New game sits below.
         val c2 = open(true)
         val a2 = c2.get()
-        assertFalse("running Owl game continues directly", a2.showingModePageForTest)
+        assertTrue("a saved game still opens the choice page", a2.showingModePageForTest)
+        assertEquals(DuelMode.OWL, a2.modeChoiceForTest().mode)
+        assertEquals(BotLevel.EASY, a2.modeChoiceForTest().level)
+        assertEquals("Continue", a2.modeButtonTextForTest())
+        assertTrue(a2.modeNewVisibleForTest())
+        a2.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a2)
+        assertFalse("Continue resumes the saved Owl game", a2.showingModePageForTest)
         assertTrue(a2.owlModeForTest)
         assertEquals("ticTacToe-owl", a2.activeSessionKeyForTest)
         c2.pause().stop().destroy()
@@ -395,11 +455,15 @@ class DuelOwlTest {
         OpponentPrefs.save(app, "ticTacToe", DuelChoice(DuelMode.OWL, BotLevel.HARD))
         var s = TicTacToe.start(GameOptions(area, mapOf("starter" to "0")))
         for ((r, c) in listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1, 0 to 2)) s = TicTacToe.play(s, Cell(r, c))
-        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(s)))
+        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(s), level = BotLevel.HARD.name))
 
         val c = open(true)
         val a = c.get()
-        assertFalse("a finished Owl game resumes directly", a.showingModePageForTest)
+        assertTrue("the saved game opens the choice page", a.showingModePageForTest)
+        assertEquals("Continue", a.modeButtonTextForTest())
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertFalse("Continue resumes the finished Owl game", a.showingModePageForTest)
         assertTrue(a.owlModeForTest)
         assertEquals(BotLevel.HARD, a.owlLevelForTest)
         val newGame = findText(a.window.decorView, a.getString(R.string.button_new_game))
@@ -428,6 +492,11 @@ class DuelOwlTest {
         OpponentPrefs.save(app, "ticTacToe", DuelChoice(DuelMode.TWO, BotLevel.HARD))
         val c = open(true)
         val a = c.get()
+        assertTrue("the running Owl game opens the choice page", a.showingModePageForTest)
+        assertEquals(BotLevel.EASY, a.modeChoiceForTest().level)
+        assertEquals("Continue", a.modeButtonTextForTest())
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
         assertTrue("the running Owl game continues", a.owlModeForTest)
         assertEquals("the level comes from the running game", BotLevel.EASY, a.owlLevelForTest)
         waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
@@ -473,7 +542,11 @@ class DuelOwlTest {
         c.setup()
         val a = c.get()
         shadowOf(Looper.getMainLooper()).idle(); frame(a)
-        assertFalse("a saved Owl game resumes directly", a.showingModePageForTest)
+        assertTrue("a saved Owl game opens the choice page", a.showingModePageForTest)
+        assertEquals("Continue", a.modeButtonTextForTest())
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertFalse("Continue resumes the saved Owl game", a.showingModePageForTest)
         assertTrue(a.owlModeForTest)
         assertEquals("it is Owl's turn", 1, (a.stateForTest() as DotsAndBoxesState).turn)
         // Two boxes in a row: after the first fallback box Owl still has the turn, so a fresh
@@ -486,48 +559,48 @@ class DuelOwlTest {
     }
 
     /**
-     * Delta finding 5: the choice page preselects the level the saved Owl game carries (not only
-     * the last choice), and a level tapped on the page wins when Start resumes that game.
+     * B3: the choice page preselects the stored Owl level; choosing another level only applies
+     * to a new game, so the big button becomes New game and the old game is replaced only on tap.
      */
     @Test
-    fun choicePagePreselectsTheStoredOwlLevelAndATappedLevelWins() {
+    fun choicePagePreselectsTheStoredOwlLevelAndATappedLevelStartsANewGame() {
         val area = boardArea()
-        // An older saved Owl game at EASY ...
         var owl = TicTacToe.start(GameOptions(area))
         owl = TicTacToe.play(owl, Cell(0, 0))
         Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(owl), level = BotLevel.EASY.name))
         Thread.sleep(30)
-        // ... and a NEWER two-player game, so the screen resumes two players.
         var two = TicTacToe.start(GameOptions(area))
         two = TicTacToe.play(two, Cell(1, 1))
         Store(app).saveSession(Session("ticTacToe", TicTacToeCodec.encode(two)))
-        // The last choice says HARD, which is not the level the Owl save carries.
         OpponentPrefs.save(app, "ticTacToe", DuelChoice(DuelMode.TWO, BotLevel.HARD))
+
         val c = open(true)
         val a = c.get()
-        assertFalse("the newer two-player game resumes directly", a.showingModePageForTest)
-        assertFalse(a.owlModeForTest)
-        findText(a.window.decorView, "≡")!!.performClick()
-        shadowOf(Looper.getMainLooper()).idle()
-        val menu = ShadowAlertDialog.getLatestAlertDialog()!!
-        val adapter = menu.listView.adapter
-        val labels = (0 until adapter.count).map { adapter.getItem(it).toString() }
-        val idx = labels.indexOf(a.getString(R.string.menu_change_opponent))
-        assertTrue("the game menu offers Change opponent ($labels)", idx >= 0)
-        shadowOf(menu).clickOnItem(idx)
-        shadowOf(Looper.getMainLooper()).idle(); frame(a)
-        assertTrue("Change opponent opens the choice page", a.showingModePageForTest)
-        assertEquals("the page preselects the saved Owl game's level", BotLevel.EASY, a.modeChoiceForTest().level)
+        assertTrue("the newest saved game's mode is preselected", a.showingModePageForTest)
+        assertEquals("the newer two-player game is preselected", DuelMode.TWO, a.modeChoiceForTest().mode)
+        assertEquals("Continue", a.modeButtonTextForTest())
         a.modeView("modeOwl")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("the stored Owl level is preselected", BotLevel.EASY, a.modeChoiceForTest().level)
+        assertEquals("Continue", a.modeButtonTextForTest())
         a.modeView("modeHard")!!.performClick()
         shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("another level only applies to a new game", "New game", a.modeButtonTextForTest())
+        assertFalse("no smaller New game while the big button already says it", a.modeNewVisibleForTest())
+        assertEquals("the old Owl game is untouched until the button is tapped", 0, (TicTacToeCodec.decode(Store(app).loadSession("ticTacToe-owl")!!.state)).cells[0])
+
         a.modeView("modeStart")!!.performClick()
         shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertFalse(a.showingModePageForTest)
         assertTrue(a.owlModeForTest)
-        assertEquals("the tapped level wins over the stored one", BotLevel.HARD, a.owlLevelForTest)
-        assertEquals("the saved Owl game continues", 1, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        assertEquals("the tapped level starts the new game", BotLevel.HARD, a.owlLevelForTest)
+        val fresh = a.stateForTest() as TicTacToeState
+        assertEquals("a fresh board", 0, fresh.cells.count { it != null })
+        assertNull("the old Owl game is replaced", Store(app).loadSession("ticTacToe-owl"))
+        val board = findBoard(a.window.decorView)!!
+        stroke(board, board.width * 0.05f, board.height * 0.05f, board.width * 0.25f, board.height * 0.25f)
         waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
-        assertEquals("the resumed game is stored at the tapped level", BotLevel.HARD.name, Store(app).loadSession("ticTacToe-owl")?.level)
+        assertEquals("new Owl game is stored at the tapped level", BotLevel.HARD.name, Store(app).loadSession("ticTacToe-owl")?.level)
         c.pause().stop().destroy()
     }
 
@@ -543,6 +616,9 @@ class DuelOwlTest {
         Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(s), level = BotLevel.MEDIUM.name))
         val c = open(true)
         val a = c.get()
+        assertTrue("the Owl game opens the choice page", a.showingModePageForTest)
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
         assertTrue("the Owl game is restored", a.owlModeForTest)
         assertEquals("it is Owl's turn", 1, (a.stateForTest() as TicTacToeState).turn)
         assertFalse("the pen must not come on while Owl is to move", a.penAllowed(true))

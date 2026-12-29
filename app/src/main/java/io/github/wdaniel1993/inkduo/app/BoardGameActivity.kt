@@ -134,6 +134,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private var modeOwl: Button? = null
     private var levelButtons: List<Button> = emptyList()
     private var modeStart: Button? = null
+    private var modeNew: Button? = null
+    private enum class PageAction { START, CONTINUE, NEW_GAME }
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     private val botRunner: BotRunner<List<M>> by lazy { BotRunner(BOT_TIMEOUT_MS, deliver = { r -> mainHandler.post(r) }) }
     private var botBusy = false
@@ -702,36 +704,47 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val choice = OpponentPrefs.choice(this, base)
         val twoSaved = store.sessionSavedAt(OpponentPrefs.sessionKey(base, DuelMode.TWO))
         val owlSaved = store.sessionSavedAt(OpponentPrefs.sessionKey(base, DuelMode.OWL))
-        // The Keep-playing banner names the save it resumes; the forced mode makes that choice
-        // stick even when the other mode's save is newer (e.g. a finished Owl game).
         val forced = when (intent?.getStringExtra(EXTRA_FORCE_MODE)) {
             "owl" -> DuelMode.OWL
             "two" -> DuelMode.TWO
             else -> null
         }
-        val forcedSaved = forced != null && (if (forced == DuelMode.OWL) owlSaved else twoSaved) > 0L
-        val runMode = when {
-            forcedSaved -> forced
-            twoSaved == 0L && owlSaved == 0L -> null
+        val direct = intent?.getBooleanExtra(EXTRA_DIRECT_CONTINUE, false) == true
+        if (direct) {
+            // The Keep-playing banner goes straight into the chosen save (no choice page).
+            val forcedSaved = forced != null && (if (forced == DuelMode.OWL) owlSaved else twoSaved) > 0L
+            val runMode = when {
+                forcedSaved -> forced
+                twoSaved == 0L && owlSaved == 0L -> null
+                owlSaved > twoSaved -> DuelMode.OWL
+                else -> DuelMode.TWO
+            }
+            if (runMode != null) {
+                owlMode = runMode == DuelMode.OWL
+                owlLevel = if (owlMode) storedOwlLevel() ?: choice.level else choice.level
+                modeChoice = DuelChoice(runMode, owlLevel)
+                modePageShown = false
+                modePageView?.visibility = View.GONE
+                return
+            }
+        }
+        // Tapping a duel always opens the choice page; the newest saved game's mode (or the last
+        // chosen mode when nothing is saved) is preselected, and a saved Owl game preselects its
+        // own stored level.
+        val lastMode = when {
+            twoSaved == 0L && owlSaved == 0L -> choice.mode
             owlSaved > twoSaved -> DuelMode.OWL
             else -> DuelMode.TWO
         }
-        if (runMode != null) {
-            owlMode = runMode == DuelMode.OWL
-            owlLevel = choice.level
-            modeChoice = DuelChoice(runMode, choice.level)
-            modePageShown = false
-            modePageView?.visibility = View.GONE
-        } else {
-            owlMode = false
-            owlLevel = choice.level
-            modeChoice = choice
-            levelPickedOnPage = false
-            modePageShown = true
-            updateModePage()
-            modePageView?.visibility = View.VISIBLE
-            pen.setPaused(true)
-        }
+        val level = if (lastMode == DuelMode.OWL) storedOwlLevel() ?: choice.level else choice.level
+        owlMode = lastMode == DuelMode.OWL
+        owlLevel = level
+        modeChoice = DuelChoice(lastMode, level)
+        levelPickedOnPage = false
+        modePageShown = true
+        updateModePage()
+        modePageView?.visibility = View.VISIBLE
+        pen.setPaused(true)
     }
 
     private fun buildModePage(): LinearLayout {
@@ -766,7 +779,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             modeChoice = modeChoice.copy(mode = DuelMode.TWO); updateModePage()
         }
         modeOwl = pill("modeOwl", R.string.duel_mode_owl) {
-            modeChoice = modeChoice.copy(mode = DuelMode.OWL); updateModePage()
+            modeChoice = modeChoice.copy(mode = DuelMode.OWL, level = storedOwlLevel() ?: modeChoice.level)
+            levelPickedOnPage = false
+            updateModePage()
         }
         for (b in listOf(modeTwo!!, modeOwl!!)) {
             content.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 92)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
@@ -782,14 +797,31 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         levels.addView(levelButtons[1], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 4); marginEnd = Design.dp(this@BoardGameActivity, 4) })
         levels.addView(levelButtons[2], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 8) })
         content.addView(levels, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
-        modeStart = Ui.button(this, getString(R.string.duel_mode_start)) { startFromModePage() }.apply {
+        modeStart = Ui.button(this, getString(R.string.duel_mode_start)) { onModePagePrimary() }.apply {
             tag = "modeStart"
             contentDescription = getString(R.string.duel_mode_start)
             Ui.setOn(this, true)
         }
         content.addView(modeStart, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 104)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP * 2) })
+        modeNew = Ui.button(this, getString(R.string.button_new_game)) { startNewFromModePage() }.apply {
+            tag = "modeNew"
+            contentDescription = getString(R.string.button_new_game)
+        }
+        content.addView(modeNew, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 84)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
         page.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         return page
+    }
+
+    private fun savedSessionFor(mode: DuelMode): Session? {
+        val key = OpponentPrefs.sessionKey(sessionKey, mode)
+        return store.loadSession(key)?.takeIf { it.game == key }
+    }
+
+    private fun pageAction(): PageAction {
+        val session = savedSessionFor(modeChoice.mode) ?: return PageAction.START
+        if (modeChoice.mode == DuelMode.TWO) return PageAction.CONTINUE
+        val stored = storedOwlLevel() ?: BotLevel.MEDIUM
+        return if (modeChoice.level == stored) PageAction.CONTINUE else PageAction.NEW_GAME
     }
 
     private fun updateModePage() {
@@ -802,19 +834,55 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             b.isEnabled = modeChoice.mode == DuelMode.OWL
             b.alpha = if (b.isEnabled) 1f else 0.35f
         }
+        val action = pageAction()
+        val label = when (action) {
+            PageAction.CONTINUE -> getString(R.string.duel_continue)
+            PageAction.NEW_GAME -> getString(R.string.button_new_game)
+            PageAction.START -> getString(R.string.duel_mode_start)
+        }
+        modeStart?.text = label
+        modeStart?.contentDescription = label
+        modeNew?.visibility = if (action == PageAction.CONTINUE) View.VISIBLE else View.GONE
     }
 
-    private fun startFromModePage() {
+    private fun onModePagePrimary() {
+        when (pageAction()) {
+            PageAction.CONTINUE -> resumeFromModePage()
+            PageAction.NEW_GAME, PageAction.START -> startNewFromModePage()
+        }
+    }
+
+    private fun resumeFromModePage() {
         OpponentPrefs.save(this, sessionKey, modeChoice)
         owlMode = modeChoice.mode == DuelMode.OWL
-        owlLevel = modeChoice.level
+        owlLevel = if (owlMode) storedOwlLevel() ?: modeChoice.level else modeChoice.level
         modePageShown = false
         modePageView?.visibility = View.GONE
+        levelPickedOnPage = false
         lastMoveMark = null
         board.clearStrokes()
         history = null
         begin()
     }
+
+    private fun startNewFromModePage() {
+        OpponentPrefs.save(this, sessionKey, modeChoice)
+        owlMode = modeChoice.mode == DuelMode.OWL
+        owlLevel = modeChoice.level
+        // A new game replaces only the selected mode's old save; the other mode's game stays.
+        store.clearSession(OpponentPrefs.sessionKey(sessionKey, modeChoice.mode))
+        modePageShown = false
+        modePageView?.visibility = View.GONE
+        levelPickedOnPage = false
+        lastMoveMark = null
+        scoredWinner = null
+        board.clearStrokes()
+        history = null
+        begin()
+    }
+
+    internal fun modeButtonTextForTest(): String = modeStart?.text?.toString() ?: ""
+    internal fun modeNewVisibleForTest(): Boolean = modeNew?.visibility == View.VISIBLE
 
     /**
      * "Change opponent" in the game menu: the running game stays saved under its own key
@@ -964,6 +1032,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     companion object {
         const val EXTRA_MODE_PAGE = "duelModePage"
         const val EXTRA_FORCE_MODE = "duelForceMode"
+        const val EXTRA_DIRECT_CONTINUE = "duelDirectContinue"
 
         /** The whole Owl turn (bounces and extra boxes included) gets this budget. */
         const val BOT_TURN_MS = 300L

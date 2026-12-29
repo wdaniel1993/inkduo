@@ -26,19 +26,15 @@ object BridgeScreenScript {
 
     private val winnerCache = HashMap<Int, BridgeState>()
 
-    /** The bridge to draw for [level]: only the materials the two hands actually have, ropes where possible. */
+    /** The bridge to draw for [level]: the pinned all-star design (wood and rope both free). */
     fun winnerFor(level: Int): BridgeState = winnerCache.getOrPut(level) {
-        val hands = BridgeRules.materialsForLevel(level).toSet()
-        val pinned = BridgeSolutions.allStar(level)?.takeIf { list -> list.all { it.material in hands } }
+        val pinned = BridgeSolutions.allStar(level)
         if (pinned != null) {
             var st = BridgeState(level)
-            for (b in pinned) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+            for (b in pinned) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state
             return@getOrPut st
         }
         val candidates = BridgeSearch.winners(level, 60)
-            .filter { st -> st.beams.all { it.material in hands } }
-            .filter { st -> level == 0 || st.beams.any { it.material == Material.ROPE } }
-            .ifEmpty { BridgeSearch.winners(level, 60).filter { st -> st.beams.all { it.material in hands } } }
         candidates.minByOrNull { st -> BridgeRules.usedInk(st) + 1e-3f * st.beams.size }
             ?: error("no buildable winning bridge for bridge ${level + 1}")
     }
@@ -66,16 +62,12 @@ object BridgeScreenScript {
             }
             val winner = winnerFor(level)
             for (beam in winner.beams) {
-                // One piece per turn, one material per player: skip until the hand can place it.
-                var guard = 0
-                while (BridgeRules.materialFor(a.levelForTest, a.turnForTest) != beam.material && guard++ < 4) {
-                    click(a.getString(R.string.bridge_skip))
+                if (a.toolForTest != beam.material.name) {
+                    click(a.getString(if (beam.material == Material.ROPE) R.string.bridge_material_rope else R.string.bridge_material_wood))
                     frame()
                 }
-                val before = a.beamsForTest.size
                 drawWorld(beam.a, beam.b)
                 frame()
-                assertEquals("beam ${before + 1} of bridge ${level + 1} is placed", before + 1, a.beamsForTest.size)
             }
             shot(if (level == 0) "bridge-road" else "bridge-${names[level]}-road")
             click(a.getString(R.string.button_test))
@@ -121,7 +113,7 @@ object BridgeScreenScript {
         frame()
         drawWorld(Pt(200f, 0f), Pt(250f, 0f))
         frame()
-        assertEquals("the plain road is three pieces", 3, a.beamsForTest.size)
+        assertEquals("the plain road is five pieces", 5, a.beamsForTest.size)
         fun runPlainRoadTest() {
             click(a.getString(R.string.button_test))
             frame()

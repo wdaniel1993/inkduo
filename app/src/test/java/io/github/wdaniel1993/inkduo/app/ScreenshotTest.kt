@@ -176,6 +176,7 @@ open class ScreenshotTest {
             if (v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label)) return v
             if (v is Button && v.contentDescription?.toString() == label) return v
             if (v is TextView && v.text.toString() == label) return v
+            if (v.contentDescription?.toString() == label) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null
         }

@@ -15,7 +15,7 @@ class BridgeStarTest {
             assertNotNull("bridge ${i + 1} has a pinned all-star design", design)
             var st = BridgeState(i)
             for (b in design!!) {
-                val r = BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false)
+                val r = BridgeRules.tryAdd(st, b.a, b.b, b.material)
                 assertTrue("bridge ${i + 1} piece ${b.a}->${b.b} is legal: $r", r is AddResult.Ok)
                 st = (r as AddResult.Ok).state
             }
@@ -41,9 +41,9 @@ class BridgeStarTest {
             val design = BridgeSolutions.allStar(i)!!
             assertTrue("the hint is a piece of the pinned design", design.any { it.a == hint.first && it.b == hint.second })
             val piece = design.first { it.a == hint.first && it.b == hint.second }
-            assertTrue("the hinted piece fits the empty board", BridgeRules.tryAdd(st, piece.a, piece.b, piece.material, enforceHand = false) is AddResult.Ok)
+            assertTrue("the hinted piece fits the empty board", BridgeRules.tryAdd(st, piece.a, piece.b, piece.material) is AddResult.Ok)
             // After placing the hinted piece the hint moves on to another missing piece.
-            val placed = (BridgeRules.tryAdd(st, piece.a, piece.b, piece.material, enforceHand = false) as AddResult.Ok).state
+            val placed = (BridgeRules.tryAdd(st, piece.a, piece.b, piece.material) as AddResult.Ok).state
             val next = BridgeRules.hintPair(placed)
             assertNotNull("a next hint exists", next)
             assertTrue("the hint does not repeat the placed piece", !(next!!.first == hint.first && next.second == hint.second))
@@ -54,7 +54,7 @@ class BridgeStarTest {
     fun aHintOnADifferentBrokenBridgeReinforcesTheBrokenSpot() {
         var st = BridgeState(0)
         val road = listOf(Triple(Pt(0f,0f), Pt(100f,0f), Material.WOOD), Triple(Pt(100f,0f), Pt(200f,0f), Material.WOOD), Triple(Pt(200f,0f), Pt(250f,0f), Material.WOOD))
-        for ((a,b,m) in road) st = (BridgeRules.tryAdd(st, a, b, m, enforceHand = false) as AddResult.Ok).state
+        for ((a,b,m) in road) st = (BridgeRules.tryAdd(st, a, b, m) as AddResult.Ok).state
         val result = BridgeRules.test(st)
         assertTrue("plain road fails", result is TestResult.Failed)
         result as TestResult.Failed
@@ -65,7 +65,7 @@ class BridgeStarTest {
         val targets = BridgeRules.snapTargets(BridgeLevels.level(0))
         assertTrue("hint dot 1 exists", hint.first in targets)
         assertTrue("hint dot 2 exists", hint.second in targets)
-        val legal = BridgeRules.materialsForLevel(0).any { m -> BridgeRules.tryAdd(st, hint.first, hint.second, m, enforceHand = false) is AddResult.Ok }
+        val legal = BridgeRules.materialsForLevel(0).any { m -> BridgeRules.tryAdd(st, hint.first, hint.second, m) is AddResult.Ok }
         assertTrue("the hinted piece is missing and fits", legal)
         assertTrue("the hinted piece is not already there", st.beams.none { it.a == hint.first && it.b == hint.second })
         assertTrue("the hinted piece does not lie on an existing piece", !BridgeRules.overlapsExisting(st, hint.first, hint.second))
@@ -103,7 +103,7 @@ class BridgeStarTest {
         )
         fun build(i: Int, design: List<Beam>): BridgeState {
             var st = BridgeState(i, turn = 0)
-            for (b in design) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+            for (b in design) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state
             return st
         }
         for ((i, e) in allStars) {

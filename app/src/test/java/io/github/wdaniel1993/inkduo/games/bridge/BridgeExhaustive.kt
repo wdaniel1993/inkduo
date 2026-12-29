@@ -27,7 +27,7 @@ object BridgeExhaustive {
             for (m in mats) {
                 if (m == Material.ROPE && a.y == 0f && b.y == 0f) continue
                 if (BridgeRules.sameCliffAnchors(level, a, b)) continue
-                val r = BridgeRules.tryAdd(empty, a, b, m, enforceHand = false)
+                val r = BridgeRules.tryAdd(empty, a, b, m)
                 if (r is AddResult.Ok) pieces.add(r.state.beams.last())
             }
         }

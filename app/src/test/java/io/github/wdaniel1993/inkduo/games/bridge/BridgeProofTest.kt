@@ -37,7 +37,7 @@ class BridgeProofTest {
             val pin = BridgeSolutions.smallest(i)
             if (pin != null) {
                 var s = BridgeState(i)
-                for (b in pin) s = (BridgeRules.tryAdd(s, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+                for (b in pin) s = (BridgeRules.tryAdd(s, b.a, b.b, b.material) as AddResult.Ok).state
                 assertEquals("bridge ${i + 1}: pinned smallest design has ${requiredPieces[i]} pieces", requiredPieces[i], s.beams.size)
                 assertTrue("bridge ${i + 1}: pinned smallest design crosses", BridgeRules.test(s) is TestResult.Passed)
             }
@@ -102,7 +102,7 @@ class BridgeProofTest {
             }
             val pinned = listOfNotNull(BridgeSolutions.allStar(i), BridgeSolutions.smallest(i)).map { design ->
                 var st = BridgeState(i)
-                design.forEach { b -> st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state }
+                design.forEach { b -> st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state }
                 st
             }
             seeded + pinned
@@ -117,7 +117,7 @@ class BridgeProofTest {
                     val mats = BridgeSearch.available(j)
                     for (b in design.beams) {
                         if (b.material !in mats) { valid = false; break }
-                        val r = BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false)
+                        val r = BridgeRules.tryAdd(st, b.a, b.b, b.material)
                         if (r !is AddResult.Ok) { valid = false; break }
                         st = r.state
                     }
@@ -246,7 +246,7 @@ class BridgeProofTest {
         var st = BridgeState(3, turn = 0)
         var legal = true
         for ((a, b, m) in trap) {
-            val r = BridgeRules.tryAdd(st, a, b, m, enforceHand = false)
+            val r = BridgeRules.tryAdd(st, a, b, m)
             if (r is AddResult.Ok) st = r.state else { legal = false; break }
         }
         val wins = legal && BridgeRules.roadComplete(st) && BridgeRules.test(st) is TestResult.Passed
@@ -261,7 +261,7 @@ class BridgeProofTest {
             for ((designName, design) in listOf("all-star" to BridgeSolutions.allStar(i), "smallest" to BridgeSolutions.smallest(i))) {
                 val beams = design ?: continue
                 var st = BridgeState(i, turn = 0)
-                for (b in beams) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+                for (b in beams) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state
                 val kinds = listOf(lv.vehicle) + listOfNotNull(lv.bonus)
                 for (k in st.beams.indices) {
                     val beam = st.beams[k]
@@ -285,7 +285,7 @@ class BridgeProofTest {
             val bonus = BridgeLevels.level(i).bonus!!
             val all = BridgeSolutions.allStar(i)!!
             var st = BridgeState(i, turn = 0)
-            for (b in all) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+            for (b in all) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state
             if (i >= 1) {
                 val lv = BridgeLevels.level(i)
                 // The last picture (vehicle across) must have no loose rope for both vehicles;
@@ -300,7 +300,7 @@ class BridgeProofTest {
             val small = BridgeSolutions.smallest(i)
             if (small != null) {
                 var ss = BridgeState(i, turn = 0)
-                for (b in small) ss = (BridgeRules.tryAdd(ss, b.a, b.b, b.material, enforceHand = false) as AddResult.Ok).state
+                for (b in small) ss = (BridgeRules.tryAdd(ss, b.a, b.b, b.material) as AddResult.Ok).state
                 for (k in ss.beams.indices) {
                     val red = ss.copy(beams = ss.beams.filterIndexed { idx, _ -> idx != k })
                     val wins = BridgeRules.roadComplete(red) && BridgeRules.test(red) is TestResult.Passed
