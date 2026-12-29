@@ -543,6 +543,39 @@ class DuelOwlTest {
         c.pause().stop().destroy()
     }
 
+    /**
+     * Round-4 finding: a menu that was open while Owl answered must hand the pen back when it
+     * closes — the dialog asks the pen gate at close, not only what it captured when it opened.
+     */
+    @Test
+    fun cancellingTheMenuAfterOwlAnsweredHandsThePenBack() {
+        val c = open(true)
+        val a = c.get()
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeMedium")!!.performClick()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        val board = findBoard(a.window.decorView)!!
+        stroke(board, board.width * 0.05f, board.height * 0.05f, board.width * 0.25f, board.height * 0.25f)
+        frame(a)
+        assertEquals("Fox's move is played", 1, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        assertTrue("the pen is off while Owl moves", PenSession.last?.paused == true)
+        // The menu goes up while Owl is still thinking; Owl's answer lands behind it.
+        findText(a.window.decorView, "≡")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val menu = ShadowAlertDialog.getLatestAlertDialog()!!
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        assertTrue("the menu is still up while Owl answered", menu.isShowing)
+        assertEquals("Owl's answer is on the board", 2, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        assertTrue("the pen stays off behind the menu", PenSession.last?.paused == true)
+        menu.cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("the pen stays off until the board has refreshed", PenSession.last?.paused == true)
+        frame(a)
+        assertFalse("after that frame the human can draw again", PenSession.last?.paused == true)
+        c.pause().stop().destroy()
+    }
+
     private fun boardArea(): Area {
         val c = open(false)
         val board = findBoard(c.get().window.decorView)!!

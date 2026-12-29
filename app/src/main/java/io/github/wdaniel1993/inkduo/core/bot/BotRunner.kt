@@ -16,8 +16,8 @@ import java.util.concurrent.TimeUnit
  * still overruns [timeoutMs], [request]'s fallback (a quick legal move) is delivered instead, so
  * the bot always answers.
  *
- * Only one calculation runs at a time (single worker thread): bot instances carry plain hash
- * maps as search memos, so a new compute must never overlap a dying one.
+ * Only one calculation runs at a time (single worker thread), the timeout fallback included: bot
+ * instances carry plain hash maps as search memos, so no calculation may ever overlap another.
  */
 class BotRunner<M>(
     private val timeoutMs: Long = 1000L,
@@ -55,18 +55,21 @@ class BotRunner<M>(
             running = null
             timer = scheduler.schedule({
                 // Claim the turn first: bump the generation and stop the worker, so a superseded
-                // timer does no duplicate work and the late answer is dropped.
-                val claimed = synchronized(lock) {
+                // timer does no duplicate work and the late answer is dropped. The quick move is
+                // queued on the SAME single worker, so it can never overlap a compute that is
+                // still unwinding (the bots' search memos are plain hash maps) and the timer
+                // thread is free at once; delivery stays outside the lock.
+                synchronized(lock) {
                     if (mine != generation) return@schedule
                     generation++
                     timer = null
                     running?.cancel(true)
-                    running = null
-                    generation
+                    val claim = generation
+                    running = worker.submit {
+                        val quick = runCatching { fallback?.invoke() }.getOrNull()
+                        if (synchronized(lock) { generation == claim }) deliver(Runnable { onResult(quick) })
+                    }
                 }
-                // The quick move runs outside the lock, and so does delivery.
-                val quick = runCatching { fallback?.invoke() }.getOrNull()
-                if (synchronized(lock) { generation == claimed }) deliver(Runnable { onResult(quick) })
             }, timeoutMs, TimeUnit.MILLISECONDS)
         }
         val task = worker.submit {

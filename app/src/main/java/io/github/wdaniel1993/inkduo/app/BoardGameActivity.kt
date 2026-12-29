@@ -187,8 +187,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         botThinkingText = getString(R.string.bot_thinking)
         RuleCard.maybeShow(this, gameId)
         pen = PenSession(this, board)
-        // The screen's own gate for the pen: never while the choice page is up or it is Owl's turn.
-        pen.penGate = { !modePageShown && !owlToMove() }
+        // The screen's own gate for the pen: never while the choice page is up, the game is over
+        // or it is Owl's turn (a dialog restore or a redraw resume must not bypass this).
+        pen.penGate = { penGateOpen() }
         // The soccer goal box caption uses the screen's player names ("Owl" in a game against Owl).
         paints.nameOf = { player -> nameOf(player) }
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
@@ -363,7 +364,6 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun confirmNewGame() {
         val h = history ?: return
         val finished = h.state
-        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
         GameDialogs.alert(
             pen,
@@ -371,8 +371,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             positive = R.string.button_new_game,
             onPositive = { dialogClosed(restarted = true, previous = finished) },
             negative = R.string.button_cancel,
-            onNegative = { cancelDialog(penWasOn) },
-            onCancel = { cancelDialog(penWasOn) },
+            onNegative = { cancelDialog() },
+            onCancel = { cancelDialog() },
         )
     }
 
@@ -384,7 +384,6 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             startFresh()
             return
         }
-        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
         GameDialogs.alert(
             pen,
@@ -392,8 +391,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             positive = R.string.menu_restart,
             onPositive = { startFresh() },
             negative = R.string.button_cancel,
-            onNegative = { cancelDialog(penWasOn) },
-            onCancel = { cancelDialog(penWasOn) },
+            onNegative = { cancelDialog() },
+            onCancel = { cancelDialog() },
         )
     }
 
@@ -410,7 +409,6 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     /** Reset score from the header menu: asks first, then clears this game's running score. */
     private fun confirmResetScore() {
-        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
         GameDialogs.alert(
             pen,
@@ -424,20 +422,24 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 scoredWinner = if (over) winnerOf(h!!.state) else null
                 send(FlowEvent.DialogClosed(now(), false))
                 updateScreen()
-                // Mid-game the pen comes back after the refresh: the menu had already paused it.
-                if (!over) pen.resumeAfterRedraw()
+                // Mid-game the pen comes back after the refresh, unless the gate keeps it off
+                // (Owl's turn: the pen is switched on again when Owl's answer lands).
+                if (!over && penGateOpen()) pen.resumeAfterRedraw()
             },
             negative = R.string.button_cancel,
-            onNegative = { cancelDialog(penWasOn) },
-            onCancel = { cancelDialog(penWasOn) },
+            onNegative = { cancelDialog() },
+            onCancel = { cancelDialog() },
         )
     }
 
-    /** A cancelled dialog: a game still in play keeps the pen (on only after the board refreshed). */
-    private fun cancelDialog(penWasOn: Boolean) {
+    /**
+     * A cancelled dialog: a game still in play keeps the pen (on only after the board refreshed).
+     * [GameDialogs] has already restored the pen from the current gate, so this only closes the
+     * dialog in the flow (and the screen decides over/redraw).
+     */
+    private fun cancelDialog() {
         val over = history?.let { resultText(it.state) != null } ?: false
         send(FlowEvent.DialogClosed(now(), false, over = over))
-        if (penWasOn && !over) pen.resumeAfterRedraw()
     }
 
     /** A new game at once: the board is cleared and the old game cannot come back. */
@@ -493,7 +495,16 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
      * Whether the pen may be on: no dialog or choice page is up and it is not Owl's turn (Owl
      * moves by itself, so the human must not draw ink before it answers).
      */
-    internal fun penAllowed(on: Boolean): Boolean = on && pen.dialogDepth == 0 && !modePageShown && !owlToMove()
+    internal fun penAllowed(on: Boolean): Boolean = on && pen.dialogDepth == 0 && penGateOpen()
+
+    /**
+     * Whether the screen allows the pen on right now: a game exists and is not over, the choice
+     * page is not up and it is not Owl's turn.
+     */
+    internal fun penGateOpen(): Boolean {
+        val s = history?.state ?: return false
+        return !modePageShown && !owlToMove() && resultText(s) == null
+    }
 
     /** True while the game waits for Owl to move (Owl mode, not over, turn is player 1). */
     private fun owlToMove(): Boolean {
@@ -850,8 +861,10 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 if (botComputeDelayForTestMs > 0) Thread.sleep(botComputeDelayForTestMs)
                 // One deadline for the whole turn: bounces and extra boxes share the budget.
                 val deadline = BotDeadline.after(BOT_TURN_MS)
-                // The bot instance is shared (its search memos are plain hash maps) and the timeout
-                // fallback runs on another thread: one calculation on it at a time.
+                // The bot instance is shared (its search memos are plain hash maps) and the
+                // runner's timeout fallback enters the same bot: one calculation on it at a time
+                // (the runner's single worker serialises compute and fallback; this lock is the
+                // second guard).
                 synchronized(bot) {
                     val moves = ArrayList<M>()
                     var cur = s

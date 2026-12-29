@@ -126,6 +126,36 @@ class BotRunnerTest {
         assertEquals("only the new answer is delivered", listOf("new:move"), delivered.toList())
     }
 
+    /**
+     * The timeout fallback runs on the same single worker as the compute, so a compute that
+     * ignores the interrupt (a real bot can be mid-search for a moment) never overlaps the quick
+     * fallback move — even then exactly one calculation is active at a time.
+     */
+    @Test
+    fun theTimeoutFallbackNeverOverlapsAnInterruptIgnoringCompute() {
+        val r = runner(timeoutMs = 80L)
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val maxActive = java.util.concurrent.atomic.AtomicInteger(0)
+        val done = CountDownLatch(1)
+        val holding = {
+            val n = active.incrementAndGet()
+            maxActive.updateAndGet { maxOf(it, n) }
+            val until = System.nanoTime() + 250_000_000L
+            while (System.nanoTime() < until) Thread.onSpinWait() // ignores the interrupt
+            active.decrementAndGet()
+            "move"
+        }
+        r.request(
+            compute = { holding() },
+            fallback = { holding() },
+            onResult = { delivered.add(it); done.countDown() },
+        )
+        assertTrue("the fallback move still arrives", done.await(3, TimeUnit.SECONDS))
+        assertEquals("the fallback never overlaps the compute", 1, maxActive.get())
+        Thread.sleep(250)
+        assertEquals("exactly one answer", listOf("move"), delivered.toList())
+    }
+
     @Test
     fun aNewRequestInterruptsTheOldCalculation() {
         val r = runner()
