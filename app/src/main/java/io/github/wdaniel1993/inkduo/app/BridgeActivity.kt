@@ -133,6 +133,8 @@ class BridgeActivity : TogetherActivity() {
     private var driveStart = 0L
     private var driveFall = 0f
     private var driveSkipRequested = false
+    private var lastFramePicture: Picture? = null
+    private var splashShowing = false
     private var starRevealCount: Int? = null
     private var starToken = 0
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -654,10 +656,35 @@ class BridgeActivity : TogetherActivity() {
 
     private fun frameDelay(): Long = if (Settings.isOnyx()) BridgeDrive.ONYX_FRAME_MS else BridgeDrive.SMOOTH_FRAME_MS
 
+    /**
+     * Draws the current drive frame. On an e-ink panel the refresh is asked for only after the
+     * frame is committed, and only for the board region that changed (beams, vehicle, faces),
+     * in the fast black-and-white animation waveform (5 frames per second). The splash view is a
+     * separate view, so it gets its own small refresh the first time it shows.
+     */
     private fun presentDriveFrame() {
+        val onyx = Settings.isOnyx()
+        val region = if (onyx) {
+            BridgePainter.changedRegion(
+                geometry(), state, density, lastFramePicture, currentPicture, driveFall, board.width, board.height,
+            )
+        } else null
+        lastFramePicture = currentPicture
         board.invalidate()
-        if (Settings.isOnyx()) {
-            OnyxRefresh.animation(board, android.graphics.Rect(0, 0, board.width, board.height))
+        if (onyx) {
+            val obs = board.viewTreeObserver
+            val refresh = Runnable { if (driveRunning) OnyxRefresh.animation(board, region) }
+            if (obs.isAlive) obs.registerFrameCommitCallback(refresh) else board.post(refresh)
+        }
+        val splashView = splash
+        val splashing = splashView != null && splashView.visibility == View.VISIBLE
+        if (splashing != splashShowing) {
+            splashShowing = splashing
+            if (splashing && splashView != null && onyx) {
+                val obs = splashView.viewTreeObserver
+                val refresh = Runnable { if (driveRunning) OnyxRefresh.animation(splashView, null) }
+                if (obs.isAlive) obs.registerFrameCommitCallback(refresh) else splashView.post(refresh)
+            }
         }
     }
 
@@ -680,6 +707,8 @@ class BridgeActivity : TogetherActivity() {
         broken = emptyList()
         weakest = -1
         driveFall = 0f
+        lastFramePicture = null
+        splashShowing = false
         pen.setInkVisible(true)
         pen.setSideButtonErase(false)
         pen.setPaused(true)
@@ -688,6 +717,8 @@ class BridgeActivity : TogetherActivity() {
         if (mode == DriveMode.MAIN) failureRecorded = false
         status.text = getString(R.string.bridge_testing)
         updateChrome()
+        // Show "Testing…" and the straight bridge while the plan is computed off the UI thread.
+        pen.requestRedraw(full = false, region = null)
         val snapshot = state
         driveExecutor.execute {
             val plan = BridgeDrive.plan(snapshot, kind)
@@ -743,7 +774,8 @@ class BridgeActivity : TogetherActivity() {
         val since = elapsed - failTime
         val bp = plan.breakAt.coerceIn(0, plan.pictures.lastIndex)
         val pic = plan.pictures[bp]
-        currentPicture = BridgeDrive.interpolate(plan.pictures, bp / 4f)
+        val lastStep = plan.pictures.lastIndex.coerceAtLeast(1)
+        currentPicture = BridgeDrive.interpolate(plan.pictures, bp.toFloat() / lastStep)
         broken = pic.broken
         weakest = if (pic.broken.isNotEmpty()) BridgeRules.weakest(pic.utilisation) else -1
         val maxFall = BridgeRules.level(state).depth + 200f
@@ -810,6 +842,8 @@ class BridgeActivity : TogetherActivity() {
         mainHandler.removeCallbacks(driveTick)
         tapCatcher.visibility = View.GONE
         splash?.visibility = View.GONE
+        splashShowing = false
+        lastFramePicture = null
         driveFall = 0f
         drivePlan = null
         val mode = driveMode
@@ -1023,6 +1057,8 @@ class BridgeActivity : TogetherActivity() {
         mainHandler.removeCallbacks(driveTick)
         drivePlan = null
         driveFall = 0f
+        lastFramePicture = null
+        splashShowing = false
         tapCatcher.visibility = View.GONE
         splash?.visibility = View.GONE
         currentPicture = null
@@ -1247,6 +1283,49 @@ object BridgePainter {
             lineTo(r, b)
         }
         canvas.drawPath(path, line)
+    }
+
+    /**
+     * The board region (view pixels) that a drive frame can change: every beam of the bridge, and
+     * the vehicle or the two faces, in both the previous and the new picture. Null when nothing
+     * of it lies on the board.
+     */
+    internal fun changedRegion(
+        geo: BridgeGeometry, state: BridgeState, density: Float,
+        from: Picture?, to: Picture?, fall: Float, width: Int, height: Int,
+    ): android.graphics.Rect? {
+        var l = Float.MAX_VALUE
+        var t = Float.MAX_VALUE
+        var r = -Float.MAX_VALUE
+        var b = -Float.MAX_VALUE
+        fun add(x0: Float, y0: Float, x1: Float, y1: Float) {
+            l = minOf(l, x0); t = minOf(t, y0); r = maxOf(r, x1); b = maxOf(b, y1)
+        }
+        val pad = 16f * density
+        val tall = 56f * density
+        for (pic in listOfNotNull(from, to)) {
+            for ((pa, pb) in beamPoints(geo, state, pic, fall)) {
+                add(minOf(pa.x, pb.x) - pad, minOf(pa.y, pb.y) - pad, maxOf(pa.x, pb.x) + pad, maxOf(pa.y, pb.y) + pad)
+            }
+            if (pic.vehicle == VehicleKind.ON_FOOT) {
+                for (vr in faceRects(geo, pic, density, fall)) add(vr.left - pad, vr.top - pad, vr.right + pad, vr.bottom + pad)
+            } else if (pic.axleXs.size >= 2) {
+                val (vl, vr) = vehicleExtent(geo, pic.vehicle, pic.axleXs, density)
+                val roadYs = pic.nodes.indices.filter { pic.nodes[it].y == 0f }.map { i ->
+                    val d = BridgeRules.clampedSag(pic.displacement.getOrElse(i) { Pt(0f, 0f) })
+                    geo.viewY(d.y + fall)
+                }
+                val top = (roadYs.minOrNull() ?: geo.viewY(fall)) - tall
+                val bottom = (roadYs.maxOrNull() ?: geo.viewY(fall)) + pad
+                add(vl - pad, top, vr + pad, bottom)
+            }
+        }
+        if (r <= l || b <= t) return null
+        val left = l.toInt().coerceIn(0, width)
+        val top = t.toInt().coerceIn(0, height)
+        val right = r.toInt().coerceIn(0, width)
+        val bottom = b.toInt().coerceIn(0, height)
+        return if (right > left && bottom > top) android.graphics.Rect(left, top, right, bottom) else null
     }
 
     fun draw(

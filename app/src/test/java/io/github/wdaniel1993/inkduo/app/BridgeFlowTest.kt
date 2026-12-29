@@ -305,7 +305,7 @@ class BridgeFlowTest {
     }
 
     @Test
-    fun theTestWalksFivePicturesAndPassesEveryLevel() {
+    fun theTestDrivePassesEveryLevel() {
         val c = open()
         val a = c.get()
         val board = findBoard(a)
@@ -449,6 +449,148 @@ class BridgeFlowTest {
         again.pause().stop().destroy()
     }
 
+    @Test
+    fun theDriveBendsBetweenTheStillsAndATapSkipsTheRest() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        for (beam in BridgeSolutions.allStar(0)!!) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        a.animationsDisabledForTest = false
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        assertTrue("the drive is running", a.drivingForTest)
+        waitForFirstFrame(a)
+        assertNotNull("the first drive frame is drawn", a.pictureForTest)
+        // Halfway through the five seconds the bridge is bending between the known stills.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2500))
+        frame(a)
+        assertTrue("a pass drives five seconds, not less", a.drivingForTest)
+        val mid = a.pictureForTest
+        assertNotNull("a bending frame is on the board", mid)
+        val stills = BridgeRules.pictures(BridgeState(0, a.beamsForTest), BridgeLevels.level(0).vehicle)
+        assertTrue("the bending differs from the start still", mid!!.displacement != stills[0].displacement)
+        assertTrue("the front axle is between the cliffs", mid.axleXs.first() in 0f..250f)
+        // One tap skips to the end.
+        skipDrive(a)
+        assertTrue("the drive skipped to the pass", a.phasePassedForTest)
+        assertEquals(a.getString(R.string.bridge_holds), status(a))
+        assertTrue("the main star was awarded", a.starsForTest(0) and 1 == 1)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun aBreakDriveShowsTheSnapTheFallAndTheSplashThenStandsStraightAgain() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        draw(a, board, Pt(0f, 0f), Pt(100f, 0f)); frame(a)
+        draw(a, board, Pt(100f, 0f), Pt(200f, 0f)); frame(a)
+        draw(a, board, Pt(200f, 0f), Pt(250f, 0f)); frame(a)
+        a.animationsDisabledForTest = false
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        waitForFirstFrame(a)
+        var sawBreak = false
+        var sawFall = false
+        var sawSplash = false
+        var guard = 0
+        while (a.drivingForTest && guard++ < 200) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            frame(a)
+            if (a.brokenForTest.isNotEmpty()) sawBreak = true
+            if (a.driveFallForTest() > 0f) sawFall = true
+            if (a.splashVisibleForTest) sawSplash = true
+        }
+        assertFalse("the breaking drive ends by itself", a.drivingForTest)
+        assertTrue("the beam snaps first", sawBreak)
+        assertTrue("then the bridge and vehicle fall into the water", sawFall)
+        assertTrue("the splash shows at the bottom", sawSplash)
+        assertFalse("a plain road does not pass", a.phasePassedForTest)
+        assertEquals(a.getString(R.string.bridge_broke), status(a))
+        assertTrue("the broken beam stays marked", a.brokenForTest.isNotEmpty())
+        assertEquals("the splash is hidden again", View.GONE, find(a.window.decorView) { it.tag == "bridgeSplash" }!!.visibility)
+        assertEquals("the bridge stands straight again for bracing", null, a.pictureForTest)
+        assertEquals("both players can go on building", "WOOD", a.toolForTest)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun withSystemAnimationsOffOnlyTheStartAndTheResultShow() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        for (beam in BridgeSolutions.allStar(0)!!) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        a.animationsDisabledForTest = true
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        assertTrue("the drive still starts and shows its start picture", a.drivingForTest)
+        var guard = 0
+        while (a.drivingForTest && guard++ < 200) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            frame(a)
+            Thread.sleep(10)
+        }
+        assertFalse("the result comes without a tap", a.drivingForTest)
+        assertTrue("the bridge passes", a.phasePassedForTest)
+        assertEquals(a.getString(R.string.bridge_holds), status(a))
+        assertTrue("the main star was awarded", a.starsForTest(0) and 1 == 1)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun leavingTheScreenDuringTheDriveStopsItCleanly() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        for (beam in BridgeSolutions.allStar(0)!!) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        a.animationsDisabledForTest = false
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        waitForFirstFrame(a)
+        assertTrue("the drive runs before leaving", a.drivingForTest)
+        c.pause().stop()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("leaving stops the drive", a.drivingForTest)
+        assertFalse("the bridge did not pass by leaving", a.phasePassedForTest)
+        assertEquals("no bent picture stays behind", null, a.pictureForTest)
+        assertEquals("the skip catcher is gone", View.GONE, a.tapCatcherForTest.visibility)
+        // Time passing after leaving must not finish the drive or give stars.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(6000))
+        assertFalse("no delayed tick resumes the drive", a.drivingForTest)
+        assertTrue("no star was awarded by leaving", a.starsForTest(0) == 0)
+        c.destroy()
+    }
+
+    @Test
+    fun theAnimationRegionCoversTheBridgeAndVehicleOnly() {
+        val geo = BridgeGeometry(BridgeLevels.level(0), 900f * 1.875f, 1100f * 1.875f)
+        val w = 900f * 1.875f
+        val h = 1100f * 1.875f
+        var st = BridgeState(0)
+        for (beam in BridgeSolutions.allStar(0)!!) st = (BridgeRules.tryAdd(st, beam.a, beam.b, beam.material) as io.github.wdaniel1993.inkduo.games.bridge.AddResult.Ok).state
+        val pics = BridgeRules.pictures(st, BridgeLevels.level(0).vehicle)
+        val r = BridgePainter.changedRegion(geo, st, 1.875f, pics[1], pics[2], 0f, w.toInt(), h.toInt())
+        assertNotNull("a drive frame has a changed region", r)
+        r!!
+        assertTrue("left edge on the board", r.left >= 0 && r.top >= 0 && r.right <= w.toInt() && r.bottom <= h.toInt())
+        assertTrue("it is a band, not the whole board", r.height() < h * 0.75f)
+        for (p in listOf(1, 2)) {
+            val pic = pics[p]
+            for ((pa, pb) in BridgePainter.beamPoints(geo, st, pic)) {
+                assertTrue("beam x covered", pa.x >= r.left && pa.x <= r.right && pb.x >= r.left && pb.x <= r.right)
+                assertTrue("beam y covered", pa.y >= r.top && pa.y <= r.bottom && pb.y >= r.top && pb.y <= r.bottom)
+            }
+            for (ax in pic.axleXs) {
+                val vx = geo.viewX(ax)
+                assertTrue("axle $ax covered", vx >= r.left && vx <= r.right)
+            }
+        }
+        // A fallen bridge and vehicle stay inside the board region too.
+        val low = BridgePainter.changedRegion(geo, st, 1.875f, pics[3], pics[4], 300f, w.toInt(), h.toInt())
+        assertNotNull("a falling frame also has a region", low)
+        assertTrue("the region reaches further down", low!!.bottom >= r.bottom)
+    }
+
     // ---------- helpers ----------
 
     /** Taps Test, then skips the drive to its end (the break keeps the bridge ready to brace). */
@@ -456,6 +598,17 @@ class BridgeFlowTest {
         clickText(a, a.getString(R.string.button_test))
         frame(a)
         skipDrive(a)
+    }
+
+    /** Waits for the background plan and the first drive frame, without skipping. */
+    private fun waitForFirstFrame(a: BridgeActivity) {
+        var guard = 0
+        while (a.drivingForTest && a.pictureForTest == null && guard++ < 200) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+            frame(a)
+            Thread.sleep(10)
+        }
+        assertTrue("the drive is still running", a.drivingForTest)
     }
 
     private fun skipDrive(a: BridgeActivity) {

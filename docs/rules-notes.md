@@ -186,8 +186,8 @@ change them deliberately.
   hinüberschicken?", "Der Bus ist auch drüben!"), plural "Fuchs und Eule sollen hinüber".
 - **Bridge 3 tuning:** cart 78, ink 650, target 60. Smallest known winning design 8 pieces
   (`BridgeSolutions.smallest(2)`, main only; pinned 9-piece all-star leaves 61.6 ink); wood-only
-  designs may hold (24) but never reach the ink star (best wood-only leaves 58.6 of 650). 234 of
-  5953 seeded bridges hold (3.9%), 227/234 fail the bus bonus; 49 ink-star winners.
+  designs may hold (24) but never reach the ink star (best wood-only leaves 58.6 of 650). 217 of
+  5910 seeded bridges hold (3.7%), 206/217 fail the bus bonus; 46 ink-star winners.
 - **Bridge 4 tuning (Round 5):** 4 cells, no cliff anchors, cart 78, ink 650, target 60, bus 160.
   Smallest known design 7 pieces, pinned (`BridgeSolutions.smallest(3)`, main + ink, leaves 96.8;
   every single piece is essential). 17 of 4070 seeded bridges hold (0.4%), 10/17 fail the bus
@@ -198,8 +198,8 @@ change them deliberately.
 - **Bridge 5 tuning (Round 6):** 5 cells, depth 1 row, no sky, anchors on the left cliff only
   (right cliff has the road anchor only), cart 78, ink 1000, target 130, bus 160. Smallest known
   design 8 pieces, pinned (`BridgeSolutions.smallest(4)`, main only, leaves 403.1 ink; every
-  piece essential). 160 of 8062 seeded bridges hold (2.0%), 136/160 fail the bus bonus; 26
-  ink-star winners; 136 unstable (rope rounds did not settle) and never counted as a pass;
+  piece essential). 214 of 8135 seeded bridges hold (2.6%), 180/214 fail the bus bonus; 35
+  ink-star winners; 144 unstable (rope rounds did not settle) and never counted as a pass;
   wood-only holds 2 seeded (cheapest 873.9, leaves 126.1 — never the ink star) and never gets all
   three stars; no recipe wins. Pinned 15-piece all-star costs 832.3, leaves 167.7 ink, no loose
   rope in its last picture (main or bus; a mid-walk picture may have one slack rope);
@@ -219,8 +219,8 @@ change them deliberately.
   over the middle two cells (block 100..200 above the road), anchors on both cliffs, cart 78,
   ink 1400, target 90, bus 160. Smallest known design 8 pieces, pinned (`BridgeSolutions.
   smallest(6)`, main only, 2 ropes, cost 649.5, leaves 750.5 ink; every piece essential; reaches
-  the ink star and fails the bus). 96 of 15434 seeded bridges hold (0.6%), all 96 fail the bus
-  bonus; 90 ink-star winners; 758 unstable (rope rounds did not settle) and never counted as a
+  the ink star and fails the bus). 95 of 15188 seeded bridges hold (0.6%), 80 of 95 fail the bus
+  bonus; 81 ink-star winners; 732 unstable (rope rounds did not settle) and never counted as a
   pass; wood-only holds 2 seeded designs (19 and 21 pieces: one reaches the ink star, neither
   all three stars); no recipe wins. Pinned 19-piece all-star costs 1061.6, leaves 338.4 ink, no
   loose rope in its last picture (main or bus; mid-walk pictures may have one slack rope);
@@ -249,19 +249,40 @@ change them deliberately.
   6-piece gap on bridge 4 and any gap below bridge
   5's, bridge 6's and bridge 7's pinned 8 are NOT excluded exhaustively; offline probes found no
   smaller design, and those probes are not checked in.
-  Table: B1 266 solutions, 5.5%, 4 pieces/0 ropes; B2 886, 10.9%, 5/2; B3 234, 3.9%, seed min
+  Table: B1 266 solutions, 5.5%, 4 pieces/0 ropes; B2 886, 10.9%, 5/2; B3 217, 3.7%, seed min
   10 (pinned 8)/0, wood-only holds + never ink star, recipe wooden frame above; B4 17, 0.4%, seed
-  min 8 (pinned 7)/2, wood-only holds but never ink star, no recipe; B5 160, 2.0%, seed min 11
-  (pinned 8)/3, wood-only holds 2 seeded (no ink star, no all three stars), no recipe, 136
+  min 8 (pinned 7)/2, wood-only holds but never ink star, no recipe; B5 214, 2.6%, seed min 12
+  (pinned 8)/4, wood-only holds 2 seeded (no ink star, no all three stars), no recipe, 144
   unstable designs; B6 369, 2.3%, seed min 13 (pinned 8)/1, wood-only holds 234 seeded (4 ink
-  star, no all three stars), no recipe, 1345 unstable designs; B7 96, 0.6%, seed min 13 (pinned
-  8)/4, wood-only holds 2 seeded (1 ink star, no all three stars), no recipe, 758 unstable
-  designs. No seeded winner of bridges 1-4
+  star, no all three stars), no recipe, 1345 unstable designs; B7 95, 0.6%, seed min 13 (pinned
+  8)/4, wood-only holds 2 seeded (1 ink star, no all three stars), no recipe, 732 unstable
+  designs. The seeded search draws its materials in canonical Material order (WOOD, ROPE), so its
+  counts do not depend on the order materialsForLevel lists them. No seeded winner of bridges 1-4
   wins another bridge; from bridge 5 on no pinned design wins another bridge; same-cliff refused;
   storage `bridgeBuilders2`.
 - **Pictures:** tower posts slim with top anchors; boat fits the valley floor at every size; rock
   hangs 62 dp above road; imposter preview shrinks onto the cliff; ropes 3.2 dp vs wood 6 dp; rule
   card shows wood/rope, no watercolour.
+- **Test animation (v0.5.0):** Test starts ONE slow drive (5 s, `BridgeDrive.DURATION_MS`), no Next
+  button. Hold/break is decided only by the five known pictures (`BridgeRules.test`); between them
+  `BridgeDrive.interpolate` blends displacement, utilisation and axle positions. The whole plan is
+  computed on a background thread before the first frame. A beam at or above `STRAIN_UTIL` 0.80 of
+  its limit (1.0 = break) is drawn thicker and orange (E0 7A 1E) with two black pips, so e-ink
+  shows the strain without colour. Break: the beam snaps (a gap at its middle), a 250 ms pause,
+  then bridge and vehicle fall into the water (1000 ms), then the splash box shows for 250 ms —
+  1.5 s in all — and the bridge stands straight again for bracing. Pass: the vehicle stops on the
+  right cliff, the stars appear one after another (350 ms apart), then the result. A tap anywhere
+  skips to the end (tap catcher over the screen); leaving the screen (`onStop`) cancels the drive
+  cleanly; with system animations off only the start picture (120 ms) and the result show. Normal
+  screens draw at 40 ms per frame; on Onyx 200 ms (5 fps) with `OnyxRefresh.animation`
+  (ANIMATION_MONO on the changed board region only, DU fallback) requested after the frame
+  commits, then one clean full GC refresh at the end. The pen is paused for the drive and back on
+  when a break or wobble returns to building. The bonus vehicle uses the same drive.
+- **Bridge rule card (v0.5.0):** EN "Build a bridge together: wood holds and pushes, rope only
+  pulls. Pick your material, draw from dot to dot and close the road. Then test it and see if
+  everyone gets across." / DE "Baut zusammen eine Brücke: Holz trägt und stützt, Seil zieht nur.
+  Wählt das Material, zeichnet von Punkt zu Punkt und schließt die Straße. Dann testet, ob alle
+  hinüberkommen." A rope on bridge 1 says there is no rope on this bridge.
 
 ## Paper Soccer pitch (v0.4.0)
 
