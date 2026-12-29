@@ -61,6 +61,7 @@ and in which order.
 ## Ideas, not decided
 
 - Endless random bridges
+- More bridges, with the elephant. See wip/bridge-8. The elephant only fits a gap of four cells
 
 - Picture Telephone for three or more players
 
