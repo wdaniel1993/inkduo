@@ -134,6 +134,46 @@ class BridgeStarTest {
         }
     }
 
+
+    @Test
+    fun ropesTiedOnlyToFreeDotsDoNotStiffenTheRoad() {
+        for (i in BridgeLevels.all.indices) {
+            if (Material.ROPE !in BridgeRules.materialsForLevel(i)) continue
+            val design = BridgeSolutions.allStar(i)!!
+            var st = BridgeState(i)
+            for (b in design) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state
+            val level = BridgeLevels.level(i)
+            val original = st.beams.size
+            val used = st.beams.flatMap { listOf(it.a, it.b) }.toSet()
+            val anchors = BridgeRules.anchors(level).toSet()
+            val free = BridgeRules.snapTargets(level).filter { it !in used && it !in anchors }
+            val existing = st.beams.flatMap { listOf(it.a, it.b) }.distinct()
+            var added = 0
+            for (f in free) {
+                if (added >= 3) break
+                val near = existing.filter { e ->
+                    val len = hypot((e.x - f.x).toDouble(), (e.y - f.y).toDouble())
+                    len <= BridgeRules.maxLength(Material.ROPE) && !(e == f)
+                }.sortedBy { e -> hypot((e.x - f.x).toDouble(), (e.y - f.y).toDouble()) }.firstOrNull() ?: continue
+                if (f in anchors && near in anchors) continue
+                val r = BridgeRules.tryAdd(st, f, near, Material.ROPE)
+                if (r is AddResult.Ok) { st = r.state; added++ }
+            }
+            assertTrue("bridge ${i + 1}: free-dot ropes were added ($added)", added >= 1)
+            val base = BridgeRules.pictures(BridgeState(i, beams = design), level.vehicle)
+            val with = BridgeRules.pictures(st, level.vehicle)
+            for (k in 0 until original) {
+                val b = base.maxOf { it.utilisation.getOrElse(k) { 0.0 } }
+                val a = with.maxOf { it.utilisation.getOrElse(k) { 0.0 } }
+                val diff = kotlin.math.abs(a - b)
+                assertTrue(
+                    "bridge ${i + 1}: free-dot rope changed beam ${k + 1} strain ${b} -> ${a}",
+                    diff <= 0.01 * maxOf(kotlin.math.abs(b), 1e-9),
+                )
+            }
+        }
+    }
+
     @Test
     fun thePinnedDesignsOnBridgesFiveToSevenMatchTheDocumentedCostAndInkLeft() {
         // bridge -> (allStar pieces, allStar cost, allStar ink left); smallest -> (pieces, cost, ink left)

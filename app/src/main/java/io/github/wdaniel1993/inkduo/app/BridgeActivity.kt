@@ -1168,20 +1168,7 @@ object BridgePainter {
         val size = 45f * density // about 1.5 times the old 30 dp faces
         val gap = geo.level.gap
         val cliff = BridgeGeometry.CLIFF
-        fun roadY(x: Float): Float {
-            val nodes = picture.nodes
-            var best = 0f
-            var bestD = Float.MAX_VALUE
-            for (i in nodes.indices) {
-                if (nodes[i].y != 0f) continue
-                val dd = kotlin.math.abs(nodes[i].x - x)
-                if (dd < bestD) {
-                    bestD = dd
-                    best = BridgeRules.clampedSag(picture.displacement[i]).y
-                }
-            }
-            return best
-        }
+        fun roadY(x: Float): Float = BridgeRules.roadSagAt(picture, x)
         val same = picture.foxX == picture.owlX
         return if (same) {
             // Two faces side by side on a cliff: shrink only if the cliff is too narrow for them.
@@ -1482,10 +1469,18 @@ object BridgePainter {
                 else -> beamPaint
             }
             val brokenPaint = if (rope) ropeHeavy else heavy
+            val beam = state.beams.getOrNull(index)
+            val smoothRoad = picture != null && beam != null && beam.a.y == 0f && beam.b.y == 0f && index !in broken
             fun piece(ax: Float, ay: Float, bx: Float, by: Float) {
                 val mx = (ax + bx) / 2f
                 val my = (ay + by) / 2f
-                if (rope && picture != null && picture.slack.getOrElse(index) { false }) {
+                if (smoothRoad && beam != null) {
+                    val pts = BridgeRules.roadCurve(picture, beam.a, beam.b, 8)
+                    val path = android.graphics.Path()
+                    path.moveTo(geo.viewX(pts[0].x), geo.viewY(pts[0].y + fall))
+                    for (k in 1 until pts.size) path.lineTo(geo.viewX(pts[k].x), geo.viewY(pts[k].y + fall))
+                    canvas.drawPath(path, paint)
+                } else if (rope && picture != null && picture.slack.getOrElse(index) { false }) {
                     // Slack rope: a little hanging curve under pressure.
                     val path = android.graphics.Path()
                     path.moveTo(ax, ay)
@@ -1587,18 +1582,7 @@ object BridgePainter {
             color = Design.INK; style = Paint.Style.STROKE; strokeWidth = 3f * density; strokeCap = Paint.Cap.ROUND
         }
         val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xEA, 0xEA, 0xEA); style = Paint.Style.FILL }
-        fun sagAt(x: Float): Float {
-            if (picture == null) return 0f
-            val nodes = picture.nodes
-            var best = 0f
-            var bestD = Float.MAX_VALUE
-            for (i in nodes.indices) {
-                if (nodes[i].y != 0f) continue
-                val dd = kotlin.math.abs(nodes[i].x - x)
-                if (dd < bestD) { bestD = dd; best = BridgeRules.clampedSag(picture.displacement[i]).y }
-            }
-            return best
-        }
+        fun sagAt(x: Float): Float = BridgeRules.roadSagAt(picture, x)
         val r = when (kind) {
             VehicleKind.BICYCLE -> 6f * density
             VehicleKind.ELEPHANT -> 4.5f * density

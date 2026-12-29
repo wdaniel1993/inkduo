@@ -102,7 +102,7 @@ object BridgeLevels {
 
     /** Rope iterations: solve, switch off ropes under pressure, solve again. */
     const val ROPE_ROUNDS = 16
-    const val SLACK_EPS = 1e-6
+    const val SLACK_EPS = 1e-12
 
     private val belowAll = Block(-1e4f, 1e-3f, 1e4f, 1e4f)
     private val aboveAll = Block(-1e4f, -1e4f, 1e4f, -1e-3f)
@@ -116,7 +116,7 @@ object BridgeLevels {
      */
     val all: List<BridgeLevel> = listOf(
         BridgeLevel(0, cells = 5, depthCells = 2, aboveCells = 0, ink = 850f, towers = false, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 120f),
-        BridgeLevel(1, cells = 6, depthCells = 2, aboveCells = 3, ink = 1000f, towers = true, vehicle = VehicleKind.ON_FOOT, bonus = VehicleKind.BICYCLE, inkTarget = 80f),
+        BridgeLevel(1, cells = 6, depthCells = 2, aboveCells = 2, ink = 850f, towers = true, vehicle = VehicleKind.BICYCLE, bonus = VehicleKind.CART, inkTarget = 80f),
         BridgeLevel(2, cells = 4, depthCells = 2, aboveCells = 2, ink = 650f, towers = false, blocks = listOf(belowAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
         BridgeLevel(3, cells = 4, depthCells = 2, aboveCells = 2, ink = 650f, towers = false, blocks = listOf(aboveAll), vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 60f, belowAnchors = false),
         BridgeLevel(4, cells = 5, depthCells = 1, aboveCells = 0, ink = 1000f, towers = false, vehicle = VehicleKind.CART, bonus = VehicleKind.BUS, inkTarget = 130f, rightAnchors = false),
@@ -267,20 +267,23 @@ object BridgeRules {
      * test failed, it marks a legal missing piece reinforcing the broken/weakest beam's ends.
      */
     /** True when a new piece would lie on top of an existing piece (same line, overlapping length). */
-    fun overlapsExisting(state: BridgeState, a: Pt, b: Pt): Boolean = state.beams.any { e ->
+    fun overlapsExisting(state: BridgeState, a: Pt, b: Pt): Boolean = state.beams.any { overlaps(it, a, b) }
+
+    /** True when a piece on [a]-[b] would overlap [e] (same line, overlapping length). */
+    fun overlaps(e: Beam, a: Pt, b: Pt): Boolean {
         val dx = b.x - a.x; val dy = b.y - a.y
         val ex = e.b.x - e.a.x; val ey = e.b.y - e.a.y
         val cross = dx * ey - dy * ex
-        if (kotlin.math.abs(cross) > 1e-3f) return@any false
+        if (kotlin.math.abs(cross) > 1e-3f) return false
         val cross1 = (e.a.x - a.x) * dy - (e.a.y - a.y) * dx
         val cross2 = (e.b.x - a.x) * dy - (e.b.y - a.y) * dx
-        if (kotlin.math.abs(cross1) > 1e-2f || kotlin.math.abs(cross2) > 1e-2f) return@any false
+        if (kotlin.math.abs(cross1) > 1e-2f || kotlin.math.abs(cross2) > 1e-2f) return false
         val len2 = dx * dx + dy * dy
-        if (len2 < 1e-6f) return@any false
+        if (len2 < 1e-6f) return false
         val t1 = (e.a.x - a.x) * dx + (e.a.y - a.y) * dy
         val t2 = (e.b.x - a.x) * dx + (e.b.y - a.y) * dy
         val lo = minOf(t1, t2); val hi = maxOf(t1, t2)
-        hi > 1e-3f && lo < len2 - 1e-3f
+        return hi > 1e-3f && lo < len2 - 1e-3f
     }
 
     /** True when [piece] lies on [design] (same material, collinear and inside its ends). */
@@ -417,6 +420,9 @@ object BridgeRules {
         if (state.beams.any { it.a == beam.a && it.b == beam.b }) {
             return AddResult.Refused(AddResult.Reason.DUPLICATE)
         }
+        if (material == Material.WOOD && state.beams.any { overlaps(it, from, to) }) {
+            return AddResult.Refused(AddResult.Reason.OVERLAP)
+        }
         if (beam.length > maxLength(material) + 1e-3f) return AddResult.Refused(AddResult.Reason.TOO_LONG)
         if (cost(beam) > inkLeft(state) + 1e-3f) return AddResult.Refused(AddResult.Reason.NO_INK)
         return AddResult.Ok(state.copy(beams = state.beams + beam))
@@ -437,11 +443,6 @@ object BridgeRules {
             if (a == b) continue
             val beam = Beam.of(a, b, material)
             if (cur.beams.any { it.a == beam.a && it.b == beam.b }) continue
-            // A wooden piece may not lie on top of an existing piece: a 100-unit beam over
-            // two 50s would strengthen the road for free.
-            if (material == Material.WOOD && overlapsExisting(cur, a, b)) {
-                return AddResult.Refused(AddResult.Reason.OVERLAP)
-            }
             when (val r = tryAdd(cur, a, b, material)) {
                 is AddResult.Ok -> { cur = r.state; added++ }
                 is AddResult.Refused -> return r
@@ -459,12 +460,62 @@ object BridgeRules {
         return Pt(p.x + d.x, p.y + d.y)
     }
 
-    /** A drawn displacement clamped to the sag limit so nothing ever leaves the board. */
+    /** Drawn bending is exaggerated four times; still capped at the sag limit so nothing leaves the board. */
+    const val DRAW_SAG_SCALE = 4f
+
+    /** A drawn displacement: 4x the computed bending, clamped to the sag limit. */
     fun clampedSag(d: Pt): Pt {
-        val len = hypot(d.x.toDouble(), d.y.toDouble())
-        if (len <= BridgeLevels.SAG_LIMIT) return d
+        val sx = d.x * DRAW_SAG_SCALE
+        val sy = d.y * DRAW_SAG_SCALE
+        val len = hypot(sx.toDouble(), sy.toDouble())
+        if (len <= BridgeLevels.SAG_LIMIT) return Pt(sx, sy)
         val k = BridgeLevels.SAG_LIMIT / len
-        return Pt((d.x * k).toFloat(), (d.y * k).toFloat())
+        return Pt((sx * k).toFloat(), (sy * k).toFloat())
+    }
+
+    /** Smooth road curve at world x: cubic Hermite through the displaced road dots. */
+    fun roadSagAt(picture: Picture?, x: Float): Float {
+        if (picture == null) return 0f
+        val xs = ArrayList<Float>()
+        val ys = ArrayList<Float>()
+        for (i in picture.nodes.indices) {
+            if (picture.nodes[i].y != 0f) continue
+            xs.add(picture.nodes[i].x)
+            ys.add(clampedSag(picture.displacement.getOrElse(i) { Pt(0f, 0f) }).y)
+        }
+        if (xs.isEmpty()) return 0f
+        val order = xs.indices.sortedBy { xs[it] }
+        val sx = order.map { xs[it] }.toFloatArray()
+        val sy = order.map { ys[it] }.toFloatArray()
+        if (x <= sx.first()) return sy.first()
+        if (x >= sx.last()) return sy.last()
+        var i = 0
+        while (i < sx.size - 2 && x > sx[i + 1]) i++
+        val x0 = sx[i]; val x1 = sx[i + 1]
+        val y0 = sy[i]; val y1 = sy[i + 1]
+        val h = x1 - x0
+        if (h < 1e-6f) return y0
+        val m0 = if (i > 0) (y1 - sy[i - 1]) / (x1 - sx[i - 1]) else (y1 - y0) / h
+        val m1 = if (i + 2 < sx.size) (sy[i + 2] - y0) / (sx[i + 2] - x0) else (y1 - y0) / h
+        val t = (x - x0) / h
+        val t2 = t * t
+        val t3 = t2 * t
+        val y = (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * h * m0 +
+            (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * h * m1
+        return y.coerceIn(-BridgeLevels.SAG_LIMIT, BridgeLevels.SAG_LIMIT)
+    }
+
+    /** Points along a road beam following the smooth displaced road; other beams stay straight. */
+    fun roadCurve(picture: Picture?, a: Pt, b: Pt, steps: Int = 8): List<Pt> {
+        if (picture == null) return listOf(a, b)
+        if (a.y != 0f || b.y != 0f) return listOf(drawnPoint(picture, a), drawnPoint(picture, b))
+        val out = ArrayList<Pt>(steps + 1)
+        for (k in 0..steps) {
+            val t = k.toFloat() / steps
+            val x = a.x + (b.x - a.x) * t
+            out.add(Pt(x, roadSagAt(picture, x)))
+        }
+        return out
     }
 
     fun remove(state: BridgeState, index: Int): BridgeState {

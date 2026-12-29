@@ -63,7 +63,9 @@ object BridgeExhaustive {
             if (cur.size >= maxPieces) return
             if (costOf(cur) > cap + 1e-3f) return
             for (i in start until roadWood.size) {
-                cur.add(roadWood[i]); chooseRoad(i + 1, cur); cur.remove(roadWood[i])
+                val p = roadWood[i]
+                if (cur.any { BridgeRules.overlaps(it, p.a, p.b) }) continue
+                cur.add(p); chooseRoad(i + 1, cur); cur.remove(p)
             }
         }
         chooseRoad(0, LinkedHashSet())
@@ -116,6 +118,7 @@ object BridgeExhaustive {
                         if (stopRequested) break
                         if (p in state) continue
                         if (!connects(p, active)) continue
+                        if (p.material == Material.WOOD && state.any { BridgeRules.overlaps(it, p.a, p.b) }) continue
                         val ns = LinkedHashSet(state); ns.add(p)
                         if (costOf(ns) > cap + 1e-3f) continue
                         if (!seen.add(ns)) continue

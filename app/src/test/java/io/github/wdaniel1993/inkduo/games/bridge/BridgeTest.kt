@@ -23,7 +23,7 @@ class BridgeTest {
         val s = BridgeState(1)
         val wood = BridgeRules.tryAdd(s, p(0f, 0f), p(50f, 0f), Material.WOOD)
         assertTrue("wood is free on bridge 2", wood is AddResult.Ok)
-        val rope = BridgeRules.tryAdd(s, p(0f, -150f), p(50f, 0f), Material.ROPE)
+        val rope = BridgeRules.tryAdd(s, p(0f, -100f), p(50f, 0f), Material.ROPE)
         assertTrue("rope is free on bridge 2", rope is AddResult.Ok)
         assertEquals("no turn changes when a piece is placed", 0, (wood as AddResult.Ok).state.turn)
         val line = BridgeRules.tryAddLine(BridgeState(0), listOf(p(0f, 0f), p(50f, 0f), p(100f, 0f), p(150f, 0f), p(200f, 0f), p(250f, 0f)), Material.WOOD)
@@ -44,7 +44,7 @@ class BridgeTest {
         val ropeRoad = BridgeRules.tryAdd(level1, p(0f, 0f), p(50f, 0f), Material.ROPE)
         assertTrue("rope cannot be road", ropeRoad is AddResult.Refused && (ropeRoad as AddResult.Refused).reason == AddResult.Reason.NOT_ROAD)
         // A rope connects only at its two ends: never split at a grid point it passes over.
-        val ropeState = (BridgeRules.tryAdd(level1, p(0f, -150f), p(50f, 0f), Material.ROPE) as AddResult.Ok).state
+        val ropeState = (BridgeRules.tryAdd(level1, p(0f, -100f), p(50f, 0f), Material.ROPE) as AddResult.Ok).state
         assertEquals(1, BridgeRules.subdivide(ropeState, BridgeRules.level(ropeState)).size)
         val woodState = road(BridgeState(0), 0f, 100f)
         assertEquals("wood is split at the grid point it passes over", 2, BridgeRules.subdivide(woodState, BridgeRules.level(woodState)).size)
@@ -124,16 +124,62 @@ class BridgeTest {
     }
 
 
+
+    @Test
+    fun bridge2MatchesTheNewBicycleNumbers() {
+        val lv = BridgeLevels.level(1)
+        assertEquals(6, lv.cells)
+        assertEquals(2, lv.aboveCells)
+        assertEquals(850f, lv.ink, 0f)
+        assertEquals(80f, lv.inkTarget, 0f)
+        assertEquals(VehicleKind.BICYCLE, lv.vehicle)
+        assertEquals(VehicleKind.CART, lv.bonus)
+        var base = BridgeState(1)
+        for (b in listOf(
+            Beam.of(p(0f, 0f), p(100f, 0f)),
+            Beam.of(p(100f, 0f), p(200f, 0f)),
+            Beam.of(p(200f, 0f), p(300f, 0f)),
+            Beam.of(p(0f, -100f), p(100f, 0f), Material.ROPE),
+            Beam.of(p(200f, 0f), p(300f, -100f), Material.ROPE),
+        )) {
+            val r = BridgeRules.tryAdd(base, b.a, b.b, b.material)
+            assertTrue("new bridge 2 base piece $b: $r", r is AddResult.Ok)
+            base = (r as AddResult.Ok).state
+        }
+        val passed = BridgeRules.test(base)
+        assertTrue("road plus two ropes carries the bicycle", passed is TestResult.Passed)
+        val worst = BridgeRules.pictures(base).filter { !it.unstable }.maxOf { it.utilisation.max() }
+        assertEquals("bicycle strain is about 0.76", 0.76, worst, 0.02)
+        var star = BridgeState(1)
+        for (b in BridgeSolutions.allStar(1)!!) star = (BridgeRules.tryAdd(star, b.a, b.b, b.material) as AddResult.Ok).state
+        assertEquals("cart all-star adds six pieces to the five-piece base", 11, star.beams.size)
+        assertEquals("cart all-star costs about 756", 756.0, BridgeRules.usedInk(star).toDouble(), 5.0)
+        assertTrue("cart all-star reaches the ink star", BridgeRules.inkStar(star))
+        assertTrue("cart crosses", BridgeRules.test(star, VehicleKind.CART) is TestResult.Passed)
+    }
+
     @Test
     fun noWoodenPieceMayCoverAnotherPiece() {
         var st = BridgeState(0)
         st = (BridgeRules.tryAdd(st, p(0f, 0f), p(50f, 0f), Material.WOOD) as AddResult.Ok).state
         st = (BridgeRules.tryAdd(st, p(50f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
-        val over = BridgeRules.tryAddLine(st, listOf(p(0f, 0f), p(100f, 0f)), Material.WOOD)
-        assertTrue("a 100-unit stroke over two 50s is refused", over is AddResult.Refused && (over as AddResult.Refused).reason == AddResult.Reason.OVERLAP)
+        val over = BridgeRules.tryAdd(st, p(0f, 0f), p(100f, 0f), Material.WOOD)
+        assertTrue("a 100-unit beam over two 50s is refused", over is AddResult.Refused && (over as AddResult.Refused).reason == AddResult.Reason.OVERLAP)
         val long = (BridgeRules.tryAdd(BridgeState(0), p(0f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
-        val short = BridgeRules.tryAddLine(long, listOf(p(0f, 0f), p(50f, 0f)), Material.WOOD)
-        assertTrue("a 50-unit stroke over half of a 100 is refused", short is AddResult.Refused && (short as AddResult.Refused).reason == AddResult.Reason.OVERLAP)
+        val short = BridgeRules.tryAdd(long, p(0f, 0f), p(50f, 0f), Material.WOOD)
+        assertTrue("a 50-unit beam over half of a 100 is refused", short is AddResult.Refused && (short as AddResult.Refused).reason == AddResult.Reason.OVERLAP)
+        val bad = BridgeState(0, beams = listOf(Beam.of(p(0f, 0f), p(50f, 0f)), Beam.of(p(0f, 0f), p(100f, 0f))))
+        assertTrue("a saved overlapping bridge is refused", runCatching { BridgeCodec.decode(BridgeCodec.encode(bad)) }.isFailure)
+        for (i in BridgeLevels.all.indices) {
+            for (cand in BridgeSearch.candidates(i)) {
+                for (k in cand.beams.indices) {
+                    val b = cand.beams[k]
+                    if (b.material != Material.WOOD) continue
+                    val earlier = BridgeState(i, beams = cand.beams.take(k))
+                    assertFalse("search design has overlapping wood on bridge ${i + 1}: $b", BridgeRules.overlapsExisting(earlier, b.a, b.b))
+                }
+            }
+        }
     }
 
     @Test
@@ -171,7 +217,7 @@ class BridgeTest {
         }
         assertTrue("the bus is long", Vehicles.bus.length > Vehicles.foot.length * 2)
         assertTrue("the elephant is short and very heavy", Vehicles.elephant.length < Vehicles.cart.length && Vehicles.elephant.weight > Vehicles.bus.weight)
-        val foot = BridgeRules.pictures(BridgeState(1))
+        val foot = BridgeRules.pictures(BridgeState(0))
         assertEquals(5, foot.size)
         assertTrue("on foot uses Fox and Owl with two axles", foot.all { it.vehicle == VehicleKind.ON_FOOT && it.axleXs.size == 2 })
         val bike = BridgeRules.pictures(BridgeState(0), VehicleKind.BICYCLE)
@@ -237,7 +283,7 @@ class BridgeTest {
     @Test
     fun aNewCodecKeepsMaterialsAndRefusesOldOrBlockedFiles() {
         val state = road(BridgeState(1), 0f, 50f)
-        val rope = (BridgeRules.tryAdd(state, p(50f, 0f), p(100f, -150f), Material.ROPE) as AddResult.Ok).state
+        val rope = (BridgeRules.tryAdd(state, p(50f, 0f), p(100f, -100f), Material.ROPE) as AddResult.Ok).state
         val back = BridgeCodec.decode(BridgeCodec.encode(rope))
         assertEquals("bridgeBuilders2", BridgeCodec.gameId)
         assertEquals(rope, back)

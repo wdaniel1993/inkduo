@@ -66,10 +66,10 @@ object Frame {
             val idx = dof[3 * i + c]
             if (idx >= 0) f[idx] += nodeLoads[i][c]
         }
-        // Points held only by ropes get a tiny stiffness in x and y (~1e-6 of EA): a point on a
+        // Points held only by ropes get a tiny stiffness in x and y (~1e-9 of EA): a point on a
         // single rope, or two ropes in a straight line, is no longer singular across the rope.
         // It is far below any real member stiffness, so the other forces do not change.
-        val tiny = 1e-6 * ea
+        val tiny = 1e-9 * ea
         for (i in 0 until n) {
             if (!touched[i] || bendingNode[i]) continue
             val ix = dof[3 * i]
@@ -217,7 +217,7 @@ object Frame {
         val rhs = b.copyOf()
         var scale = 0.0
         for (row in m) for (v in row) scale = maxOf(scale, abs(v))
-        val eps = 1e-9 * maxOf(scale, 1.0)
+        val eps = 1e-20 * maxOf(scale, 1.0)
         for (col in 0 until n) {
             var pivot = col
             for (row in col + 1 until n) if (abs(m[row][col]) > abs(m[pivot][col])) pivot = row

@@ -131,4 +131,34 @@ class BridgeDriveTest {
         assertTrue("Onyx frame gap", BridgeDrive.ONYX_FRAME_MS in 167L..250L)
         assertTrue("smooth frame gap", BridgeDrive.SMOOTH_FRAME_MS in 1L..50L)
     }
+
+    @Test
+    fun drawnBendingIsFourTimesLargerCappedAtFifteenAndSmoothBetweenDots() {
+        assertEquals("drawing scale is 4x", 4f, BridgeRules.DRAW_SAG_SCALE, 0f)
+        assertEquals(Pt(4f, 8f), BridgeRules.clampedSag(Pt(1f, 2f)))
+        val clamped = BridgeRules.clampedSag(Pt(10f, 0f))
+        assertEquals("still capped at 15 units", 15f, kotlin.math.hypot(clamped.x.toDouble(), clamped.y.toDouble()).toFloat(), 1e-4f)
+        var st = BridgeState(0)
+        for (b in BridgeSolutions.allStar(0)!!) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state
+        val pic = BridgeRules.pictures(st).maxBy { p -> p.displacement.maxOf { kotlin.math.hypot(it.x.toDouble(), it.y.toDouble()) } }
+        for (i in pic.nodes.indices) {
+            if (pic.nodes[i].y != 0f) continue
+            val expected = BridgeRules.clampedSag(pic.displacement[i]).y
+            assertEquals("road curve goes through dot ${pic.nodes[i]}", expected, BridgeRules.roadSagAt(pic, pic.nodes[i].x), 1e-3f)
+        }
+        val road = pic.nodes.indices.map { pic.nodes[it].x }.distinct().sorted()
+        var bentBetween = false
+        for (k in 0 until road.size - 1) {
+            val a = road[k]; val b = road[k + 1]
+            if (b - a < 20f) continue
+            val curve = BridgeRules.roadCurve(pic, Pt(a, 0f), Pt(b, 0f), 8)
+            assertEquals(9, curve.size)
+            for (q in curve) assertTrue("curve stays inside the sag limit", kotlin.math.abs(q.y) <= BridgeLevels.SAG_LIMIT + 1e-3f)
+            val mid = BridgeRules.roadSagAt(pic, (a + b) / 2f)
+            val linear = (BridgeRules.roadSagAt(pic, a) + BridgeRules.roadSagAt(pic, b)) / 2f
+            if (kotlin.math.abs(mid - linear) > 1e-4f) bentBetween = true
+        }
+        assertTrue("the drawn curve bends between the dots", bentBetween)
+    }
+
 }
