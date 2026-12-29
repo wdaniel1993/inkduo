@@ -72,19 +72,14 @@ object BridgeScreenScript {
             shot(if (level == 0) "bridge-road" else "bridge-${names[level]}-road")
             click(a.getString(R.string.button_test))
             frame()
-            if (level == 0) {
-                shot("bridge-test-start")
-                for (name in listOf("quarter", "half", "threequarters", "across")) {
-                    click(a.getString(R.string.bridge_next_picture))
-                    frame()
-                    shot("bridge-$name")
-                }
-            }
+            if (level == 0) shot("bridge-test-start")
+            a.skipDriveForTest()
             var guard = 0
-            while (a.viewingForTest && guard++ < 6) {
-                click(a.getString(R.string.bridge_next_picture))
+            while (a.drivingForTest && guard++ < 200) {
                 frame()
+                Thread.sleep(10)
             }
+            frame()
             assertTrue("bridge ${level + 1} passes", a.phasePassedForTest)
             assertEquals(a.getString(R.string.bridge_holds), status())
             if (level == 0) {
@@ -93,6 +88,10 @@ object BridgeScreenScript {
                 assertTrue("main and ink stars are saved", a.starsForTest(0) and 3 == 3)
                 val bonusText = a.bonusOfferForTest(0)
                 click(bonusText)
+                frame()
+                a.skipDriveForTest()
+                var bonusGuard = 0
+                while (a.drivingForTest && bonusGuard++ < 200) { frame(); Thread.sleep(10) }
                 frame()
                 assertEquals("the bonus crosses and all three stars are saved", 7, a.starsForTest(0))
                 shot("bridge-bonus")
@@ -117,11 +116,10 @@ object BridgeScreenScript {
         fun runPlainRoadTest() {
             click(a.getString(R.string.button_test))
             frame()
+            a.skipDriveForTest()
             var g = 0
-            while (a.viewingForTest && g++ < 6) {
-                click(a.getString(R.string.bridge_next_picture))
-                frame()
-            }
+            while (a.drivingForTest && g++ < 200) { frame(); Thread.sleep(10) }
+            frame()
             assertFalse("the plain road does not pass", a.phasePassedForTest)
             assertEquals(a.getString(R.string.bridge_broke), status())
         }
