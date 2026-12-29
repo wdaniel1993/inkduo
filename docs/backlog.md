@@ -32,7 +32,7 @@ and in which order.
 
 ## v0.5.0
 
-- [ ] Bridge Builders, the real game: two materials (wood and rope), towers, blocked space (boat, overhanging rock), vehicles, stars, repairs, seven bridges (PR #13)
+- [x] Bridge Builders, the real game: two materials (wood and rope), towers, blocked space (boat, overhanging rock), vehicles, stars, repairs, seven bridges (PR #13)
 - [x] Play alone: a bot plays Owl in all five duels. Choice before
       the game: "Two players" or "Against Owl"
 - [x] Three levels: easy makes real mistakes, medium, hard
@@ -53,6 +53,8 @@ and in which order.
 - [ ] Sprouts
 - [ ] Check the orientation lock on large screens before raising
       targetSdk (Android 16 / targetSdk 36)
+- [ ] Bridge Builders: a passed bonus test also awards the ink star
+      if enough ink is left.
 
 ## Ideas, not decided
 
