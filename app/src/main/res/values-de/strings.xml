@@ -102,6 +102,7 @@
     <string name="button_test">Testen</string>
     <string name="bridge_rope_unsupported">Befestige das Seil an Holz oder einem Anker</string>
     <string name="button_test_bonus">Test: %1$s</string>
+    <string name="bridge_bonus_keep_stars">Deine Sterne bleiben.</string>
     <string name="bridge_test_name_elephant">Elefant</string>
     <string name="bridge_test_name_bus">Bus</string>
     <string name="bridge_test_name_cart">Karren</string>

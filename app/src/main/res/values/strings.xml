@@ -102,6 +102,7 @@
     <string name="button_test">Test</string>
     <string name="bridge_rope_unsupported">Tie the rope to wood or an anchor</string>
     <string name="button_test_bonus">Test: %1$s</string>
+    <string name="bridge_bonus_keep_stars">You keep your stars.</string>
     <string name="bridge_test_name_elephant">elephant</string>
     <string name="bridge_test_name_bus">bus</string>
     <string name="bridge_test_name_cart">cart</string>

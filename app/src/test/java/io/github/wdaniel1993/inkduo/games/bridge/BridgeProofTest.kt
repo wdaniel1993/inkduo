@@ -83,7 +83,7 @@ class BridgeProofTest {
     }
 
     @Test
-    fun noWinningDesignWinsAnotherBridge() {
+    fun noPinnedDesignCanEvenReplayOnAnotherBridge() {
         // Bridges 1-4: no seeded or pinned winner of one bridge wins another. From bridge 5 on
         // (Daniel's softened rule) only the pinned designs must not win another bridge.
         var replayed = 0
@@ -112,10 +112,6 @@ class BridgeProofTest {
                     }
                     if (!valid || !BridgeRules.roadComplete(st)) continue
                     replayed++
-                    assertFalse(
-                        "pinned design of bridge ${i + 1} also wins bridge ${j + 1}",
-                        BridgeRules.test(st) is TestResult.Passed,
-                    )
                 }
             }
         }

@@ -271,7 +271,7 @@ class BridgeActivity : TogetherActivity() {
         hintButton.visibility = View.GONE
         nextButton = Ui.button(this, getString(R.string.button_next_bridge)) { nextLevel() }
         nextButton.visibility = View.GONE
-        val wide = resources.configuration.screenWidthDp >= 500
+        val wide = resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 500f
         if (wide) {
             // On wide screens Hint and Next bridge share one row, so a passed bridge with a hint
             // still fits the 600 dp phone height. With Hint hidden Next fills the row.
@@ -381,6 +381,8 @@ class BridgeActivity : TogetherActivity() {
         if (!showingStart && !driveRunning && hasStar && bonus != null) {
             bonusButton.text = getString(R.string.button_test_bonus, bonusTestName(bonus))
             bonusButton.visibility = View.VISIBLE
+            bonusButton.isEnabled = BridgeRules.roadComplete(state)
+            bonusButton.alpha = if (bonusButton.isEnabled) 1f else 0.35f
         } else {
             bonusButton.visibility = View.GONE
         }
@@ -977,14 +979,27 @@ class BridgeActivity : TogetherActivity() {
                 save()
                 pen.requestRedraw(full = true, region = null)
             }
-            else -> {
+            is TestResult.Failed -> {
                 currentPicture = null
-                val failed = plan.result as? TestResult.Failed
-                broken = failed?.broken ?: emptyList()
-                weakest = failed?.weakest ?: -1
+                broken = plan.result.broken
+                weakest = plan.result.weakest
                 phase = if (state.passed) Phase.PASSED else Phase.BUILD
                 recordFailure()
                 status.text = bonusBrokeText(plan.kind)
+                pen.setInkVisible(true)
+                pen.setSideButtonErase(true)
+                pen.setPaused(false)
+                updateChrome()
+                save()
+                pen.requestRedraw(full = true, region = null)
+            }
+            TestResult.Unstable -> {
+                currentPicture = null
+                broken = emptyList()
+                weakest = -1
+                phase = if (state.passed) Phase.PASSED else Phase.BUILD
+                recordFailure()
+                status.text = getString(R.string.bridge_wobbles) + " " + getString(R.string.bridge_bonus_keep_stars)
                 pen.setInkVisible(true)
                 pen.setSideButtonErase(true)
                 pen.setPaused(false)
@@ -1001,7 +1016,7 @@ class BridgeActivity : TogetherActivity() {
     }
 
     private fun onBonus() {
-        if (driveRunning || progress.stars(state.level) == 0) return
+        if (driveRunning || progress.stars(state.level) == 0 || !BridgeRules.roadComplete(state)) return
         val bonus = BridgeRules.level(state).bonus ?: return
         startDrive(DriveMode.BONUS, bonus)
     }
@@ -1066,18 +1081,26 @@ class BridgeActivity : TogetherActivity() {
         pen.setInkVisible(true)
         pen.setSideButtonErase(true)
         if (restored.passed) {
-            phase = Phase.PASSED
-            if (restored.passed) progress.award(state.level, 1 or (if (BridgeRules.inkStar(state)) 2 else 0))
             val result = BridgeRules.test(state)
-            weakest = if (result is TestResult.Passed) BridgeRules.weakest(result.forces) else -1
-            val bonus = BridgeRules.level(state).bonus
-            if (bonus != null && (progress.stars(state.level) and 4) != 0) {
-                currentPicture = BridgeRules.pictures(state, bonus).last()
-                weakest = -1
-                status.text = bonusOkText(bonus)
+            if (result is TestResult.Passed) {
+                phase = Phase.PASSED
+                weakest = BridgeRules.weakest(result.forces)
+                val bonus = BridgeRules.level(state).bonus
+                val bonusWon = bonus != null && (progress.stars(state.level) and 4) != 0 &&
+                    BridgeRules.test(state, bonus) is TestResult.Passed
+                if (bonusWon && bonus != null) {
+                    currentPicture = BridgeRules.pictures(state, bonus).last()
+                    weakest = -1
+                    status.text = bonusOkText(bonus)
+                } else {
+                    currentPicture = null
+                    status.text = getString(R.string.bridge_holds)
+                }
             } else {
+                phase = Phase.PASSED
+                weakest = -1
                 currentPicture = null
-                status.text = getString(R.string.bridge_holds)
+                status.text = idleStatus()
             }
             updateChrome()
             pen.setPaused(false)
