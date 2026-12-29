@@ -87,6 +87,22 @@ class BridgeDriveTest {
     }
 
     @Test
+    fun everyPinnedDesignStillWinsItsDrive() {
+        for (i in BridgeLevels.all.indices) {
+            val designs = listOfNotNull(BridgeSolutions.allStar(i), BridgeSolutions.smallest(i))
+            assertTrue("bridge ${i + 1} has a pinned design", designs.isNotEmpty())
+            for ((k, design) in designs.withIndex()) {
+                var st = BridgeState(i)
+                for (b in design) st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state
+                val plan = BridgeDrive.plan(st, BridgeLevels.level(i).vehicle)
+                assertTrue("bridge ${i + 1} pinned design $k passes", plan.result is TestResult.Passed)
+                assertEquals("bridge ${i + 1} pinned design $k drives without a break", -1, plan.breakAt)
+                assertEquals("bridge ${i + 1} pinned design $k drives the full 5 s", BridgeDrive.DURATION_MS, plan.failTimeMs)
+            }
+        }
+    }
+
+    @Test
     fun timingIsAboutFiveSecondsPlusOneAndAHalfOnABreak() {
         assertEquals(5000L, BridgeDrive.DURATION_MS)
         assertEquals("break pause + fall + splash is about 1.5 s", 1500L, BridgeDrive.BREAK_PAUSE_MS + BridgeDrive.FALL_MS + BridgeDrive.SPLASH_MS)

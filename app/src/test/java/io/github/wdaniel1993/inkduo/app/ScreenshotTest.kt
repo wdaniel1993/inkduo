@@ -632,6 +632,7 @@ open class ScreenshotTest {
             status = { statusOf(a) },
             drawWorld = { from, to -> drawWorld(from, to) },
             shot = { name -> shot(name, a) },
+            advance = { ms -> shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)) },
         )
         c.pause().stop().destroy()
         Store(app).clearSession(BridgeActivity.GAME_ID)

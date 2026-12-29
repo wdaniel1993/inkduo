@@ -538,6 +538,36 @@ class BridgeFlowTest {
     }
 
     @Test
+    fun afterTheVehicleStopsTheStarsAppearOneAfterTheOther() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        for (beam in BridgeSolutions.allStar(0)!!) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        a.animationsDisabledForTest = false
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        waitForFirstFrame(a)
+        var guard = 0
+        while (a.drivingForTest && guard++ < 300) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            frame(a)
+        }
+        assertFalse("the pass drive ends by itself", a.drivingForTest)
+        assertTrue("the bridge passes", a.phasePassedForTest)
+        assertTrue("the drive ends with no star lit yet: ${a.starsShownForTest}", a.starsShownForTest.contains("☆☆☆"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        frame(a)
+        assertTrue("the first star lights up: ${a.starsShownForTest}", a.starsShownForTest.contains("★☆☆"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        frame(a)
+        assertTrue("the second star lights up after it: ${a.starsShownForTest}", a.starsShownForTest.contains("★★☆"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        frame(a)
+        assertTrue("the saved stars stay: ${a.starsShownForTest}", a.starsShownForTest.contains("★★☆"))
+        c.pause().stop().destroy()
+    }
+
+    @Test
     fun leavingTheScreenDuringTheDriveStopsItCleanly() {
         val c = open()
         val a = c.get()
@@ -589,6 +619,25 @@ class BridgeFlowTest {
         val low = BridgePainter.changedRegion(geo, st, 1.875f, pics[3], pics[4], 300f, w.toInt(), h.toInt())
         assertNotNull("a falling frame also has a region", low)
         assertTrue("the region reaches further down", low!!.bottom >= r.bottom)
+    }
+
+    @Test
+    fun aTestBuildBridgeSaveThatIsDroppedKeepsTheStars() {
+        // Stars live in the progress prefs, not in the session file, so a saved bridge that no
+        // longer decodes (a test build) is dropped while its stars stay.
+        app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().putInt("bridgeStars_0", 7).commit()
+        Store(app).saveSession(
+            io.github.wdaniel1993.inkduo.core.data.Session(
+                BridgeActivity.GAME_ID,
+                io.github.wdaniel1993.inkduo.core.data.parseJson("""{"level":99,"beams":[]}"""),
+            ),
+        )
+        val c = open()
+        val a = c.get()
+        assertEquals("the saved stars survive a dropped bridge session", 7, a.starsForTest(0))
+        assertFalse("the invalid bridge was not restored", a.phasePassedForTest)
+        assertTrue("the bridge opens fresh and empty", a.beamsForTest.isEmpty())
+        c.pause().stop().destroy()
     }
 
     // ---------- helpers ----------

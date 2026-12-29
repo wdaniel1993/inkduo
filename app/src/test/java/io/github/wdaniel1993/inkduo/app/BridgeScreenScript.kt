@@ -14,10 +14,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
 /**
- * One Bridge Builders story for the screenshots: every bridge is built with the real hand
- * rule (Skip when the hand cannot place the next piece), tested and passed, then a plain road
- * breaks on bridge 1. The English and the German screenshot tests both call this, so the text
- * comes from the activity's own resources and every size runs the same story.
+ * One Bridge Builders story for the screenshots: every bridge is built freely with wood and
+ * rope, tested (the test is the real drive; its clock is advanced step by step) and passed, then
+ * a plain road breaks on bridge 1. The English and the German screenshot tests both call this,
+ * so the text comes from the activity's own resources and every size runs the same story.
  */
 object BridgeScreenScript {
 
@@ -46,6 +46,7 @@ object BridgeScreenScript {
         status: () -> String,
         drawWorld: (Pt, Pt) -> Unit,
         shot: (String) -> Unit,
+        advance: (Long) -> Unit,
     ) {
         val names = BridgeScreenScript.names
         shot("bridge-start-page")
@@ -72,13 +73,30 @@ object BridgeScreenScript {
             shot(if (level == 0) "bridge-road" else "bridge-${names[level]}-road")
             click(a.getString(R.string.button_test))
             frame()
-            if (level == 0) shot("bridge-test-start")
-            a.skipDriveForTest()
+            if (level == 0) {
+                // The test is one slow drive: step its clock through the five still positions.
+                waitForFirstFrame(a, advance, frame)
+                shot("bridge-test-start")
+                advance(1250); frame()
+                shot("bridge-quarter")
+                advance(1250); frame()
+                shot("bridge-half")
+                advance(1250); frame()
+                shot("bridge-threequarters")
+                advance(1200); frame()
+                shot("bridge-across")
+                advance(400); frame()
+            } else {
+                a.skipDriveForTest()
+            }
             var guard = 0
             while (a.drivingForTest && guard++ < 200) {
+                advance(30)
                 frame()
                 Thread.sleep(10)
             }
+            // Let the stars appear one after the other, then the real count settles.
+            advance(1200)
             frame()
             assertTrue("bridge ${level + 1} passes", a.phasePassedForTest)
             assertEquals(a.getString(R.string.bridge_holds), status())
@@ -92,6 +110,7 @@ object BridgeScreenScript {
                 a.skipDriveForTest()
                 var bonusGuard = 0
                 while (a.drivingForTest && bonusGuard++ < 200) { frame(); Thread.sleep(10) }
+                advance(1200)
                 frame()
                 assertEquals("the bonus crosses and all three stars are saved", 7, a.starsForTest(0))
                 shot("bridge-bonus")
@@ -134,5 +153,17 @@ object BridgeScreenScript {
         frame()
         assertTrue("the hint marks two dots", a.hintForTest != null)
         shot("bridge-hint")
+    }
+
+    /** Waits for the background plan and the first drive frame so a shot shows the drive. */
+    private fun waitForFirstFrame(a: BridgeActivity, advance: (Long) -> Unit, frame: () -> Unit) {
+        var guard = 0
+        while (a.drivingForTest && a.pictureForTest == null && guard++ < 200) {
+            advance(20)
+            frame()
+            Thread.sleep(10)
+        }
+        assertTrue("the drive is running", a.drivingForTest)
+        assertTrue("the first drive frame is drawn", a.pictureForTest != null)
     }
 }

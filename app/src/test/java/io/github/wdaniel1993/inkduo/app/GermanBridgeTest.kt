@@ -64,6 +64,7 @@ open class GermanBridgeTest {
                 frame(a)
             },
             shot = { name -> shot(namePrefix + name, a) },
+            advance = { ms -> shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)) },
         )
         c.pause().stop().destroy()
     }
