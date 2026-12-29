@@ -167,6 +167,12 @@ class BridgeActivity : TogetherActivity() {
         }
     internal val pictureForTest: BridgeRules.Picture? get() = currentPicture
     internal val drivingForTest: Boolean get() = driveRunning
+    /** The board region of the last presented drive frame (also used by the Onyx refresh). */
+    internal var lastDriveRegionForTest: android.graphics.Rect? = null
+        private set
+    /** The ([fromFall], [fall]) the last drive region was computed with. */
+    internal var lastDriveRegionFallsForTest: Pair<Float, Float>? = null
+        private set
     internal fun skipDriveForTest() { if (driveRunning) finishDrive(skip = true) }
     internal val tapCatcherForTest: View get() = tapCatcher
     internal val starRailForTest: String get() = starsText(progress.stars(state.level))
@@ -666,12 +672,14 @@ class BridgeActivity : TogetherActivity() {
      */
     private fun presentDriveFrame() {
         val onyx = Settings.isOnyx()
-        val region = if (onyx) {
-            BridgePainter.changedRegion(
-                geometry(), state, density, lastFramePicture, currentPicture, driveFall, board.width, board.height,
-                fromFall = lastFrameFall,
-            )
-        } else null
+        // Computed on every frame (pure math): the Onyx refresh asks for this region, and the
+        // recorded value lets a test see that the previous frame's fall is part of it.
+        val region = BridgePainter.changedRegion(
+            geometry(), state, density, lastFramePicture, currentPicture, driveFall, board.width, board.height,
+            fromFall = lastFrameFall,
+        )
+        lastDriveRegionForTest = region
+        lastDriveRegionFallsForTest = lastFrameFall to driveFall
         lastFramePicture = currentPicture
         lastFrameFall = driveFall
         board.invalidate()
@@ -713,6 +721,8 @@ class BridgeActivity : TogetherActivity() {
         driveFall = 0f
         lastFramePicture = null
         lastFrameFall = 0f
+        lastDriveRegionForTest = null
+        lastDriveRegionFallsForTest = null
         splashShowing = false
         pen.setInkVisible(true)
         pen.setSideButtonErase(false)
@@ -783,9 +793,7 @@ class BridgeActivity : TogetherActivity() {
         val lastStep = plan.pictures.lastIndex.coerceAtLeast(1)
         currentPicture = BridgeDrive.interpolate(plan.pictures, bp.toFloat() / lastStep)
         broken = pic.broken
-        weakest = if (pic.broken.isNotEmpty()) {
-            (plan.result as? TestResult.Failed)?.weakest ?: BridgeRules.weakest(pic.utilisation)
-        } else -1
+        weakest = if (pic.broken.isNotEmpty()) (plan.result as? TestResult.Failed)?.weakest ?: -1 else -1
         val maxFall = BridgeRules.level(state).depth + 200f
         when {
             since < BridgeDrive.BREAK_PAUSE_MS -> {
@@ -890,7 +898,7 @@ class BridgeActivity : TogetherActivity() {
                 pen.requestRedraw(full = true, region = null)
             }
             is TestResult.Failed -> {
-                // The same break and weakest mark BridgeRules.test reported over all five pictures.
+                // The same break and weakest mark BridgeRules.test reported at the first broken picture.
                 broken = result.broken
                 weakest = result.weakest
                 phase = Phase.BUILD

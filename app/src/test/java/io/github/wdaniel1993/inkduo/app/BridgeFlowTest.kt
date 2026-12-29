@@ -14,11 +14,13 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.games.bridge.Beam
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
+import io.github.wdaniel1993.inkduo.games.bridge.BridgeDrive
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeSolutions
 import io.github.wdaniel1993.inkduo.games.bridge.Material
 import io.github.wdaniel1993.inkduo.games.bridge.VehicleKind
+import io.github.wdaniel1993.inkduo.games.bridge.Vehicles
 import io.github.wdaniel1993.inkduo.games.bridge.TestResult
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeRules
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeState
@@ -568,6 +570,33 @@ class BridgeFlowTest {
     }
 
     @Test
+    fun stoppingTheRevealHalfwayLeavesTheSavedStarsOnTheLabel() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        for (beam in BridgeSolutions.allStar(0)!!) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        a.animationsDisabledForTest = false
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        waitForFirstFrame(a)
+        var guard = 0
+        while (a.drivingForTest && guard++ < 300) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            frame(a)
+        }
+        assertTrue("the bridge passes", a.phasePassedForTest)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        frame(a)
+        assertTrue("one star is lit mid-reveal: ${a.starsShownForTest}", a.starsShownForTest.contains("★☆☆"))
+        c.pause().stop()
+        // onStop stops the reveal; the label must show the stars that were already saved.
+        assertTrue("the saved stars show at once after stopping: ${a.starsShownForTest}", a.starsShownForTest.contains("★★☆"))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(800))
+        assertTrue("a later reveal tick does not change the label: ${a.starsShownForTest}", a.starsShownForTest.contains("★★☆"))
+        c.destroy()
+    }
+
+    @Test
     fun leavingTheScreenDuringTheDriveStopsItCleanly() {
         val c = open()
         val a = c.get()
@@ -639,6 +668,74 @@ class BridgeFlowTest {
         val (previewLeft, previewRight) = BridgePainter.previewExtent(geo2, io.github.wdaniel1993.inkduo.games.bridge.Vehicles.of(BridgeLevels.level(2).vehicle), 1.875f)
         assertTrue("the preview vehicle on the left cliff is in the region", first!!.left <= previewLeft + 1f && first.right >= previewRight - 1f)
         assertTrue("and its height above the road too", first.top <= (geo2.viewY(0f) - 56f * 1.875f - 16f * 1.875f).toInt() + 1)
+    }
+
+    @Test
+    fun everyDriveFrameRegionStartsFromThePreviousFramesFall() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        draw(a, board, Pt(0f, 0f), Pt(100f, 0f)); frame(a)
+        draw(a, board, Pt(100f, 0f), Pt(200f, 0f)); frame(a)
+        draw(a, board, Pt(200f, 0f), Pt(250f, 0f)); frame(a)
+        a.animationsDisabledForTest = false
+        clickText(a, a.getString(R.string.button_test))
+        frame(a)
+        waitForFirstFrame(a)
+        var maxFromFall = 0f
+        var fallFrames = 0
+        var strictFrames = 0
+        var guard = 0
+        while (a.drivingForTest && guard++ < 400) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(BridgeDrive.SMOOTH_FRAME_MS))
+            frame(a)
+            val falls = a.lastDriveRegionFallsForTest ?: continue
+            if (a.drivingForTest && falls.second > 0f) {
+                assertTrue("the region never starts after its own frame: $falls", falls.first <= falls.second)
+                assertNotNull("a falling frame has a region on the board", a.lastDriveRegionForTest)
+                if (falls.first < falls.second) strictFrames++
+                maxFromFall = maxOf(maxFromFall, falls.first)
+                fallFrames++
+            }
+        }
+        assertTrue("the fall produced frames to check: $fallFrames", fallFrames >= 2)
+        assertTrue("growing fall frames start from an earlier fall: $strictFrames", strictFrames >= 2)
+        assertTrue("a later fall frame carries the previous frame's positive fall: $maxFromFall", maxFromFall > 0f)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theFirstFrameRegionCoversTheOnFootFacesAndAShrunkPreview() {
+        val w = 900f * 1.875f
+        val h = 1100f * 1.875f
+        var st0 = BridgeState(0)
+        for (beam in BridgeSolutions.allStar(0)!!) st0 = (BridgeRules.tryAdd(st0, beam.a, beam.b, beam.material) as io.github.wdaniel1993.inkduo.games.bridge.AddResult.Ok).state
+        val geo0 = BridgeGeometry(BridgeLevels.level(0), w, h)
+        val p0 = BridgeRules.pictures(st0, BridgeLevels.level(0).vehicle)
+        val firstFoot = BridgePainter.changedRegion(geo0, st0, 1.875f, null, p0[0], 0f, w.toInt(), h.toInt())
+        assertNotNull("the on-foot first frame has a region", firstFoot)
+        val faces = BridgePainter.cliffFaces(geo0, 1.875f)
+        assertEquals("both cliff faces are drawn", 2, faces.size)
+        for (vr in faces) {
+            assertTrue("cliff face $vr is covered by $firstFoot",
+                firstFoot!!.left <= vr.left && firstFoot.right >= vr.right &&
+                    firstFoot.top <= vr.top && firstFoot.bottom >= vr.bottom)
+        }
+        // On a board too narrow for the preview vehicle the preview is shrunk uniformly (scaleK < 1);
+        // the first frame's region must cover the shrunk preview too.
+        val nw = 200f * 1.875f
+        val nh = 1000f * 1.875f
+        var st2 = BridgeState(2)
+        for (beam in BridgeSolutions.allStar(2)!!) st2 = (BridgeRules.tryAdd(st2, beam.a, beam.b, beam.material) as io.github.wdaniel1993.inkduo.games.bridge.AddResult.Ok).state
+        val geoN = BridgeGeometry(BridgeLevels.level(2), nw, nh)
+        val pN = BridgeRules.pictures(st2, BridgeLevels.level(2).vehicle)
+        val vehicle = Vehicles.of(BridgeLevels.level(2).vehicle)
+        assertTrue("the preview vehicle is shrunk: ${BridgePainter.preBuildPreview(geoN, vehicle, 1.875f).scaleK}",
+            BridgePainter.preBuildPreview(geoN, vehicle, 1.875f).scaleK < 1f)
+        val firstN = BridgePainter.changedRegion(geoN, st2, 1.875f, null, pN[0], 0f, nw.toInt(), nh.toInt())
+        assertNotNull("the narrow first frame has a region", firstN)
+        val (vl, vr) = BridgePainter.previewExtent(geoN, vehicle, 1.875f)
+        assertTrue("the shrunk preview ($vl..$vr) is inside $firstN", firstN!!.left <= vl + 1f && firstN.right >= vr - 1f)
     }
 
     @Test
