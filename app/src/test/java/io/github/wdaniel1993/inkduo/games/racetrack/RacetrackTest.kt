@@ -497,6 +497,85 @@ class RacetrackTest {
         }
     }
 
+    // --- a lap on every track: possible, and the shortest one goes all the way round ---
+
+    /** A node of the lap search: the car, its crossing count, its depth and the node it came from. */
+    private class LapNode(val car: Car, val crossings: Int, val depth: Int, val parent: LapNode?)
+
+    /**
+     * The shortest lap on [track] for one car alone: the other car stands nowhere, so no dot is
+     * blocked. Breadth-first over the car's dot, speed and crossing count, so the first finish
+     * found is the shortest lap. Null when the track cannot be lapped.
+     */
+    private fun shortestLap(track: Track): List<Car>? {
+        val (fx, fy) = track.startLine.foxDot
+        val nowhere = Car(-1, -1)
+        val root = LapNode(Car(fx, fy), 0, 0, null)
+        val seen = HashSet<String>()
+        seen.add("$fx,$fy,0,0,0")
+        val queue = ArrayDeque<LapNode>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val state = RacetrackState(tablet, track, fox = node.car, owl = nowhere, turn = 0, foxCrossings = node.crossings)
+            for (m in Racetrack.moves(state, 0)) {
+                val after = Racetrack.play(state, m) ?: continue
+                if (after.finished(0)) {
+                    val path = ArrayList<Car>()
+                    path.add(after.fox)
+                    var n: LapNode? = node
+                    while (n != null) {
+                        path.add(n.car)
+                        n = n.parent
+                    }
+                    path.reverse()
+                    return path
+                }
+                val next = Car(m.x, m.y, m.x - node.car.x, m.y - node.car.y)
+                val key = "${next.x},${next.y},${next.dx},${next.dy},${after.foxCrossings}"
+                if (seen.add(key)) queue.add(LapNode(next, after.foxCrossings, node.depth + 1, node))
+            }
+        }
+        return null
+    }
+
+    /** Whether the lap really goes round: every centre point of the loop lies near a point of the driven path. */
+    private fun goesAllTheWayRound(track: Track, path: List<Car>): Boolean {
+        val points = ArrayList<Pt>()
+        for (i in 0 until path.size - 1) {
+            val a = path[i]
+            val b = path[i + 1]
+            val len = kotlin.math.hypot((b.x - a.x).toFloat(), (b.y - a.y).toFloat())
+            val steps = maxOf(1, kotlin.math.ceil(len / 0.25f).toInt())
+            for (k in 0 until steps) {
+                val t = k.toFloat() / steps
+                points.add(Pt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+            }
+        }
+        points.add(Pt(path.last().x.toFloat(), path.last().y.toFloat()))
+        return track.centre.all { c -> points.any { kotlin.math.hypot(it.x - c.x, it.y - c.y) <= Racetrack.ROAD_HALF + 0.6f } }
+    }
+
+    @Test
+    fun everyReadyTrackLapsInSixteenToTwentyTwoMoves() {
+        for (track in RacetrackTracks.ready) {
+            val lap = shortestLap(track)
+            assertNotNull("a ready track can be lapped", lap)
+            assertTrue("a perfect lap takes 16 to 22 moves, took ${lap!!.size}", lap.size in 16..22)
+            assertTrue("the shortest lap goes all the way round", goesAllTheWayRound(track, lap))
+        }
+    }
+
+    @Test
+    fun aDrawnTrackLapsTooAndGoesAllTheWayRound() {
+        val result = Racetrack.trackFromStrokes(tablet, listOf(drawnEllipse(7f, 9f, -90.0, 360.0)))
+        val track = (result as MoveResult.Accepted<*>).move as Track
+        val lap = shortestLap(track)
+        assertNotNull("a drawn track can be lapped", lap)
+        assertTrue("the lap is a real lap, not a wiggle at the line", lap!!.size >= 8)
+        assertTrue("the shortest lap goes all the way round", goesAllTheWayRound(track, lap))
+    }
+
     /** Board pixels of a grid point. */
     private fun board(gx: Float, gy: Float): Pt {
         val s = Racetrack.cell(tablet)
