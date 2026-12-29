@@ -323,6 +323,10 @@
     <string name="msg_soccer_eight_neighbours">Nur zu einem der 8 Nachbarpunkte</string>
     <string name="msg_soccer_no_border">Am Rand entlang geht nicht</string>
     <string name="msg_soccer_line_used">Diese Linie ist schon besetzt</string>
+    <string name="msg_racetrack_from_car">Ziehe von deinem Auto zu einem Punkt</string>
+    <string name="msg_racetrack_start_at_car">Fang die Linie an deinem Auto an</string>
+    <string name="msg_racetrack_end_on_dot">Hör auf einem Punkt auf</string>
+    <string name="msg_racetrack_marked_dot">Ziehe zu einem der markierten Punkte</string>
     <string name="msg_sim_line_dots">Zeichne eine Linie von Punkt zu Punkt</string>
     <string name="msg_sim_two_dots">Verbinde zwei verschiedene Punkte</string>
     <string name="msg_squiggle_not_time">Jetzt ist kein neuer Kritzel dran</string>

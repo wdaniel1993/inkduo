@@ -324,6 +324,10 @@
     <string name="msg_soccer_eight_neighbours">Move to one of the 8 neighbouring points</string>
     <string name="msg_soccer_no_border">You cannot move along the border</string>
     <string name="msg_soccer_line_used">That line is already used</string>
+    <string name="msg_racetrack_from_car">Draw from your car to a dot</string>
+    <string name="msg_racetrack_start_at_car">Start the line at your car</string>
+    <string name="msg_racetrack_end_on_dot">End the line on a dot</string>
+    <string name="msg_racetrack_marked_dot">Draw to one of the marked dots</string>
     <string name="msg_sim_line_dots">Draw a line from one dot to another</string>
     <string name="msg_sim_two_dots">Join two different dots</string>
     <string name="msg_squiggle_not_time">It is not time for a new squiggle</string>
