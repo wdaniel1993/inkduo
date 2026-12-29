@@ -327,6 +327,11 @@
     <string name="msg_racetrack_start_at_car">Fang die Linie an deinem Auto an</string>
     <string name="msg_racetrack_end_on_dot">Hör auf einem Punkt auf</string>
     <string name="msg_racetrack_marked_dot">Ziehe zu einem der markierten Punkte</string>
+    <string name="msg_racetrack_closed_loop">Zeichne eine geschlossene Runde</string>
+    <string name="msg_racetrack_too_short">Die Strecke ist zu kurz</string>
+    <string name="msg_racetrack_off_page">Die Strecke verlässt die Seite</string>
+    <string name="msg_racetrack_crosses">Die Strecke kreuzt sich</string>
+    <string name="msg_racetrack_too_close">Zwei Teile der Strecke liegen zu nah beieinander</string>
     <string name="msg_sim_line_dots">Zeichne eine Linie von Punkt zu Punkt</string>
     <string name="msg_sim_two_dots">Verbinde zwei verschiedene Punkte</string>
     <string name="msg_squiggle_not_time">Jetzt ist kein neuer Kritzel dran</string>

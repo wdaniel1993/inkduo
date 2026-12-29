@@ -1,9 +1,12 @@
 package io.github.wdaniel1993.inkduo.games.racetrack
 
 import io.github.wdaniel1993.inkduo.core.TestInk.line
+import io.github.wdaniel1993.inkduo.core.TestInk.pt
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.game.Pt
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -14,6 +17,12 @@ import org.junit.Test
 class RacetrackTest {
     private val tablet = Area(48f, 220f, 944f, 1180f)
     private val phone = Area(16f, 140f, 344f, 620f)
+
+    /**
+     * A plain rectangular loop for the rule tests: the top straight runs along y = 4, the road
+     * covers y 2..6 there; the right straight runs along x = 18, the road covers x 16..20.
+     */
+    private val ring = Track(listOf(Pt(2f, 4f), Pt(18f, 4f), Pt(18f, 22f), Pt(2f, 22f)), start = Pt(10f, 4f))
 
     @Test
     fun theGridIsTwentyByTwentySixCellsOnEveryDevice() {
@@ -41,61 +50,69 @@ class RacetrackTest {
 
     @Test
     fun carsMoveFromDotToDotAndTheMoveBecomesTheirSpeed() {
-        val start = RacetrackState(tablet, fox = Car(0, 10), owl = Car(4, 10), turn = 0)
-        val after = Racetrack.move(start, 0, 1, 9)
+        val start = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(12, 4), turn = 0)
+        val after = Racetrack.move(start, 0, 6, 3)
         assertNotNull(after)
-        assertEquals("Fox stands on the dot drawn to", 1, after!!.fox.x)
-        assertEquals(9, after.fox.y)
+        assertEquals("Fox stands on the dot drawn to", 6, after!!.fox.x)
+        assertEquals(3, after.fox.y)
         assertEquals("the move is the new speed", 1, after.fox.dx)
         assertEquals(-1, after.fox.dy)
-        assertEquals("Owl did not move", Car(4, 10), after.owl)
+        assertEquals("Owl did not move", Car(12, 4), after.owl)
         assertEquals("turn passes to Owl", 1, after.turn)
-        val back = Racetrack.move(after, 1, 5, 11)
+        val back = Racetrack.move(after, 1, 13, 5)
         assertEquals("Owl's move sets Owl's speed", 1, back!!.owl.dx)
         assertEquals(1, back.owl.dy)
-        assertEquals("Owl drew her move to that dot", 5, back.owl.x)
-        assertEquals(11, back.owl.y)
+        assertEquals("Owl drew her move to that dot", 13, back.owl.x)
+        assertEquals(5, back.owl.y)
         assertEquals("turn passes back to Fox", 0, back.turn)
         assertEquals("Fox is untouched by Owl's move", after.fox, back.fox)
     }
 
     @Test
     fun aStandingCarMayMoveOneDotAtMostInEachDirection() {
-        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(12, 12), turn = 0)
         val moves = Racetrack.moves(state, 0)
         assertEquals("the 8 neighbours, nothing else", 8, moves.size)
         assertEquals(
-            "every neighbour of (5, 10)",
-            setOf(4 to 9, 5 to 9, 6 to 9, 4 to 10, 6 to 10, 4 to 11, 5 to 11, 6 to 11),
+            "every neighbour of (5, 4)",
+            setOf(4 to 3, 5 to 3, 6 to 3, 4 to 4, 6 to 4, 4 to 5, 5 to 5, 6 to 5),
             moves.map { it.x to it.y }.toSet(),
         )
         assertFalse("standing still has no same-again dot", moves.any { it.sameAgain })
-        assertNull("two dots in one go is not a first move", Racetrack.move(state, 0, 7, 10))
-        assertNull("the car cannot stay where it is", Racetrack.move(state, 0, 5, 10))
+        assertNull("two dots in one go is not a first move", Racetrack.move(state, 0, 7, 4))
+        assertNull("the car cannot stay where it is", Racetrack.move(state, 0, 5, 4))
     }
 
     @Test
     fun aMoveRepeatsTheLastMoveChangedByAtMostOneDotEachWay() {
-        val state = RacetrackState(tablet, fox = Car(5, 10, dx = 3, dy = -2), owl = Car(1, 1), turn = 0)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4, dx = 3, dy = 0), owl = Car(12, 12), turn = 0)
         val moves = Racetrack.moves(state, 0)
         assertEquals("3 x 3 speed choices around the last move", 9, moves.size)
         assertEquals("x from 5 + 3 - 1 to 5 + 3 + 1", (7..9).toSet(), moves.map { it.x }.toSet())
-        assertEquals("y from 10 - 2 - 1 to 10 - 2 + 1", (7..9).toSet(), moves.map { it.y }.toSet())
+        assertEquals("y from 4 - 1 to 4 + 1", (3..5).toSet(), moves.map { it.y }.toSet())
         val same = moves.filter { it.sameAgain }
         assertEquals("exactly one same-again dot", 1, same.size)
-        assertEquals("the same again dot repeats the last move unchanged", 8 to 8, same[0].x to same[0].y)
-        assertNull("two dots sideways is too much", Racetrack.move(state, 0, 10, 8))
-        assertNull("two dots up is too much", Racetrack.move(state, 0, 8, 6))
-        assertNull("a speed that brakes to zero is no move", Racetrack.move(state, 0, 5, 10))
-        val again = Racetrack.move(state, 0, 8, 8)
-        assertEquals("same again keeps the speed", Car(8, 8, 3, -2), again!!.fox)
-        val turned = Racetrack.move(state, 0, 9, 7)
-        assertEquals("one dot faster both ways", Car(9, 7, 4, -3), turned!!.fox)
+        assertEquals("the same again dot repeats the last move unchanged", 8 to 4, same[0].x to same[0].y)
+        assertNull("two dots sideways is too much", Racetrack.move(state, 0, 10, 4))
+        assertNull("two dots up is too much", Racetrack.move(state, 0, 8, 2))
+        val again = Racetrack.move(state, 0, 8, 4)
+        assertEquals("same again keeps the speed", Car(8, 4, 3, 0), again!!.fox)
+        val turned = Racetrack.move(state, 0, 9, 5)
+        assertEquals("one dot faster both ways", Car(9, 5, 4, 1), turned!!.fox)
+    }
+
+    @Test
+    fun aSpeedThatBrakesToStandstillIsNoMove() {
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4, dx = 1, dy = -1), owl = Car(12, 12), turn = 0)
+        val moves = Racetrack.moves(state, 0)
+        assertEquals("the 3 x 3 speeds less the standstill", 8, moves.size)
+        assertFalse("the car cannot stay where it is", moves.any { it.x == 5 && it.y == 4 })
+        assertNull(Racetrack.move(state, 0, 5, 4))
     }
 
     @Test
     fun theSameAgainDotIsNotOfferedWhenItFallsOffTheGrid() {
-        val state = RacetrackState(tablet, fox = Car(18, 10, dx = 3, dy = 0), owl = Car(1, 1), turn = 0)
+        val state = RacetrackState(tablet, ring, fox = Car(18, 10, dx = 3, dy = 0), owl = Car(12, 12), turn = 0)
         val moves = Racetrack.moves(state, 0)
         assertEquals("only the dot at x 20 stays on the grid", listOf(20 to 9, 20 to 10, 20 to 11), moves.map { it.x to it.y })
         assertFalse("same again would land at x 21, off the grid", moves.any { it.sameAgain })
@@ -104,19 +121,20 @@ class RacetrackTest {
 
     @Test
     fun aCarWithNoDotLeftCannotMove() {
-        val state = RacetrackState(tablet, fox = Car(Racetrack.COLS, 0, dx = 1, dy = -1), owl = Car(1, 1), turn = 0)
-        assertTrue("nothing left: faster, slower or sideways all leave the grid", Racetrack.moves(state, 0).isEmpty())
-        assertNull(Racetrack.move(state, 0, Racetrack.COLS, 0))
-        assertNull(Racetrack.move(state, 0, Racetrack.COLS - 1, 0))
+        val state = RacetrackState(tablet, ring, fox = Car(18, 3, dx = 2, dy = -2), owl = Car(12, 12), turn = 0)
+        assertTrue("every dot it could reach is off the track", Racetrack.moves(state, 0).isEmpty())
+        assertNull(Racetrack.move(state, 0, 19, 2))
+        assertNull(Racetrack.move(state, 0, 20, 0))
+        assertTrue("with no dot left the car has crashed", Racetrack.crashes(state))
     }
 
     @Test
     fun everyOfferedDotIsADotTheCarCanDrawTo() {
-        val state = RacetrackState(tablet, fox = Car(5, 10, dx = 2, dy = 1), owl = Car(1, 1), turn = 0)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4, dx = 2, dy = 1), owl = Car(12, 12), turn = 0)
         for (m in Racetrack.moves(state, 0)) {
             val after = Racetrack.move(state, 0, m.x, m.y)
             assertNotNull("offered dot ${m.x},${m.y} is accepted", after)
-            assertEquals("speed is the dot-to-dot move", Car(m.x, m.y, m.x - 5, m.y - 10), after!!.fox)
+            assertEquals("speed is the dot-to-dot move", Car(m.x, m.y, m.x - 5, m.y - 4), after!!.fox)
             assertEquals("turn passes", 1, after.turn)
         }
     }
@@ -125,6 +143,68 @@ class RacetrackTest {
     fun foxIsSolidAndOwlIsDashed() {
         assertEquals(InkStyle.SOLID, Racetrack.inkStyle(0))
         assertEquals(InkStyle.DASHED, Racetrack.inkStyle(1))
+    }
+
+    // --- the line must stay on the track; the other car blocks only its own dot ---
+
+    @Test
+    fun theRoadIsAboutFourCellsWideAroundTheCentreline() {
+        val loop = RacetrackTracks.oval
+        assertTrue("two cells off the centreline is still road", Racetrack.onTrack(loop, Pt(10f, 1f)))
+        assertTrue(Racetrack.onTrack(loop, Pt(10f, 5f)))
+        assertFalse("three cells off the centreline is off the track", Racetrack.onTrack(loop, Pt(10f, 6f)))
+        assertEquals("a four-cell road", 4f, Racetrack.ROAD_WIDTH, 0.001f)
+    }
+
+    @Test
+    fun dotsOffTheTrackAreNotOffered() {
+        // From (5, 4) with speed (0, 2) the car could reach y 5..7; y 7 is three cells off the centreline.
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4, dx = 0, dy = 2), owl = Car(12, 12), turn = 0)
+        val moves = Racetrack.moves(state, 0)
+        assertTrue("no dot off the track", moves.all { it.y <= 6 })
+        assertEquals("the 6 dots inside the road stay", 6, moves.size)
+        assertEquals((4..6).toSet(), moves.map { it.x }.toSet())
+        assertEquals((5..6).toSet(), moves.map { it.y }.toSet())
+    }
+
+    @Test
+    fun aLineAcrossTheInfieldIsRefusedThoughItsDotIsOnTheTrack() {
+        // (17, 10) is on the right straight's road, but the straight line from (4, 10) crosses the infield.
+        val state = RacetrackState(tablet, ring, fox = Car(4, 10, dx = 14, dy = 0), owl = Car(12, 22), turn = 0)
+        assertTrue("the dot (17, 10) is on the road", Racetrack.onTrack(ring, Pt(17f, 10f)))
+        assertTrue("but the line to it leaves the track", Racetrack.moves(state, 0).isEmpty())
+        assertFalse(Racetrack.lineOnTrack(ring, Pt(4f, 10f), Pt(17f, 10f)))
+        assertTrue("along the road the same line is fine", Racetrack.lineOnTrack(ring, Pt(4f, 4f), Pt(10f, 4f)))
+    }
+
+    @Test
+    fun theOtherCarsDotIsNotOfferedButAPassOverItIsFine() {
+        // Fox at (5, 4) with speed (2, 0) reaches x 6..8: Owl stands on (7, 4).
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4, dx = 2, dy = 0), owl = Car(7, 4), turn = 0)
+        val moves = Racetrack.moves(state, 0)
+        assertFalse("Owl's dot is not offered", moves.any { it.x == 7 && it.y == 4 })
+        assertNull("landing on the other car is refused", Racetrack.move(state, 0, 7, 4))
+        assertTrue("passing over Owl's dot is fine", moves.any { it.x == 8 && it.y == 4 })
+        assertNotNull(Racetrack.move(state, 0, 8, 4))
+    }
+
+    @Test
+    fun aCarWithNoAllowedDotLeftCrashesInPlaceAndTheTurnIsOver() {
+        val stuck = RacetrackState(tablet, ring, fox = Car(18, 3, dx = 2, dy = -2), owl = Car(10, 4), turn = 0)
+        val after = Racetrack.settle(stuck)
+        assertEquals("Fox stays where it is, speed zero", Car(18, 3, 0, 0), after.fox)
+        assertEquals("the turn passes to Owl", 1, after.turn)
+        assertEquals("Owl did not move", Car(10, 4), after.owl)
+    }
+
+    @Test
+    fun theCrashAfterAMoveHandsTheTurnBackToTheMover() {
+        // Owl stands at (18, 3) at speed (2, -2): no dot left. Fox moves and Owl crashes at once.
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(18, 3, dx = 2, dy = -2), turn = 0)
+        val played = Racetrack.play(state, RacetrackMove(6, 3, sameAgain = false))!!
+        assertEquals("Fox stands on the dot played", Car(6, 3, 1, -1), played.fox)
+        assertEquals("Owl crashed in place, speed zero", Car(18, 3, 0, 0), played.owl)
+        assertEquals("the turn is back with Fox", 0, played.turn)
     }
 
     // --- the ink of a move: draw from your car to a marked dot, lift to play ---
@@ -138,28 +218,28 @@ class RacetrackTest {
 
     @Test
     fun aLineFromTheCarToAMarkedDotIsTheMove() {
-        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
-        val marked = RacetrackMove(6, 9, sameAgain = false)
-        assertEquals(MoveResult.Accepted(marked), strokeTo(state, 0, 6, 9))
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(15, 22), turn = 0)
+        val marked = RacetrackMove(6, 3, sameAgain = false)
+        assertEquals(MoveResult.Accepted(marked), strokeTo(state, 0, 6, 3))
         val played = Racetrack.play(state, marked)
-        assertEquals("the car stands on the dot drawn to with the move as its speed", Car(6, 9, 1, -1), played!!.fox)
+        assertEquals("the car stands on the dot drawn to with the move as its speed", Car(6, 3, 1, -1), played!!.fox)
         assertEquals("turn passes", 1, played.turn)
     }
 
     @Test
     fun theSameAgainDotIsOfferedWithItsMarkAndPlayedTheSameWay() {
-        val state = RacetrackState(tablet, fox = Car(5, 10, dx = 3, dy = -2), owl = Car(1, 1), turn = 0)
-        val result = strokeTo(state, 0, 8, 8)
-        assertEquals(MoveResult.Accepted(RacetrackMove(8, 8, sameAgain = true)), result)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4, dx = 3, dy = 0), owl = Car(15, 22), turn = 0)
+        val result = strokeTo(state, 0, 8, 4)
+        assertEquals(MoveResult.Accepted(RacetrackMove(8, 4, sameAgain = true)), result)
         val played = Racetrack.play(state, (result as MoveResult.Accepted).move)
-        assertEquals("same again keeps the speed", Car(8, 8, 3, -2), played!!.fox)
+        assertEquals("same again keeps the speed", Car(8, 4, 3, 0), played!!.fox)
     }
 
     @Test
     fun theLineHasToStartAtTheCar() {
-        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
-        val a = Racetrack.point(state.area, 4, 10)
-        val b = Racetrack.point(state.area, 5, 9)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(15, 22), turn = 0)
+        val a = Racetrack.point(state.area, 4, 4)
+        val b = Racetrack.point(state.area, 5, 3)
         assertEquals(
             MoveResult.Rejected("Start the line at your car"),
             Racetrack.readMove(state, listOf(line(a.x, a.y, b.x, b.y))),
@@ -168,50 +248,133 @@ class RacetrackTest {
 
     @Test
     fun theLineHasToEndOnADot() {
-        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(15, 22), turn = 0)
         val s = Racetrack.cell(state.area)
-        val a = Racetrack.point(state.area, 5, 10)
-        val off = Racetrack.point(state.area, 6, 9)
-        // Half a dot past the marked dot (6, 9): on the grid, nowhere near a dot.
+        val a = Racetrack.point(state.area, 5, 4)
+        val off = Racetrack.point(state.area, 6, 3)
+        // Half a dot past the marked dot (6, 3): on the grid, nowhere near a dot.
         val result = Racetrack.readMove(state, listOf(line(a.x, a.y, off.x + s * 0.5f, off.y + s * 0.5f)))
         assertEquals(MoveResult.Rejected("End the line on a dot"), result)
     }
 
     @Test
     fun aDotThatIsNotMarkedIsRefused() {
-        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
-        assertEquals(MoveResult.Rejected("Draw to one of the marked dots"), strokeTo(state, 0, 7, 10))
-        assertEquals(MoveResult.Rejected("Draw to one of the marked dots"), strokeTo(state, 0, 5, 10))
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(15, 22), turn = 0)
+        assertEquals(MoveResult.Rejected("Draw to one of the marked dots"), strokeTo(state, 0, 7, 4))
+        assertEquals(MoveResult.Rejected("Draw to one of the marked dots"), strokeTo(state, 0, 5, 4))
     }
 
     @Test
     fun nothingDrawnIsRefused() {
-        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(15, 22), turn = 0)
         assertEquals(MoveResult.Rejected("Draw from your car to a dot"), Racetrack.readMove(state, emptyList()))
     }
 
     @Test
     fun aLooseEndSnapsToTheMarkedDotItLandsOn() {
-        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(15, 22), turn = 0)
         val s = Racetrack.cell(state.area)
-        val a = Racetrack.point(state.area, 5, 10)
-        val b = Racetrack.point(state.area, 6, 9)
+        val a = Racetrack.point(state.area, 5, 4)
+        val b = Racetrack.point(state.area, 6, 3)
         val near = Racetrack.readMove(state, listOf(line(a.x, a.y, b.x + s * 0.3f, b.y - s * 0.2f)))
-        assertEquals(MoveResult.Accepted(RacetrackMove(6, 9, sameAgain = false)), near)
+        assertEquals(MoveResult.Accepted(RacetrackMove(6, 3, sameAgain = false)), near)
         val far = Racetrack.readMove(state, listOf(line(a.x, a.y, b.x + s * 0.5f, b.y)))
         assertEquals(MoveResult.Rejected("End the line on a dot"), far)
     }
 
     @Test
     fun owlDrawsTheMoveOnOwlSTurn() {
-        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 1)
-        assertEquals(MoveResult.Accepted(RacetrackMove(14, 19, sameAgain = false)), strokeTo(state, 1, 14, 19))
-        val p = Racetrack.point(state.area, 5, 10)
-        val q = Racetrack.point(state.area, 6, 9)
+        val state = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(15, 22), turn = 1)
+        assertEquals(MoveResult.Accepted(RacetrackMove(14, 21, sameAgain = false)), strokeTo(state, 1, 14, 21))
+        val p = Racetrack.point(state.area, 5, 4)
+        val q = Racetrack.point(state.area, 6, 3)
         assertEquals(
             "Fox's car is not a valid start for Owl",
             MoveResult.Rejected("Start the line at your car"),
             Racetrack.readMove(state, listOf(line(p.x, p.y, q.x, q.y))),
         )
+    }
+
+    // --- choosing a track: three ready loops, or one closed loop drawn with the pen ---
+
+    @Test
+    fun theThreeReadyTracksPassEveryCheck() {
+        assertEquals("three ready tracks", 3, RacetrackTracks.ready.size)
+        for (track in RacetrackTracks.ready) {
+            assertNull("a ready track is a valid loop", Racetrack.trackRefusal(track.centre))
+            assertEquals("its start lies on the centreline", 0f, Racetrack.distanceTo(track, track.start), 0.01f)
+            assertTrue(
+                "a loop is at least ${Racetrack.MIN_TRACK_LENGTH} cells long",
+                Racetrack.loopLength(track.centre) >= Racetrack.MIN_TRACK_LENGTH,
+            )
+        }
+    }
+
+    /** Board pixels of a grid point. */
+    private fun board(gx: Float, gy: Float): Pt {
+        val s = Racetrack.cell(tablet)
+        val o = Racetrack.origin(tablet)
+        return Pt(o.x + gx * s, o.y + gy * s)
+    }
+
+    /** One pen stroke through the given grid points. */
+    private fun pen(points: List<Pt>): Stroke = Stroke(points.map { pt(board(it.x, it.y).x, board(it.x, it.y).y) })
+
+    /** An ellipse drawn round the grid centre, [fromDeg] to [fromDeg + sweepDeg], in [n] pen samples. */
+    private fun drawnEllipse(rx: Float, ry: Float, fromDeg: Double, sweepDeg: Double, n: Int = 48, cx: Float = 10f, cy: Float = 13f): Stroke =
+        pen((0..n).map { i ->
+            val a = Math.toRadians(fromDeg + sweepDeg * i / n)
+            val x = cx + rx * Math.cos(a).toFloat()
+            val y = cy + ry * Math.sin(a).toFloat()
+            Pt(x, y)
+        })
+
+    @Test
+    fun aClosedLoopDrawnWithThePenBecomesATrack() {
+        val result = Racetrack.trackFromStrokes(tablet, listOf(drawnEllipse(7f, 9f, -90.0, 360.0)))
+        assertTrue("a closed pen loop is accepted: $result", result is MoveResult.Accepted<*>)
+        val track = (result as MoveResult.Accepted<*>).move as Track
+        assertTrue("the loop is long enough", Racetrack.loopLength(track.centre) >= Racetrack.MIN_TRACK_LENGTH)
+        assertTrue("every centre point is on the road", track.centre.all { Racetrack.distanceTo(track, it) < 0.01f })
+        assertTrue("the smoothed loop has many points", track.centre.size > 30)
+    }
+
+    @Test
+    fun aLoopThatIsNotClosedIsRefused() {
+        val result = Racetrack.trackFromStrokes(tablet, listOf(drawnEllipse(7f, 9f, -90.0, 270.0)))
+        assertEquals(MoveResult.Rejected("Draw one closed loop"), result)
+    }
+
+    @Test
+    fun aLoopThatIsTooShortIsRefused() {
+        val result = Racetrack.trackFromStrokes(tablet, listOf(drawnEllipse(3f, 3f, -90.0, 360.0, 32)))
+        assertEquals(MoveResult.Rejected("The track is too short"), result)
+    }
+
+    @Test
+    fun aLoopThatLeavesThePageIsRefused() {
+        val result = Racetrack.trackFromStrokes(tablet, listOf(drawnEllipse(10f, 13f, -90.0, 360.0)))
+        assertEquals(MoveResult.Rejected("The track leaves the page"), result)
+    }
+
+    @Test
+    fun aLoopThatCrossesItselfIsRefused() {
+        // A figure of eight: 48.9 cells long, closed, inside the page, crossing itself at (10, 13).
+        val fig8 = pen((0 until 60).map { i ->
+            val t = 2 * Math.PI * i / 60
+            Pt(10f + 7f * Math.cos(t).toFloat(), 13f + 9f * Math.sin(t).toFloat() * Math.cos(t).toFloat())
+        })
+        assertEquals(MoveResult.Rejected("The track crosses itself"), Racetrack.trackFromStrokes(tablet, listOf(fig8)))
+    }
+
+    @Test
+    fun aLoopWhoseTwoPartsComeTooCloseIsRefused() {
+        // A long thin stadium: its two 11-cell legs run 3 cells apart, so their road edges would touch.
+        val thin = drawnEllipse(1.5f, 11f, -90.0, 360.0, 60)
+        assertEquals(MoveResult.Rejected("Two parts of the track are too close"), Racetrack.trackFromStrokes(tablet, listOf(thin)))
+        // The same rule on the bare centreline: a 42-cell hairpin whose legs are 3 cells apart.
+        val hairpin = listOf(Pt(4f, 3f), Pt(4f, 21f), Pt(7f, 21f), Pt(7f, 3f))
+        assertEquals(42f, Racetrack.loopLength(hairpin), 0.01f)
+        assertEquals("Two parts of the track are too close", Racetrack.trackRefusal(hairpin))
     }
 }

@@ -328,6 +328,11 @@
     <string name="msg_racetrack_start_at_car">Start the line at your car</string>
     <string name="msg_racetrack_end_on_dot">End the line on a dot</string>
     <string name="msg_racetrack_marked_dot">Draw to one of the marked dots</string>
+    <string name="msg_racetrack_closed_loop">Draw one closed loop</string>
+    <string name="msg_racetrack_too_short">The track is too short</string>
+    <string name="msg_racetrack_off_page">The track leaves the page</string>
+    <string name="msg_racetrack_crosses">The track crosses itself</string>
+    <string name="msg_racetrack_too_close">Two parts of the track are too close</string>
     <string name="msg_sim_line_dots">Draw a line from one dot to another</string>
     <string name="msg_sim_two_dots">Join two different dots</string>
     <string name="msg_squiggle_not_time">It is not time for a new squiggle</string>
