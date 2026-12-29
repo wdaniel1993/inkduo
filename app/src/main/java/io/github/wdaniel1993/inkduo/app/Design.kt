@@ -242,7 +242,7 @@ object Design {
     }
 
     /** The game menu in the header: Restart, Rules, Back to games; the pen is off while it is open. */
-    fun gameMenu(context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?, onResetScore: (() -> Unit)? = null) {
+    fun gameMenu(context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?, onResetScore: (() -> Unit)? = null, onMode: (() -> Unit)? = null) {
         val items = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
         if (onRestart != null) {
@@ -252,6 +252,10 @@ object Design {
         if (onRules != null) {
             items.add(context.getString(R.string.menu_rules))
             actions.add(onRules)
+        }
+        if (onMode != null) {
+            items.add(context.getString(R.string.menu_change_opponent))
+            actions.add(onMode)
         }
         if (onResetScore != null) {
             items.add(context.getString(R.string.menu_reset_score))
@@ -417,7 +421,7 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         addView(badge)
     }
 
-    fun bind(player: Int, active: Boolean, turnLine: String, badgeText: String?) {
+    fun bind(player: Int, active: Boolean, turnLine: String, badgeText: String?, nameText: String? = null) {
         this.player = player
         this.active = active
         this.lineText = turnLine
@@ -425,7 +429,7 @@ class PlayerCardView(context: Context) : LinearLayout(context) {
         val ink = if (active) Design.PAPER else Design.INK
         background = Design.rounded(context, fill = if (active) Design.INK else Design.PAPER)
         token.setImageResource(if (player == 0) R.drawable.token_fox else R.drawable.token_owl)
-        name.text = Ui.playerName(context, player)
+        name.text = nameText ?: Ui.playerName(context, player)
         name.setTextColor(ink)
         line.text = turnLine
         line.setTextColor(ink)

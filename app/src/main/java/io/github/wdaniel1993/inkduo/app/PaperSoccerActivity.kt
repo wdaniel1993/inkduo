@@ -3,6 +3,10 @@ package io.github.wdaniel1993.inkduo.app
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.core.bot.PaperSoccerBot
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.bot.Bot
 import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.PaperSoccerPainter
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
@@ -60,7 +64,7 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
 
     override fun resultText(state: PaperSoccerState): String? {
         val outcome = PaperSoccer.outcome(state) as? Outcome.Winner ?: return null
-        val winner = Ui.playerName(this, outcome.player)
+        val winner = nameOf(outcome.player)
         return if (state.isGoalPoint(state.ball)) getString(R.string.soccer_goal, winner)
         else getString(R.string.soccer_stuck, winner)
     }
@@ -78,6 +82,11 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
             LinearLayout.LayoutParams(0, Design.dp(this, Ui.CONTROL_DP), 1f).apply { marginStart = Design.dp(this@PaperSoccerActivity, Design.GAP_DP) },
         )
     }
+
+
+    private val bot = PaperSoccerBot()
+    override fun botFor(level: BotLevel): Bot<PaperSoccerState, SoccerMove> = bot
+    override fun botStroke(state: PaperSoccerState, move: SoccerMove): Stroke = BotInk.line(state.point(move.from), state.point(move.to))
 
     companion object {
         const val BOARD_INSET_DP = 48

@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.Button
 import android.widget.LinearLayout
@@ -153,15 +154,16 @@ object Ui {
         intArrayOf(Color.GRAY, Design.INK),
     )
 
-    private const val ON_TAG = "inkduo:on"
+    private val onStates = java.util.WeakHashMap<View, Boolean>()
 
     /** True when [setOn] switched the button on (the eraser): black means on. */
-    fun isOn(button: Button): Boolean = button.tag == ON_TAG
+    fun isOn(button: Button): Boolean = onStates[button] == true
 
     /** Switches a button on (filled black, white text) or off (outline, ink text); the label stays. */
     fun setOn(button: Button, on: Boolean) {
         val context = button.context
-        button.tag = if (on) ON_TAG else null
+        // Kept off View.tag so tests can tag the button (and screen readers keep its real text).
+        if (on) onStates[button] = true else onStates.remove(button)
         if (on) {
             button.background = Design.rounded(context, fill = Design.INK, stroke = Design.INK, radiusDp = 46)
             button.setTextColor(Design.PAPER)

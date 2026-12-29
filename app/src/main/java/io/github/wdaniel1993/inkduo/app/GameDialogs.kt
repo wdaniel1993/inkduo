@@ -32,7 +32,11 @@ object GameDialogs {
         val was = pen.dialogOuterPaused ?: pen.paused
         pen.dialogDepth--
         if (restore) {
-            if (was) pen.setPaused(true) else pen.resumeAfterRedraw()
+            // A screen with its own pen gate (`PenSession.penGate`) is asked now, when the dialog
+            // closes: Owl may have answered while the menu was up, so the state captured at open
+            // can be stale. Every other screen restores the state captured at open.
+            val resume = pen.penGate?.invoke() ?: !was
+            if (resume) pen.resumeAfterRedraw() else pen.setPaused(true)
         }
         // A dialog the action opens (Restart -> confirm) inherits was, so its cancel restores right.
         pen.dialogOuterPaused = was

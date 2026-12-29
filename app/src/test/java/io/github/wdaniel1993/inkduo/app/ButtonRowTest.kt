@@ -71,6 +71,16 @@ class ButtonRowTest {
             soccer.pause().stop().destroy()
             shadowOf(android.os.Looper.getMainLooper()).idle()
         }
+        // The opponent page (shown on the real menu path) carries the Easy / Medium / Hard row.
+        val intent = android.content.Intent(app, PaperSoccerActivity::class.java)
+            .putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
+        val mode = Robolectric.buildActivity(PaperSoccerActivity::class.java, intent).setup()
+        try {
+            assertRowsAreWhole(mode.get(), "opponent page")
+        } finally {
+            mode.pause().stop().destroy()
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
     }
 
     private fun assertRowsAreWhole(activity: Activity, where: String) {
@@ -82,6 +92,7 @@ class ButtonRowTest {
         decor.layout(0, 0, pageWidth, pageHeight)
         var rows = 0
         fun walk(v: View) {
+            if (v.visibility != View.VISIBLE) return
             if (v is LinearLayout && v.orientation == LinearLayout.HORIZONTAL) {
                 val buttons = (0 until v.childCount).map { v.getChildAt(it) }.filterIsInstance<Button>().filter { it.visibility == View.VISIBLE }
                 if (buttons.size >= 2) {

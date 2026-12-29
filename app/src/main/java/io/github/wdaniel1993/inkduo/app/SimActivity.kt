@@ -1,6 +1,10 @@
 package io.github.wdaniel1993.inkduo.app
 
 import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.core.bot.SimBot
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.bot.Bot
 import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.SimPainter
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
@@ -36,11 +40,16 @@ class SimActivity : BoardGameActivity<SimState, SimEdge>() {
         null -> null
         is Outcome.Winner -> {
             val loser = 1 - outcome.player
-            getString(R.string.result_sim_loses, Ui.playerName(this, loser))
+            getString(R.string.result_sim_loses, nameOf(loser))
         }
         Outcome.Draw -> getString(R.string.result_draw)
         is Outcome.Scored -> null
     }
+
+
+    private val bot = SimBot()
+    override fun botFor(level: BotLevel): Bot<SimState, SimEdge> = bot
+    override fun botStroke(state: SimState, move: SimEdge): Stroke = BotInk.line(state.dot(move.a), state.dot(move.b))
 
     companion object {
         const val BOARD_INSET_DP = 48

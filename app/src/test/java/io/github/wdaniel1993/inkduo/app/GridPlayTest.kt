@@ -207,6 +207,37 @@ class GridPlayTest {
     }
 
     @Test
+    fun theWinningMarkCanStillBeExtendedAfterThe400MsRedraw() {
+        seedPreWinGame()
+        val controller = open(TicTacToeActivity::class.java)
+        try {
+            val activity = controller.get()
+            val board = findBoard(activity.window.decorView)!!
+            val w = board.width.toFloat()
+            val h = board.height.toFloat()
+            // First leg of the winning X in cell (0, 2); the result waits 1 s.
+            stroke(board, w * 0.70f, h * 0.05f, w * 0.92f, h * 0.25f)
+            // Past the 400 ms debounce: that frame is on the panel and the pen is still on.
+            advance(450)
+            settle(activity)
+            assertNull("the result still waits", button(activity, "New game"))
+            stroke(board, w * 0.72f, h * 0.24f, w * 0.90f, h * 0.06f)
+            advance(450)
+            settle(activity)
+            assertNull("the second leg restarts the 1 s wait", button(activity, "New game"))
+            advance(700)
+            assertEquals("Fox wins", statusText(activity))
+            assertNotNull("the result offers New game", button(activity, "New game"))
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val session = Store(app).loadSession("ticTacToe")!!
+        assertEquals("both legs of the winning mark are kept", 2, session.ink.size)
+        assertEquals("the win stands", 0, TicTacToeCodec.decode(session.state).cells[2])
+    }
+
+    @Test
     fun aSecondStrokeAt300MsAnd700MsIsKeptForAWinningMark() {
         seedPreWinGame()
         val controller = open(TicTacToeActivity::class.java)

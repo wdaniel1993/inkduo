@@ -131,6 +131,14 @@
     <string name="button_done">Done</string>
     <string name="button_undo">Undo</string>
     <string name="button_redraw">Undo</string>
+    <string name="duel_mode_title">Who is playing?</string>
+    <string name="duel_mode_two">Two players</string>
+    <string name="duel_mode_owl">Against Owl</string>
+    <string name="duel_mode_start">Start</string>
+    <string name="bot_easy">Easy</string>
+    <string name="bot_medium">Medium</string>
+    <string name="bot_hard">Hard</string>
+    <string name="bot_thinking">Owl is thinking…</string>
     <string name="button_new_game">New game</string>
     <string name="button_name">Name it</string>
     <string name="button_ok">OK</string>
@@ -141,6 +149,7 @@
     <string name="menu_restart">Restart</string>
     <string name="menu_rules">Rules</string>
     <string name="menu_back_to_games">Back to games</string>
+    <string name="menu_change_opponent">Change opponent</string>
     <string name="menu_reset_score">Reset score</string>
     <string name="reset_score_confirm">Reset the running score of this game to 0 : 0?</string>
     <string name="duel_score">%1$s %2$d : %3$d %4$s</string>

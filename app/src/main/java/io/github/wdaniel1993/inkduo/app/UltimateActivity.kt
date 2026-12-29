@@ -1,6 +1,10 @@
 package io.github.wdaniel1993.inkduo.app
 
 import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.core.bot.UltimateBot
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.bot.Bot
 import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.UltimatePainter
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
@@ -48,8 +52,12 @@ class UltimateActivity : BoardGameActivity<UltimateState, UltimateMove>() {
 
     override fun resultText(state: UltimateState): String? = when (val outcome = Ultimate.outcome(state)) {
         null -> null
-        is Outcome.Winner -> getString(R.string.result_win, Ui.playerName(this, outcome.player))
+        is Outcome.Winner -> getString(R.string.result_win, nameOf(outcome.player))
         Outcome.Draw -> getString(R.string.result_draw)
         is Outcome.Scored -> null
     }
+
+    private val bot = UltimateBot()
+    override fun botFor(level: BotLevel): Bot<UltimateState, UltimateMove> = bot
+    override fun botStroke(state: UltimateState, move: UltimateMove): Stroke = BotInk.oMark(state.cellArea(move.board, move.cell))
 }
