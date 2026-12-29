@@ -73,6 +73,19 @@ class MenuActivity : InkActivity() {
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@MenuActivity, if (narrow) Design.GAP_DP / 2 else Design.GAP_DP / 2) })
 
+        // Test builds name the commit right on the start screen (small, grey, at the bottom); a
+        // real release shows nothing here.
+        AppVersion.menuStamp(this)?.let { stamp ->
+            val label = Design.text(this, 21f, 500, Color.DKGRAY).apply {
+                text = stamp
+                gravity = Gravity.CENTER
+                tag = BUILD_STAMP_TAG
+            }
+            root.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = Design.dp(this@MenuActivity, if (narrow) 2 else 6)
+            })
+        }
+
         setContentView(root)
         insetScreen(root)
         selectTab(Group.DUEL)
@@ -167,17 +180,22 @@ class MenuActivity : InkActivity() {
     /** The board the Keep playing banner resumed (a quick 4x4 Dots and Boxes must reopen as 4x4). */
     private var keepKey: String? = null
 
-    /** The saved sessions of a game, newest first: Dots and Boxes has a 4x4 and a 6x6 board. */
+    /** The saved sessions of a game, newest first: Dots and Boxes has 4x4 and 6x6 boards, and
+     *  every duel grid game has its own save against Owl (`-owl`). */
     private fun savedSessions(gameId: String, store: Store): List<Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>> {
-        val keys = if (gameId == DotsAndBoxesActivity.GAME_ID) listOf("dotsAndBoxes-4", "dotsAndBoxes-6") else listOf(gameId)
+        val base = if (gameId == DotsAndBoxesActivity.GAME_ID) listOf("dotsAndBoxes-4", "dotsAndBoxes-6") else listOf(gameId)
+        val keys = if (gameId in DUEL_GRID_GAMES) base + base.map { "$it-owl" } else base
         return keys.mapNotNull { key ->
             store.loadSession(key)?.takeIf { it.game == key }?.let { key to it }
         }.sortedByDescending { store.sessionSavedAt(it.first) }
     }
 
-    /** The newest saved session of a game. */
-    private fun savedKey(gameId: String, store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? =
-        savedSessions(gameId, store).firstOrNull()
+    /** The continuable session the banner resumed (the newest save may be a finished one). */
+    private fun keepSession(store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? {
+        val key = keepKey ?: return null
+        val session = store.loadSession(key)?.takeIf { it.game == key } ?: return null
+        return key to session
+    }
 
     /** The newest session of a game that is unfinished and not empty (a finished 4x4 must not hide a 6x6). */
     private fun continuableKey(gameId: String, store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? =
@@ -226,7 +244,7 @@ class MenuActivity : InkActivity() {
                     s.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS &&
                         (s.turn > 0 || s.pictures.any { it.drawing.isNotEmpty() || it.guess.isNotEmpty() })
                 }
-                "bridgeBuilders" -> io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec.decode(state).let { s -> s.level > 0 || s.beams.isNotEmpty() }
+                "bridgeBuilders2" -> io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec.decode(state).let { s -> s.level > 0 || s.beams.isNotEmpty() }
                 else -> false
             }
         }.getOrDefault(false)
@@ -247,9 +265,8 @@ class MenuActivity : InkActivity() {
             line.all { s.boards[it] == 0 || s.boards[it] == 1 } && line.map { s.boards[it] }.distinct().size == 1
         } || s.boards.all { it != null }
 
-    /** The player whose turn it is (0 Fox, 1 Owl), or null when the game is over or waiting for a name. */
-    private fun playerToMove(gameId: String, store: Store): Int? {
-        val session = savedKey(gameId, store)?.second ?: return null
+    /** The player whose turn it is (0 Fox, 1 Owl) in [session], or null when the game is over or waiting for a name. */
+    private fun playerToMove(gameId: String, session: io.github.wdaniel1993.inkduo.core.data.Session): Int? {
         return runCatching {
             when (gameId) {
                 "ticTacToe" -> io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec.decode(session.state).let { if (tttOver(it)) null else it.turn }
@@ -281,7 +298,7 @@ class MenuActivity : InkActivity() {
                     if (it.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS) io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.player(it.turn) else null
                 }
                 // The bridge is built by both players together: no single player to move.
-                "bridgeBuilders" -> null
+                "bridgeBuilders2" -> null
                 else -> null
             }
         }.getOrNull()
@@ -296,7 +313,7 @@ class MenuActivity : InkActivity() {
             setOnClickListener { open(game, keepKey) }
         }
         // The icon of the player to move; no token while the game waits for a name.
-        val next = playerToMove(game.id, Store(this@MenuActivity))
+        val next = keepSession(Store(this@MenuActivity))?.second?.let { playerToMove(game.id, it) }
         val token = ImageView(this).apply {
             if (next != null) setImageResource(if (next == 1) R.drawable.token_owl else R.drawable.token_fox)
         }
@@ -396,8 +413,12 @@ class MenuActivity : InkActivity() {
     /** "Dots and Boxes, Fox to move" for every game that knows whose turn it is; else the title. */
     private fun keepPlayingLine(game: GameInfo): String {
         val title = getString(game.title)
-        val player = playerToMove(game.id, Store(this))
-        return if (player != null) getString(R.string.keep_playing_turn, title, Ui.playerName(this, player)) else title
+        val found = keepSession(Store(this)) ?: return title
+        val key = found.first
+        val player = playerToMove(game.id, found.second) ?: return title
+        // A game against Owl names the bot "Owl" (player 1), like the game screen does.
+        val name = if (key.endsWith("-owl") && player == 1) getString(R.string.player_b) else Ui.playerName(this, player)
+        return getString(R.string.keep_playing_turn, title, name)
     }
 
     private fun tagOf(group: Group): Int = if (group == Group.DUEL) R.string.tag_duel else R.string.tag_together
@@ -434,8 +455,19 @@ class MenuActivity : InkActivity() {
     private fun open(game: GameInfo, key: String? = null) {
         Store(this).recordPlayed(game.id)
         val intent = Intent(this, game.activity)
-        // Resuming a quick 4x4 Dots and Boxes opens that board, not the 6x6 one.
-        if (game.id == DotsAndBoxesActivity.GAME_ID && key == "dotsAndBoxes-4") {
+        if (game.activity == TicTacToeActivity::class.java || game.activity == UltimateActivity::class.java ||
+            game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
+            game.activity == SimActivity::class.java
+        ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
+        if (key != null && game.activity in listOf(TicTacToeActivity::class.java, UltimateActivity::class.java,
+                DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java)) {
+            intent.putExtra(BoardGameActivity.EXTRA_FORCE_MODE, if (key.endsWith("-owl")) "owl" else "two")
+            // The Keep-playing banner goes straight into the game; tapping a game card always
+            // opens "Who is playing?" instead.
+            intent.putExtra(BoardGameActivity.EXTRA_DIRECT_CONTINUE, true)
+        }
+        // Resuming a quick 4x4 Dots and Boxes opens that board, not the 6x6 one (also against Owl).
+        if (game.id == DotsAndBoxesActivity.GAME_ID && key?.startsWith("dotsAndBoxes-4") == true) {
             intent.putExtra(DotsAndBoxesActivity.EXTRA_QUICK, true)
         }
         startActivity(intent)
@@ -448,6 +480,10 @@ class MenuActivity : InkActivity() {
 
     companion object {
         const val SETTINGS_TAG = "menuSettings"
+        const val BUILD_STAMP_TAG = "menuBuildStamp"
+
+        /** Games with a separate "Against Owl" save per board (`<key>-owl`). */
+        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim")
 
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
@@ -461,7 +497,7 @@ class MenuActivity : InkActivity() {
             GameInfo("blindPortrait", R.string.title_blindportrait, R.string.rules_blindportrait, BlindPortraitActivity::class.java, Group.TOGETHER),
             GameInfo("oneLineEach", R.string.title_onelineeach, R.string.rules_onelineeach, OneLineEachActivity::class.java, Group.TOGETHER),
             GameInfo("whatIsIt", R.string.title_whatisit, R.string.rules_whatisit, WhatIsItActivity::class.java, Group.TOGETHER),
-            GameInfo("bridgeBuilders", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
+            GameInfo("bridgeBuilders2", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
         fun find(id: String): GameInfo = all.first { it.id == id }

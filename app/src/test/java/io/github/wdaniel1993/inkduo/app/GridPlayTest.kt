@@ -67,11 +67,11 @@ class GridPlayTest {
             val h = board.height.toFloat()
             // One leg of an X in cell (0, 0): well over 60% of the stroke is inside that cell.
             playStroke(activity, board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f)
-            assertEquals("the active card is Owl with her instruction", "Your turn: draw an O", activeLine(activity))
+            assertEquals("the active card is Owl with her instruction", "Your turn:\ndraw an O", activeLine(activity))
             assertTrue("Undo is offered after a move", button(activity, "Undo")!!.isEnabled)
 
             button(activity, "Undo")!!.performClick()
-            assertEquals("Undo gives the turn back to Fox", "Your turn: draw an X", activeLine(activity))
+            assertEquals("Undo gives the turn back to Fox", "Your turn:\ndraw an X", activeLine(activity))
             assertFalse("nothing left to undo", button(activity, "Undo")!!.isEnabled)
         } finally {
             controller.pause().stop().destroy()
@@ -170,7 +170,7 @@ class GridPlayTest {
             assertTrue("the restored session brings its undo step", undo.isEnabled)
             undo.performClick()
             assertNull("the win is undone", button(activity, "New game"))
-            assertEquals("Undo gives the turn back to Fox", "Your turn: draw an X", activeLine(activity))
+            assertEquals("Undo gives the turn back to Fox", "Your turn:\ndraw an X", activeLine(activity))
         } finally {
             controller.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
@@ -195,7 +195,7 @@ class GridPlayTest {
             up(board, w * 0.58f, h * 0.25f)
             advance(450)
             settle(activity)
-            assertEquals("the active card is Fox with his instruction", "Your turn: draw an X", activeLine(activity))
+            assertEquals("the active card is Fox with his instruction", "Your turn:\ndraw an X", activeLine(activity))
             controller.pause().stop()
         } finally {
             runCatching { controller.destroy() }
@@ -204,6 +204,37 @@ class GridPlayTest {
         val state = TicTacToeCodec.decode(Store(app).loadSession("ticTacToe")!!.state)
         assertEquals("A's mark is kept", 0, state.cells[0])
         assertEquals("B's mark is kept", 1, state.cells[1])
+    }
+
+    @Test
+    fun theWinningMarkCanStillBeExtendedAfterThe400MsRedraw() {
+        seedPreWinGame()
+        val controller = open(TicTacToeActivity::class.java)
+        try {
+            val activity = controller.get()
+            val board = findBoard(activity.window.decorView)!!
+            val w = board.width.toFloat()
+            val h = board.height.toFloat()
+            // First leg of the winning X in cell (0, 2); the result waits 1 s.
+            stroke(board, w * 0.70f, h * 0.05f, w * 0.92f, h * 0.25f)
+            // Past the 400 ms debounce: that frame is on the panel and the pen is still on.
+            advance(450)
+            settle(activity)
+            assertNull("the result still waits", button(activity, "New game"))
+            stroke(board, w * 0.72f, h * 0.24f, w * 0.90f, h * 0.06f)
+            advance(450)
+            settle(activity)
+            assertNull("the second leg restarts the 1 s wait", button(activity, "New game"))
+            advance(700)
+            assertEquals("Fox wins", statusText(activity))
+            assertNotNull("the result offers New game", button(activity, "New game"))
+        } finally {
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val session = Store(app).loadSession("ticTacToe")!!
+        assertEquals("both legs of the winning mark are kept", 2, session.ink.size)
+        assertEquals("the win stands", 0, TicTacToeCodec.decode(session.state).cells[2])
     }
 
     @Test
@@ -256,7 +287,7 @@ class GridPlayTest {
             val h = board.height.toFloat()
             playStroke(activity, board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f) // A claims (0, 0)
             playStroke(activity, board, w * 0.40f, h * 0.05f, w * 0.58f, h * 0.25f) // B claims (0, 1)
-            assertEquals("Your turn: draw an X", activeLine(activity))
+            assertEquals("Your turn:\ndraw an X", activeLine(activity))
             stroke(board, w * 0.05f, h * 0.05f, w * 0.25f, h * 0.25f) // Fox again in (0, 0): taken
             assertEquals("That cell is taken", statusText(activity))
             advance(450)
@@ -437,7 +468,7 @@ class GridPlayTest {
         return out
     }
 
-    /** The active player's turn line ("Your turn: draw an O"). */
+    /** The active player's turn line ("Your turn:\ndraw an O"). */
     private fun activeLine(activity: Activity): String = cardViews(activity).first { it.active }.lineText
 
     private fun findByTag(view: View, tag: String): View? {

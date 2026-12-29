@@ -4,17 +4,24 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.BoardPaints
+import io.github.wdaniel1993.inkduo.core.bot.Bot
+import io.github.wdaniel1993.inkduo.core.bot.BotDeadline
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.bot.BotRunner
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
@@ -113,6 +120,59 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private var exampleActive = false
     private lateinit var flow: GridFlow
 
+    protected var owlMode: Boolean = false
+        private set
+    protected var owlLevel: BotLevel = BotLevel.MEDIUM
+        private set
+    private var modePageView: LinearLayout? = null
+    private var modePageShown = false
+    private var modeChoice = DuelChoice()
+
+    /** True once a level pill was tapped on the choice page: that pick beats the stored level. */
+    private var levelPickedOnPage = false
+    private var modeTwo: Button? = null
+    private var modeOwl: Button? = null
+    private var levelButtons: List<Button> = emptyList()
+    private var modeStart: Button? = null
+    private var modeNew: Button? = null
+    private enum class PageAction { START, CONTINUE, NEW_GAME }
+    private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+    private val botRunner: BotRunner<List<M>> by lazy { BotRunner(BOT_TIMEOUT_MS, deliver = { r -> mainHandler.post(r) }) }
+    private var botBusy = false
+    private var botToken = 0
+    private var botStartedState: S? = null
+    private var botStartedAt = 0L
+    private var botMoves: List<M>? = null
+    private lateinit var botThinkingText: String
+    /** Owl's last move, marked on the board until the player draws a move of their own. */
+    private var lastMoveMark: M? = null
+    /** Test seam: a delay inside the background compute, to exercise the thinking label. */
+    internal var botComputeDelayForTestMs: Long = 0L
+
+    private val activeSessionKey: String get() = OpponentPrefs.sessionKey(sessionKey, if (owlMode) DuelMode.OWL else DuelMode.TWO)
+    private val activeScoreKey: String get() = OpponentPrefs.scoreKey(gameId, if (owlMode) DuelMode.OWL else DuelMode.TWO)
+    private val modeEnabled: Boolean get() = intent?.getBooleanExtra(EXTRA_MODE_PAGE, false) == true
+
+    protected fun nameOf(player: Int): String =
+        if (owlMode && player == 1) getString(R.string.player_b) else Ui.playerName(this, player)
+
+    /** The active card's line; Tic Tac Toe breaks it after "Your turn:" so the X or O is not left alone. */
+    protected open fun turnLine(state: S): String = getString(R.string.your_turn, instruction(state))
+
+    protected open fun botFor(level: BotLevel): Bot<S, M>? = null
+    protected open fun botStroke(state: S, move: M): Stroke? = null
+
+    internal val owlModeForTest: Boolean get() = owlMode
+    internal val owlLevelForTest: BotLevel get() = owlLevel
+    internal val showingModePageForTest: Boolean get() = modePageShown
+    internal fun modeView(tag: String): View? = findTagged(modePageView, tag)
+    internal fun modeChoiceForTest(): DuelChoice = modeChoice
+    internal fun statusTextForTest(): String = status.text.toString()
+    internal val activeSessionKeyForTest: String get() = activeSessionKey
+    internal val activeScoreKeyForTest: String get() = activeScoreKey
+    internal fun nameForTest(player: Int): String = nameOf(player)
+    internal fun lastMoveMarkForTest(): M? = lastMoveMark
+
     private val redrawDue = Runnable { send(FlowEvent.RedrawDue(now())) }
     private val resultDue = Runnable { send(FlowEvent.ResultDue(now())) }
 
@@ -120,13 +180,23 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         super.onCreate(savedInstanceState)
         store = Store(this)
         saver = SessionSaver(store)
-        val root = buildUi()
+        val content = buildUi()
+        val root = FrameLayout(this).apply { setBackgroundColor(Design.PAPER) }
+        root.addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        modePageView = buildModePage()
+        root.addView(modePageView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
         insetScreen(root)
         flow = GridFlow(redrawDelayMs, resultDelayMs, fullEveryMoves) { stroke -> applyStroke(stroke) }
         exampleActive = !RuleCard.exampleDone(this, gameId)
+        botThinkingText = getString(R.string.bot_thinking)
         RuleCard.maybeShow(this, gameId)
         pen = PenSession(this, board)
+        // The screen's own gate for the pen: never while the choice page is up, the game is over
+        // or it is Owl's turn (a dialog restore or a redraw resume must not bypass this).
+        pen.penGate = { penGateOpen() }
+        // The soccer goal box caption uses the screen's player names ("Owl" in a game against Owl).
+        paints.nameOf = { player -> nameOf(player) }
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
         pen.onPenDown = { send(FlowEvent.PenDown(now())) }
         pen.onPenLift = { stroke -> send(FlowEvent.PenUp(now(), stroke)) }
@@ -134,16 +204,22 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         pen.onTiming = { ms -> showTiming(ms) }
         pen.onCreate()
         board.underlay = { canvas -> history?.let { painter.draw(canvas, it.state, paints) } }
-        board.overlay = { canvas -> history?.let { painter.overlay(canvas, it.state, paints) } }
-        // The dotted example of a move shows until the first valid move (guidance).
+        board.overlay = { canvas ->
+            val h = history
+            if (h != null) {
+                painter.overlay(canvas, h.state, paints)
+                lastMoveMark?.let { painter.markMove(canvas, h.state, it, paints) }
+            }
+        }
         board.example = { canvas ->
             val h = history
             if (h != null && showExample()) painter.example(canvas, h.state, paints)
         }
         board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-            if (history == null && r - l > 0 && b - t > 0) begin()
+            if (!modePageShown && history == null && r - l > 0 && b - t > 0) begin()
         }
-        board.post { begin() }
+        initDuelMode()
+        board.post { if (!modePageShown) begin() }
     }
 
     override fun onStart() {
@@ -153,6 +229,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     }
 
     override fun onStop() {
+        cancelBot()
         send(FlowEvent.Stop(now()))
         pen.onStop()
         saver.flush()
@@ -160,6 +237,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     }
 
     override fun onDestroy() {
+        cancelBot()
         board.removeCallbacks(redrawDue)
         board.removeCallbacks(resultDue)
         pen.onDestroy()
@@ -180,7 +258,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             onRestart = { restartFromMenu() },
             onRules = { RuleCard.show(this, gameId) },
             onMenu = {
-                val wins = store.duelWins(gameId)
+                val wins = store.duelWins(activeScoreKey)
                 Design.gameMenu(
                     this,
                     pen,
@@ -188,6 +266,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                     onRules = { RuleCard.show(this, gameId) },
                     onBack = { finish() },
                     onResetScore = if (wins.first + wins.second > 0) ({ confirmResetScore() }) else null,
+                    onMode = if (modeEnabled) ({ changeOpponent() }) else null,
                 )
             },
         )
@@ -234,11 +313,20 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     }
 
     private fun begin() {
-        if (history != null || board.width == 0 || board.height == 0) return
-        val session = store.loadSession(sessionKey)?.takeIf { it.game == sessionKey }
+        if (modePageShown || history != null || board.width == 0 || board.height == 0) return
+        val pickedOnPage = levelPickedOnPage
+        levelPickedOnPage = false
+        val session = store.loadSession(activeSessionKey)?.takeIf { it.game == activeSessionKey }
         val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }?.takeIf { validRestored(it) }
         board.clearStrokes()
+        lastMoveMark = null
         if (session != null && restored != null) {
+            // A running Owl game remembers the level it was started with, not just the last choice
+            // — unless the player just picked another level on the choice page.
+            if (owlMode && !pickedOnPage) {
+                session.level?.let { saved -> runCatching { BotLevel.valueOf(saved) }.getOrNull()?.let { owlLevel = it } }
+            }
+            if (owlMode) modeChoice = DuelChoice(DuelMode.OWL, owlLevel)
             for (ink in session.ink) board.add(ink)
             // The undo steps come back too; a snapshot that no longer decodes is dropped.
             val past = session.undo.mapNotNull { snapshot ->
@@ -267,7 +355,13 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private fun undo() {
         val h = history ?: return
+        cancelBot()
         h.undo() ?: return
+        lastMoveMark = null
+        if (owlMode) {
+            var guard = 0
+            while (guard++ < 64 && h.canUndo && turn(h.state) == 1) h.undo()
+        }
         board.truncate(h.ink)
         send(FlowEvent.Undo(now()))
     }
@@ -275,7 +369,6 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun confirmNewGame() {
         val h = history ?: return
         val finished = h.state
-        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
         GameDialogs.alert(
             pen,
@@ -283,19 +376,19 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             positive = R.string.button_new_game,
             onPositive = { dialogClosed(restarted = true, previous = finished) },
             negative = R.string.button_cancel,
-            onNegative = { cancelDialog(penWasOn) },
-            onCancel = { cancelDialog(penWasOn) },
+            onNegative = { cancelDialog() },
+            onCancel = { cancelDialog() },
         )
     }
 
     /** Restart from the header menu: at any moment; asks only when something has been drawn. */
     private fun restartFromMenu() {
         if (history == null) return
+        cancelBot()
         if (board.strokeCount == 0) {
             startFresh()
             return
         }
-        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
         GameDialogs.alert(
             pen,
@@ -303,8 +396,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             positive = R.string.menu_restart,
             onPositive = { startFresh() },
             negative = R.string.button_cancel,
-            onNegative = { cancelDialog(penWasOn) },
-            onCancel = { cancelDialog(penWasOn) },
+            onNegative = { cancelDialog() },
+            onCancel = { cancelDialog() },
         )
     }
 
@@ -321,39 +414,44 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     /** Reset score from the header menu: asks first, then clears this game's running score. */
     private fun confirmResetScore() {
-        val penWasOn = !pen.paused
         send(FlowEvent.DialogOpened(now()))
         GameDialogs.alert(
             pen,
             AlertDialog.Builder(this).setMessage(R.string.reset_score_confirm).setCancelable(true),
             positive = R.string.menu_reset_score,
             onPositive = {
-                store.resetDuelWins(gameId)
+                store.resetDuelWins(activeScoreKey)
                 val h = history
                 val over = h != null && resultText(h.state) != null
                 // A finished position keeps its result on screen without counting the point again.
                 scoredWinner = if (over) winnerOf(h!!.state) else null
                 send(FlowEvent.DialogClosed(now(), false))
                 updateScreen()
-                // Mid-game the pen comes back after the refresh: the menu had already paused it.
-                if (!over) pen.resumeAfterRedraw()
+                // Mid-game the pen comes back after the refresh, unless the gate keeps it off
+                // (Owl's turn: the pen is switched on again when Owl's answer lands).
+                if (!over && penGateOpen()) pen.resumeAfterRedraw()
             },
             negative = R.string.button_cancel,
-            onNegative = { cancelDialog(penWasOn) },
-            onCancel = { cancelDialog(penWasOn) },
+            onNegative = { cancelDialog() },
+            onCancel = { cancelDialog() },
         )
     }
 
-    /** A cancelled dialog: a game still in play keeps the pen (on only after the board refreshed). */
-    private fun cancelDialog(penWasOn: Boolean) {
+    /**
+     * A cancelled dialog: a game still in play keeps the pen (on only after the board refreshed).
+     * [GameDialogs] has already restored the pen from the current gate, so this only closes the
+     * dialog in the flow (and the screen decides over/redraw).
+     */
+    private fun cancelDialog() {
         val over = history?.let { resultText(it.state) != null } ?: false
         send(FlowEvent.DialogClosed(now(), false, over = over))
-        if (penWasOn && !over) pen.resumeAfterRedraw()
     }
 
     /** A new game at once: the board is cleared and the old game cannot come back. */
     private fun startFresh() {
         if (history == null) return
+        cancelBot()
+        lastMoveMark = null
         // A win already counted stays counted; a fresh game starts with no result to score.
         scoredWinner = null
         board.clearStrokes()
@@ -365,10 +463,15 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private fun dialogClosed(restarted: Boolean, previous: S?) {
         if (restarted && previous != null) {
-            // New game after a win: the point stays with the finished game.
+            // Play again: same opponent and level, straight into the rematch, no choice page.
+            cancelBot()
+            lastMoveMark = null
             scoredWinner = null
             board.clearStrokes()
             history = UndoHistory(rematch(previous), 0)
+            send(FlowEvent.DialogClosed(now(), true))
+            saveNow()
+            return
         }
         send(FlowEvent.DialogClosed(now(), restarted))
     }
@@ -377,8 +480,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private fun apply(effect: FlowEffect) {
         when (effect) {
-            // A dialog is up: nothing (not even a restored Start) may switch the pen on behind it.
-            is FlowEffect.SetPen -> pen.setPaused(!effect.on || pen.dialogDepth > 0)
+            // A dialog, the opponent page or Owl's turn: nothing may switch the pen on behind it.
+            is FlowEffect.SetPen -> pen.setPaused(!penAllowed(effect.on))
             is FlowEffect.Redraw -> {
                 syncUi()
                 pen.requestRedraw(effect.full, effect.region?.toRect())
@@ -392,6 +495,30 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     }
 
     private fun runnableFor(timer: FlowTimer): Runnable = if (timer == FlowTimer.REDRAW) redrawDue else resultDue
+
+    /**
+     * Whether the pen may be on: no dialog or choice page is up and it is not Owl's turn (Owl
+     * moves by itself, so the human must not draw ink before it answers).
+     */
+    internal fun penAllowed(on: Boolean): Boolean = on && pen.dialogDepth == 0 && penGateOpen()
+
+    /**
+     * Whether the screen allows the pen on right now: a game exists, the choice page is not up
+     * and it is not Owl's turn. A decided game (Tic Tac Toe, Ultimate) keeps the pen on until
+     * its result is on the screen, so the winning mark can still be extended in its open cell.
+     */
+    internal fun penGateOpen(): Boolean {
+        val s = history?.state ?: return false
+        val overShown = resultText(s) != null && flow.resultVisible
+        return !modePageShown && !owlToMove() && !overShown
+    }
+
+    /** True while the game waits for Owl to move (Owl mode, not over, turn is player 1). */
+    private fun owlToMove(): Boolean {
+        if (!owlMode) return false
+        val s = history?.state ?: return false
+        return resultText(s) == null && turn(s) == 1
+    }
 
     /**
      * Cards, status, buttons and live ink; the pen pause and the redraws are the flow's effects.
@@ -445,17 +572,17 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val counted = scoredWinner
         if (winner != null && flow.resultVisible) {
             if (counted != winner) {
-                store.addDuelWin(gameId, winner)
+                store.addDuelWin(activeScoreKey, winner)
                 scoredWinner = winner
                 saveNow()
             }
         } else if (!over && counted != null) {
-            store.addDuelWin(gameId, counted, -1)
+            store.addDuelWin(activeScoreKey, counted, -1)
             scoredWinner = null
             saveNow()
         }
-        val wins = store.duelWins(gameId)
-        scoreLine.text = getString(R.string.duel_score, Ui.playerName(this, 0), wins.first, wins.second, Ui.playerName(this, 1))
+        val wins = store.duelWins(activeScoreKey)
+        scoreLine.text = getString(R.string.duel_score, nameOf(0), wins.first, wins.second, nameOf(1))
 
         val active = if (over) -1 else turn(s)
         for (player in 0..1) {
@@ -463,13 +590,17 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             cards[player].bind(
                 player = player,
                 active = yours,
-                turnLine = if (yours) getString(R.string.your_turn, instruction(s)) else "",
+                // Owl is the bot: its card never asks the human to draw (the status line says
+                // "Owl is thinking…" only when the answer takes longer).
+                turnLine = if (yours && !(owlMode && player == 1)) turnLine(s) else "",
                 badgeText = badge(s, player),
+                nameText = nameOf(player),
             )
         }
         newGameButton.visibility = if (over && flow.resultVisible) View.VISIBLE else View.GONE
         undoButton.isEnabled = h.canUndo
         board.liveStyle = styleFor(turn(s))
+        maybeStartBot()
     }
 
     /** True while the dotted example move is on the board (no move played yet). */
@@ -486,6 +617,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun applyStroke(stroke: Stroke): StrokeOutcome {
         val h = history ?: return StrokeOutcome.Ignored
         val s = h.state
+        if (owlMode && turn(s) == 1 && resultText(s) == null) return StrokeOutcome.Ignored
         if (resultText(s) != null && flow.resultVisible) return StrokeOutcome.Ignored
         val pad = STROKE_PAD_DP * resources.displayMetrics.density
         val strokeArea = stroke.bounds(pad)?.toArea()
@@ -496,11 +628,10 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 val next = game.play(s, result.move)
                 val moved = h.commit(next, inkBefore, board.strokeCount)
                 val extra = painter.changedArea(next, result.move, s)?.toArea()
-                val changed = when {
-                    strokeArea == null -> extra
-                    extra == null -> strokeArea
-                    else -> strokeArea.union(extra)
-                }
+                // Owl's last-move dot goes away when the player draws: refresh its place too.
+                val markArea = lastMoveMark?.let { painter.markArea(s, it, paints.density)?.toArea() }
+                lastMoveMark = null
+                val changed = listOfNotNull(strokeArea, extra, markArea).reduceOrNull { a, b -> a.union(b) }
                 // The first valid move clears the dotted example: refresh the whole board once so
                 // the example cannot stay behind as a ghost.
                 var shown = changed
@@ -510,6 +641,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                     // Whole-board partial refresh once, so the cleared example leaves no ghost.
                     shown = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
                 }
+                maybeStartBot()
                 StrokeOutcome.Accepted(moved, resultText(next) != null, shown, effectText(s, next, result.move))
             }
             is MoveResult.Rejected -> StrokeOutcome.Refused(result.message, strokeArea)
@@ -520,17 +652,19 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val h = history ?: return
         // Never write an empty game (nothing drawn and nothing to undo).
         if (board.strokeCount == 0 && h.snapshots.isEmpty()) {
-            saver.post { store.clearSession(sessionKey) }
+            saver.post { store.clearSession(activeSessionKey) }
             return
         }
         saver.save(
             Session(
-                sessionKey,
+                activeSessionKey,
                 codec.encode(h.state),
                 board.strokes(),
                 h.snapshots.map { snapshot -> UndoSnapshot(codec.encode(snapshot.state), snapshot.ink) },
                 // Whether this stored position's win point is already in the running score.
                 winCounted = scoredWinner != null,
+                // The running Owl game carries its level with it.
+                level = if (owlMode) owlLevel.name else null,
             ),
         )
     }
@@ -557,7 +691,355 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     /** The board view rectangle; a fresh game insets this, a restored one has to match it. */
     protected fun area(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
 
+    // ---------- opponent choice page and Owl bot ----------
+
+    private fun initDuelMode() {
+        if (!modeEnabled) {
+            owlMode = false
+            modePageShown = false
+            modePageView?.visibility = View.GONE
+            return
+        }
+        val base = sessionKey
+        val choice = OpponentPrefs.choice(this, base)
+        val twoSaved = store.sessionSavedAt(OpponentPrefs.sessionKey(base, DuelMode.TWO))
+        val owlSaved = store.sessionSavedAt(OpponentPrefs.sessionKey(base, DuelMode.OWL))
+        val forced = when (intent?.getStringExtra(EXTRA_FORCE_MODE)) {
+            "owl" -> DuelMode.OWL
+            "two" -> DuelMode.TWO
+            else -> null
+        }
+        val direct = intent?.getBooleanExtra(EXTRA_DIRECT_CONTINUE, false) == true
+        if (direct) {
+            // The Keep-playing banner goes straight into the chosen save (no choice page).
+            val forcedSaved = forced != null && (if (forced == DuelMode.OWL) owlSaved else twoSaved) > 0L
+            val runMode = when {
+                forcedSaved -> forced
+                twoSaved == 0L && owlSaved == 0L -> null
+                owlSaved > twoSaved -> DuelMode.OWL
+                else -> DuelMode.TWO
+            }
+            if (runMode != null) {
+                owlMode = runMode == DuelMode.OWL
+                owlLevel = if (owlMode) storedOwlLevel() ?: choice.level else choice.level
+                modeChoice = DuelChoice(runMode, owlLevel)
+                modePageShown = false
+                modePageView?.visibility = View.GONE
+                return
+            }
+        }
+        // Tapping a duel always opens the choice page; the newest saved game's mode (or the last
+        // chosen mode when nothing is saved) is preselected, and a saved Owl game preselects its
+        // own stored level.
+        val lastMode = when {
+            twoSaved == 0L && owlSaved == 0L -> choice.mode
+            owlSaved > twoSaved -> DuelMode.OWL
+            else -> DuelMode.TWO
+        }
+        val level = if (lastMode == DuelMode.OWL) storedOwlLevel() ?: choice.level else choice.level
+        owlMode = lastMode == DuelMode.OWL
+        owlLevel = level
+        modeChoice = DuelChoice(lastMode, level)
+        levelPickedOnPage = false
+        modePageShown = true
+        updateModePage()
+        modePageView?.visibility = View.VISIBLE
+        pen.setPaused(true)
+    }
+
+    private fun buildModePage(): LinearLayout {
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(Design.PAPER)
+            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.GAP_DP))
+            visibility = View.GONE
+            tag = "modePage"
+        }
+        page.addView(
+            Design.header(this, getString(titleRes), onBack = { finish() }, onHelp = null),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        content.addView(Design.text(this, 34f, 600).apply {
+            text = getString(R.string.duel_mode_title)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        fun pill(tagName: String, label: Int, onClick: () -> Unit): Button {
+            // Real text for screen readers; the tag is the test hook (Ui.setOn keeps View.tag free).
+            val b = Ui.button(this, getString(label)) { onClick() }
+            b.tag = tagName
+            b.contentDescription = getString(label)
+            return b
+        }
+        modeTwo = pill("modeTwo", R.string.duel_mode_two) {
+            modeChoice = modeChoice.copy(mode = DuelMode.TWO); updateModePage()
+        }
+        modeOwl = pill("modeOwl", R.string.duel_mode_owl) {
+            modeChoice = modeChoice.copy(mode = DuelMode.OWL, level = storedOwlLevel() ?: modeChoice.level)
+            levelPickedOnPage = false
+            updateModePage()
+        }
+        for (b in listOf(modeTwo!!, modeOwl!!)) {
+            content.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 92)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
+        }
+        // Never baseline-aligned: the row's buttons share one height and sit centred in it.
+        val levels = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
+        val specs = listOf("modeEasy" to R.string.bot_easy, "modeMedium" to R.string.bot_medium, "modeHard" to R.string.bot_hard)
+        levelButtons = specs.map { (tag, label) ->
+            val level = when (tag) { "modeEasy" -> BotLevel.EASY; "modeMedium" -> BotLevel.MEDIUM; else -> BotLevel.HARD }
+            pill(tag, label) { modeChoice = modeChoice.copy(level = level); levelPickedOnPage = true; updateModePage() }
+        }
+        levels.addView(levelButtons[0], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginEnd = Design.dp(this@BoardGameActivity, 8) })
+        levels.addView(levelButtons[1], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 4); marginEnd = Design.dp(this@BoardGameActivity, 4) })
+        levels.addView(levelButtons[2], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 8) })
+        content.addView(levels, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
+        modeStart = Ui.button(this, getString(R.string.duel_mode_start)) { onModePagePrimary() }.apply {
+            tag = "modeStart"
+            contentDescription = getString(R.string.duel_mode_start)
+            Ui.setOn(this, true)
+        }
+        content.addView(modeStart, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 104)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP * 2) })
+        modeNew = Ui.button(this, getString(R.string.button_new_game)) { startNewFromModePage() }.apply {
+            tag = "modeNew"
+            contentDescription = getString(R.string.button_new_game)
+        }
+        content.addView(modeNew, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 84)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
+        page.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        return page
+    }
+
+    private fun savedSessionFor(mode: DuelMode): Session? {
+        val key = OpponentPrefs.sessionKey(sessionKey, mode)
+        return store.loadSession(key)?.takeIf { it.game == key }
+    }
+
+    private fun pageAction(): PageAction {
+        val session = savedSessionFor(modeChoice.mode) ?: return PageAction.START
+        if (modeChoice.mode == DuelMode.TWO) return PageAction.CONTINUE
+        val stored = storedOwlLevel() ?: BotLevel.MEDIUM
+        return if (modeChoice.level == stored) PageAction.CONTINUE else PageAction.NEW_GAME
+    }
+
+    private fun updateModePage() {
+        if (modeTwo == null || modeOwl == null || levelButtons.isEmpty()) return
+        Ui.setOn(modeTwo!!, modeChoice.mode == DuelMode.TWO)
+        Ui.setOn(modeOwl!!, modeChoice.mode == DuelMode.OWL)
+        val levels = listOf(BotLevel.EASY, BotLevel.MEDIUM, BotLevel.HARD)
+        levelButtons.forEachIndexed { i, b ->
+            Ui.setOn(b, modeChoice.mode == DuelMode.OWL && modeChoice.level == levels[i])
+            b.isEnabled = modeChoice.mode == DuelMode.OWL
+            b.alpha = if (b.isEnabled) 1f else 0.35f
+        }
+        val action = pageAction()
+        val label = when (action) {
+            PageAction.CONTINUE -> getString(R.string.duel_continue)
+            PageAction.NEW_GAME -> getString(R.string.button_new_game)
+            PageAction.START -> getString(R.string.duel_mode_start)
+        }
+        modeStart?.text = label
+        modeStart?.contentDescription = label
+        modeNew?.visibility = if (action == PageAction.CONTINUE) View.VISIBLE else View.GONE
+    }
+
+    private fun onModePagePrimary() {
+        when (pageAction()) {
+            PageAction.CONTINUE -> resumeFromModePage()
+            PageAction.NEW_GAME, PageAction.START -> startNewFromModePage()
+        }
+    }
+
+    private fun resumeFromModePage() {
+        OpponentPrefs.save(this, sessionKey, modeChoice)
+        owlMode = modeChoice.mode == DuelMode.OWL
+        owlLevel = if (owlMode) storedOwlLevel() ?: modeChoice.level else modeChoice.level
+        modePageShown = false
+        modePageView?.visibility = View.GONE
+        levelPickedOnPage = false
+        lastMoveMark = null
+        board.clearStrokes()
+        history = null
+        begin()
+    }
+
+    private fun startNewFromModePage() {
+        OpponentPrefs.save(this, sessionKey, modeChoice)
+        owlMode = modeChoice.mode == DuelMode.OWL
+        owlLevel = modeChoice.level
+        // A new game replaces only the selected mode's old save; the other mode's game stays.
+        store.clearSession(OpponentPrefs.sessionKey(sessionKey, modeChoice.mode))
+        modePageShown = false
+        modePageView?.visibility = View.GONE
+        levelPickedOnPage = false
+        lastMoveMark = null
+        scoredWinner = null
+        board.clearStrokes()
+        history = null
+        begin()
+    }
+
+    internal fun modeButtonTextForTest(): String = modeStart?.text?.toString() ?: ""
+    internal fun modeNewVisibleForTest(): Boolean = modeNew?.visibility == View.VISIBLE
+
+    /**
+     * "Change opponent" in the game menu: the running game stays saved under its own key
+     * (two players or Owl are separate saves), and the choice page opens again.
+     */
+    private fun changeOpponent() {
+        if (!modeEnabled) return
+        cancelBot()
+        // Make sure the game we leave is on disk before the other mode's save is read back.
+        saveNow()
+        saver.flush()
+        lastMoveMark = null
+        scoredWinner = null
+        history = null
+        board.clearStrokes()
+        showModePage()
+    }
+
+    /** The level stored with a running Owl save of this game, if there is one. */
+    private fun storedOwlLevel(): BotLevel? =
+        store.loadSession(OpponentPrefs.sessionKey(sessionKey, DuelMode.OWL))?.level
+            ?.let { runCatching { BotLevel.valueOf(it) }.getOrNull() }
+
+    /** Shows the choice page with the current opponent and level preselected; the pen stays off. */
+    private fun showModePage() {
+        // Preselect what Start will actually resume: the saved Owl game's own level first.
+        modeChoice = DuelChoice(if (owlMode) DuelMode.OWL else DuelMode.TWO, storedOwlLevel() ?: owlLevel)
+        levelPickedOnPage = false
+        modePageShown = true
+        updateModePage()
+        modePageView?.visibility = View.VISIBLE
+        send(FlowEvent.DialogClosed(now(), true))
+        pen.setPaused(true)
+    }
+
+    private fun findTagged(v: View?, tag: String): View? {
+        if (v == null) return null
+        if (v.tag == tag || v.contentDescription == tag) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findTagged(v.getChildAt(i), tag)?.let { return it }
+        return null
+    }
+
+    private fun cancelBot() {
+        botToken++
+        botBusy = false
+        botStartedState = null
+        botMoves = null
+        runCatching { botRunner.cancel() }
+    }
+
+    private fun maybeStartBot() {
+        if (!owlMode || modePageShown || botBusy) return
+        val h = history ?: return
+        val s = h.state
+        if (resultText(s) != null || turn(s) != 1) return
+        val bot = botFor(owlLevel) ?: return
+        if (botStartedState == s) return
+        val token = ++botToken
+        botBusy = true
+        botStartedState = s
+        botStartedAt = now()
+        botMoves = null
+        pen.setPaused(true)
+        val seed = 31L * s.hashCode() + board.strokeCount
+        botRunner.request(
+            compute = {
+                if (botComputeDelayForTestMs > 0) Thread.sleep(botComputeDelayForTestMs)
+                // One deadline for the whole turn: bounces and extra boxes share the budget.
+                val deadline = BotDeadline.after(BOT_TURN_MS)
+                // The bot instance is shared (its search memos are plain hash maps) and the
+                // runner's timeout fallback enters the same bot: one calculation on it at a time
+                // (the runner's single worker serialises compute and fallback; this lock is the
+                // second guard).
+                synchronized(bot) {
+                    val moves = ArrayList<M>()
+                    var cur = s
+                    var n = 0
+                    while (game.outcome(cur) == null && turn(cur) == 1 && n++ < 48) {
+                        val m = bot.move(cur, owlLevel, seed + n, deadline) ?: break
+                        moves.add(m)
+                        cur = game.play(cur, m)
+                    }
+                    moves
+                }
+            },
+            // Owl ALWAYS moves: the last resort is one quick legal move with the deadline gone.
+            fallback = {
+                val m = synchronized(bot) { bot.move(s, owlLevel, seed, BotDeadline.after(0L)) }
+                listOfNotNull(m)
+            },
+            onResult = { moves ->
+                if (token != botToken || !botBusy) return@request
+                botMoves = moves
+                if (moves == null) {
+                    // No move at all (no legal move left): do not restart the same turn in a loop.
+                    botBusy = false
+                    botStartedState = s
+                    send(FlowEvent.Start(now(), false))
+                    return@request
+                }
+                val wait = 500L - (now() - botStartedAt)
+                mainHandler.postDelayed({
+                    if (token == botToken && botBusy) applyBotMoves(moves)
+                }, wait.coerceAtLeast(0L))
+            },
+        )
+        mainHandler.postDelayed({
+            if (token == botToken && botBusy && botMoves == null) {
+                status.text = botThinkingText
+                pen.requestRedraw(full = false, region = null)
+            }
+        }, 520L)
+    }
+
+    private fun applyBotMoves(moves: List<M>) {
+        val h = history ?: run { botBusy = false; return }
+        var cur = h.state
+        var any = false
+        for (m in moves) {
+            if (game.outcome(cur) != null || turn(cur) != 1) break
+            val stroke = botStroke(cur, m) ?: break
+            val inkBefore = board.strokeCount
+            board.add(DrawnStroke(styleFor(1), stroke))
+            val next = game.play(cur, m)
+            h.commit(next, inkBefore, board.strokeCount)
+            cur = next
+            lastMoveMark = m
+            any = true
+        }
+        botBusy = false
+        botMoves = null
+        // A turn that is still Owl's — a fallback move that took a box, a bounce, or the end of a
+        // capped list — gets a fresh request; only a finished turn (or an empty answer) is pinned,
+        // so the same state never restarts in a loop.
+        val turnDone = !any || resultText(cur) != null || turn(cur) != 1
+        botStartedState = if (turnDone) cur else null
+        if (!any) {
+            send(FlowEvent.Start(now(), false))
+            return
+        }
+        exampleActive = false
+        RuleCard.markExampleDone(this, gameId)
+        saveNow()
+        send(FlowEvent.Start(now(), resultText(cur) != null))
+    }
+
     companion object {
+        const val EXTRA_MODE_PAGE = "duelModePage"
+        const val EXTRA_FORCE_MODE = "duelForceMode"
+        const val EXTRA_DIRECT_CONTINUE = "duelDirectContinue"
+
+        /** The whole Owl turn (bounces and extra boxes included) gets this budget. */
+        const val BOT_TURN_MS = 300L
+
+        /** Runner safety net: past this a quick legal move is delivered instead. */
+        const val BOT_TIMEOUT_MS = 1000L
+
         /** Test tag of the status line. */
         const val STATUS_TAG = "inkduo.status"
 

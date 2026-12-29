@@ -30,8 +30,24 @@ jobs:
             exit 1
           fi
 
-  build:
+
+  bridge-proofs:
     needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Run heavy bridge proofs
+        run: ./gradlew :app:bridgeProofs
+
+  build:
+    needs: [guard, bridge-proofs]
     runs-on: ubuntu-latest
     environment: release # tag v* only; add required reviewers in the repository settings to gate it
     steps:
@@ -45,6 +61,19 @@ jobs:
           FILE="docs/release-notes/v${VERSION}.md"
           if [ ! -s "$FILE" ]; then
             echo "::error::missing release notes file $FILE; every release needs docs/release-notes/v<version>.md"
+            exit 1
+          fi
+
+      - name: Check gradle.properties carries the tag's version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+          MAJOR=$((10#$MAJOR)); MINOR=$((10#$MINOR)); PATCH=$((10#$PATCH))
+          VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
+          NAME=$(sed -n 's/^versionName=//p' gradle.properties | tr -d '\r')
+          CODE=$(sed -n 's/^versionCode=//p' gradle.properties | tr -d '\r')
+          if [ "$NAME" != "$VERSION" ] || [ "$CODE" != "$VERSION_CODE" ]; then
+            echo "::error::gradle.properties says $NAME ($CODE) but tag $GITHUB_REF_NAME needs $VERSION ($VERSION_CODE); raise it at the start of every new version"
             exit 1
           fi
 
@@ -80,8 +109,13 @@ jobs:
           IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
           MAJOR=$((10#$MAJOR)); MINOR=$((10#$MINOR)); PATCH=$((10#$PATCH))
           VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
+          # The release takes its number from the tag; the build stamp names the tagged commit
+          # and its commit time (not the build time).
+          COMMIT=$(git rev-parse HEAD)
+          COMMIT_TIME=$(git show -s --format=%ct "$COMMIT")
           ./gradlew :app:testDebugUnitTest :app:assembleRelease \
-            -PversionName="$VERSION" -PversionCode="$VERSION_CODE"
+            -PversionName="$VERSION" -PversionCode="$VERSION_CODE" \
+            -PcommitSha="$COMMIT" -PcommitTime="$COMMIT_TIME"
 
       - name: Package, verify the signature, check the certificate fingerprint and checksum
         run: |

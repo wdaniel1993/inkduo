@@ -71,7 +71,7 @@ class ActivitySmokeTest {
             RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "blindPortrait"),
             RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "oneLineEach"),
             RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "whatIsIt"),
-            RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "bridgeBuilders"),
+            RulesActivity::class.java to Intent().putExtra(RulesActivity.EXTRA_GAME, "bridgeBuilders2"),
             UltimateActivity::class.java to Intent(),
             SimActivity::class.java to Intent(),
             TwoHalvesActivity::class.java to Intent(),

@@ -54,56 +54,18 @@ open class GermanBridgeTest {
         shadowOf(Looper.getMainLooper()).idle()
         frame(a)
         val board = findBoard(a.window.decorView)!!
-        shot("${namePrefix}bridge-start", a)
-        val gap0 = BridgeLevels.level(0).gap
-        val winner = BridgeSearch.winners(0, 200).firstOrNull { st ->
-            st.beams.all { b -> (b.a.y == 0f && b.b.y == 0f) || b.a.x == 0f || b.a.x == gap0 || b.b.x == 0f || b.b.x == gap0 }
-        } ?: BridgeSearch.winner(0)
-        assertNotNull("a winning German bridge exists", winner)
-        for (beam in winner!!.beams) {
-            drawWorld(a, board, beam.a, beam.b)
-            frame(a)
-        }
-        shot("${namePrefix}bridge-road", a)
-        clickText(a, a.getString(R.string.button_test))
-        frame(a)
-        shot("${namePrefix}bridge-test-start", a)
-        clickText(a, a.getString(R.string.bridge_next_picture))
-        frame(a)
-        shot("${namePrefix}bridge-quarter", a)
-        clickText(a, a.getString(R.string.bridge_next_picture))
-        frame(a)
-        shot("${namePrefix}bridge-half", a)
-        clickText(a, a.getString(R.string.bridge_next_picture))
-        frame(a)
-        shot("${namePrefix}bridge-threequarters", a)
-        clickText(a, a.getString(R.string.bridge_next_picture))
-        frame(a)
-        shot("${namePrefix}bridge-across", a)
-        clickText(a, a.getString(R.string.bridge_next_picture))
-        frame(a)
-        assertEqualsText(a, a.getString(R.string.bridge_holds))
-        shot("${namePrefix}bridge-passed", a)
-        clickText(a, a.getString(R.string.button_next_bridge))
-        frame(a)
-        // A plain road on the second bridge breaks: the walk stops there with the splash.
-        drawWorld(a, board, Pt(0f, 0f), Pt(50f, 0f))
-        frame(a)
-        drawWorld(a, board, Pt(50f, 0f), Pt(100f, 0f))
-        frame(a)
-        drawWorld(a, board, Pt(100f, 0f), Pt(150f, 0f))
-        frame(a)
-        drawWorld(a, board, Pt(150f, 0f), Pt(200f, 0f))
-        frame(a)
-        clickText(a, a.getString(R.string.button_test))
-        frame(a)
-        var guard = 0
-        while (guard++ < 6 && statusOf(a).startsWith("Bild ")) {
-            clickText(a, a.getString(R.string.bridge_next_picture))
-            frame(a)
-        }
-        assertEqualsText(a, a.getString(R.string.bridge_broke))
-        shot("${namePrefix}bridge-break", a)
+        BridgeScreenScript.run(
+            a = a,
+            frame = { frame(a) },
+            click = { label -> clickText(a, label) },
+            status = { statusOf(a) },
+            drawWorld = { from, to ->
+                drawWorld(a, board, from, to)
+                frame(a)
+            },
+            shot = { name -> shot(namePrefix + name, a) },
+            advance = { ms -> shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)) },
+        )
         c.pause().stop().destroy()
     }
 

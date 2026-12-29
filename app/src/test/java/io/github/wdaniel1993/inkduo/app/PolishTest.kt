@@ -9,9 +9,17 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.GameOptions
+import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -153,6 +161,66 @@ class PolishTest {
         }
     }
 
+    /**
+     * Delta review finding 4: the banner's title line and token come from the continuable game
+     * the banner opens — a newer FINISHED Owl save must not blank its "to move" line.
+     */
+    @Test
+    fun keepPlayingBannerReadsTheContinuableGameNotANewerFinishedOne() {
+        Store(app).clearSession("ticTacToe")
+        Store(app).clearSession("ticTacToe-owl")
+        // The board area the screen really uses, so the saved game restores on this device size.
+        val probe = Robolectric.buildActivity(TicTacToeActivity::class.java).setup()
+        frame(probe.get())
+        val area = (probe.get().stateForTest() as TicTacToeState).area
+        probe.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        val line = Stroke(listOf(InkPoint(100f, 100f, 1f), InkPoint(200f, 200f, 1f)))
+        // An unfinished two-player game (with ink, so it is continuable) ...
+        var two = TicTacToe.start(GameOptions(area))
+        two = TicTacToe.play(two, Cell(0, 0))
+        Store(app).saveSession(Session("ticTacToe", TicTacToeCodec.encode(two), listOf(DrawnStroke(InkStyle.SOLID, line))))
+        Thread.sleep(30)
+        // ... and a NEWER, finished Owl game.
+        var owl = TicTacToe.start(GameOptions(area, mapOf("starter" to "0")))
+        for ((r, c) in listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1, 0 to 2)) owl = TicTacToe.play(owl, Cell(r, c))
+        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(owl), level = "MEDIUM"))
+        var started: android.content.Intent? = null
+        val menu = Robolectric.buildActivity(MenuActivity::class.java).setup()
+        try {
+            val activity = menu.get()
+            frame(activity)
+            assertTrue("the unfinished two-player game is offered", hasText(activity, "Keep playing"))
+            val expected = activity.getString(R.string.keep_playing_turn, activity.getString(R.string.title_tictactoe), "Owl")
+            assertTrue("the banner names the player to move in the continuable game ($expected)", hasText(activity, expected))
+            val banner = findKeep(activity.window.decorView)
+            assertNotNull("the banner is clickable", banner)
+            banner!!.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            started = shadowOf(app).nextStartedActivity
+            assertEquals("the banner opens Tic Tac Toe", TicTacToeActivity::class.java.name, started?.component?.className)
+            assertEquals("the banner's chosen mode is carried to the game", "two", started?.getStringExtra(BoardGameActivity.EXTRA_FORCE_MODE))
+        } finally {
+            runCatching { menu.pause().stop().destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        // Following the banner's intent resumes the two-player game, not the newer finished Owl save.
+        val resumed = Robolectric.buildActivity(TicTacToeActivity::class.java, started!!).setup()
+        try {
+            frame(resumed.get())
+            val a = resumed.get()
+            assertFalse("the banner forces two players even though Owl is newer", a.owlModeForTest)
+            assertFalse("no choice page on resume", a.showingModePageForTest)
+            val st = a.stateForTest() as TicTacToeState
+            assertEquals("the unfinished two-player move is resumed", 0, st.cells[0])
+            assertEquals("with Owl to move as saved", 1, st.turn)
+            resumed.pause().stop()
+        } finally {
+            runCatching { resumed.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
     // ---------- helpers ----------
 
     private fun frame(activity: Activity) {
@@ -191,6 +259,23 @@ class PolishTest {
             return false
         }
         return walk(activity.window.decorView)
+    }
+
+    private fun hasDescendantText(view: View, text: String): Boolean {
+        if (view is TextView && view.text.toString().contains(text)) return true
+        if (view is ViewGroup) for (i in 0 until view.childCount) if (hasDescendantText(view.getChildAt(i), text)) return true
+        return false
+    }
+
+    private fun findKeep(v: View): View? {
+        if (v is ViewGroup && v.background != null && v.childCount >= 2) {
+            for (i in 0 until v.childCount) {
+                val child = v.getChildAt(i)
+                if (child is ViewGroup && hasDescendantText(child, "Keep playing")) return v
+            }
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) findKeep(v.getChildAt(i))?.let { return it }
+        return null
     }
 
     private fun findEditText(view: View): EditText? {

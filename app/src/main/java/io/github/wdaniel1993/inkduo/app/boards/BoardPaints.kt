@@ -15,6 +15,9 @@ import android.graphics.Path
 /** Paints for the board artwork drawn under the ink; one density-scaled set per Activity. */
 class BoardPaints(val density: Float, val art: Design.Art? = null, val context: Context? = null) {
 
+    /** Player name for captions (the duel screens pass the Owl-aware name); null = the settings names. */
+    var nameOf: ((Int) -> String)? = null
+
     /** The dotted line of the example move shown until the first valid move. */
     val example = Design.dotted(density)
 
@@ -120,6 +123,16 @@ interface BoardPainter<S, M> {
 
     /** Drawn on top of the ink (e.g. the Paper Soccer ball that stays visible over the lines). */
     fun overlay(canvas: Canvas, state: S, paints: BoardPaints) {}
+
+    /**
+     * Marks a move as the last one played (Owl's move against the bot) with a small dot the
+     * player can see until they draw. Paper Soccer needs no dot: the ball sits where the last
+     * move ended.
+     */
+    fun markMove(canvas: Canvas, state: S, move: M, paints: BoardPaints) {}
+
+    /** The area [markMove] draws in (at [density]), for the refresh showing or clearing the mark. */
+    fun markArea(state: S, move: M, density: Float): Rect? = null
 
     /**
      * Tidy lines (duels only): the ink shown for [state] instead of the hand-drawn [ink] —

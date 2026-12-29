@@ -1,6 +1,10 @@
 package io.github.wdaniel1993.inkduo.app
 
 import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.core.bot.TicTacToeBot
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.bot.Bot
 import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.TicTacToePainter
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
@@ -46,10 +50,21 @@ class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
     override fun instruction(state: TicTacToeState): String =
         getString(if (state.turn == 0) R.string.how_ttt_x else R.string.how_ttt_o)
 
+    override fun turnLine(state: TicTacToeState): String = getString(R.string.your_turn_ttt, instruction(state))
+
     override fun resultText(state: TicTacToeState): String? = when (val outcome = TicTacToe.outcome(state)) {
         null -> null
-        is Outcome.Winner -> getString(R.string.result_win, Ui.playerName(this, outcome.player))
+        is Outcome.Winner -> getString(R.string.result_win, nameOf(outcome.player))
         Outcome.Draw -> getString(R.string.result_draw)
         is Outcome.Scored -> null
+    }
+
+    private val bot = TicTacToeBot()
+    override fun botFor(level: BotLevel): Bot<TicTacToeState, Cell> = bot
+    override fun botStroke(state: TicTacToeState, move: Cell): Stroke {
+        val a = state.area
+        val cw = a.width / 3f; val ch = a.height / 3f
+        val cell = io.github.wdaniel1993.inkduo.core.game.Area(a.left + move.col * cw, a.top + move.row * ch, a.left + (move.col + 1) * cw, a.top + (move.row + 1) * ch)
+        return BotInk.oMark(cell)
     }
 }

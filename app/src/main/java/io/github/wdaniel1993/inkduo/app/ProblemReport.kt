@@ -19,6 +19,7 @@ object ProblemReport {
             R.string.problem_report,
             info.versionName ?: "?",
             info.longVersionCode,
+            AppVersion.commitForReport(),
             context.packageName,
             device,
             Build.VERSION.RELEASE ?: "?",

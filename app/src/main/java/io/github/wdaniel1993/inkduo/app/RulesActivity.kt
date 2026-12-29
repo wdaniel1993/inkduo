@@ -130,7 +130,7 @@ class RulesView : View {
             "blindPortrait" -> drawBlindPortrait(canvas, w, h)
             "oneLineEach" -> drawOneLineEach(canvas, w, h)
             "whatIsIt" -> drawWhatIsIt(canvas, w, h)
-            "bridgeBuilders" -> drawBridge(canvas, w, h)
+            "bridgeBuilders2" -> drawBridge(canvas, w, h)
         }
     }
 
@@ -142,7 +142,6 @@ class RulesView : View {
         val mid = h * 0.56f
         val floor = h * 0.74f
         val cliffFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xEA, 0xEA, 0xEA); style = Paint.Style.FILL }
-        wash(canvas, art.leaf(2), left, road, right, floor)
         // Two solid cliffs: ground on top and the rock face down past the valley floor.
         canvas.drawRect(left - w * 0.16f, road, left, floor + h * 0.06f, cliffFill)
         canvas.drawRect(right, road, right + w * 0.16f, floor + h * 0.06f, cliffFill)
@@ -158,12 +157,19 @@ class RulesView : View {
             canvas.drawCircle(left, y, 8f * density, fill)
             canvas.drawCircle(right, y, 8f * density, fill)
         }
-        // The road from dot to dot, braced into a triangle on each cliff.
+        // Wood: the road from dot to dot and a brace on each cliff (thick and heavy).
         canvas.drawLine(left, road, j1, road, heavy)
         canvas.drawLine(j1, road, j2, road, heavy)
         canvas.drawLine(j2, road, right, road, heavy)
-        canvas.drawLine(left, mid, j1, road, heavy)
-        canvas.drawLine(right, mid, j2, road, heavy)
+        // Slim wooden towers on the cliffs, with rope (clearly thinner than wood) hanging the road.
+        val rope = Paint(heavy).apply { strokeWidth = 2.6f * density }
+        val towerTop = h * 0.17f
+        for ((tx, jx) in listOf(left to j1, right to j2)) {
+            canvas.drawLine(tx, road, tx, towerTop, heavy)
+            canvas.drawCircle(tx, towerTop, 7f * density, fill)
+            canvas.drawLine(tx, towerTop, jx, road, rope)
+            canvas.drawCircle(jx, road, 6f * density, fill)
+        }
     }
 
     private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {

@@ -31,7 +31,7 @@ A small open source collection of pen games for two people on Onyx Boox tablets.
    more strokes in that cell are absorbed and never count). Fox stays solid, Owl stays dashed;
    the original strokes stay in the saved game, tidying happens only when drawing.
 3. **No colour needed.** Players differ by solid and dashed lines, or by shape.
-4. **No animation needed.** Every state must read clearly as a still image.
+4. **No animation — except the bridge test.** Every state must read clearly as a still image; the one allowed animation is the Bridge Builders test drive (bending, break, fall, splash, stars), and nowhere else.
 5. **Lift to play, undo if wrong.** Lifting the pen plays the move; Undo takes back the last move. Squiggle and Folded Monster keep Done for multi-stroke turns.
 6. **One-screen rules.** Each game explains itself with one picture and at most three sentences.
 
@@ -125,7 +125,7 @@ Ranked by fun for two, build effort, reuse of shared parts, and fit with a share
 - **Blind Portrait:** both draw the other person while the ink stays hidden, then reveal together.
 - **Two Halves:** each draws half of the same prompt. Only the seam is shared.
 - **Ultimate Tic Tac Toe:** nine boards in one. The cell you choose decides the board your opponent plays next.
-- **Bridge Builders:** take turns adding strokes from a shared ink budget to get a figure across a gap. Show the result as three to five still frames, not an animation. Prototype before committing.
+- **Bridge Builders:** build together with wood and rope from a shared ink budget to get a figure across a gap. The test is one slow drive (about 5 seconds) interpolated between five still positions that alone decide holding or breaking; it ends in either a stop with the stars appearing one after the other or a break with pause, fall and splash (about 1.5 seconds). A tap skips it, and with system animations off only start and result show. No other screen animates.
 
 **P2**
 
@@ -208,7 +208,7 @@ touchHelper.setRawDrawingEnabled(true)
 **Known traps**
 
 - **The screen freezes during raw drawing.** While it is enabled the screen does not refresh [3]. Every move must therefore pause, redraw the app's own copy of the ink, refresh, and resume — keep that pause as short as can be.
-- **Refresh budget.** A full GC refresh only on game start, game end, handover, reveal and about every 15 moves; every other update is a partial (GU) refresh of the changed area only (the stroke plus whatever the move changed: a claimed box, the moved ball) and the status line. Session saves happen after the frame is on screen, off the UI thread, in order, and are flushed in onStop.
+- **Refresh budget.** A full GC refresh only on game start, game end, handover, reveal and about every 15 moves; every other update is a partial (GU) refresh of the changed area only (the stroke plus whatever the move changed: a claimed box, the moved ball) and the status line. Session saves happen after the frame is on screen, off the UI thread, in order, and are flushed in onStop. The one animation (the bridge test) refreshes only the changed board region in the fast black-and-white animation waveform at 4 to 6 frames per second, with the pen off, and ends with one clean full refresh.
 - **Feel.** Buttons are still: no ripples, shadows or screen transitions. Test (debug) builds show the last pen lift to pen ready time as a small line on the screen and log it too; the target is under 300 ms.
 - **Hidden API block.** On newer Android versions the pen can draw nothing unless the app exempts the hidden APIs the SDK uses [5]. Existing projects use `hiddenapibypass` 4.3 [6].
 - **Awkward Maven repository.** Onyx publishes through `http://repo.boox.com` [6], and another project reports weak encryption on the secure address [7]. Limit that repository to the Onyx packages and verify checksums, or keep pinned AAR files in the repo.

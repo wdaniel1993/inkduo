@@ -59,7 +59,7 @@ class GuidanceTest {
             val cards = cardViews(activity)
             assertEquals("Fox is X on his card", "X", cards.first { it.player == 0 }.badgeText)
             assertEquals("Owl is O on her card", "O", cards.first { it.player == 1 }.badgeText)
-            assertEquals("Your turn: draw an X", cards.first { it.active }.lineText)
+            assertEquals("Your turn:\ndraw an X", cards.first { it.active }.lineText)
             assertTrue("the dotted example shows before the first move", (activity as BoardGameActivity<*, *>).showingExample)
             val top = board.height * 0.1f
             val left = board.width * 0.1f
@@ -68,7 +68,7 @@ class GuidanceTest {
             advance(450)
             val after = cardViews(activity)
             assertEquals("Owl's turn now", 1, after.first { it.active }.player)
-            assertEquals("Your turn: draw an O", after.first { it.active }.lineText)
+            assertEquals("Your turn:\ndraw an O", after.first { it.active }.lineText)
         } finally {
             controller.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()

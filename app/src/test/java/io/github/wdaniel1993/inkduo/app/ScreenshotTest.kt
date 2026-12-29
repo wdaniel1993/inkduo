@@ -31,6 +31,8 @@ import io.github.wdaniel1993.inkduo.games.sim.SimEdge
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -174,6 +176,7 @@ open class ScreenshotTest {
             if (v is Button && (v.text.toString() == label || v.contentDescription?.toString() == label)) return v
             if (v is Button && v.contentDescription?.toString() == label) return v
             if (v is TextView && v.text.toString() == label) return v
+            if (v.contentDescription?.toString() == label) return v
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
             return null
         }
@@ -319,6 +322,51 @@ open class ScreenshotTest {
         shot("game-tictactoe-win", activity)
         c.pause().stop().destroy()
         Store(app).clearSession("ticTacToe")
+    }
+
+    /** The opponent page and a game against Owl: the page, the thinking label, Owl's marked answer. */
+    @Test
+    fun duelModeAndOwlScreens() {
+        app.getSharedPreferences("inkduo", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        Store(app).clearSession("ticTacToe")
+        Store(app).clearSession("ticTacToe-owl")
+        val c = open(TicTacToeActivity::class.java, Intent().putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true))
+        val a = c.get()
+        shot("duel-mode-two", a)
+        clickText(a, "Against Owl")
+        clickText(a, "Medium")
+        frame(a)
+        shot("duel-mode-owl", a)
+        // A slow Owl (test seam) lets the thinking label show after the half-second pause.
+        a.botComputeDelayForTestMs = 800L
+        clickText(a, "Start")
+        frame(a)
+        val board = findBoard(a.window.decorView)!!
+        val area = (a.stateForTest() as TicTacToeState).area
+        val cw = area.width / 3f
+        val ch = area.height / 3f
+        stroke(board, area.left + cw * 0.3f, area.top + ch * 0.3f, area.left + cw * 0.7f, area.top + ch * 0.7f)
+        frame(a)
+        advance(250)
+        frame(a)
+        assertTrue("no thinking label during the pause", statusOf(a) != a.getString(R.string.bot_thinking))
+        advance(350)
+        frame(a)
+        shot("duel-owl-thinking", a)
+        // Wait (real time) for the slow answer, then shoot the marked board.
+        val end = System.currentTimeMillis() + 4000
+        while (System.currentTimeMillis() < end) {
+            advance(100)
+            frame(a)
+            if ((a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2) break
+            Thread.sleep(40)
+        }
+        assertEquals("Owl answered", 2, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        shot("duel-owl-answered", a)
+        c.pause().stop().destroy()
+        Store(app).clearSession("ticTacToe")
+        Store(app).clearSession("ticTacToe-owl")
+        app.getSharedPreferences("inkduo", android.content.Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
@@ -567,62 +615,25 @@ open class ScreenshotTest {
         val a = c.get()
         val board = findBoard(a.window.decorView)!!
         frame(a)
-        shot("bridge-start", a)
-        fun geo(level: Int) = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
-            io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(level), board.width.toFloat(), board.height.toFloat(),
-        )
-        fun drawWorld(g: io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry, from: io.github.wdaniel1993.inkduo.games.bridge.Pt, to: io.github.wdaniel1993.inkduo.games.bridge.Pt) {
-            val p0 = g.toView(from); val p1 = g.toView(to)
+        fun drawWorld(from: io.github.wdaniel1993.inkduo.games.bridge.Pt, to: io.github.wdaniel1993.inkduo.games.bridge.Pt) {
+            val g = io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry(
+                io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(a.levelForTest),
+                board.width.toFloat(), board.height.toFloat(),
+            )
+            val p0 = g.toView(from)
+            val p1 = g.toView(to)
             stroke(board, p0.x, p0.y, p1.x, p1.y)
             frame(a)
         }
-        fun cleanWinner(level: Int): io.github.wdaniel1993.inkduo.games.bridge.BridgeState {
-            val gap = io.github.wdaniel1993.inkduo.games.bridge.BridgeLevels.level(level).gap
-            return io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winners(level, 200).firstOrNull { st ->
-                st.beams.all { b ->
-                    (b.a.y == 0f && b.b.y == 0f) || b.a.x == 0f || b.a.x == gap || b.b.x == 0f || b.b.x == gap
-                }
-            } ?: io.github.wdaniel1993.inkduo.games.bridge.BridgeSearch.winner(level)!!
-        }
-        val winner = cleanWinner(0)
-        assertNotNull("a winning bridge exists", winner)
-        val g0 = geo(0)
-        for (beam in winner!!.beams) drawWorld(g0, beam.a, beam.b)
-        shot("bridge-road", a)
-        clickText(a, "Test")
-        frame(a)
-        shot("bridge-test-start", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-quarter", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-half", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-threequarters", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-across", a)
-        clickText(a, "Next")
-        frame(a)
-        shot("bridge-passed", a)
-        clickText(a, "Next bridge")
-        frame(a)
-        // A plain road on level 2 breaks: the walk stops at that picture with the splash.
-        val g1 = geo(1)
-        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(0f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(50f, 0f))
-        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(50f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f))
-        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(100f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(150f, 0f))
-        drawWorld(g1, io.github.wdaniel1993.inkduo.games.bridge.Pt(150f, 0f), io.github.wdaniel1993.inkduo.games.bridge.Pt(200f, 0f))
-        clickText(a, "Test")
-        frame(a)
-        var guard = 0
-        while (guard++ < 6 && statusOf(a).startsWith("Picture ")) {
-            clickText(a, "Next")
-            frame(a)
-        }
-        shot("bridge-break", a)
+        BridgeScreenScript.run(
+            a = a,
+            frame = { frame(a) },
+            click = { label -> clickText(a, label) },
+            status = { statusOf(a) },
+            drawWorld = { from, to -> drawWorld(from, to) },
+            shot = { name -> shot(name, a) },
+            advance = { ms -> shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)) },
+        )
         c.pause().stop().destroy()
         Store(app).clearSession(BridgeActivity.GAME_ID)
     }

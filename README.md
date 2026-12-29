@@ -42,11 +42,12 @@ The menu has two tabs, **Duel** (five games) and **Together** (seven games), eac
 - **What Is It?** — four pictures, two each: Fox draws a secret prompt, Owl writes down what it is
   and draws the next one, and so on; at the end each picture is shown with its real prompt and the
   handwritten guess, and saved in the gallery.
-- **Bridge Builders** (prototype, three levels) — take turns drawing beams from dot to dot with
-  shared ink; close the road, brace it and test it with Fox and Owl walking across. A rigid-frame
-  solver shows the bridge bend, mark its weakest beam or break it, and a broken bridge stays so the
-  players can erase and brace it. Bridge test pictures step start → quarter → half → three
-  quarters → across.
+- **Bridge Builders** (first four bridges of the new game) — take turns drawing **wood** (stiff,
+  pushes and pulls, the only road) and **rope** (pulls only, half the ink, longer, slack under
+  pressure). The hand swaps every bridge; bridge 1 is wood for both. Close the road and send the
+  vehicle across — on foot, bicycle, loaded cart, bus or elephant — over towers, around a boat
+  and under an overhanging rock. Shared ink, one piece per turn plus Skip, a rigid-frame solver
+  with rope rounds, five still pictures, and a broken bridge stays for repairs.
 
 Every game shows whose turn it is and what to do, plays a short "rule card" the first time it is
 opened, and **autosaves after every stroke** — sleep, app switching, closing and reopening all
@@ -89,8 +90,11 @@ The menu's Settings page holds everything that is not a game:
 - **Backup**: export all pictures with their titles to one file and import them again through
   the Android file picker — no storage permission needed. Importing the same file twice adds
   no duplicates, and an existing gallery is kept.
-- **About**: version and build number, the licences, and **Copy problem report** — version,
-  package, device model, Android version and pen state only, no personal data.
+- **About**: the build stamp, the licences, and **Copy problem report** — version, commit,
+  package, device model, Android version and pen state only, no personal data. A test build
+  shows `Test build <commit> · PR #<n>` and the commit time (e.g. `29 Dec 2026, 09:54 · for
+  version 0.5.0`), plus the short commit in small grey type at the bottom of the start screen;
+  a real release shows `Version 0.5.0 (<commit>)` and carries no stamp.
 - The app follows the device language: English and German, with English as the fallback.
 
 The pen plays and the finger navigates. On a device without a pen (a phone or tablet with the
@@ -193,17 +197,24 @@ rolling prerelease [**Test build**](https://github.com/wdaniel1993/inkduo/releas
 one APK, debug-signed with the test-only key in the repo, as **Inkduo Test**
 (`io.github.wdaniel1993.inkduo.test`) so it installs next to the real app. The file name carries
 the PR number (or `main`) and the short commit; the release notes carry the commit and its SHA-256.
+The commit is stamped into the APK at build time — the pull request's head commit, not the
+temporary merge commit, with that commit's time (not the build time, so a rebuild stays
+identical) — and `publish-test` refuses to publish when the commit inside the APK does not
+match its file name.
 
 ## Releases (maintainer only)
 
 1. The signing keystore stays off the repository. Its four secrets live in the GitHub environment
    `release`, which only accepts `v*` tags: `INKDUO_KEYSTORE_BASE64` (base64 of the `.p12`),
    `INKDUO_KEYSTORE_PASSWORD`, `INKDUO_KEY_ALIAS` (`inkduo`), `INKDUO_KEY_PASSWORD`.
-2. Write the release notes in `docs/release-notes/v<version>.md` (e.g. `v0.2.0.md`). The workflow
+2. Raise `versionName` and `versionCode` (`MAJOR*1000000 + MINOR*1000 + PATCH`) in
+   `gradle.properties` at the start of every new version. The release still takes its number
+   from the tag and fails when `gradle.properties` says something else.
+3. Write the release notes in `docs/release-notes/v<version>.md` (e.g. `v0.2.0.md`). The workflow
    publishes exactly this file as the release body and **fails if it is missing**.
-3. Commit the notes, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-4. The `Release` workflow checks the notes file, runs the unit tests, builds a signed release APK,
-   verifies the signature, writes `SHA256SUMS` and publishes a GitHub release.
+4. Commit the notes, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+5. The `Release` workflow checks the notes file and the version, runs the unit tests, builds a
+   signed release APK, verifies the signature, writes `SHA256SUMS` and publishes a GitHub release.
 
 Release certificate (SHA-256 fingerprint, RSA 4096, valid until 2054-05-12):
 

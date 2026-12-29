@@ -65,10 +65,10 @@ class PhoneFingerTest {
             val activity = c.get()
             val board = board(activity)
             playStroke(activity, board, board.width * 0.05f, board.height * 0.05f, board.width * 0.25f, board.height * 0.25f)
-            assertEquals("Your turn: draw an O", activeLine(activity))
+            assertEquals("Your turn:\ndraw an O", activeLine(activity))
             // Bottom-right cell belongs to Owl now.
             playStroke(activity, board, board.width * 0.8f, board.height * 0.8f, board.width * 0.92f, board.height * 0.92f)
-            assertEquals("Your turn: draw an X", activeLine(activity))
+            assertEquals("Your turn:\ndraw an X", activeLine(activity))
         } finally {
             close(c)
         }

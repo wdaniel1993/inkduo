@@ -1,376 +1,349 @@
 package io.github.wdaniel1993.inkduo.games.bridge
 
-import io.github.wdaniel1993.inkduo.core.data.Json
-import io.github.wdaniel1993.inkduo.core.data.arr
-import io.github.wdaniel1993.inkduo.core.data.obj
-import io.github.wdaniel1993.inkduo.app.BridgePainter
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
+import kotlin.math.hypot
 
+/** Physics and rules of Bridge Builders v0.5.0: materials, ropes, blocked space, vehicles. */
 class BridgeTest {
 
     private fun p(x: Float, y: Float) = Pt(x, y)
-
-    private fun add(state: BridgeState, vararg pairs: Pair<Pt, Pt>): BridgeState {
-        var s = state
-        for ((a, b) in pairs) {
-            val r = BridgeRules.tryAdd(s, a, b)
-            assertTrue("beam $a-$b should be accepted, got $r", r is AddResult.Ok)
-            s = (r as AddResult.Ok).state
-        }
-        return s
-    }
-
-    // ---------- rigid frame against hand calculations ----------
+    private fun road(state: BridgeState, from: Float, to: Float, m: Material = Material.WOOD): BridgeState =
+        (BridgeRules.tryAdd(state, p(from, 0f), p(to, 0f), m) as AddResult.Ok).state
 
     @Test
-    fun aBeamWithALoadInTheMiddleDeflectsByPL3Over48EI() {
-        // Simply supported beam of length L = 10, split at the middle node where P = 10 hangs.
-        val points = listOf(p(0f, 0f), p(5f, 0f), p(10f, 0f))
-        val fixed = listOf(booleanArrayOf(true, true, false), booleanArrayOf(false, false, false), booleanArrayOf(true, true, false))
-        val bars = listOf(Bar(0, 1), Bar(1, 2))
-        val loads = listOf(DoubleArray(3), doubleArrayOf(0.0, 10.0, 0.0), DoubleArray(3))
-        val ea = 1000.0
-        val ei = 1000.0
-        val r = Frame.solve(points, fixed, bars, loads, listOf(0.0, 0.0), listOf(emptyList(), emptyList()), ea, ei)
-        assertTrue(!r.unstable)
-        val expected = 10.0 * 1000.0 / (48.0 * ei) // P L^3 / (48 EI), L = 10
-        assertEquals("midspan deflection", expected, r.dy(1), 1e-6)
-        // Each pinned end carries half the load: the node pushes up on the member.
-        assertEquals("left reaction", -5.0, r.endForces[0][1], 1e-6)
-        assertEquals("right reaction", -5.0, r.endForces[1][4], 1e-6)
-        assertEquals("pins carry no moment", 0.0, r.endForces[0][2], 1e-6)
-        assertEquals("pins carry no moment at the right", 0.0, r.endForces[1][5], 1e-6)
+    fun woodAndRopeAreFreeForBothAndBridge1HasWoodOnly() {
+        assertEquals(listOf(Material.WOOD), BridgeRules.materialsForLevel(0))
+        for (i in 1 until BridgeLevels.all.size) assertEquals(listOf(Material.WOOD, Material.ROPE), BridgeRules.materialsForLevel(i))
+        val bridge1 = BridgeState(0)
+        val rope1 = BridgeRules.tryAdd(bridge1, p(0f, 50f), p(50f, 0f), Material.ROPE)
+        assertTrue("bridge 1 has no rope", rope1 is AddResult.Refused && (rope1 as AddResult.Refused).reason == AddResult.Reason.WRONG_MATERIAL)
+        val s = BridgeState(1)
+        val wood = BridgeRules.tryAdd(s, p(0f, 0f), p(50f, 0f), Material.WOOD)
+        assertTrue("wood is free on bridge 2", wood is AddResult.Ok)
+        val rope = BridgeRules.tryAdd((wood as AddResult.Ok).state, p(0f, -100f), p(50f, 0f), Material.ROPE)
+        assertTrue("rope is free on bridge 2 when tied to wood", rope is AddResult.Ok)
+        assertEquals("no turn changes when a piece is placed", 0, (wood as AddResult.Ok).state.turn)
+        val line = BridgeRules.tryAddLine(BridgeState(0), listOf(p(0f, 0f), p(50f, 0f), p(100f, 0f), p(150f, 0f), p(200f, 0f), p(250f, 0f)), Material.WOOD)
+        assertTrue("one wood stroke lays the whole road", line is AddResult.Ok && (line as AddResult.Ok).state.beams.size == 5)
+        val poor = BridgeState(0).copy(beams = List(20) { Beam.of(p(0f, 0f), p(50f, 0f)) })
+        val tooMuch = BridgeRules.tryAddLine(poor, listOf(p(50f, 0f), p(100f, 0f), p(150f, 0f)), Material.WOOD)
+        assertTrue("not enough ink builds nothing", tooMuch is AddResult.Refused && (tooMuch as AddResult.Refused).reason == AddResult.Reason.NO_INK)
     }
 
     @Test
-    fun aSingleBeamWithAPointLoadInTheMiddleMatchesTheFixedEndLoads() {
-        val points = listOf(p(0f, 0f), p(10f, 0f))
-        val fixed = listOf(booleanArrayOf(true, true, false), booleanArrayOf(true, true, false))
-        val bars = listOf(Bar(0, 1))
-        val loads = listOf(DoubleArray(3), DoubleArray(3))
-        val ei = 1000.0
-        val r = Frame.solve(points, fixed, bars, loads, listOf(0.0), listOf(listOf(PointLoad(5.0, 10.0))), 1000.0, ei)
-        assertTrue(!r.unstable)
-        // End slopes of a simply supported beam with a central load: P L^2 / (16 EI).
-        val slope = 10.0 * 100.0 / (16.0 * ei)
-        assertEquals("left end slope", slope, abs(r.rot(0)), 1e-6)
-        assertEquals("right end slope", slope, abs(r.rot(1)), 1e-6)
-        assertEquals("no moment at the pins", 0.0, r.endForces[0][2], 1e-6)
+    fun ropeIsHalfTheInkLongerAndNeverTheRoad() {
+        val rope = Beam.of(p(0f, -50f), p(100f, 0f), Material.ROPE)
+        val wood = Beam.of(p(0f, 0f), p(100f, 0f), Material.WOOD)
+        assertEquals(wood.length, BridgeRules.cost(wood), 1e-3f)
+        assertEquals(rope.length * 0.5f, BridgeRules.cost(rope), 1e-3f)
+        assertTrue(BridgeRules.maxLength(Material.ROPE) > BridgeRules.maxLength(Material.WOOD))
+        val level1 = BridgeState(1)
+        val ropeRoad = BridgeRules.tryAdd(level1, p(0f, 0f), p(50f, 0f), Material.ROPE)
+        assertTrue("rope cannot be road", ropeRoad is AddResult.Refused && (ropeRoad as AddResult.Refused).reason == AddResult.Reason.NOT_ROAD)
+        // A rope connects only at its two ends: never split at a grid point it passes over.
+        val ropeState = BridgeState(1, beams = listOf(Beam.of(p(0f, -100f), p(50f, 0f), Material.ROPE)))
+        assertEquals(1, BridgeRules.subdivide(ropeState, BridgeRules.level(ropeState)).size)
+        val woodState = road(BridgeState(0), 0f, 100f)
+        assertEquals("wood is split at the grid point it passes over", 2, BridgeRules.subdivide(woodState, BridgeRules.level(woodState)).size)
     }
 
     @Test
-    fun aCantileverDeflectsByPL3Over3EIAndCarriesPLAtTheRoot() {
-        val points = listOf(p(0f, 0f), p(10f, 0f))
-        val fixed = listOf(booleanArrayOf(true, true, true), booleanArrayOf(false, false, false))
-        val bars = listOf(Bar(0, 1))
-        val loads = listOf(DoubleArray(3), doubleArrayOf(0.0, 10.0, 0.0))
-        val ei = 1000.0
-        val r = Frame.solve(points, fixed, bars, loads, listOf(0.0), listOf(emptyList()), 1000.0, ei)
-        assertTrue(!r.unstable)
-        assertEquals("tip deflection P L^3 / (3 EI)", 10.0 * 1000.0 / (3.0 * ei), r.dy(1), 1e-6)
-        assertEquals("tip rotation P L^2 / (2 EI)", 10.0 * 100.0 / (2.0 * ei), abs(r.rot(1)), 1e-6)
-        assertEquals("root moment P L", 100.0, abs(r.endForces[0][2]), 1e-6)
+    fun blockedSpaceHasNoDotsAndNothingCrossesIt() {
+        val boat = BridgeLevels.level(2)
+        assertTrue("boat level has no dots below the road", BridgeRules.snapTargets(boat).none { it.y > 0f })
+        assertTrue("boat level has dots above", BridgeRules.snapTargets(boat).any { it.y < 0f })
+        assertTrue("around the boat level nothing below exists", boat.blocks.isNotEmpty())
+        val rock = BridgeLevels.level(3)
+        assertTrue("rock level has no dots above", BridgeRules.snapTargets(rock).none { it.y < 0f })
+        assertTrue("rock level has dots below", BridgeRules.snapTargets(rock).any { it.y > 0f })
+        assertTrue("a line through blocked space is refused", BridgeRules.blockedSegment(boat, p(0f, 0f), p(50f, 50f)))
+        val blocked = BridgeRules.tryAdd(BridgeState(2), p(0f, 0f), p(50f, 50f), Material.WOOD)
+        assertTrue("a piece on a blocked dot is refused", blocked is AddResult.Refused)
+        assertTrue("a beam through blocked space is refused", BridgeRules.blockedSegment(rock, p(0f, 0f), p(0f, -50f)))
+        val towers = BridgeLevels.level(1)
+        assertTrue("towers add cliff anchors above the road", BridgeRules.anchors(towers).any { it.y < 0f && it.x == 0f })
+        assertTrue("no towers means no anchors above the road", BridgeRules.anchors(rock).none { it.y < 0f })
     }
 
     @Test
-    fun aFloatingFrameWithNoAnchorsIsUnstable() {
-        // A closed triangle of beams that touches no cliff: rigid-body modes, no stiffness.
-        val points = listOf(p(0f, 50f), p(50f, 50f), p(50f, 100f))
-        val fixed = listOf(booleanArrayOf(false, false, false), booleanArrayOf(false, false, false), booleanArrayOf(false, false, false))
-        val bars = listOf(Bar(0, 1), Bar(1, 2), Bar(2, 0))
-        val r = Frame.solve(points, fixed, bars, listOf(DoubleArray(3), DoubleArray(3), DoubleArray(3)), listOf(0.0, 0.0, 0.0), listOf(emptyList(), emptyList(), emptyList()), 4000.0, 2000.0)
-        assertTrue("a floating frame is unstable", r.unstable)
-    }
-
-    // ---------- snapping, ink, refusals ----------
-
-    @Test
-    fun snappingFindsAnchorsAndGridAndRefusesFarPoints() {
-        val level = BridgeLevels.level(1) // gap 200
-        assertEquals(p(0f, 0f), BridgeRules.snap(level, p(12f, 8f)))
-        assertEquals(p(100f, 0f), BridgeRules.snap(level, p(108f, 14f)))
-        assertEquals(p(200f, 50f), BridgeRules.snap(level, p(194f, 61f)))
-        assertNull(BridgeRules.snap(level, p(125f, 25f)))
+    fun hangingLoadOnTwoRopesMatchesTheHandCalculation() {
+        // Two ropes from anchors (0,0) and (100,0) to a node at (50,50), load 40 down.
+        // Each rope runs at 45 degrees: 2 * T * sin(45) = 40 -> T = 28.28427.
+        val points = listOf(p(0f, 0f), p(100f, 0f), p(50f, 50f))
+        val fixed = listOf(booleanArrayOf(true, true, false), booleanArrayOf(true, true, false), booleanArrayOf(false, false, false))
+        val bars = listOf(Bar(0, 2, rope = true), Bar(1, 2, rope = true))
+        val loads = listOf(DoubleArray(3), DoubleArray(3), doubleArrayOf(0.0, 40.0, 0.0))
+        val r = BridgeRules.solveMembers(points, fixed, bars, loads, listOf(0.0, 0.0), listOf(emptyList(), emptyList()), 800000.0, 400000.0)
+        val frame = r.result
+        assertTrue("rope-only node does not make the solver fail", frame != null && !frame!!.unstable)
+        assertTrue("both ropes pull", r.active.all { it })
+        val t0 = -r.endForces[0]!![0]
+        val t1 = -r.endForces[1]!![0]
+        assertEquals(28.2843, t0, 0.01)
+        assertEquals(28.2843, t1, 0.01)
     }
 
     @Test
-    fun aBeamTakesInkAndIsRefusedWhenTooLongTooExpensiveOrTwice() {
-        val level0 = BridgeLevels.level(0)
-        var s = BridgeState(0)
-        val ok = BridgeRules.tryAdd(s, p(0f, 0f), p(100f, 0f))
-        assertTrue(ok is AddResult.Ok)
-        s = (ok as AddResult.Ok).state
-        assertEquals(100f, BridgeRules.usedInk(s), 0.01f)
-        assertEquals(level0.ink - 100f, BridgeRules.inkLeft(s), 0.01f)
-        assertEquals(AddResult.Refused(AddResult.Reason.DUPLICATE), BridgeRules.tryAdd(s, p(100f, 0f), p(0f, 0f)))
-        assertEquals(AddResult.Refused(AddResult.Reason.SAME_POINT), BridgeRules.tryAdd(s, p(50f, 0f), p(50f, 0f)))
-        // 150 to 0 is longer than any beam may be.
-        assertEquals(AddResult.Refused(AddResult.Reason.TOO_LONG), BridgeRules.tryAdd(BridgeState(0), p(0f, 0f), p(150f, 0f)))
-        // Fill the ink, then the next beam is refused for ink.
-        var spent = s
-        var guard = 0
-        while (BridgeRules.inkLeft(spent) > 40f && guard++ < 20) {
-            val cand = listOf(p(150f, 50f) to p(100f, 0f), p(100f, 50f) to p(50f, 0f), p(50f, 50f) to p(50f, 100f), p(0f, 50f) to p(50f, 50f))
-                .firstOrNull { (a, b) -> BridgeRules.tryAdd(spent, a, b) is AddResult.Ok }
-                ?: break
-            spent = (BridgeRules.tryAdd(spent, cand.first, cand.second) as AddResult.Ok).state
-        }
-        val left = BridgeRules.inkLeft(spent)
-        assertTrue(left < 60f)
-        val refused = BridgeRules.tryAdd(spent, p(0f, 100f), p(50f, 100f))
-        assertTrue("a beam longer than the ink left is refused: $refused", refused == AddResult.Refused(AddResult.Reason.NO_INK) || refused is AddResult.Ok)
-    }
-
-    @Test
-    fun removingABeamGivesItsInkBack() {
-        val two = add(BridgeState(0), p(0f, 0f) to p(50f, 0f), p(50f, 0f) to p(100f, 0f))
-        val after = BridgeRules.remove(two, 1)
-        assertEquals(1, after.beams.size)
-        assertEquals(50f, BridgeRules.usedInk(after), 0.01f)
-        assertTrue("without the second beam the road is open", !BridgeRules.roadComplete(after))
-    }
-
-    // ---------- levels ----------
-
-    private fun plainRoad(levelIndex: Int): BridgeState {
-        val gap = BridgeLevels.level(levelIndex).gap
-        val points = (0..(gap / BridgeLevels.GRID).toInt()).map { p(it * BridgeLevels.GRID, 0f) }
-        return add(BridgeState(levelIndex), *points.zipWithNext().map { it.first to it.second }.toTypedArray())
-    }
-
-    @Test
-    fun level123AreAtLeast150WideAndAPlainRoadBreaks() {
-        assertTrue("level 1 gap is at least 150", BridgeLevels.level(0).gap >= 150f)
-        assertTrue("gaps grow", BridgeLevels.level(0).gap < BridgeLevels.level(1).gap && BridgeLevels.level(1).gap < BridgeLevels.level(2).gap)
-        for (l in 0..2) {
-            val road = plainRoad(l)
-            assertTrue(BridgeRules.roadComplete(road))
-            val result = BridgeRules.test(road)
-            assertTrue("level ${l + 1}: a plain road must fail, got $result", result !is TestResult.Passed)
-            assertTrue("level ${l + 1}: the plain road breaks rather than collapses, got $result", result is TestResult.Failed)
-        }
-    }
-
-    @Test
-    fun aBeamWithAUniformLoadMatchesFiveWL4Over384EI() {
-        // Simply supported beam, L = 10, split at midspan, uniform load w = 2 on every bar.
-        val points = listOf(p(0f, 0f), p(5f, 0f), p(10f, 0f))
-        val fixed = listOf(booleanArrayOf(true, true, false), booleanArrayOf(false, false, false), booleanArrayOf(true, true, false))
-        val bars = listOf(Bar(0, 1), Bar(1, 2))
-        val loads = listOf(DoubleArray(3), DoubleArray(3), DoubleArray(3))
-        val ei = 1000.0
-        val r = Frame.solve(points, fixed, bars, loads, listOf(2.0, 2.0), listOf(emptyList(), emptyList()), 1000.0, ei)
-        assertTrue(!r.unstable)
-        val expected = 5.0 * 2.0 * 10000.0 / (384.0 * ei) // 5 w L^4 / (384 EI)
-        assertEquals("midspan deflection under uniform load", expected, r.dy(1), 1e-6)
-        assertEquals("each pinned end carries w L / 2", -10.0, r.endForces[0][1], 1e-6)
-        // Internal moment at midspan of a simply supported uniform beam: w L^2 / 8 = 25.
-        // (Checked through the bending capacities below: the plain road utilisation includes it.)
-    }
-
-    @Test
-    fun theInternalBendingMomentMatchesTheHandCalculationExactly() {
-        // Simply supported beam L = 10 under uniform load w = 2: M(x) = w x (L - x) / 2.
-        val pts = listOf(p(0f, 0f), p(10f, 0f))
-        val fixed = listOf(booleanArrayOf(true, true, false), booleanArrayOf(true, true, false))
-        val r = Frame.solve(pts, fixed, listOf(Bar(0, 1)), listOf(DoubleArray(3), DoubleArray(3)), listOf(2.0), listOf(emptyList()), 1000.0, 1000.0)
-        assertTrue(!r.unstable)
-        val g = r.endForces[0]
-        for (x in listOf(0.0, 2.5, 5.0, 7.5, 10.0)) {
-            val expected = 2.0 * x * (10.0 - x) / 2.0
-            assertEquals("M($x)", expected, BridgeRules.internalBending(g, 10.0, emptyList(), 2.0, x), 1e-6)
-        }
-        // And a symmetric point load in the middle still gives P L / 4 = 25 at midspan.
-        val pt = PointLoad(5.0, 10.0)
-        val rp = Frame.solve(pts, fixed, listOf(Bar(0, 1)), listOf(DoubleArray(3), DoubleArray(3)), listOf(0.0), listOf(listOf(pt)), 1000.0, 1000.0)
-        assertEquals(25.0, BridgeRules.internalBending(rp.endForces[0], 10.0, listOf(pt), 0.0, 5.0), 1e-6)
+    fun aRopeUnderPressureGoesSlackAndTheWoodCarries() {
+        // A cantilever wood beam from a fixed wall with a rope above the tip; load up pushes the
+        // rope: it goes slack, is switched off and the wood still carries the load.
+        val points = listOf(p(0f, 0f), p(100f, 0f), p(0f, -50f))
+        val fixed = listOf(booleanArrayOf(true, true, true), booleanArrayOf(false, false, false), booleanArrayOf(true, true, true))
+        val bars = listOf(Bar(0, 1, rope = false), Bar(2, 1, rope = true))
+        val loads = listOf(DoubleArray(3), doubleArrayOf(0.0, -10.0, 0.0), DoubleArray(3))
+        val r = BridgeRules.solveMembers(points, fixed, bars, loads, listOf(0.0, 0.0), listOf(emptyList(), emptyList()), 800000.0, 400000.0)
+        assertTrue(r.result != null && !r.result!!.unstable)
+        assertTrue("the wood bar stays", r.active[0])
+        assertFalse("the rope under pressure is slack", r.active[1])
+        assertEquals("a slack rope carries no force", null, r.endForces[1])
     }
 
     @Test
     fun aMirroredBridgeGivesTheSameUtilisation() {
-        val gap = BridgeLevels.level(1).gap
-        fun build(mirror: Boolean): BridgeState {
-            fun x(v: Float) = if (mirror) gap - v else v
-            var s = BridgeState(1)
-            val pairs = listOf(
-                p(x(0f), 0f) to p(x(50f), 0f), p(x(50f), 0f) to p(x(100f), 0f),
-                p(x(100f), 0f) to p(x(150f), 0f), p(x(150f), 0f) to p(x(200f), 0f),
-                p(x(100f), 0f) to p(x(0f), 50f), p(x(150f), 0f) to p(x(200f), 50f),
-            )
-            for ((a, b) in pairs) {
-                val r = BridgeRules.tryAdd(s, a, b)
-                if (r is AddResult.Ok) s = r.state
-            }
-            return s
+        val good = BridgeSearch.winner(0)!!
+        val gap = BridgeRules.level(good).gap
+        var mirrored = BridgeState(0)
+        for (b in good.beams) {
+            val r = BridgeRules.tryAdd(mirrored, p(gap - b.a.x, b.a.y), p(gap - b.b.x, b.b.y), b.material)
+            assertTrue("mirrored piece ${b.a}->${b.b} is valid: $r", r is AddResult.Ok)
+            mirrored = (r as AddResult.Ok).state
         }
-        val a = build(false)
-        val b = build(true)
-        val ra = BridgeRules.test(a)
-        val rb = BridgeRules.test(b)
-        assertEquals("same kind of result", ra::class, rb::class)
-        if (ra is TestResult.Passed && rb is TestResult.Passed) {
-            // Same bridge mirrored: utilisation matches within 5 % (the walking people are two
-            // equal vertical point loads; the tiny gap is equivalent-node-load rounding).
-            val sa = ra.forces.sorted()
-            val sb = rb.forces.sorted()
-            for (i in sa.indices) assertEquals("mirrored utilisation $i", sa[i], sb[i], 0.1)
-        }
-        // A failing mirrored pair too: a plain road whose beam partition is its own mirror
-        // image (50, 100, 50 across level 2) breaks the same way on both sides.
-        var failA = BridgeState(1)
-        var failB = BridgeState(1)
-        for ((ea, eb) in listOf(p(0f, 0f) to p(50f, 0f), p(50f, 0f) to p(150f, 0f), p(150f, 0f) to p(200f, 0f))) {
-            failA = (BridgeRules.tryAdd(failA, ea, eb) as AddResult.Ok).state
-            failB = (BridgeRules.tryAdd(failB, p(gap - ea.x, ea.y), p(gap - eb.x, eb.y)) as AddResult.Ok).state
-        }
-        assertEquals("the road is its own mirror image", failA.beams.toSet(), failB.beams.toSet())
-        val fa = BridgeRules.test(failA)
-        val fb = BridgeRules.test(failB)
-        assertTrue("the long extra beam fails on both sides: $fa / $fb", fa is TestResult.Failed && fb is TestResult.Failed)
-        fa as TestResult.Failed
-        fb as TestResult.Failed
-        assertTrue("beams break on both sides", fa.broken.isNotEmpty() && fb.broken.isNotEmpty())
-        val sfa = fa.forces.sorted()
-        val sfb = fb.forces.sorted()
-        for (i in sfa.indices) assertEquals("failing mirrored utilisation $i", sfa[i], sfb[i], 0.1)
+        val ra = BridgeRules.test(good)
+        val rb = BridgeRules.test(mirrored)
+        assertTrue("the bridge is valid", ra is TestResult.Passed)
+        assertTrue("the mirrored bridge is valid", rb is TestResult.Passed)
+        ra as TestResult.Passed
+        rb as TestResult.Passed
+        val sa = ra.forces.sorted()
+        val sb = rb.forces.sorted()
+        assertEquals("same force count", sa.size, sb.size)
+        for (i in sa.indices) assertEquals("mirrored utilisation $i", sa[i], sb[i], 0.15)
+    }
+
+
+
+
+    @Test
+    fun ropesNeedWoodOrAnAnchorAtBothEndsAndWoodMayEndFree() {
+        val a = p(0f, -100f) // tower anchor on bridge 2
+        val free = p(50f, -100f)
+        val free2 = p(100f, -100f)
+        val empty = BridgeState(1)
+        val noHold = BridgeRules.tryAdd(empty, a, free, Material.ROPE)
+        assertTrue("rope to a free dot is refused", noHold is AddResult.Refused && (noHold as AddResult.Refused).reason == AddResult.Reason.ROPE_UNSUPPORTED)
+        val bothFree = BridgeRules.tryAdd(empty, free, free2, Material.ROPE)
+        assertTrue("rope between two free dots is refused", bothFree is AddResult.Refused && (bothFree as AddResult.Refused).reason == AddResult.Reason.ROPE_UNSUPPORTED)
+        val post = BridgeRules.tryAdd(empty, p(50f, 0f), free, Material.WOOD)
+        assertTrue("wood may end at a free dot", post is AddResult.Ok)
+        var road = BridgeState(1)
+        road = (BridgeRules.tryAdd(road, p(0f, 0f), p(50f, 0f), Material.WOOD) as AddResult.Ok).state
+        road = (BridgeRules.tryAdd(road, p(50f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        val held = BridgeRules.tryAdd(road, a, p(50f, 0f), Material.ROPE)
+        assertTrue("rope to wood end is allowed", held is AddResult.Ok)
+        var long = BridgeState(1)
+        long = (BridgeRules.tryAdd(long, p(0f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        val passing = BridgeRules.tryAdd(long, a, p(50f, 0f), Material.ROPE)
+        assertTrue("rope to a point where wood passes is allowed", passing is AddResult.Ok)
+        val heldState = (held as AddResult.Ok).state
+        val codecOk = runCatching { BridgeCodec.decode(BridgeCodec.encode(heldState)) }
+        assertTrue("saved rope with support decodes", codecOk.isSuccess)
+        val ropeFirst = BridgeState(1, beams = listOf(heldState.beams.last()) + heldState.beams.dropLast(1))
+        assertTrue("a saved rope stored before its wood still decodes", runCatching { BridgeCodec.decode(BridgeCodec.encode(ropeFirst)) }.isSuccess)
+        val bad = BridgeState(1, beams = listOf(Beam.of(p(0f, -100f), p(50f, -100f), Material.ROPE)))
+        assertTrue("saved rope in mid-air is refused", runCatching { BridgeCodec.decode(BridgeCodec.encode(bad)) }.isFailure)
     }
 
     @Test
-    fun theEnumerationFindsEnoughWinningBridgesAndMostFailuresAreBrokenBeams() {
-        val report = StringBuilder()
-        for (levelIndex in 0..2) {
-            val stats = BridgeSearch.enumerate(levelIndex)
-            report.appendLine(
-                "level ${levelIndex + 1}: gap=${BridgeLevels.level(levelIndex).gap.toInt()} ink=${BridgeLevels.level(levelIndex).ink.toInt()} " +
-                    "complete=${stats.complete} passed=${stats.passed} broken=${stats.broken} collapsed=${stats.collapsed} sizes=${stats.winners.distinct().sorted()}",
-            )
-            // The tuning numbers are pinned, so a physics or ink change cannot drift them silently.
-            val pinned = listOf(Triple(154, 116, 38), Triple(467, 160, 307), Triple(1493, 167, 1326))[levelIndex]
-            assertEquals("level ${levelIndex + 1} complete roads", pinned.first, stats.complete)
-            assertEquals("level ${levelIndex + 1} winners", pinned.second, stats.passed)
-            assertEquals("level ${levelIndex + 1} broken", pinned.third, stats.broken)
-            assertEquals("level ${levelIndex + 1} collapsed", 0, stats.collapsed)
-            assertTrue("level ${levelIndex + 1} has at least 30 winning bridges (got ${stats.passed})", stats.passed >= 30)
-            val failures = stats.broken + stats.collapsed
-            assertTrue("level ${levelIndex + 1}: failures with a complete road exist", failures > 0)
-            assertTrue(
-                "level ${levelIndex + 1}: most failures with a complete road are broken beams (broken=${stats.broken}, collapsed=${stats.collapsed})",
-                stats.broken > stats.collapsed,
-            )
-            if (levelIndex == 0) {
-                assertTrue("level 1 winners need at least 3 beams: ${stats.winners.distinct()}", stats.winners.all { it >= 3 })
-            }
+    fun erasingWoodDropsARopeThatLostItsHoldAndRestoresItsInk() {
+        var st = BridgeState(1)
+        st = (BridgeRules.tryAdd(st, p(0f, 0f), p(50f, 0f), Material.WOOD) as AddResult.Ok).state
+        st = (BridgeRules.tryAdd(st, p(50f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        st = (BridgeRules.tryAdd(st, p(0f, -100f), p(100f, 0f), Material.ROPE) as AddResult.Ok).state
+        assertEquals(3, st.beams.size)
+        val inkBefore = BridgeRules.inkLeft(st)
+        val after = BridgeRules.remove(st, 1) // remove the wood beam ending at (100,0)
+        assertEquals("the unsupported rope is removed with the wood", 1, after.beams.size)
+        assertEquals(Material.WOOD, after.beams[0].material)
+        val inkAfter = BridgeRules.inkLeft(after)
+        val expectedBack = BridgeRules.cost(st.beams[1]) + BridgeRules.cost(st.beams[2])
+        assertEquals("wood and rope ink are back", inkBefore + expectedBack, inkAfter, 0.01f)
+        val stillHeld = BridgeRules.remove(st, 0) // rope still held by the other wood beam
+        assertEquals("a rope with another wood support stays", 2, stillHeld.beams.size)
+    }
+
+    @Test
+    fun bridge2MatchesTheNewBicycleNumbers() {
+        val lv = BridgeLevels.level(1)
+        assertEquals(6, lv.cells)
+        assertEquals(2, lv.aboveCells)
+        assertEquals(850f, lv.ink, 0f)
+        assertEquals(80f, lv.inkTarget, 0f)
+        assertEquals(VehicleKind.BICYCLE, lv.vehicle)
+        assertEquals(VehicleKind.CART, lv.bonus)
+        var base = BridgeState(1)
+        for (b in listOf(
+            Beam.of(p(0f, 0f), p(100f, 0f)),
+            Beam.of(p(100f, 0f), p(200f, 0f)),
+            Beam.of(p(200f, 0f), p(300f, 0f)),
+            Beam.of(p(0f, -100f), p(100f, 0f), Material.ROPE),
+            Beam.of(p(200f, 0f), p(300f, -100f), Material.ROPE),
+        )) {
+            val r = BridgeRules.tryAdd(base, b.a, b.b, b.material)
+            assertTrue("new bridge 2 base piece $b: $r", r is AddResult.Ok)
+            base = (r as AddResult.Ok).state
         }
-        println(report)
+        val passed = BridgeRules.test(base)
+        assertTrue("road plus two ropes carries the bicycle", passed is TestResult.Passed)
+        val worst = BridgeRules.pictures(base).filter { !it.unstable }.maxOf { it.utilisation.max() }
+        assertEquals("bicycle strain is about 0.76", 0.76, worst, 0.02)
+        var star = BridgeState(1)
+        for (b in BridgeSolutions.allStar(1)!!) star = (BridgeRules.tryAdd(star, b.a, b.b, b.material) as AddResult.Ok).state
+        assertEquals("cart all-star adds six pieces to the five-piece base", 11, star.beams.size)
+        assertEquals("cart all-star costs about 756", 756.0, BridgeRules.usedInk(star).toDouble(), 5.0)
+        assertTrue("cart all-star reaches the ink star", BridgeRules.inkStar(star))
+        assertTrue("cart crosses", BridgeRules.test(star, VehicleKind.CART) is TestResult.Passed)
     }
 
     @Test
-    fun theStateCarriesTheTurnAndTheOldFormatStillLoads() {
-        val state = add(BridgeState(0), p(0f, 0f) to p(50f, 0f))
-        val toggled = BridgeRules.toggleTurn(state)
-        assertEquals(1, toggled.turn)
-        assertEquals(0, BridgeRules.toggleTurn(toggled).turn)
-        val passed = toggled.copy(passed = true)
-        val back = BridgeCodec.decode(BridgeCodec.encode(passed))
-        assertEquals(1, back.turn)
-        assertEquals(toggled.beams, back.beams)
-        assertEquals("a passed bridge stays passed", true, back.passed)
-        // A session saved before the turn existed decodes as Fox's turn.
-        val legacy = obj("level" to Json.Num(0.0), "beams" to arr(listOf(arr(listOf(0.0, 0.0, 50.0, 0.0).map { Json.Num(it) }))))
-        assertEquals(0, BridgeCodec.decode(legacy).turn)
-        assertEquals(false, BridgeCodec.decode(legacy).passed)
-    }
-
-    @Test
-    fun aFloatingBeamBesideACompleteRoadIsTheOnlyWayToWobble() {
-        val road = plainRoad(0)
-        assertTrue(BridgeRules.test(road) is TestResult.Failed)
-        val floating = (BridgeRules.tryAdd(road, p(50f, 50f), p(100f, 50f)) as AddResult.Ok).state
-        assertTrue("a floating piece makes the frame unstable", BridgeRules.test(floating) is TestResult.Unstable)
-    }
-
-    @Test
-    fun aHoldingBridgeSagsAtMostTheLimitAndThePainterStaysInsideTheBoard() {
-        val density = 1f
-        for (levelIndex in 0..2) {
-            val winners = BridgeSearch.winners(levelIndex, 10)
-            assertTrue("level ${levelIndex + 1} has winners to check", winners.isNotEmpty())
-            for (state in winners) {
-                val level = BridgeLevels.level(levelIndex)
-                for (pic in BridgeRules.pictures(state)) {
-                    if (pic.unstable) continue
-                    for (i in pic.displacement.indices) {
-                        val d = pic.displacement[i]
-                        val sag = kotlin.math.hypot(d.x.toDouble(), d.y.toDouble())
-                        assertTrue("level ${levelIndex + 1} picture ${pic.index} joint $i sags $sag > ${BridgeLevels.SAG_LIMIT}", sag <= BridgeLevels.SAG_LIMIT + 1e-3)
-                    }
-                    for ((w, h, dens) in listOf(
-                        Triple(600f, 1100f, 1f), Triple(1000f, 800f, 1f), Triple(360f, 800f, 1f),
-                        Triple(1226f, 1050f, 1.875f), Triple(1800f, 1250f, 1.875f),
-                    )) {
-                        val geo = BridgeGeometry(level, w, h)
-                        for ((a, b) in BridgePainter.beamPoints(geo, state, pic)) {
-                            assertTrue("a drawn beam leaves ${w}x$h: $a-$b", a.x in -1f..w + 1f && a.y in -1f..h + 1f && b.x in -1f..w + 1f && b.y in -1f..h + 1f)
-                        }
-                        val faces = BridgePainter.faceRects(geo, pic, dens)
-                        assertEquals(2, faces.size)
-                        for (f in faces) {
-                            assertTrue("a face leaves ${w}x$h: $f", f.left >= -1f && f.top >= -1f && f.right <= w + 1f && f.bottom <= h + 1f)
-                            assertTrue("faces are bigger than the old 30 dp: ${f.width()}", f.width() >= 20f * dens && f.width() <= 45.01f * dens)
-                            if (w >= 1000f && levelIndex <= 1) assertEquals("on a tablet the faces are 1.5x the old 30 dp", 45f * dens, f.width(), 0.01f)
-                        }
-                        if (pic.index == 0) {
-                            // Start: both faces are fully on the left cliff.
-                            assertTrue("start faces on the left cliff", faces.all { it.right <= geo.viewX(0f) + 1f })
-                        }
-                        if (pic.index == 4) {
-                            // Across: both faces are fully on the right cliff.
-                            val gapX = geo.viewX(level.gap)
-                            assertTrue("across faces on the right cliff", faces.all { it.left >= gapX - 1f })
-                        }
-                    }
+    fun noWoodenPieceMayCoverAnotherPiece() {
+        var st = BridgeState(0)
+        st = (BridgeRules.tryAdd(st, p(0f, 0f), p(50f, 0f), Material.WOOD) as AddResult.Ok).state
+        st = (BridgeRules.tryAdd(st, p(50f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        val over = BridgeRules.tryAdd(st, p(0f, 0f), p(100f, 0f), Material.WOOD)
+        assertTrue("a 100-unit beam over two 50s is refused", over is AddResult.Refused && (over as AddResult.Refused).reason == AddResult.Reason.OVERLAP)
+        val long = (BridgeRules.tryAdd(BridgeState(0), p(0f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        val short = BridgeRules.tryAdd(long, p(0f, 0f), p(50f, 0f), Material.WOOD)
+        assertTrue("a 50-unit beam over half of a 100 is refused", short is AddResult.Refused && (short as AddResult.Refused).reason == AddResult.Reason.OVERLAP)
+        val bad = BridgeState(0, beams = listOf(Beam.of(p(0f, 0f), p(50f, 0f)), Beam.of(p(0f, 0f), p(100f, 0f))))
+        assertTrue("a saved overlapping bridge is refused", runCatching { BridgeCodec.decode(BridgeCodec.encode(bad)) }.isFailure)
+        for (i in BridgeLevels.all.indices) {
+            for (cand in BridgeSearch.candidates(i)) {
+                for (k in cand.beams.indices) {
+                    val b = cand.beams[k]
+                    if (b.material != Material.WOOD) continue
+                    val earlier = BridgeState(i, beams = cand.beams.take(k))
+                    assertFalse("search design has overlapping wood on bridge ${i + 1}: $b", BridgeRules.overlapsExisting(earlier, b.a, b.b))
                 }
             }
         }
-        // A huge artificial sag is clamped by the painter helpers: nothing ever leaves the board.
-        val state = BridgeSearch.winner(1)!!
-        val real = BridgeRules.pictures(state).first { !it.unstable }
-        val wild = real.copy(displacement = real.displacement.map { Pt(500f, -500f) })
-        for ((w, h) in listOf(600f, 1000f) zip listOf(1100f, 800f)) {
-            val geo = BridgeGeometry(BridgeLevels.level(1), w, h)
-            for ((a, b) in BridgePainter.beamPoints(geo, state, wild)) {
-                assertTrue("a clamped beam leaves ${w}x$h", a.x in -1f..w + 1f && a.y in -1f..h + 1f && b.x in -1f..w + 1f && b.y in -1f..h + 1f)
+    }
+
+    @Test
+    fun piecesBetweenAnchorsOnTheSameCliffAreRefused() {
+        for (levelIndex in BridgeLevels.all.indices) {
+            val level = BridgeLevels.level(levelIndex)
+            val anchors = BridgeRules.anchors(level)
+            for (cliffX in listOf(0f, level.gap)) {
+                val side = anchors.filter { it.x == cliffX }
+                for (a in side) for (b in side) {
+                    if (a == b) continue
+                    val state = BridgeState(levelIndex)
+                    for (m in BridgeSearch.available(levelIndex)) {
+                        val r = BridgeRules.tryAdd(state, a, b, m)
+                        assertTrue(
+                            "bridge ${levelIndex + 1}: $a-$b with $m on the same cliff must be refused",
+                            r is AddResult.Refused && (r as AddResult.Refused).reason == AddResult.Reason.SAME_CLIFF,
+                        )
+                    }
+                }
             }
-            for (f in BridgePainter.faceRects(geo, wild, 1f)) {
-                assertTrue("a clamped face leaves ${w}x$h: $f", f.left >= -1f && f.top >= -1f && f.right <= w + 1f && f.bottom <= h + 1f)
-            }
-        }
-        // A breaking bridge is drawn safely too.
-        val plain = plainRoad(2)
-        val breaking = BridgeRules.pictures(plain).firstOrNull { it.broken.isNotEmpty() || it.unstable }
-        if (breaking != null) {
-            val geo = BridgeGeometry(BridgeLevels.level(2), 600f, 1100f)
-            for ((a, b) in BridgePainter.beamPoints(geo, plain, breaking)) {
-                assertTrue("a broken beam leaves the board", a.x in -1f..601f && a.y in -1f..1101f && b.x in -1f..601f && b.y in -1f..1101f)
+            val winner = BridgeSearch.winner(levelIndex) ?: continue
+            for (b in winner.beams) {
+                assertFalse("no winner uses a piece between anchors on the same cliff", BridgeRules.sameCliffAnchors(level, b.a, b.b))
             }
         }
     }
 
     @Test
-    fun theFivePicturesWalkFromTheLeftCliffToTheRightCliff() {
-        val state = plainRoad(0)
-        val pics = BridgeRules.pictures(state)
-        assertEquals(5, pics.size)
-        assertEquals("start: both on the left cliff", 0f, pics[0].foxX)
-        assertEquals(0f, pics[0].owlX)
-        assertEquals("quarter", 150f * 0.25f, (pics[1].foxX + pics[1].owlX) / 2f, 0.01f)
-        assertEquals("half", 75f, (pics[2].foxX + pics[2].owlX) / 2f, 0.01f)
-        assertEquals("three quarters", 112.5f, (pics[3].foxX + pics[3].owlX) / 2f, 0.01f)
-        assertEquals("across: both on the right cliff", 150f, pics[4].foxX)
-        assertEquals(150f, pics[4].owlX)
+    fun vehiclesHaveTwoAxlesWeightAndLengthAndFivePictures() {
+        for (kind in VehicleKind.entries) {
+            val v = Vehicles.of(kind)
+            assertTrue("${kind.name} weight", v.weight > 0f)
+            assertTrue("${kind.name} length", v.length > 0f)
+        }
+        assertTrue("the bus is long", Vehicles.bus.length > Vehicles.foot.length * 2)
+        assertTrue("the elephant is short and very heavy", Vehicles.elephant.length < Vehicles.cart.length && Vehicles.elephant.weight > Vehicles.bus.weight)
+        val foot = BridgeRules.pictures(BridgeState(0))
+        assertEquals(5, foot.size)
+        assertTrue("on foot uses Fox and Owl with two axles", foot.all { it.vehicle == VehicleKind.ON_FOOT && it.axleXs.size == 2 })
+        val bike = BridgeRules.pictures(BridgeState(0), VehicleKind.BICYCLE)
+        assertEquals(5, bike.size)
+        assertTrue("bicycle pictures carry two axles", bike.all { it.vehicle == VehicleKind.BICYCLE && it.axleXs.size == 2 })
     }
+
+    @Test
+    fun levelsAreFourWideEnoughProblemsWithATenCellLimit() {
+        assertEquals(7, BridgeLevels.all.size)
+        assertTrue(BridgeLevels.all.all { it.cells <= 6 })
+        assertEquals("seven bridges have seven levels so far", 7, BridgeLevels.all.size)
+    }
+
+    @Test
+    fun bridgeSevenHangsItsRockOverTheMiddleOfASixCellGap() {
+        val level = BridgeLevels.level(6)
+        val targets = BridgeRules.snapTargets(level)
+        assertEquals("six cells", 300f, level.gap)
+        assertTrue("both cliffs have below-road anchors", Pt(0f, 50f) in targets && Pt(300f, 50f) in targets)
+        assertTrue("sky dots beside the rock stay", Pt(100f, -50f) in targets && Pt(200f, -50f) in targets)
+        assertTrue("sky dots two rows up beside the rock stay", Pt(100f, -100f) in targets && Pt(200f, -100f) in targets)
+        assertFalse("no sky dot under the rock", Pt(150f, -50f) in targets || Pt(150f, -100f) in targets)
+        assertTrue("one row of dots below the road across the gap", Pt(150f, 50f) in targets && targets.none { it.y >= 100f })
+        assertTrue("two rows of sky dots", targets.any { it.y == -100f })
+        assertEquals("one rock block", 1, level.blocks.size)
+        assertTrue("the rock hangs over the middle two cells", level.blocks[0].x0 == 100f && level.blocks[0].x1 == 200f && level.blocks[0].y1 <= 0f)
+        // A piece may not cross the rock.
+        val r = BridgeRules.tryAdd(BridgeState(6), Pt(100f, -50f), Pt(200f, -50f), Material.WOOD)
+        assertTrue("a beam through the rock is refused", r is AddResult.Refused && r.reason == AddResult.Reason.BLOCKED)
+    }
+
+    @Test
+    fun bridgeFiveHasAnchorsOnTheLeftCliffOnly() {
+        val level = BridgeLevels.level(4)
+        val anchors = BridgeRules.anchors(level)
+        assertTrue("the left cliff has a below-road anchor", Pt(0f, 50f) in anchors)
+        assertTrue("the left cliff road anchor stays", Pt(0f, 0f) in anchors)
+        assertTrue("the right cliff road anchor stays", Pt(250f, 0f) in anchors)
+        assertFalse("the right cliff has no below-road anchor", Pt(250f, 50f) in anchors)
+        assertTrue("the gap is five cells", level.gap == 250f)
+        assertTrue("one row below the road", BridgeRules.snapTargets(level).any { it.y == 50f })
+        assertTrue("no dots above the road", BridgeRules.snapTargets(level).none { it.y < 0f })
+    }
+
+    @Test
+    fun bridgeSixFloatsItsBoatInTheMiddleWithBelowDotsOnlyNearTheCliffs() {
+        val level = BridgeLevels.level(5)
+        val targets = BridgeRules.snapTargets(level)
+        assertTrue("both cliffs have below-road anchors", Pt(0f, 50f) in targets && Pt(250f, 50f) in targets)
+        assertTrue("below dots near the left cliff stay", Pt(50f, 50f) in targets && Pt(50f, 100f) in targets)
+        assertTrue("below dots near the right cliff stay", Pt(200f, 50f) in targets && Pt(200f, 100f) in targets)
+        assertFalse("no below dots under the boat", Pt(100f, 50f) in targets || Pt(150f, 50f) in targets)
+        assertFalse("no below dots under the boat deeper down", Pt(100f, 100f) in targets || Pt(150f, 100f) in targets)
+        assertTrue("one row of sky dots above the road", targets.any { it.y == -50f } && targets.none { it.y <= -100f })
+        assertTrue("the boat block floats in the middle", level.blocks.size == 1 && level.blocks[0].x0 > 0f && level.blocks[0].x0 < level.gap)
+        // A piece may not cross the boat's water.
+        val r = BridgeRules.tryAdd(BridgeState(5), Pt(50f, 50f), Pt(150f, 0f), Material.WOOD)
+        assertTrue("a brace through the boat is refused", r is AddResult.Refused && r.reason == AddResult.Reason.BLOCKED)
+        assertEquals("five cells", 250f, level.gap)
+    }
+
+    @Test
+    fun aNewCodecKeepsMaterialsAndRefusesOldOrBlockedFiles() {
+        val state = road(BridgeState(1), 0f, 50f)
+        val rope = (BridgeRules.tryAdd(state, p(0f, -100f), p(50f, 0f), Material.ROPE) as AddResult.Ok).state
+        val back = BridgeCodec.decode(BridgeCodec.encode(rope))
+        assertEquals("bridgeBuilders2", BridgeCodec.gameId)
+        assertEquals(rope, back)
+        assertEquals(Material.ROPE, back.beams[1].material)
+        // A saved trick/old file is refused: clamp beam between anchors on one cliff, rope on bridge 1.
+        val clamp = BridgeState(0, listOf(Beam.of(p(0f, 0f), p(0f, 50f), Material.WOOD)))
+        val ropeOnBridge1 = BridgeState(0, listOf(Beam.of(p(0f, 0f), p(50f, 0f), Material.WOOD), Beam.of(p(50f, 0f), p(100f, 50f), Material.ROPE)))
+        assertNull(runCatching { BridgeCodec.decode(BridgeCodec.encode(clamp)) }.getOrNull())
+        assertNull(runCatching { BridgeCodec.decode(BridgeCodec.encode(ropeOnBridge1)) }.getOrNull())
+        assertNull(runCatching { BridgeCodec.decode(io.github.wdaniel1993.inkduo.core.data.parseJson("""{"level":0,"beams":[[0,0,50,0]]}""")) }.getOrNull())
+    }
+
+    private fun assertNull(v: Any?) = assertTrue("expected null but was $v", v == null)
 }

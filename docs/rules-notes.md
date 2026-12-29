@@ -139,53 +139,121 @@ change them deliberately.
   ignored (old key `pictureTelephone`), saved gallery pictures stay visible (the renderer still
   draws three-band pictures).
 
-## Bridge Builders (v0.4.0)
+## Bridge Builders (v0.5.0)
 
-- One bridge is built together with a shared ink budget (`BridgeLevels.all`: gap 150 with 400 ink,
-  gap 200 with 460 ink, gap 250 with 560 ink; 100 deep valley, light 50 grid, max beam length 112,
-  snap radius 34). State is `BridgeState(level, beams, turn)` under the new session key
-  "bridgeBuilders" (`BridgeCodec`); a beam is stored only between two snap targets and never twice.
-- A pen stroke becomes one beam between its snapped first and last point (`BridgeRules.snap`,
-  `BridgeRules.tryAdd`): refusals for a point off the grid, the same point, a duplicate, a beam
-  longer than 112 or more ink than is left. The eraser swipe removes crossed beams and gives their
-  ink back, Undo restores it, the eraser is free for both players.
-- **Turns**: `BridgeState.turn` is the player to place the next beam; every accepted beam flips it
-  (`BridgeRules.toggleTurn`), Undo restores the previous turn with the previous state, erasing
-  does not change the turn, and after a failed test the other player starts. The two cards show
-  whose turn it is ("Your turn: Draw a beam").
-- **Physics** (plain Kotlin, `Physics.kt` `Frame`): a 2D rigid frame, three values per joint
-  (x, y, rotation), solved with the stiffness method (EA/L axial, 12EI/L³ shear, 6EI/L² and 4EI/L
-  bending; Gaussian elimination with partial pivoting). Anchors on the cliff walls are **pinned**
-  (position fixed, rotation free). EA = 800 000 and EI = 400 000 (scaled by 200 from the first
-  tuning so forces stay the same and the sag is small: a holding bridge sags at most 15 units;
-  `SAG_LIMIT`; the drawings clamp displacements to it so nothing leaves the board).
-- **Connections**: every beam is split at every anchor or grid point it ends on or passes over
-  (`subdivide`), and the pieces meet there as rigid joints — a support under the middle of a long
-  road beam holds.
-- **Test**: the load walks. Five pictures (start, quarter, half, three quarters, across) are
-  solved with Fox and Owl standing at that position (two point loads of 12 each, 20 apart; both on
-  the left cliff at the start and on the right cliff across), plus each bar's dead weight of 0.06
-  per unit. A bar breaks when `axial / 512 + bending / 768 > 1` (axial force plus the largest
-  internal bending moment from exact statics: sampled at both ends, the midpoint and under every
-  point load, including the uniform dead-weight term `-wy x^2 / 2`). The walk
-  stops at the first picture where a beam breaks; a fully floating piece of frame makes the
-  stiffness singular and is reported as unstable ("It wobbles").
-- **Tuning** (`BridgeTest.theEnumerationFindsEnoughWinningBridgesAndMostFailuresAreBrokenBeams`):
-  the seeded enumeration of road partitions with one or two braces per interior joint finds:
-  level 1 (150, ink 400): 154 complete roads, 116 winners, 38 broken, 0 collapsed;
-  level 2 (200, ink 460): 467 complete, 160 winners, 307 broken, 0 collapsed;
-  level 3 (250, ink 560): 1493 complete, 167 winners, 1326 broken, 0 collapsed
-  (numbers after the correct uniform-load bending term `-wy x^2 / 2` of the final review fix).
-  A plain road fails on all three levels (a broken beam, not a collapse); level 1 winners need at
-  least 3 beams. Hand-calculated tests: a beam with a load in the middle (PL³/48EI, P/2
-  reactions, pins carry no moment), a single beam with a midspan point load (end slopes PL²/16EI),
-  a cantilever (PL³/3EI tip, root moment PL), a floating frame is unstable, mirrored bridges give
-  the same utilisation.
-- **UI**: the five pictures are stepped by tapping Test/Next (no animation); the bridge bends by
-  the solved displacements with Fox's and Owl's faces on the road; a broken beam is drawn as two
-  heavy halves with a gap, then the friendly splash appears and the bridge is kept with the
-  weakest beam marked so players can erase and brace. Passing a level moves to the next (playing
-  again after the third).
+- **Materials:** free building for both players together: no hands, turns or Skip. Wood is stiff,
+  pushes and pulls and is the only road; rope only pulls, goes slack under pressure, costs half
+  ink, may be longer (170 vs 112) and connects only at its ends. Overlapping wooden pieces are
+  refused everywhere (tryAdd, search, codec). One long wood stroke lays the road as 50-unit
+  pieces; one stroke is one undo step. Bridge 1 has wood only; later bridges offer wood and rope.
+- **Physics:** frame solver with pinned, bending-free rope bars; rope-only points get 1e-9·EA
+  stiffness in x/y (solver pivot tolerance 1e-12·scale) so ropes in thin air cannot carry load;
+  ropes under pressure switch off and slack ropes reactivate; 16 rounds; a non-converged result
+  is never a pass. Drawing exaggerates bending 4x, capped at 15 units, as a smooth curve between
+  dots; wheels and faces follow the curve, results are unchanged.
+- **Space:** bridge 2 towers only, two rows high (tower tops the only anchors above, road ends
+  anchors, no dots below; bridge 3 no towers, dots above and a boat below; bridge 4 rock above, 4 cells, no cliff
+  anchors below (only the road ends are anchors), dots below; bridge 5 anchors on the left cliff
+  only (below-road anchors on the left cliff, road ends at both cliffs), one row below, no dots
+  above; bridge 6 a boat in the middle of a 5-cell gap (block 75..175 below the road: below dots
+  only near the cliffs, at x 50 and 200, rows 50 and 100; anchors on both cliffs below the road;
+  one row of sky dots above); bridge 7 a rock hanging over the middle of a 6-cell gap (block
+  100..200 above the road: no sky dots at x 150, rows -50 and -100; sky dots beside the rock and
+  one row of dots below the road across the gap; anchors on both cliffs below the road). Blocked
+  space has no dots and nothing crosses it.
+- **Vehicles (one value each):** on foot 24 (12 + 12 over Fox and Owl), bicycle 40, loaded cart
+  78, bus 160, elephant 200. Two axles; five still pictures. **Bonus rule:** bonus heavier than
+  required and at least half of winning designs fail with it; one pinned all-three-star design per
+  bridge (`BridgeSolutions.allStar`). B1: on foot 24 → bicycle 40; B2: bicycle 40 → loaded cart 78;
+  B3: loaded cart 78 → bus 160; B4: loaded cart 78 → bus 160; B5: loaded cart 78 → bus 160;
+  B6: loaded cart 78 → bus 160; B7: loaded cart 78 → bus 160.
+- **Bridges (7 of 10 so far):** 1 cells 5, ink 850, target 120, on foot, bonus bicycle; 2 cells 6,
+  towers 2 rows high, ink 850, target 80, bicycle, bonus loaded cart; 3 cells 4, boat below, ink 650, target 60,
+  loaded cart 78, bonus bus; 4 cells 4, rock above, no cliff anchors, ink 650, target 60, loaded
+  cart 78, bonus bus; 5 cells 5, one row below, anchors on the left cliff only, ink 1000, target
+  130, loaded cart 78, bonus bus; 6 cells 5, boat in the middle, depth 2, one row of sky, ink
+  1000, target 130, loaded cart 78, bonus bus; 7 cells 6, rock over the middle, depth 1, two
+  rows of sky beside the rock, ink 1400, target 90, loaded cart 78, bonus bus.
+- **Goals visible before building:** the ink bar has a tick where the ink-star threshold ends
+  (`BridgeInkBar.update(..., target)`); a centered "Bonus: Bus" line names the bonus vehicle.
+  Start page: two-column sketch cards (gap, towers, boat, rock, anchors) with a single-line
+  number + stars and a larger boat; the sketch draws the cliff anchors below the road, so bridge
+  5 (left cliff only) differs from bridge 1, bridge 6's boat floats in the middle of the gap,
+  and bridge 7's rock hangs over the middle of the gap;
+  rows are weighted to fit ten cards without scrolling
+  (pinned by `BridgeStartLayoutTest` at 600 × 800 dp) and an odd card count keeps the last card
+  half width. After "Bicycle crossed too!" the
+  bonus vehicle is drawn on the right cliff (last bonus picture), not Fox and Owl on the left.
+  Texts: EN "Send the bicycle, too?" (small letter); DE per-vehicle articles ("Das Fahrrad auch
+  hinüberschicken?", "Der Bus ist auch drüben!"), plural "Fuchs und Eule sollen hinüber".
+- **Round 8 re-tune and proofs:** bridge 2 now has 6 cells, towers 2 rows high, ink 850,
+  ink target 80, bicycle required, loaded cart bonus. Road (three 100-unit pieces) plus
+  R(0,-100)-(100,0) and R(200,0)-(300,-100) carries the bicycle at 0.758; the 11-piece
+  all-star adds six pieces and costs 759.1 (ink left 90.9); wood-only has no all-star design.
+  Rope-only points use 1e-9·EA (pivot tolerance 1e-12·scale, slack threshold 1e-12) so ropes
+  tied to free dots change the road strain by <1%. Overlapping wood is refused in tryAdd,
+  search, exhaustive walk and codec; bridge 4's pinned smallest design is the legal 10-piece
+  design. A rope now needs wood or an anchor/tower at BOTH ends (wood may still end at a free
+  dot for a post); erasing wood removes any rope that loses its hold in the same undo step, and
+  the hint offers wood before the rope it supports. Saved files replay wood before ropes and
+  refuse unsupported ropes. The rule for every bridge with a rope is now: wood alone may hold
+  and reach the ink star, but never all three stars (checked across seeded winners and every
+  wood-only design up to 7 pieces; no counterexample known). Seeded table after the rope-hold rule: B1 376/4635 (8.1%, 4 pieces, 0 ropes, all-star 52);
+  B2 1261/7840 (16.1%, 5/2, ink-star 685, bonus fails 1232, unstable 1143, all-star 3);
+  B3 219/4682 (4.7%, 10/0, wood holds 24, bonus fails 198, unstable 184, ink-star 38, all-star
+  2); B4 26/3419 (0.8%, 7/2, wood holds 0, ink-star 4, bonus fails 20, unstable 112, all-star
+  0, pinned 12-piece all-star still all three); B5 194/7540 (2.6%, 11/4, wood holds 13/4 ink
+  star, bonus fails 154, unstable 86, all-star 2); B6 545/15266 (3.6%, 12/1, wood holds 297/9
+  ink star, bonus fails 454, unstable 1247, all-star 16); B7 159/14025 (1.1%, 13/4, wood
+  holds 1/1 ink star, bonus fails 147, unstable 574, all-star 4).
+  Pinned all-star designs all still pass main, ink and bonus;
+  pinned smallest designs are essential and fail the bonus.
+- **Proofs/tests:** `BridgeProofTest` exhausts all designs for bridges 1 and 2 (3 / 32
+  designs, 0 wins); every bridge from 2 on also exhausts ALL wood-only designs up to 7 pieces
+  costing at most ink - target (bridge 2: 33,748 designs; bridge 3: 247,739; bridge 4: cap
+  590, 247,739; bridge 5: cap 870, 63,677; bridge 6: cap 870, 645,585; bridge 7: cap 1310,
+  1,142,436) and the tried counts are pinned in `BridgeProofTest`, so a broken connected walk
+  cannot pass by trying fewer designs; it finds no wood-only all-three-star design on bridges
+  2-7. Bridges 3-7 pin smallest-known designs (8 / 7 / 8 / 8 / 8 pieces); every piece of a
+  pinned smallest design is essential and every pinned smallest from bridge 3 on fails the
+  bonus vehicle; every pinned all-star from bridge 2 on has no slack rope in its last picture
+  (main and bonus vehicle) and fails when all ropes are removed. Gaps below/around the pinned
+  smallest designs are not excluded exhaustively; offline probes found no smaller design and
+  are not checked in. The seeded table is in the Round 8 bullet above. The seeded search draws
+  its materials in canonical Material order (WOOD, ROPE), so its counts do not depend on how
+  materialsForLevel lists them. No pinned design of any bridge wins another bridge (pinned
+  count 0 legal road-complete replays); same-cliff anchors are refused; storage
+  `bridgeBuilders2`.
+- **Keep building (v0.5.0 follow-up):** after a pass the tools, Eraser and Undo stay active
+  (only the drive locks them); once the first star exists both "Test" and "Test: <bonus>" stay
+  visible, plus a separate Next bridge button; stars only grow and survive edits/reopen; a
+  bonus break marks its beam, shows the bridge standing again and keeps all stars; the hint
+  appears after three failed bonus tests too; bonus break text says "The bridge can't carry the
+  loaded cart. You keep your stars." / "Die Brücke hält den beladenen Karren nicht. Deine
+  Sterne bleiben." (right article per vehicle).
+- **Pictures:** tower posts slim with top anchors; boat fits the valley floor at every size; rock
+  hangs 62 dp above road; imposter preview shrinks onto the cliff; ropes 3.2 dp vs wood 6 dp; rule
+  card shows wood/rope, no watercolour.
+- **Test animation (v0.5.0):** Test starts ONE slow drive (5 s, `BridgeDrive.DURATION_MS`), no Next
+  button. Hold/break is decided only by the five known pictures (`BridgeRules.test`); between them
+  `BridgeDrive.interpolate` blends displacement, utilisation and axle positions. The whole plan is
+  computed on a background thread before the first frame. A beam at or above `STRAIN_UTIL` 0.80 of
+  its limit (1.0 = break) is drawn thicker and orange (E0 7A 1E) with two black pips, so e-ink
+  shows the strain without colour. Break: the beam snaps (a gap at its middle), a 250 ms pause,
+  then bridge and vehicle fall into the water (1000 ms), then the splash box shows for 250 ms —
+  1.5 s in all — and the bridge stands straight again for bracing. Pass: the vehicle stops on the
+  right cliff, the stars appear one after another (350 ms apart), then the result. A tap anywhere
+  skips to the end (tap catcher over the screen); leaving the screen (`onStop`) cancels the drive
+  cleanly; with system animations off only the start picture (120 ms) and the result show. Normal
+  screens draw at 40 ms per frame; on Onyx 200 ms (5 fps) with `OnyxRefresh.animation`
+  (ANIMATION_MONO on the changed board region only, DU fallback) requested after the frame
+  commits, then one clean full GC refresh at the end. The pen is paused for the drive and back on
+  when a break or wobble returns to building. The bonus vehicle uses the same drive.
+- **Bridge rule card (v0.5.0):** EN "Build a bridge together: wood holds and pushes, rope only
+  pulls. Pick your material, draw from dot to dot and close the road. Then test it and see if
+  everyone gets across." / DE "Baut zusammen eine Brücke: Holz trägt und stützt, Seil zieht nur.
+  Wählt das Material, zeichnet von Punkt zu Punkt und schließt die Straße. Dann testet, ob alle
+  hinüberkommen." A rope on bridge 1 says there is no rope on this bridge.
 
 ## Paper Soccer pitch (v0.4.0)
 
@@ -205,3 +273,36 @@ change them deliberately.
 - Scoring, bounces, saved games and codecs are unchanged. A saved 0.3.0 soccer game keeps its
   old (smaller) pitch rectangle and hand-drawn ink: `validRestored` accepts any pitch of the
   right shape that fits the board, so the update does not discard a game in progress.
+
+## Duels against Owl (v0.5.0)
+
+- A new duel starts with a choice page: "Two players" / "Against Owl" and, for Owl, Easy / Medium /
+  Hard. The last choice is preselected and one tap on Start begins; a running saved game resumes
+  directly (newest of the two saves). The game menu offers "Change opponent" / "Gegner wechseln"
+  to reopen the page, and "Play again" (New game after a result) starts a rematch with the same
+  opponent and level without the page. The reopened page preselects the level the saved Owl game
+  carries (not only the last choice), and a level tapped on the page wins over it on Start.
+- Human is always Fox, the bot is always Owl (also with a custom second-player name); the starter
+  alternates as before. Two-player and Owl games keep separate session and running-score keys
+  (`<key>` and `<key>-owl`); an Owl session also stores its level, so a running game remembers
+  the strength it was started with.
+- Owl thinks on a background thread, at most 300 ms for the whole turn (bounces and extra boxes
+  included): every bot honours that deadline at every level (Hard's searches and the easy/medium
+  rankings alike) and returns its best move so far, else a quick legal move. The runner's safety
+  net (1 s) also answers with a quick legal move, so Owl always moves; the runner's single worker
+  thread runs the compute and that quick fallback one after the other (plus one lock per bot
+  instance), so no calculation ever overlaps a cancelled one (the bots' search memos are plain
+  hash maps). A fallback move that keeps Owl's turn (it takes a box) gets a fresh request, so Owl
+  never stalls on its own turn; leaving, restarting or Undo interrupts the worker and throws the
+  old answer away. The pen never comes on while it is Owl's turn, the choice page is up or a
+  result is on the screen (the pen session's own gate, checked wherever the pen would switch on; a
+  dialog asks that gate when it closes, so a menu opened while Owl answered hands the pen back on
+  the human's turn). The 1 s result wait of Tic Tac Toe and Ultimate keeps the pen on, so the
+  winning mark can still be extended in its open cell. Owl waits about half a second
+  and then draws the whole turn dashed with one refresh; "Owl is thinking…" appears only when the
+  answer takes longer. Owl's last move carries a small dot in its cell corner (or on the edge
+  midpoint) until the player draws; the dot's area is part of the next partial refresh. Undo in
+  Owl mode takes back the player's move and Owl's whole answer.
+- The bot levels separate on every game (200 games per matchup, sides swapped, 300 ms per turn):
+  Medium beats Easy and Hard beats Medium in at least 65% of decided games; Tic Tac Toe Hard
+  never loses.

@@ -8,21 +8,23 @@ package io.github.wdaniel1993.inkduo.games.bridge
  */
 class BridgeGeometry(val level: BridgeLevel, val width: Float, val height: Float) {
 
+    /** Space above the road: sky or the rows of dots and towers of the level. */
+    val topUnits: Float = maxOf(TOP, level.above + 14f)
     val boxWidth: Float get() = level.gap + 2f * CLIFF
-    val boxHeight: Float get() = level.depth + TOP + BOTTOM
+    val boxHeight: Float get() = level.depth + topUnits + BOTTOM
     val scale: Float = minOf(width / boxWidth, height / boxHeight)
     val originX: Float = (width - boxWidth * scale) / 2f
     // Tall screens have vertical slack: put the bridge near the top instead of a big empty sky.
     val originY: Float = (height - boxHeight * scale) * 0.08f
 
     /** World point to view pixels. */
-    fun toView(p: Pt): Pt = Pt(originX + (p.x + CLIFF) * scale, originY + (p.y + TOP) * scale)
+    fun toView(p: Pt): Pt = Pt(originX + (p.x + CLIFF) * scale, originY + (p.y + topUnits) * scale)
 
     fun viewX(x: Float): Float = originX + (x + CLIFF) * scale
-    fun viewY(y: Float): Float = originY + (y + TOP) * scale
+    fun viewY(y: Float): Float = originY + (y + topUnits) * scale
 
     /** View pixels back to world units (the pen stroke's ends are snapped after this). */
-    fun toWorld(x: Float, y: Float): Pt = Pt((x - originX) / scale - CLIFF, (y - originY) / scale - TOP)
+    fun toWorld(x: Float, y: Float): Pt = Pt((x - originX) / scale - CLIFF, (y - originY) / scale - topUnits)
 
     companion object {
         /** Cliff body drawn on each side of the gap, in world units. */

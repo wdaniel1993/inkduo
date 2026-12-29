@@ -67,6 +67,8 @@ data class Session(
     val undo: List<UndoSnapshot> = emptyList(),
     /** True when the win point of this stored finished position is already in the running score. */
     val winCounted: Boolean = false,
+    /** The Owl strength of a running game against Owl (null for two players and drawing games). */
+    val level: String? = null,
 )
 
 /** The drawing games: their ink is always solid (dashed lines belong to the duels only). */
@@ -76,14 +78,15 @@ val DRAWING_GAMES = setOf("squiggle", "foldedMonster", "twoHalves", "blindPortra
 fun solidInDrawingGames(game: String, layers: List<DrawnStroke>): List<DrawnStroke> =
     if (game in DRAWING_GAMES) layers.map { if (it.style == InkStyle.DASHED) it.copy(style = InkStyle.SOLID) else it } else layers
 
-fun Session.toJson(): Json = obj(
-    "version" to Json.Num(SESSION_VERSION.toDouble()),
-    "game" to Json.Str(game),
-    "state" to state,
-    "ink" to ink.toJson(),
-    "undo" to arr(undo.map { obj("state" to it.state, "ink" to Json.Num(it.ink.toDouble())) }),
-    "winCounted" to Json.Bool(winCounted),
-)
+fun Session.toJson(): Json = obj(*buildList {
+    add("version" to Json.Num(SESSION_VERSION.toDouble()))
+    add("game" to Json.Str(game))
+    add("state" to state)
+    add("ink" to ink.toJson())
+    add("undo" to arr(undo.map { obj("state" to it.state, "ink" to Json.Num(it.ink.toDouble())) }))
+    add("winCounted" to Json.Bool(winCounted))
+    level?.let { add("level" to Json.Str(it)) }
+}.toTypedArray())
 
 fun Json.toSession(): Session {
     val o = this as Json.Obj
@@ -99,7 +102,8 @@ fun Json.toSession(): Session {
             ?.takeIf { it.ink in 0..ink.size }
     } ?: emptyList()
     val winCounted = (o.fields["winCounted"] as? Json.Bool)?.value ?: false
-    return Session(game, o.obj("state"), ink, undo, winCounted)
+    val level = (o.fields["level"] as? Json.Str)?.value
+    return Session(game, o.obj("state"), ink, undo, winCounted, level)
 }
 
 /**

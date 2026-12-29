@@ -15,7 +15,9 @@ rule cards, result and reveal pages, and the goal boxes outside the pitch.
    game is won or a picture is revealed.
 3. **One solid black element per area.** It marks what matters now: whose turn it is, or the main
    button.
-4. **Still images only.** No animation, shadows, gradients in controls, or grey text.
+4. **Still images only.** No animation, shadows, gradients in controls, or grey text — the bridge
+   test drive is the one allowed animation, and the small build stamp at the bottom of the menu
+   in test builds (never in a real release) is the one grey text.
 
 ## Players
 

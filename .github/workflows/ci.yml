@@ -20,12 +20,69 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4 (v4 tag -> 0b6dd653 -> 48b5f213 -> this commit)
-      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+      # The build stamp names the commit in the APK's file name: a pull request's head commit
+      # (not github.sha, which on a pull request is a temporary merge commit) and that commit's
+      # time (not the build time, so a rebuild of the same commit stays identical).
+      - name: Tests, debug APK and lint
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          COMMIT="${HEAD_SHA:-$GITHUB_SHA}"
+          COMMIT_TIME=$(git show -s --format=%ct "$COMMIT" 2>/dev/null || true)
+          if [ -z "$COMMIT_TIME" ]; then
+            # A pull_request checkout is the merge commit only; ask the API for the head's time.
+            ISO=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq '.commit.committer.date')
+            COMMIT_TIME=$(date -u -d "$ISO" +%s)
+          fi
+          echo "build commit $COMMIT at $COMMIT_TIME"
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug \
+            -PcommitSha="$COMMIT" -PcommitTime="$COMMIT_TIME" \
+            -PprNumber="${{ github.event.pull_request.number }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: inkduo-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+
+  # Heavy bridge proofs (exhaustive walks and seeded searches) run separately from build so the
+  # rolling Test build never waits for them. They only run when bridge code or proof tests change.
+  bridge-proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Run bridge proofs when bridge code or proof tests changed
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then BASE="$PR_BASE"; HEAD="$PR_HEAD"; else BASE="$PUSH_BEFORE"; HEAD="$PUSH_HEAD"; fi
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            FILES=$(git diff-tree --no-commit-id --name-only -r "$HEAD" || true)
+          else
+            FILES=$(git diff --name-only "$BASE" "$HEAD")
+          fi
+          CHANGED=$(printf '%s\n' "$FILES" | grep -E '^(app/src/main/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/games/bridge/|\.github/workflows/(ci|release)\.yml$|app/build\.gradle\.kts$)' || true)
+          if [ -n "$CHANGED" ]; then
+            echo "$CHANGED"
+            ./gradlew :app:bridgeProofs
+          else
+            echo "No bridge/proof changes; skipping bridge proofs."
+          fi
 
   # Rolling "Test build" prerelease for the tablet: only after a green build on main or on a PR
   # from this repository (never a fork). Only this job has contents: write, and it uses neither
@@ -66,6 +123,13 @@ jobs:
           SHORT="${COMMIT:0:7}"
           FILE="inkduo-${LABEL}-${SHORT}.apk"
           cp dist/app-debug.apk "dist/$FILE"
+          # The commit stamped into the APK must be the one in its file name.
+          APK_COMMIT=$(unzip -p "dist/$FILE" assets/build-info.txt 2>/dev/null | sed -n 's/^commit=//p' || true)
+          if [ "$APK_COMMIT" != "$COMMIT" ]; then
+            echo "::error::the APK says commit '${APK_COMMIT:-missing}' but its file name ${FILE} expects ${COMMIT}"
+            exit 1
+          fi
+          echo "APK build stamp: $APK_COMMIT"
           SHA=$(sha256sum "dist/$FILE" | cut -d' ' -f1)
           cat > notes.md <<EOF
           Rolling **Test build** — replaced on every green CI run on \`main\` and on PRs from this repository (never forks).

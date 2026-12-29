@@ -67,6 +67,24 @@ private fun tidyLine(from: Pt, to: Pt, style: InkStyle): DrawnStroke =
 /** Distance from a drawn point to a board dot. */
 private fun off(p: InkPoint, q: Pt): Float = kotlin.math.abs(p.x - q.x) + kotlin.math.abs(p.y - q.y)
 
+/** The last-move dot: a filled black dot at [x], [y], sized by [cell], never under 5 dp. */
+private fun lastMoveDot(canvas: Canvas, x: Float, y: Float, cell: Float, density: Float) {
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.BLACK
+        style = android.graphics.Paint.Style.FILL
+    }
+    canvas.drawCircle(x, y, maxOf(cell * 0.05f, 5f * density), paint)
+}
+
+/** The rectangle the last-move dot on a line from [a] to [b] lives in. */
+private fun markLineRect(a: Pt, b: Pt, cell: Float, density: Float): Rect {
+    val pad = maxOf(cell * 0.05f, 5f * density) + 3f * density
+    return Rect(
+        (minOf(a.x, b.x) - pad).toInt(), (minOf(a.y, b.y) - pad).toInt(),
+        (maxOf(a.x, b.x) + pad).toInt(), (maxOf(a.y, b.y) + pad).toInt(),
+    )
+}
+
 /** Per-edge style: the hand-drawn strokes are matched to their straight lines by their ends. */
 private fun stylesOfEdges(edges: List<Pair<Pt, Pt>>, ink: List<DrawnStroke>): List<InkStyle> {
     val styles = MutableList(edges.size) { InkStyle.SOLID }
@@ -143,6 +161,19 @@ object TicTacToePainter : BoardPainter<TicTacToeState, Cell> {
         return out
     }
 
+    /** Last move: a dot inside the cell's top-left corner, clear of the X or O. */
+    override fun markMove(canvas: Canvas, state: TicTacToeState, move: Cell, paints: BoardPaints) {
+        val a = state.area
+        val cw = a.width / 3f
+        val ch = a.height / 3f
+        val d = minOf(cw, ch)
+        val x0 = a.left + move.col * cw
+        val y0 = a.top + move.row * ch
+        lastMoveDot(canvas, x0 + d * 0.14f, y0 + d * 0.14f, d, paints.density)
+    }
+
+    override fun markArea(state: TicTacToeState, move: Cell, density: Float): Rect = changedArea(state, move, state)
+
     /** A move lands in one cell: the whole cell is the changed area. */
     override fun changedArea(state: TicTacToeState, move: Cell, before: TicTacToeState): Rect {
         val area = state.area
@@ -212,6 +243,21 @@ object DotsAndBoxesPainter : BoardPainter<DotsAndBoxesState, Edge> {
         }
         val styles = stylesOfEdges(edges, ink)
         return edges.mapIndexed { i, e -> tidyLine(e.first, e.second, styles[i]) }
+    }
+
+    private fun edgeEnds(state: DotsAndBoxesState, move: Edge): Pair<io.github.wdaniel1993.inkduo.core.game.Pt, io.github.wdaniel1993.inkduo.core.game.Pt> =
+        state.dot(move.row, move.col) to
+            if (move.horizontal) state.dot(move.row, move.col + 1) else state.dot(move.row + 1, move.col)
+
+    /** Last move: a dot on the middle of the edge, so the newest line stands out. */
+    override fun markMove(canvas: Canvas, state: DotsAndBoxesState, move: Edge, paints: BoardPaints) {
+        val (a, b) = edgeEnds(state, move)
+        lastMoveDot(canvas, (a.x + b.x) / 2f, (a.y + b.y) / 2f, state.spacing, paints.density)
+    }
+
+    override fun markArea(state: DotsAndBoxesState, move: Edge, density: Float): Rect {
+        val (a, b) = edgeEnds(state, move)
+        return markLineRect(a, b, state.spacing, density)
     }
 
     /** Only boxes this move closed changed besides the line itself. */
@@ -329,7 +375,7 @@ class PaperSoccerPainter(var ticks: Boolean = true) : BoardPainter<PaperSoccerSt
         val faceSize = boxH * 0.92f
         val spd = ctx.resources.displayMetrics.scaledDensity
         val floor = 21f * spd
-        val name = io.github.wdaniel1993.inkduo.app.PlayerNames.name(ctx, player)
+        val name = paints.nameOf?.invoke(player) ?: io.github.wdaniel1993.inkduo.app.PlayerNames.name(ctx, player)
         val label = ctx.getString(io.github.wdaniel1993.inkduo.R.string.soccer_goal, name)
         val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.BLACK
@@ -513,6 +559,18 @@ object UltimatePainter : BoardPainter<UltimateState, UltimateMove> {
         if (state.next != UltimateState.FREE) add(state.boardArea(state.next))
         return changed
     }
+
+    /** Last move: a dot inside the cell's top-left corner, clear of the X or O. */
+    override fun markMove(canvas: Canvas, state: UltimateState, move: UltimateMove, paints: BoardPaints) {
+        val c = state.cellArea(move.board, move.cell)
+        val d = minOf(c.width, c.height)
+        lastMoveDot(canvas, c.left + d * 0.14f, c.top + d * 0.14f, d, paints.density)
+    }
+
+    override fun markArea(state: UltimateState, move: UltimateMove, density: Float): Rect {
+        val c = state.cellArea(move.board, move.cell)
+        return Rect(c.left.toInt() - 4, c.top.toInt() - 4, c.right.toInt() + 5, c.bottom.toInt() + 5)
+    }
 }
 
 /** Sim: the six dots on their circle; the losing triangle gets the loser's wash and pattern. */
@@ -563,6 +621,16 @@ object SimPainter : BoardPainter<SimState, SimEdge> {
         val b = state.dot(1)
         return listOf(Stroke(listOf(InkPoint(a.x, a.y, 1f), InkPoint(b.x, b.y, 1f))))
     }
+
+    /** Last move: a dot on the middle of the edge, so the newest line stands out. */
+    override fun markMove(canvas: Canvas, state: SimState, move: SimEdge, paints: BoardPaints) {
+        val a = state.dot(move.a)
+        val b = state.dot(move.b)
+        lastMoveDot(canvas, (a.x + b.x) / 2f, (a.y + b.y) / 2f, state.area.minSide, paints.density)
+    }
+
+    override fun markArea(state: SimState, move: SimEdge, density: Float): Rect =
+        markLineRect(state.dot(move.a), state.dot(move.b), state.area.minSide, density)
 
     override fun changedArea(state: SimState, move: SimEdge, before: SimState): Rect? {
         val pad = state.area.minSide * 0.05f

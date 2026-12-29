@@ -30,6 +30,18 @@ and in which order.
 - [x] Bridge Builders: build a bridge together with limited ink
 - [x] What Is It?: draw a secret prompt, the other guesses, four pictures
 
+## v0.5.0
+
+- [ ] Bridge Builders, the real game: two materials (wood and rope), towers, blocked space (boat, overhanging rock), vehicles, stars, repairs, seven bridges (PR #13)
+- [x] Play alone: a bot plays Owl in all five duels. Choice before
+      the game: "Two players" or "Against Owl"
+- [x] Three levels: easy makes real mistakes, medium, hard
+- [x] Runs on the device, no network, no AI service. Thinking
+      never blocks the pen
+- [x] The bot draws its moves as dashed lines, one screen refresh
+      per turn
+- [x] Separate score for games against the bot
+
 ## Later
 
 - [ ] Two devices on the local network, as an experiment. One
@@ -43,6 +55,9 @@ and in which order.
       targetSdk (Android 16 / targetSdk 36)
 
 ## Ideas, not decided
+
+- Endless random bridges
+- More bridges, with the elephant. See wip/bridge-8. The elephant only fits a gap of four cells
 
 - Picture Telephone for three or more players
 
