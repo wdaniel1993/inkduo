@@ -222,10 +222,11 @@ change them deliberately.
   included): every bot honours that deadline at every level (Hard's searches and the easy/medium
   rankings alike) and returns its best move so far, else a quick legal move. The runner's safety
   net (1 s) also answers with a quick legal move, so Owl always moves, and its single worker
-  thread never lets a new calculation overlap a cancelled one (the bots' search memos are plain
-  hash maps). A fallback move that keeps Owl's turn (it takes a box) gets a fresh request, so Owl
+  thread plus one lock per bot instance never let a new calculation or the quick fallback overlap
+  a cancelled one (the bots' search memos are plain hash maps). A fallback move that keeps Owl's turn (it takes a box) gets a fresh request, so Owl
   never stalls on its own turn; leaving, restarting or Undo interrupts the worker and throws the
-  old answer away. The pen never comes on while it is Owl's turn. Owl waits about half a second
+  old answer away. The pen never comes on while it is Owl's turn (the pen session's own gate, so a
+  dialog cancel or a redraw resume cannot bypass it). Owl waits about half a second
   and then draws the whole turn dashed with one refresh; "Owl is thinking…" appears only when the
   answer takes longer. Owl's last move carries a small dot in its cell corner (or on the edge
   midpoint) until the player draws; the dot's area is part of the next partial refresh. Undo in

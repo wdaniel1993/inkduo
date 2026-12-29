@@ -163,6 +163,9 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
 
     fun setPaused(on: Boolean) {
         if (on) pendingResume = false
+        // The screen's own gate (e.g. Owl's turn) keeps the pen off even when a dialog or a
+        // redraw resume asks for it; the screen turns the gate open and calls setPaused(false).
+        if (!on && !penMayBeOn()) return
         if (paused == on) return
         paused = on
         if (on) {
@@ -171,6 +174,15 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
             surface?.setInputEnabled(true)
         }
     }
+
+    /**
+     * The screen's own condition for the pen being on (e.g. "it is not Owl's turn"), checked
+     * wherever the pen would switch on — a dialog restore or a redraw resume cannot bypass it.
+     * null = no extra condition.
+     */
+    var penGate: (() -> Boolean)? = null
+
+    private fun penMayBeOn(): Boolean = dialogDepth == 0 && (penGate?.invoke() ?: true)
 
     /** Show or hide the live raw ink (Blind Portrait draws blind: input on, ink hidden). */
     /** The last ink-visibility request; for tests (the raw surface cannot be inspected there). */
@@ -300,7 +312,7 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
             s.refresh(full = false, region = region)
             if (onOnyx) for (view in chrome) refreshView(view)
         }
-        s.setInputEnabled(!paused && dialogDepth == 0)
+        s.setInputEnabled(!paused && penMayBeOn())
         reportPenOff(full, region)
         onRedrawn?.invoke()
         if (pendingResume) {

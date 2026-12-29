@@ -531,8 +531,15 @@ class DuelOwlTest {
         assertTrue("the Owl game is restored", a.owlModeForTest)
         assertEquals("it is Owl's turn", 1, (a.stateForTest() as TicTacToeState).turn)
         assertFalse("the pen must not come on while Owl is to move", a.penAllowed(true))
+        assertTrue("the pen really is paused on Owl's turn", PenSession.last?.paused == true)
+        // A dialog cancel or the reset-score answer asks the pen back via resumeAfterRedraw():
+        // the gate keeps it off while Owl's turn is pending.
+        PenSession.last!!.resumeAfterRedraw()
+        frame(a)
+        assertTrue("resumeAfterRedraw cannot bypass the gate on Owl's turn", PenSession.last?.paused == true)
         waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
         assertTrue("after Owl's answer the pen may come on again", a.penAllowed(true))
+        assertFalse("and the pen is back on for the human's turn", PenSession.last?.paused == true)
         c.pause().stop().destroy()
     }
 

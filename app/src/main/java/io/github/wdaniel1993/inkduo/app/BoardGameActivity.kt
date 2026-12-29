@@ -187,6 +187,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         botThinkingText = getString(R.string.bot_thinking)
         RuleCard.maybeShow(this, gameId)
         pen = PenSession(this, board)
+        // The screen's own gate for the pen: never while the choice page is up or it is Owl's turn.
+        pen.penGate = { !modePageShown && !owlToMove() }
         // The soccer goal box caption uses the screen's player names ("Owl" in a game against Owl).
         paints.nameOf = { player -> nameOf(player) }
         pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
@@ -306,6 +308,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private fun begin() {
         if (modePageShown || history != null || board.width == 0 || board.height == 0) return
+        val pickedOnPage = levelPickedOnPage
+        levelPickedOnPage = false
         val session = store.loadSession(activeSessionKey)?.takeIf { it.game == activeSessionKey }
         val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }?.takeIf { validRestored(it) }
         board.clearStrokes()
@@ -313,10 +317,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         if (session != null && restored != null) {
             // A running Owl game remembers the level it was started with, not just the last choice
             // — unless the player just picked another level on the choice page.
-            if (owlMode && !levelPickedOnPage) {
+            if (owlMode && !pickedOnPage) {
                 session.level?.let { saved -> runCatching { BotLevel.valueOf(saved) }.getOrNull()?.let { owlLevel = it } }
             }
-            levelPickedOnPage = false
             if (owlMode) modeChoice = DuelChoice(DuelMode.OWL, owlLevel)
             for (ink in session.ink) board.add(ink)
             // The undo steps come back too; a snapshot that no longer decodes is dropped.
@@ -847,19 +850,23 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 if (botComputeDelayForTestMs > 0) Thread.sleep(botComputeDelayForTestMs)
                 // One deadline for the whole turn: bounces and extra boxes share the budget.
                 val deadline = BotDeadline.after(BOT_TURN_MS)
-                val moves = ArrayList<M>()
-                var cur = s
-                var n = 0
-                while (game.outcome(cur) == null && turn(cur) == 1 && n++ < 48) {
-                    val m = bot.move(cur, owlLevel, seed + n, deadline) ?: break
-                    moves.add(m)
-                    cur = game.play(cur, m)
+                // The bot instance is shared (its search memos are plain hash maps) and the timeout
+                // fallback runs on another thread: one calculation on it at a time.
+                synchronized(bot) {
+                    val moves = ArrayList<M>()
+                    var cur = s
+                    var n = 0
+                    while (game.outcome(cur) == null && turn(cur) == 1 && n++ < 48) {
+                        val m = bot.move(cur, owlLevel, seed + n, deadline) ?: break
+                        moves.add(m)
+                        cur = game.play(cur, m)
+                    }
+                    moves
                 }
-                moves
             },
             // Owl ALWAYS moves: the last resort is one quick legal move with the deadline gone.
             fallback = {
-                val m = bot.move(s, owlLevel, seed, BotDeadline.after(0L))
+                val m = synchronized(bot) { bot.move(s, owlLevel, seed, BotDeadline.after(0L)) }
                 listOfNotNull(m)
             },
             onResult = { moves ->
