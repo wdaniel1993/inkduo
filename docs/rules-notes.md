@@ -282,7 +282,7 @@ change them deliberately.
   old (smaller) pitch rectangle and hand-drawn ink: `validRestored` accepts any pitch of the
   right shape that fits the board, so the update does not discard a game in progress.
 
-## Duels against Owl (v0.6.0)
+## Duels against Owl (v0.5.0)
 
 - A new duel starts with a choice page: "Two players" / "Against Owl" and, for Owl, Easy / Medium /
   Hard. The last choice is preselected and one tap on Start begins; a running saved game resumes

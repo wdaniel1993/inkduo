@@ -446,6 +446,10 @@ class MenuActivity : InkActivity() {
             game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
             game.activity == SimActivity::class.java
         ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
+        if (key != null && game.activity in listOf(TicTacToeActivity::class.java, UltimateActivity::class.java,
+                DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java)) {
+            intent.putExtra(BoardGameActivity.EXTRA_FORCE_MODE, if (key.endsWith("-owl")) "owl" else "two")
+        }
         // Resuming a quick 4x4 Dots and Boxes opens that board, not the 6x6 one (also against Owl).
         if (game.id == DotsAndBoxesActivity.GAME_ID && key?.startsWith("dotsAndBoxes-4") == true) {
             intent.putExtra(DotsAndBoxesActivity.EXTRA_QUICK, true)

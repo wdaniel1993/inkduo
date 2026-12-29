@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.app
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -72,10 +73,13 @@ class UpgradeFrom040Test {
         val area = (fresh.get().stateForTest() as TicTacToeState).area
         fresh.pause().stop().destroy()
 
+        val initial = "{\"area\":{\"left\":${area.left},\"top\":${area.top},\"right\":${area.right},\"bottom\":${area.bottom}}," +
+            "\"cells\":[null,null,null,null,null,null,null,null,null],\"turn\":0,\"starter\":0,\"open\":null}"
         File(directory, "session-ticTacToe.json").writeText(
             "{\"version\":2,\"game\":\"ticTacToe\",\"state\":{\"area\":{\"left\":${area.left},\"top\":${area.top},\"right\":${area.right},\"bottom\":${area.bottom}}," +
                 "\"cells\":[0,null,null,null,null,null,null,null,null],\"turn\":1,\"starter\":0,\"open\":null}," +
-                "\"ink\":[],\"undo\":[],\"winCounted\":false}",
+                "\"ink\":[{\"style\":\"SOLID\",\"points\":[[100.0,100.0,1.0],[200.0,200.0,1.0]]}]," +
+                "\"undo\":[{\"state\":$initial,\"ink\":0}],\"winCounted\":false}",
         )
         // 0.4.0 saved scores.
         app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit()
@@ -83,7 +87,9 @@ class UpgradeFrom040Test {
         // A 0.4.0 gallery (version 1).
         File(directory, "gallery.json").writeText(
             "{\"version\":1,\"pictures\":[{\"id\":40,\"game\":\"squiggle\",\"title\":\"Old 0.4 drawing\",\"createdAt\":400," +
-                "\"width\":992.0,\"height\":800.0,\"layers\":[]}]}",
+                "\"width\":992.0,\"height\":800.0," +
+                "\"layers\":[{\"style\":\"SOLID\",\"points\":[[20.0,20.0,1.0],[80.0,80.0,1.0]]}]," +
+                "\"labels\":[\"Fox drew\",\"Owl guessed\"]}]}",
         )
         // A 0.4.0 unfinished bridge: old key and 4-column beams without materials.
         File(directory, "session-bridgeBuilders.json").writeText(
@@ -96,8 +102,24 @@ class UpgradeFrom040Test {
         assertFalse("an old 4-column bridge state is not loaded as a new bridge", runCatching { BridgeCodec.decode(oldBridge.state) is BridgeState }.getOrDefault(false))
         assertNull("the new bridge has its own session key, so 0.4.0 starts again", store.loadSession("bridgeBuilders2"))
 
-        // Saved game + running score still show up in this version.
-        val c = Robolectric.buildActivity(TicTacToeActivity::class.java).setup()
+        // A 0.4.0 unfinished bridge file is not loaded by the new bridge; opening it starts fresh
+        // and leaves the old file alone (it is not deleted or migrated).
+        val b = Robolectric.buildActivity(BridgeActivity::class.java).setup()
+        try {
+            frame(b.get())
+            assertTrue("the old 0.4.0 bridge starts again empty", b.get().beamsForTest.isEmpty())
+            assertTrue("on its start page", b.get().showingStartForTest)
+            b.pause().stop()
+        } finally {
+            runCatching { b.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertTrue("the old bridge session file is left untouched", File(directory, "session-bridgeBuilders.json").exists())
+        assertNull("the new bridge session was not created by merely opening it", store.loadSession("bridgeBuilders2"))
+
+        // Saved game + running score still show up in this version, through the real menu intent.
+        val intent = Intent(app, TicTacToeActivity::class.java).putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
+        val c = Robolectric.buildActivity(TicTacToeActivity::class.java, intent).setup()
         try {
             frame(c.get())
             val state = c.get().stateForTest() as TicTacToeState
@@ -114,6 +136,7 @@ class UpgradeFrom040Test {
 
         // The 0.4.0 gallery picture is still in the gallery.
         assertEquals(listOf("Old 0.4 drawing"), store.loadGallery().map { it.title })
+        assertEquals(listOf("Fox drew", "Owl guessed"), store.loadGallery()[0].labels)
         val g = Robolectric.buildActivity(GalleryActivity::class.java).setup()
         try {
             frame(g.get())

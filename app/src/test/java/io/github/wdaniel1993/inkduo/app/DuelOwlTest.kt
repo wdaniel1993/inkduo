@@ -188,8 +188,9 @@ class DuelOwlTest {
         val c = open(true)
         val a = c.get()
         assertTrue(a.showingModePageForTest)
-        val title = findText(a.window.decorView, a.getString(io.github.wdaniel1993.inkduo.R.string.title_tictactoe))
-        val back = findText(a.window.decorView, "←")
+        val page = a.modeView("modePage")!!
+        val title = findText(page, a.getString(io.github.wdaniel1993.inkduo.R.string.title_tictactoe))
+        val back = findText(page, "←")
         assertNotNull("the normal header names the game", title)
         assertNotNull("the normal header has the back arrow", back)
         back!!.performClick()

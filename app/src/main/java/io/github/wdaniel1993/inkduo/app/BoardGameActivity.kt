@@ -702,7 +702,16 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val choice = OpponentPrefs.choice(this, base)
         val twoSaved = store.sessionSavedAt(OpponentPrefs.sessionKey(base, DuelMode.TWO))
         val owlSaved = store.sessionSavedAt(OpponentPrefs.sessionKey(base, DuelMode.OWL))
+        // The Keep-playing banner names the save it resumes; the forced mode makes that choice
+        // stick even when the other mode's save is newer (e.g. a finished Owl game).
+        val forced = when (intent?.getStringExtra(EXTRA_FORCE_MODE)) {
+            "owl" -> DuelMode.OWL
+            "two" -> DuelMode.TWO
+            else -> null
+        }
+        val forcedSaved = forced != null && (if (forced == DuelMode.OWL) owlSaved else twoSaved) > 0L
         val runMode = when {
+            forcedSaved -> forced
             twoSaved == 0L && owlSaved == 0L -> null
             owlSaved > twoSaved -> DuelMode.OWL
             else -> DuelMode.TWO
@@ -954,6 +963,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     companion object {
         const val EXTRA_MODE_PAGE = "duelModePage"
+        const val EXTRA_FORCE_MODE = "duelForceMode"
 
         /** The whole Owl turn (bounces and extra boxes included) gets this budget. */
         const val BOT_TURN_MS = 300L
