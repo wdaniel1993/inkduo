@@ -193,24 +193,28 @@ change them deliberately.
   Rope-only points use 1e-9·EA (pivot tolerance 1e-12·scale, slack threshold 1e-12) so ropes
   tied to free dots change the road strain by <1%. Overlapping wood is refused in tryAdd,
   search, exhaustive walk and codec; bridge 4's pinned smallest design is the legal 10-piece
-  design. The rule for every bridge with a rope is now: wood alone may hold and reach the ink
-  star, but never all three stars (checked across seeded winners and every wood-only design
-  up to 7 pieces; no counterexample known). Seeded table: B1 376/4635 (8.1%, 4 pieces, 0 ropes, all-star
-  52); B2 2226/9362 (23.8%, 5/2, bonus fails 2218, unstable 1036, all-star 1); B3 251/5790
-  (4.3%, 9/3, wood holds 24, bonus fails 240, unstable 340, ink-star 55); B4 11/3954 (0.3%,
-  10/4, wood holds 0, ink-star 0, bonus fails 6, unstable 165, pinned 12-piece all-star still
-  all three); B5 166/7892 (2.1%, 10/0, wood holds 13/4 ink star, bonus fails 138, unstable
-  126, all-star 1); B6 401/16071 (2.5%, 12/2, wood holds 297/9 ink star, bonus fails 345,
-  unstable 1265, all-star 11); B7 83/15370 (0.5%, 13/4, wood holds 1/1 ink star, bonus fails
-  81, unstable 786, all-star 2). Pinned all-star designs all still pass main, ink and bonus;
+  design. A rope now needs wood or an anchor/tower at BOTH ends (wood may still end at a free
+  dot for a post); erasing wood removes any rope that loses its hold in the same undo step, and
+  the hint offers wood before the rope it supports. Saved files replay wood before ropes and
+  refuse unsupported ropes. The rule for every bridge with a rope is now: wood alone may hold
+  and reach the ink star, but never all three stars (checked across seeded winners and every
+  wood-only design up to 7 pieces; no counterexample known). Seeded table after the rope-hold rule: B1 376/4635 (8.1%, 4 pieces, 0 ropes, all-star 52);
+  B2 1261/7840 (16.1%, 5/2, ink-star 685, bonus fails 1232, unstable 1143, all-star 3);
+  B3 219/4682 (4.7%, 10/0, wood holds 24, bonus fails 198, unstable 184, ink-star 38, all-star
+  2); B4 26/3419 (0.8%, 7/2, wood holds 0, ink-star 4, bonus fails 20, unstable 112, all-star
+  0, pinned 12-piece all-star still all three); B5 194/7540 (2.6%, 11/4, wood holds 13/4 ink
+  star, bonus fails 154, unstable 86, all-star 2); B6 545/15266 (3.6%, 12/1, wood holds 297/9
+  ink star, bonus fails 454, unstable 1247, all-star 16); B7 159/14025 (1.1%, 13/4, wood
+  holds 1/1 ink star, bonus fails 147, unstable 574, all-star 4).
+  Pinned all-star designs all still pass main, ink and bonus;
   pinned smallest designs are essential and fail the bonus.
-- **Proofs/tests:** `BridgeProofTest` exhausts all designs for bridges 1 and 2 (3 / 61
+- **Proofs/tests:** `BridgeProofTest` exhausts all designs for bridges 1 and 2 (3 / 32
   designs, 0 wins); every bridge from 2 on also exhausts ALL wood-only designs up to 7 pieces
   costing at most ink - target (bridge 2: 33,748 designs; bridge 3: 247,739; bridge 4: cap
   590, 247,739; bridge 5: cap 870, 63,677; bridge 6: cap 870, 645,585; bridge 7: cap 1310,
   1,142,436) and the tried counts are pinned in `BridgeProofTest`, so a broken connected walk
   cannot pass by trying fewer designs; it finds no wood-only all-three-star design on bridges
-  2-7. Bridges 3-7 pin smallest-known designs (8 / 10 / 8 / 8 / 8 pieces); every piece of a
+  2-7. Bridges 3-7 pin smallest-known designs (8 / 7 / 8 / 8 / 8 pieces); every piece of a
   pinned smallest design is essential and every pinned smallest from bridge 3 on fails the
   bonus vehicle; every pinned all-star from bridge 2 on has no slack rope in its last picture
   (main and bonus vehicle) and fails when all ropes are removed. Gaps below/around the pinned
@@ -220,6 +224,13 @@ change them deliberately.
   materialsForLevel lists them. No pinned design of any bridge wins another bridge (pinned
   count 0 legal road-complete replays); same-cliff anchors are refused; storage
   `bridgeBuilders2`.
+- **Keep building (v0.5.0 follow-up):** after a pass the tools, Eraser and Undo stay active
+  (only the drive locks them); once the first star exists both "Test" and "Test: <bonus>" stay
+  visible, plus a separate Next bridge button; stars only grow and survive edits/reopen; a
+  bonus break marks its beam, shows the bridge standing again and keeps all stars; the hint
+  appears after three failed bonus tests too; bonus break text says "The bridge can't carry the
+  loaded cart. You keep your stars." / "Die Brücke hält den beladenen Karren nicht. Deine
+  Sterne bleiben." (right article per vehicle).
 - **Pictures:** tower posts slim with top anchors; boat fits the valley floor at every size; rock
   hangs 62 dp above road; imposter preview shrinks onto the cliff; ropes 3.2 dp vs wood 6 dp; rule
   card shows wood/rope, no watercolour.

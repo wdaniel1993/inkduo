@@ -133,7 +133,7 @@ object BridgeLevels {
 sealed class AddResult {
     data class Ok(val state: BridgeState) : AddResult()
     data class Refused(val reason: Reason) : AddResult()
-    enum class Reason { NOT_A_POINT, SAME_POINT, DUPLICATE, OVERLAP, TOO_LONG, NO_INK, WRONG_MATERIAL, NOT_ROAD, BLOCKED, SAME_CLIFF }
+    enum class Reason { NOT_A_POINT, SAME_POINT, DUPLICATE, OVERLAP, TOO_LONG, NO_INK, WRONG_MATERIAL, NOT_ROAD, ROPE_UNSUPPORTED, BLOCKED, SAME_CLIFF }
 }
 
 sealed class TestResult {
@@ -361,7 +361,7 @@ object BridgeRules {
                 }
                 val options = missing.filter {
                     it.material in materialsForLevel(state.level) && placeable(it.a, it.b, it.material)
-                }
+                }.sortedBy { if (it.material == Material.WOOD) 0 else 1 }
                 val pick = options.firstOrNull()
                 if (pick != null) return pick.a to pick.b
             }
@@ -387,7 +387,7 @@ object BridgeRules {
                 val touchesSpot = (a in spotPoints || b in spotPoints)
                 val meetsExisting = (a in statePoints || b in statePoints || a in anchors || b in anchors)
                 if (spotPoints.isEmpty() && !meetsExisting) continue
-                var score = 0
+                var score = if (m == Material.WOOD) 2 else 0
                 if (touchesSpot) score += 100
                 if (a in anchors || b in anchors) score += 10
                 if (a in statePoints || b in statePoints) score += 5
@@ -398,11 +398,36 @@ object BridgeRules {
         return best.a to best.b
     }
 
+    /** True when [p] lies on the segment [beam] (including its ends), with a small tolerance. */
+    private fun pointOnBeam(p: Pt, beam: Beam): Boolean {
+        val dx = beam.b.x - beam.a.x
+        val dy = beam.b.y - beam.a.y
+        val len2 = dx * dx + dy * dy
+        if (len2 < 1e-9f) return p == beam.a
+        val cross = (p.x - beam.a.x) * dy - (p.y - beam.a.y) * dx
+        if (abs(cross) > 1e-2f * kotlin.math.sqrt(len2)) return false
+        val t = ((p.x - beam.a.x) * dx + (p.y - beam.a.y) * dy) / len2
+        return t >= -1e-3f && t <= 1f + 1e-3f
+    }
+
+    /** A rope end needs an anchor/tower or a point where wood ends or passes. */
+    fun woodSupports(state: BridgeState, p: Pt): Boolean {
+        if (p in anchors(level(state))) return true
+        return state.beams.any { it.material == Material.WOOD && pointOnBeam(p, it) }
+    }
+
+    fun ropeSupported(state: BridgeState, from: Pt, to: Pt): Boolean =
+        woodSupports(state, from) && woodSupports(state, to)
+
+    fun allRopesSupported(state: BridgeState): Boolean =
+        state.beams.filter { it.material == Material.ROPE }.all { ropeSupported(state, it.a, it.b) }
+
     fun tryAdd(
         state: BridgeState,
         from: Pt,
         to: Pt,
         material: Material = Material.WOOD,
+        enforceRopeSupport: Boolean = true,
     ): AddResult {
         if (from == to) return AddResult.Refused(AddResult.Reason.SAME_POINT)
         val level = level(state)
@@ -416,6 +441,9 @@ object BridgeRules {
             return AddResult.Refused(AddResult.Reason.NOT_ROAD)
         }
         if (material !in materialsForLevel(state.level)) return AddResult.Refused(AddResult.Reason.WRONG_MATERIAL)
+        if (material == Material.ROPE && enforceRopeSupport && !ropeSupported(state, from, to)) {
+            return AddResult.Refused(AddResult.Reason.ROPE_UNSUPPORTED)
+        }
         val beam = Beam.of(from, to, material)
         if (state.beams.any { it.a == beam.a && it.b == beam.b }) {
             return AddResult.Refused(AddResult.Reason.DUPLICATE)
@@ -550,9 +578,19 @@ object BridgeRules {
         return out
     }
 
-    fun remove(state: BridgeState, index: Int): BridgeState {
-        if (index !in state.beams.indices) return state
-        return state.copy(beams = state.beams.toMutableList().also { it.removeAt(index) })
+    fun remove(state: BridgeState, index: Int): BridgeState = removeAll(state, setOf(index))
+
+    /** Removes the chosen pieces and every rope that loses its hold, in one undo step. */
+    fun removeAll(state: BridgeState, indices: Set<Int>): BridgeState {
+        if (indices.isEmpty()) return state
+        var beams = state.beams.filterIndexed { i, _ -> i !in indices }
+        while (true) {
+            val cur = state.copy(beams = beams)
+            val keep = beams.filter { it.material != Material.ROPE || ropeSupported(cur, it.a, it.b) }
+            if (keep.size == beams.size) break
+            beams = keep
+        }
+        return state.copy(beams = beams)
     }
 
     /** True when a closed chain of WOOD beams at road height joins the two cliffs. */
@@ -921,6 +959,7 @@ object BridgeCodec : StateCodec<BridgeState> {
         val level = BridgeLevels.level(levelIndex)
         val targets = BridgeRules.snapTargets(level).toSet()
         var st = BridgeState(levelIndex, emptyList(), 0, false)
+        val parsed = ArrayList<Beam>()
         for (item in o.arr("beams").items) {
             val arr = (item as Json.Arr).items
             require(arr.size == 5) { "a piece has four coordinates and a material" }
@@ -930,9 +969,12 @@ object BridgeCodec : StateCodec<BridgeState> {
             require(material in BridgeRules.materialsForLevel(levelIndex)) { "material $material is not used on bridge ${levelIndex + 1}" }
             val beam = Beam.of(Pt(v[0], v[1]), Pt(v[2], v[3]), material!!)
             require(beam.a != beam.b && beam.a in targets && beam.b in targets) { "piece $beam is not on the grid" }
-            // Replay every piece through the game rules: same-cliff, blocked, length, ink,
-            // duplicates and rope-not-road are all enforced here, so an old trick file is refused.
-            val r = BridgeRules.tryAdd(st, beam.a, beam.b, material)
+            parsed.add(beam)
+        }
+        // Wood first so a saved rope may rely on a wood piece stored after it; every piece
+        // still goes through the game rules, including the rope-hold rule.
+        for (beam in parsed.sortedBy { it.material.ordinal }) {
+            val r = BridgeRules.tryAdd(st, beam.a, beam.b, beam.material)
             require(r is AddResult.Ok) { "piece $beam is not legal: $r" }
             st = r.state
         }

@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.TextView
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.games.bridge.AddResult
 import io.github.wdaniel1993.inkduo.games.bridge.Beam
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeGeometry
 import io.github.wdaniel1993.inkduo.games.bridge.BridgeDrive
@@ -53,6 +54,137 @@ class BridgeFlowTest {
     fun clean() {
         app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
         Store(app).clearSession(BridgeActivity.GAME_ID)
+    }
+
+
+    @Test
+    fun buildingStaysOpenAfterAPassAndToolsAndBothTestsRemain() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        for (beam in BridgeSolutions.allStar(0)!!) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        runTest(a)
+        assertTrue("main passed", a.phasePassedForTest)
+        assertEquals("two stars after the all-star main test", 3, a.starsForTest(0))
+        assertEquals("Test stays Test", a.getString(R.string.button_test), button(a, a.getString(R.string.button_test)).text.toString())
+        assertTrue("Test is visible", button(a, a.getString(R.string.button_test)).visibility == View.VISIBLE)
+        assertTrue("Test: Bicycle is visible", button(a, a.getString(R.string.button_test_bonus, "bicycle")).visibility == View.VISIBLE)
+        assertTrue("Next bridge is visible", button(a, a.getString(R.string.button_next_bridge)).visibility == View.VISIBLE)
+        assertTrue("Undo is enabled", button(a, a.getString(R.string.button_undo)).isEnabled)
+        for (kind in listOf(BridgeToolButton.Kind.WOOD, BridgeToolButton.Kind.ROPE, BridgeToolButton.Kind.ERASER)) {
+            assertTrue("$kind stays enabled after a pass", a.toolButtonForTest(kind).isEnabled)
+        }
+        val before = a.beamsForTest.size
+        draw(a, board, Pt(100f, 50f), Pt(150f, 50f))
+        frame(a)
+        assertEquals("a new beam can be added after the pass", before + 1, a.beamsForTest.size)
+        assertEquals("won stars stay", 3, a.starsForTest(0))
+        assertTrue("Test still visible after editing", button(a, a.getString(R.string.button_test)).visibility == View.VISIBLE)
+        assertTrue("bonus test still visible after editing", a.bonusVisibleForTest)
+        c.pause().stop().destroy()
+
+        val c2 = open()
+        val b = c2.get()
+        assertTrue("reopened bridge is still passed", b.phasePassedForTest)
+        assertEquals("saved stars are kept", 3, b.starsForTest(0))
+        assertEquals("edited bridge is restored", before + 1, b.beamsForTest.size)
+        assertTrue("both tests come back after reopening", button(b, b.getString(R.string.button_test)).visibility == View.VISIBLE && b.bonusVisibleForTest)
+        assertTrue("Next bridge comes back after reopening", button(b, b.getString(R.string.button_next_bridge)).visibility == View.VISIBLE)
+        c2.pause().stop().destroy()
+    }
+
+    @Test
+    fun threeFailedBonusTestsOfferAHintForTheMissingStar() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val design = BridgeSearch.winners(0, 4000).first { BridgeRules.test(it, VehicleKind.BICYCLE) !is TestResult.Passed }
+        for (beam in design.beams) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        runTest(a)
+        assertFalse("bonus star not yet", a.starsForTest(0) and 4 == 4)
+        val label = a.bonusOfferForTest(0)
+        repeat(3) {
+            clickText(a, label)
+            frame(a)
+            skipDrive(a)
+        }
+        assertEquals("three failed bonus tests are counted", 3, a.failsForTest(0))
+        assertTrue("after three failed bonus tests the hint is offered", a.hintVisibleForTest)
+        clickText(a, a.getString(R.string.bridge_hint))
+        frame(a)
+        assertNotNull("the hint for the missing star marks two dots", a.hintForTest)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theThirdStarCanBeWonLaterByChangingTheBridge() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val design = BridgeSearch.winners(0, 4000).first {
+            BridgeRules.inkStar(it) && BridgeRules.test(it, VehicleKind.BICYCLE) !is TestResult.Passed
+        }
+        for (beam in design.beams) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        runTest(a)
+        val before = a.starsForTest(0)
+        assertTrue("two stars before the bonus", Integer.bitCount(before) == 2 && before and 4 == 0)
+        val level = BridgeLevels.level(0)
+        val targets = BridgeRules.snapTargets(level)
+        var pick: Beam? = null
+        loop@ for (i in targets.indices) for (j in i + 1 until targets.size) {
+            if (BridgeRules.overlapsExisting(BridgeState(0, beams = a.beamsForTest), targets[i], targets[j])) continue
+            val r = BridgeRules.tryAdd(BridgeState(0, beams = a.beamsForTest), targets[i], targets[j], Material.WOOD)
+            if (r is AddResult.Ok && BridgeRules.test(r.state, VehicleKind.BICYCLE) is TestResult.Passed) {
+                pick = r.state.beams.last(); break@loop
+            }
+        }
+        assertNotNull("a beam that makes the bonus pass exists", pick)
+        draw(a, board, pick!!.a, pick.b, pick.material)
+        frame(a)
+        clickText(a, a.bonusOfferForTest(0))
+        frame(a)
+        skipDrive(a)
+        assertEquals("the third star is won later", 7, a.starsForTest(0))
+        assertEquals(a.getString(R.string.bridge_bonus_ok_bicycle), status(a))
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun ropesNeedHoldInTheUiAndErasingWoodTakesTheRopeInTheSameUndoStep() {
+        val c = open()
+        val a = c.get()
+        a.unlockForTest(0)
+        a.showStartPageForTest()
+        frame(a)
+        a.startCard(1).performClick()
+        frame(a)
+        val board = findBoard(a)
+        assertEquals("bridge 2 opened", 1, a.levelForTest)
+        draw(a, board, Pt(0f, -100f), Pt(50f, -100f), Material.ROPE)
+        frame(a)
+        assertTrue("a rope to a free dot is refused", a.beamsForTest.isEmpty())
+        assertEquals(a.getString(R.string.bridge_rope_unsupported), status(a))
+        draw(a, board, Pt(0f, 0f), Pt(100f, 0f))
+        frame(a)
+        assertEquals("the road is two short wood pieces", 2, a.beamsForTest.size)
+        draw(a, board, Pt(0f, -100f), Pt(100f, 0f), Material.ROPE)
+        frame(a)
+        assertEquals("the rope ties to the wood end", 3, a.beamsForTest.size)
+        val inkWithRope = a.inkLeftForTest
+        clickText(a, a.getString(R.string.button_eraser))
+        frame(a)
+        val geo = BridgeGeometry(BridgeLevels.level(1), board.width.toFloat(), board.height.toFloat())
+        val e0 = geo.toView(Pt(75f, -8f)); val e1 = geo.toView(Pt(75f, 8f))
+        strokeView(board, e0.x, e0.y, e1.x, e1.y)
+        frame(a)
+        assertEquals("erasing the wood removes its rope too", 1, a.beamsForTest.size)
+        assertTrue("no rope is left unsupported", a.beamsForTest.none { it.material == Material.ROPE })
+        assertTrue("wood and rope ink are back", a.inkLeftForTest > inkWithRope + 50f)
+        clickText(a, a.getString(R.string.button_undo))
+        frame(a)
+        assertEquals("one undo brings wood and rope back", 3, a.beamsForTest.size)
+        assertEquals("and the rope is back", 1, a.beamsForTest.count { it.material == Material.ROPE })
+        c.pause().stop().destroy()
     }
 
     private fun open(): ActivityController<BridgeActivity> {
@@ -98,6 +230,13 @@ class BridgeFlowTest {
         assertEquals("a bonus break leaves the saved stars unchanged", before, a.starsForTest(0))
         assertTrue("the bridge still counts as passed", a.phasePassedForTest)
         assertEquals(a.getString(R.string.bridge_bonus_broke_bicycle), status(a))
+        assertTrue("the broken beam is marked after a bonus break", a.brokenForTest.isNotEmpty())
+        assertTrue("the weakest beam is marked after a bonus break", a.weakestForTest >= 0)
+        assertEquals("the bridge stands straight again", null, a.pictureForTest)
+        assertTrue("wood stays enabled after a bonus break", a.toolButtonForTest(BridgeToolButton.Kind.WOOD).isEnabled)
+        assertTrue("rope stays enabled after a bonus break", a.toolButtonForTest(BridgeToolButton.Kind.ROPE).isEnabled)
+        assertTrue("eraser stays enabled after a bonus break", a.toolButtonForTest(BridgeToolButton.Kind.ERASER).isEnabled)
+        assertTrue("both tests stay available after a bonus break", a.bonusVisibleForTest)
         c.pause().stop().destroy()
     }
 
@@ -131,7 +270,7 @@ class BridgeFlowTest {
         assertEquals("the bonus goal is visible before building", "Bonus: Bicycle", a.goalForTest())
         assertEquals("the ink star target is the level's", 120f, a.inkBarTargetForTest(0), 0f)
         assertEquals("the ink bar shows the star threshold", 120f / 850f, a.inkBarTargetFractionForTest, 1e-4f)
-        assertEquals("the bonus offer names the vehicle in small letters inside the sentence", "Send the bicycle, too?", a.bonusOfferForTest(0))
+        assertEquals("the bonus test names the vehicle", "Test: bicycle", a.bonusOfferForTest(0))
         assertTrue("the start card text has the bridge number", a.startCard(0).text.toString().contains("1"))
         c.pause().stop().destroy()
     }
@@ -189,7 +328,7 @@ class BridgeFlowTest {
         val pic = a.pictureForTest
         assertTrue("the bonus vehicle is shown across", pic != null && pic.vehicle == VehicleKind.BICYCLE)
         assertTrue("the bonus vehicle stands on the right cliff, not the left", pic!!.axleXs.isNotEmpty() && pic.axleXs.first() >= 250f)
-        assertFalse("the bonus offer is gone after it crossed", a.bonusVisibleForTest)
+        assertTrue("both tests stay available after the bonus crossed", a.bonusVisibleForTest)
         c.pause().stop().destroy()
     }
 

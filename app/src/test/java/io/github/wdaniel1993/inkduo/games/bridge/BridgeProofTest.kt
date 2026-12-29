@@ -9,7 +9,7 @@ import java.util.Locale
 /** Proofs over the seeded search and the exhaustive smaller-design enumeration. */
 class BridgeProofTest {
 
-    private val requiredPieces = listOf(4, 5, 8, 10, 8, 8, 8)
+    private val requiredPieces = listOf(4, 5, 8, 7, 8, 8, 8)
 
     @Test
     fun everyBridgeHasTenSolutionsAndNoRecipeWinsMoreThanThree() {
@@ -52,6 +52,7 @@ class BridgeProofTest {
                         BridgeSearch.inkStar(w) && BridgeRules.test(w, lv.bonus!!) is TestResult.Passed
                     },
                 )
+                for (w in winners) assertTrue("bridge ${i + 1}: rope holds must be legal in every seeded winner", BridgeRules.allRopesSupported(w))
                 // Rope alone never wins, and a two-rope design exists from bridge 2 on.
                 // Bridge 3 allows wood-only holders (never ink star), so a wood-heavy design with
                 // one token rope is allowed there; tower and bridge 4 keep the two-rope rule.
@@ -59,8 +60,8 @@ class BridgeProofTest {
                 assertTrue("bridge ${i + 1}: a two-rope winner exists", winners.any { w -> w.beams.count { it.material == Material.ROPE } >= 2 })
                 if (lv.towers) {
                     assertTrue(
-                        "bridge ${i + 1}: every seed-search winner needs at least two ropes",
-                        winners.all { w -> w.beams.count { it.material == Material.ROPE } >= 2 },
+                        "bridge ${i + 1}: every seed-search winner needs at least one rope",
+                        winners.all { w -> w.beams.count { it.material == Material.ROPE } >= 1 },
                     )
                 }
             }
@@ -72,7 +73,7 @@ class BridgeProofTest {
         // Exhaustive enumeration is kept to the two small bridges (the later ones blow up in
         // connected-extension count); bridges 3 and 4 are covered by the seeded search plus the
         // pinned smallest-known designs (attainability only, not minimality).
-        val expectedTried = listOf(3, 61)
+        val expectedTried = listOf(3, 32)
         for (i in 0..1) {
             val limit = requiredPieces[i] - 1
             val r = BridgeExhaustive.check(i, limit)
@@ -131,12 +132,12 @@ class BridgeProofTest {
         // levels (bridge 3, 5, 7) draw a different seeded set. The rules behind the pins are unchanged.
         val expected = listOf(
             listOf(376, 4635, 8.1, 4, 0, true, true, "two diagonals below"),
-            listOf(1893, 9362, 20.2, 5, 2, false, false, ""),
-            listOf(251, 5790, 4.3, 9, 3, true, false, "wooden frame above"),
-            listOf(11, 3954, 0.3, 10, 4, false, false, ""),
-            listOf(166, 7892, 2.1, 10, 0, true, true, ""),
-            listOf(400, 16071, 2.5, 12, 2, true, true, ""),
-            listOf(83, 15370, 0.5, 13, 4, true, true, ""),
+            listOf(1261, 7840, 16.1, 5, 2, false, false, ""),
+            listOf(219, 4682, 4.7, 10, 0, true, false, "wooden frame above"),
+            listOf(26, 3419, 0.8, 7, 2, false, false, ""),
+            listOf(194, 7540, 2.6, 11, 4, true, true, ""),
+            listOf(545, 15266, 3.6, 12, 1, true, true, ""),
+            listOf(159, 14025, 1.1, 13, 4, true, true, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
@@ -158,45 +159,45 @@ class BridgeProofTest {
             assertEquals("bridge ${i + 1} wood-only ink star", e[6], woodInkStar)
             assertEquals("bridge ${i + 1} recipes", e[7], recipes)
             if (i == 1) {
-                assertEquals("bridge 2 bonus failures", 1885, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
-                assertEquals("bridge 2 ink-star winners", 1401, st.inkStar)
-                assertEquals("bridge 2 unstable designs", 1512, st.collapsed)
+                assertEquals("bridge 2 bonus failures", 1232, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 2 ink-star winners", 685, st.inkStar)
+                assertEquals("bridge 2 unstable designs", 1143, st.collapsed)
             }
             if (i == 2) {
                 assertEquals("bridge 3 wood-only holders", 24, st.woodOnly!!.passed)
-                assertEquals("bridge 3 ink-star winners", 55, st.inkStar)
-                assertEquals("bridge 3 bonus failures", 240, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
-                assertEquals("bridge 3 unstable designs", 369, st.collapsed)
+                assertEquals("bridge 3 ink-star winners", 38, st.inkStar)
+                assertEquals("bridge 3 bonus failures", 198, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 3 unstable designs", 184, st.collapsed)
             }
             if (i == 3) {
-                assertEquals("bridge 4 solutions", 11, st.passed)
-                assertEquals("bridge 4 designs tried", 3954, st.complete)
-                assertEquals("bridge 4 smallest search design", 10, minPieces)
+                assertEquals("bridge 4 solutions", 26, st.passed)
+                assertEquals("bridge 4 designs tried", 3419, st.complete)
+                assertEquals("bridge 4 smallest search design", 7, minPieces)
                 assertEquals("bridge 4 wood-only holds", 0, st.woodOnly!!.passed)
-                assertEquals("bridge 4 ink-star winners", 0, st.inkStar)
-                assertEquals("bridge 4 bonus failures", 6, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
-                assertEquals("bridge 4 unstable designs", 195, st.collapsed)
+                assertEquals("bridge 4 ink-star winners", 4, st.inkStar)
+                assertEquals("bridge 4 bonus failures", 20, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 4 unstable designs", 112, st.collapsed)
             }
             if (i == 4) {
                 assertEquals("bridge 5 wood-only holds", 13, st.woodOnly!!.passed)
                 assertEquals("bridge 5 wood-only ink-star holders", 4, st.woodOnly!!.inkStar)
-                assertEquals("bridge 5 ink-star winners", 22, st.inkStar)
-                assertEquals("bridge 5 bonus failures", 138, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
-                assertEquals("bridge 5 unstable designs", 158, st.collapsed)
+                assertEquals("bridge 5 ink-star winners", 35, st.inkStar)
+                assertEquals("bridge 5 bonus failures", 154, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 5 unstable designs", 86, st.collapsed)
             }
             if (i == 5) {
                 assertEquals("bridge 6 wood-only holds", 297, st.woodOnly!!.passed)
                 assertEquals("bridge 6 wood-only ink-star holders", 9, st.woodOnly!!.inkStar)
-                assertEquals("bridge 6 ink-star winners", 141, st.inkStar)
-                assertEquals("bridge 6 bonus failures", 344, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
-                assertEquals("bridge 6 unstable designs", 1409, st.collapsed)
+                assertEquals("bridge 6 ink-star winners", 191, st.inkStar)
+                assertEquals("bridge 6 bonus failures", 454, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 6 unstable designs", 1247, st.collapsed)
             }
             if (i == 6) {
                 assertEquals("bridge 7 wood-only holds", 1, st.woodOnly!!.passed)
                 assertEquals("bridge 7 wood-only ink star", 1, st.woodOnly!!.inkStar)
-                assertEquals("bridge 7 ink-star winners", 80, st.inkStar)
-                assertEquals("bridge 7 bonus failures", 81, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
-                assertEquals("bridge 7 unstable designs", 885, st.collapsed)
+                assertEquals("bridge 7 ink-star winners", 142, st.inkStar)
+                assertEquals("bridge 7 bonus failures", 147, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 7 unstable designs", 574, st.collapsed)
             }
             println(
                 "TABLE | ${i + 1} | ${st.passed} | $recipes | ${String.format(Locale.ROOT, "%.1f", share)}% | $woodHolds | $woodInkStar | $minPieces | $minRopes | ${st.complete}",

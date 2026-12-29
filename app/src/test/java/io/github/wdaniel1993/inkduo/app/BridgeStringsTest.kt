@@ -30,11 +30,11 @@ class BridgeStringsTest {
     fun englishBonusStringsCoverEveryVehicle() {
         check(
             mapOf(
-                VehicleKind.ON_FOOT to listOf("Send Fox and Owl, too?", "Fox and Owl crossed too!", "Fox and Owl broke the bridge. Your bridge still counts.", "Bonus: Fox and Owl"),
-                VehicleKind.BICYCLE to listOf("Send the bicycle, too?", "Bicycle crossed too!", "Bicycle broke the bridge. Your bridge still counts.", "Bonus: Bicycle"),
-                VehicleKind.CART to listOf("Send the loaded cart, too?", "Loaded cart crossed too!", "Loaded cart broke the bridge. Your bridge still counts.", "Bonus: Loaded cart"),
-                VehicleKind.BUS to listOf("Send the bus, too?", "Bus crossed too!", "Bus broke the bridge. Your bridge still counts.", "Bonus: Bus"),
-                VehicleKind.ELEPHANT to listOf("Send the elephant, too?", "Elephant crossed too!", "Elephant broke the bridge. Your bridge still counts.", "Bonus: Elephant"),
+                VehicleKind.ON_FOOT to listOf("Send Fox and Owl, too?", "Fox and Owl crossed too!", "The bridge can\'t carry Fox and Owl. You keep your stars.", "Bonus: Fox and Owl"),
+                VehicleKind.BICYCLE to listOf("Send the bicycle, too?", "Bicycle crossed too!", "The bridge can\'t carry the bicycle. You keep your stars.", "Bonus: Bicycle"),
+                VehicleKind.CART to listOf("Send the loaded cart, too?", "Loaded cart crossed too!", "The bridge can\'t carry the loaded cart. You keep your stars.", "Bonus: Loaded cart"),
+                VehicleKind.BUS to listOf("Send the bus, too?", "Bus crossed too!", "The bridge can\'t carry the bus. You keep your stars.", "Bonus: Bus"),
+                VehicleKind.ELEPHANT to listOf("Send the elephant, too?", "Elephant crossed too!", "The bridge can\'t carry the elephant. You keep your stars.", "Bonus: Elephant"),
             ),
         )
     }
@@ -44,11 +44,11 @@ class BridgeStringsTest {
     fun germanBonusStringsCoverEveryVehicleWithTheRightArticle() {
         check(
             mapOf(
-                VehicleKind.ON_FOOT to listOf("Fuchs und Eule auch hinüberschicken?", "Fuchs und Eule sind auch drüben!", "Fuchs und Eule brechen die Brücke. Deine Brücke zählt trotzdem.", "Bonus: Fuchs und Eule"),
-                VehicleKind.BICYCLE to listOf("Das Fahrrad auch hinüberschicken?", "Das Fahrrad ist auch drüben!", "Das Fahrrad bricht die Brücke. Deine Brücke zählt trotzdem.", "Bonus: das Fahrrad"),
-                VehicleKind.CART to listOf("Den beladenen Karren auch hinüberschicken?", "Der beladene Karren ist auch drüben!", "Der beladene Karren bricht die Brücke. Deine Brücke zählt trotzdem.", "Bonus: der beladene Karren"),
-                VehicleKind.BUS to listOf("Den Bus auch hinüberschicken?", "Der Bus ist auch drüben!", "Der Bus bricht die Brücke. Deine Brücke zählt trotzdem.", "Bonus: der Bus"),
-                VehicleKind.ELEPHANT to listOf("Den Elefanten auch hinüberschicken?", "Der Elefant ist auch drüben!", "Der Elefant bricht die Brücke. Deine Brücke zählt trotzdem.", "Bonus: der Elefant"),
+                VehicleKind.ON_FOOT to listOf("Fuchs und Eule auch hinüberschicken?", "Fuchs und Eule sind auch drüben!", "Die Brücke hält Fuchs und Eule nicht. Deine Sterne bleiben.", "Bonus: Fuchs und Eule"),
+                VehicleKind.BICYCLE to listOf("Das Fahrrad auch hinüberschicken?", "Das Fahrrad ist auch drüben!", "Die Brücke hält das Fahrrad nicht. Deine Sterne bleiben.", "Bonus: das Fahrrad"),
+                VehicleKind.CART to listOf("Den beladenen Karren auch hinüberschicken?", "Der beladene Karren ist auch drüben!", "Die Brücke hält den beladenen Karren nicht. Deine Sterne bleiben.", "Bonus: der beladene Karren"),
+                VehicleKind.BUS to listOf("Den Bus auch hinüberschicken?", "Der Bus ist auch drüben!", "Die Brücke hält den Bus nicht. Deine Sterne bleiben.", "Bonus: der Bus"),
+                VehicleKind.ELEPHANT to listOf("Den Elefanten auch hinüberschicken?", "Der Elefant ist auch drüben!", "Die Brücke hält den Elefanten nicht. Deine Sterne bleiben.", "Bonus: der Elefant"),
             ),
         )
     }

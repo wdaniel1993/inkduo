@@ -27,7 +27,7 @@ object BridgeExhaustive {
             for (m in mats) {
                 if (m == Material.ROPE && a.y == 0f && b.y == 0f) continue
                 if (BridgeRules.sameCliffAnchors(level, a, b)) continue
-                val r = BridgeRules.tryAdd(empty, a, b, m)
+                val r = BridgeRules.tryAdd(empty, a, b, m, enforceRopeSupport = false)
                 if (r is AddResult.Ok) pieces.add(r.state.beams.last())
             }
         }
@@ -88,6 +88,7 @@ object BridgeExhaustive {
         }
         fun testDesign(set: Set<Beam>) {
             if (costOf(set) > cap + 1e-3f) return
+            if (!BridgeRules.allRopesSupported(BridgeState(levelIndex, beams = set.toList(), turn = 0))) return
             tried++
             val st = BridgeState(levelIndex, beams = set.sortedWith(compareBy({ it.a.x }, { it.a.y }, { it.b.x }, { it.b.y }, { it.material.ordinal })), turn = 0)
             val r = BridgeRules.test(st)

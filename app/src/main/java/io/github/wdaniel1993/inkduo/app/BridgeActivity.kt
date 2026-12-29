@@ -96,6 +96,7 @@ class BridgeActivity : TogetherActivity() {
     private lateinit var startList: LinearLayout
     private lateinit var hintButton: Button
     private lateinit var bonusButton: Button
+    private lateinit var nextButton: Button
     private lateinit var progress: BridgeProgress
     private var showingStart = false
     private var hint: Pair<Pt, Pt>? = null
@@ -183,7 +184,7 @@ class BridgeActivity : TogetherActivity() {
     internal val hintVisibleForTest: Boolean get() = ::hintButton.isInitialized && hintButton.visibility == View.VISIBLE
     internal val bonusVisibleForTest: Boolean get() = ::bonusButton.isInitialized && bonusButton.visibility == View.VISIBLE
     internal fun startCard(level: Int): BridgeStartCard = findViewByTag(startList, "bridgeCard$level") as BridgeStartCard
-    internal fun bonusOfferForTest(level: Int): String = bonusOfferText(BridgeLevels.level(level).bonus!!)
+    internal fun bonusOfferForTest(level: Int): String = getString(R.string.button_test_bonus, bonusTestName(BridgeLevels.level(level).bonus!!))
     internal fun goalForTest(): String = goalLabel.text.toString()
     internal fun inkBarTargetForTest(level: Int): Float = BridgeLevels.level(level).inkTarget
     internal val inkBarTargetFractionForTest: Float get() = inkBar.targetFractionForTest
@@ -268,10 +269,27 @@ class BridgeActivity : TogetherActivity() {
         column.addView(Ui.buttonRow(this, undoButton, testButton), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         hintButton = Ui.button(this, getString(R.string.bridge_hint)) { onHint() }
         hintButton.visibility = View.GONE
-        column.addView(hintButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
+        nextButton = Ui.button(this, getString(R.string.button_next_bridge)) { nextLevel() }
+        nextButton.visibility = View.GONE
+        val wide = resources.configuration.screenWidthDp >= 500
+        if (wide) {
+            // On wide screens Hint and Next bridge share one row, so a passed bridge with a hint
+            // still fits the 600 dp phone height. With Hint hidden Next fills the row.
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(hintButton, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = Design.dp(this@BridgeActivity, Design.GAP_DP) })
+            row.addView(nextButton, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            column.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
+        } else {
+            column.addView(hintButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
+        }
         bonusButton = Ui.button(this, getString(R.string.button_test)) { onBonus() }
         bonusButton.visibility = View.GONE
         column.addView(bonusButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
+        if (!wide) {
+            val nextRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            nextRow.addView(nextButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            column.addView(nextRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BridgeActivity, 8) })
+        }
         timing = Ui.debugLabel(this)?.also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         val splashView = TextView(this).apply {
@@ -356,42 +374,43 @@ class BridgeActivity : TogetherActivity() {
         val starText = starRevealCount?.let { count -> (1..3).joinToString("") { if (it <= count) "★" else "☆" } }
             ?: starsText(progress.stars(state.level))
         levelLabel.text = getString(R.string.bridge_level, state.level + 1, BridgeLevels.all.size) + "  " + starText
-        hintButton.visibility = if (!showingStart && phase == Phase.BUILD && !driveRunning && progress.fails(state.level) >= 3) View.VISIBLE else View.GONE
+        val stars = progress.stars(state.level)
+        val hasStar = stars != 0
+        hintButton.visibility = if (!showingStart && !driveRunning && progress.fails(state.level) >= 3) View.VISIBLE else View.GONE
         val bonus = level.bonus
-        if (!showingStart && phase == Phase.PASSED && !driveRunning && bonus != null && (progress.stars(state.level) and 4) == 0) {
-            bonusButton.text = bonusOfferText(bonus)
+        if (!showingStart && !driveRunning && hasStar && bonus != null) {
+            bonusButton.text = getString(R.string.button_test_bonus, bonusTestName(bonus))
             bonusButton.visibility = View.VISIBLE
         } else {
             bonusButton.visibility = View.GONE
+        }
+        if (!showingStart && !driveRunning && hasStar) {
+            nextButton.text = getString(
+                if (state.level >= BridgeLevels.all.lastIndex) R.string.button_play_again else R.string.button_next_bridge,
+            )
+            nextButton.visibility = View.VISIBLE
+        } else {
+            nextButton.visibility = View.GONE
         }
         goalLabel.text = if (bonus != null && !showingStart) bonusGoalText(bonus) else ""
         val left = BridgeRules.inkLeft(state)
         inkLabel.text = getString(R.string.bridge_ink, Math.round(left), Math.round(level.ink))
         inkBar.update(left, level.ink, inkLabel.text.toString(), level.inkTarget)
-        undoButton.isEnabled = history.isNotEmpty() && phase == Phase.BUILD && !driveRunning
+        // Building stays open after a pass: only the drive locks the tools.
+        undoButton.visibility = View.VISIBLE
+        undoButton.isEnabled = history.isNotEmpty() && !driveRunning
         undoButton.alpha = if (undoButton.isEnabled) 1f else 0.35f
-        woodButton.isEnabled = phase == Phase.BUILD && !driveRunning
-        ropeButton.isEnabled = phase == Phase.BUILD && !driveRunning
-        eraserButton.isEnabled = phase == Phase.BUILD && !driveRunning
+        woodButton.isEnabled = !driveRunning
+        ropeButton.isEnabled = !driveRunning
+        eraserButton.isEnabled = !driveRunning
         for (b in listOf(woodButton, ropeButton, eraserButton)) b.alpha = if (b.isEnabled) 1f else 0.35f
-        // When the bridge passes, the one big button fills the whole width like other main buttons.
         val testLp = testButton.layoutParams as LinearLayout.LayoutParams
-        testLp.marginStart = if (phase == Phase.PASSED) 0 else Design.dp(this, Design.GAP_DP)
+        testLp.marginStart = Design.dp(this, Design.GAP_DP)
         testButton.layoutParams = testLp
-        if (phase == Phase.PASSED) {
-            undoButton.visibility = View.GONE
-            testButton.visibility = View.VISIBLE
-            testButton.text = getString(
-                if (state.level >= BridgeLevels.all.lastIndex) R.string.button_play_again else R.string.button_next_bridge,
-            )
-            Ui.setOn(testButton, true)
-        } else {
-            undoButton.visibility = View.VISIBLE
-            testButton.text = getString(R.string.button_test)
-            Ui.setOn(testButton, false)
-            // Test shows up as soon as a road joins the two cliffs.
-            testButton.visibility = if (BridgeRules.roadComplete(state) && !driveRunning) View.VISIBLE else View.GONE
-        }
+        testButton.text = getString(R.string.button_test)
+        Ui.setOn(testButton, false)
+        testButton.visibility = if (!showingStart && !driveRunning && (BridgeRules.roadComplete(state) || hasStar)) View.VISIBLE else View.GONE
+        testButton.isEnabled = !driveRunning && BridgeRules.roadComplete(state)
     }
 
     /** The free-building tool bar: Wood, Rope (bridge 2+), Eraser; one is active. */
@@ -415,6 +434,16 @@ class BridgeActivity : TogetherActivity() {
     private fun vehicleName(): String = vehicleName(BridgeRules.level(state).vehicle)
 
     private fun bonusOfferText(kind: VehicleKind): String = getString(bonusOfferRes(kind))
+
+    private fun bonusTestName(kind: VehicleKind): String = getString(
+        when (kind) {
+            VehicleKind.ON_FOOT -> R.string.bridge_test_name_foot
+            VehicleKind.BICYCLE -> R.string.bridge_test_name_bicycle
+            VehicleKind.CART -> R.string.bridge_test_name_cart
+            VehicleKind.BUS -> R.string.bridge_test_name_bus
+            VehicleKind.ELEPHANT -> R.string.bridge_test_name_elephant
+        },
+    )
     private fun bonusOkText(kind: VehicleKind): String = getString(bonusOkRes(kind))
     private fun bonusBrokeText(kind: VehicleKind): String = getString(bonusBrokeRes(kind))
     private fun bonusGoalText(kind: VehicleKind): String = getString(bonusGoalRes(kind))
@@ -476,7 +505,7 @@ class BridgeActivity : TogetherActivity() {
     }
 
     private fun onHint() {
-        if (phase != Phase.BUILD || driveRunning) return
+        if (driveRunning) return
         splash?.visibility = View.GONE
         val pair = BridgeRules.hintPair(state, broken, weakest)
         if (pair == null) {
@@ -551,7 +580,7 @@ class BridgeActivity : TogetherActivity() {
     }
 
     private fun onStroke(stroke: Stroke) {
-        if (phase != Phase.BUILD || driveRunning) return
+        if (driveRunning) return
         val geo = geometry()
         val level = BridgeRules.level(state)
         val first = stroke.points.firstOrNull()
@@ -579,6 +608,7 @@ class BridgeActivity : TogetherActivity() {
                     AddResult.Reason.NO_INK -> R.string.bridge_no_ink
                     AddResult.Reason.WRONG_MATERIAL -> R.string.bridge_wrong_material
                     AddResult.Reason.NOT_ROAD -> R.string.bridge_rope_road
+                    AddResult.Reason.ROPE_UNSUPPORTED -> R.string.bridge_rope_unsupported
                     AddResult.Reason.BLOCKED -> R.string.bridge_blocked
                     AddResult.Reason.SAME_CLIFF -> R.string.bridge_same_cliff
                 },
@@ -593,7 +623,8 @@ class BridgeActivity : TogetherActivity() {
 
     /** Every accepted change: clear the old marks, save, show the new frame. */
     private fun applyState(next: BridgeState, note: String?) {
-        state = next
+        val wasPassed = state.passed
+        state = if (wasPassed) next.copy(passed = true) else next
         broken = emptyList()
         weakest = -1
         hint = null
@@ -606,8 +637,9 @@ class BridgeActivity : TogetherActivity() {
     }
 
     private fun onUndo() {
-        if (phase != Phase.BUILD || driveRunning || history.isEmpty()) return
-        state = history.removeAt(history.size - 1)
+        if (driveRunning || history.isEmpty()) return
+        val undone = history.removeAt(history.size - 1)
+        state = if (state.passed) undone.copy(passed = true) else undone
         broken = emptyList()
         weakest = -1
         hint = null
@@ -620,7 +652,7 @@ class BridgeActivity : TogetherActivity() {
     }
 
     private fun eraseStroke(stroke: Stroke) {
-        if (phase != Phase.BUILD || driveRunning) return
+        if (driveRunning) return
         val geo = geometry()
         val pic = currentPicture
         val hit = state.beams.withIndex().filter { (_, beam) ->
@@ -641,15 +673,14 @@ class BridgeActivity : TogetherActivity() {
             return
         }
         val before = state
-        var next = state
-        hit.sortedDescending().forEach { index -> next = BridgeRules.remove(next, index) }
+        val next = BridgeRules.removeAll(state, hit.toSet())
         history.add(before)
         applyState(next, null)
     }
 
     private fun selectTool(next: Tool) {
         splash?.visibility = View.GONE
-        if (phase != Phase.BUILD || driveRunning) return
+        if (driveRunning) return
         if (next == Tool.ROPE && state.level == 0) return
         tool = next
         pen.setInkVisible(next != Tool.ERASER)
@@ -729,7 +760,7 @@ class BridgeActivity : TogetherActivity() {
         pen.setPaused(true)
         tapCatcher.visibility = View.VISIBLE
         tapCatcher.bringToFront()
-        if (mode == DriveMode.MAIN) failureRecorded = false
+        failureRecorded = false
         status.text = getString(R.string.bridge_testing)
         updateChrome()
         // Show "Testing…" and the straight bridge while the plan is computed off the UI thread.
@@ -866,9 +897,8 @@ class BridgeActivity : TogetherActivity() {
         val mode = driveMode
         if (plan == null) {
             currentPicture = null; broken = emptyList(); weakest = -1
-            if (phase == Phase.BUILD) {
-                pen.setPaused(false); pen.setSideButtonErase(true); pen.setInkVisible(true); status.text = idleStatus()
-            }
+            pen.setPaused(false); pen.setSideButtonErase(true); pen.setInkVisible(true)
+            status.text = idleStatus()
             updateChrome(); pen.requestRedraw(full = true, region = null)
             return
         }
@@ -890,8 +920,8 @@ class BridgeActivity : TogetherActivity() {
                 currentPicture = plan.pictures.last()
                 status.text = getString(R.string.bridge_holds)
                 pen.setInkVisible(true)
-                pen.setSideButtonErase(false)
-                pen.setPaused(true)
+                pen.setSideButtonErase(true)
+                pen.setPaused(false)
                 revealStars(before, progress.stars(state.level), skip)
                 updateChrome()
                 save()
@@ -901,7 +931,7 @@ class BridgeActivity : TogetherActivity() {
                 // The same break and weakest mark BridgeRules.test reported at the first broken picture.
                 broken = result.broken
                 weakest = result.weakest
-                phase = Phase.BUILD
+                phase = if (state.passed) Phase.PASSED else Phase.BUILD
                 recordFailure()
                 status.text = getString(R.string.bridge_broke)
                 pen.setInkVisible(true)
@@ -914,7 +944,7 @@ class BridgeActivity : TogetherActivity() {
             TestResult.Unstable -> {
                 broken = emptyList()
                 weakest = -1
-                phase = Phase.BUILD
+                phase = if (state.passed) Phase.PASSED else Phase.BUILD
                 recordFailure()
                 status.text = getString(R.string.bridge_wobbles)
                 pen.setInkVisible(true)
@@ -935,34 +965,43 @@ class BridgeActivity : TogetherActivity() {
                 currentPicture = plan.pictures.last()
                 weakest = -1
                 status.text = bonusOkText(plan.kind)
+                state = state.copy(passed = true)
+                phase = Phase.PASSED
+                broken = emptyList()
+                weakest = -1
                 revealStars(before, progress.stars(state.level), skip)
                 pen.setInkVisible(true)
-                pen.setSideButtonErase(false)
-                pen.setPaused(true)
+                pen.setSideButtonErase(true)
+                pen.setPaused(false)
                 updateChrome()
                 save()
                 pen.requestRedraw(full = true, region = null)
             }
             else -> {
                 currentPicture = null
+                val failed = plan.result as? TestResult.Failed
+                broken = failed?.broken ?: emptyList()
+                weakest = failed?.weakest ?: -1
+                phase = if (state.passed) Phase.PASSED else Phase.BUILD
+                recordFailure()
                 status.text = bonusBrokeText(plan.kind)
                 pen.setInkVisible(true)
-                pen.setSideButtonErase(false)
-                pen.setPaused(true)
+                pen.setSideButtonErase(true)
+                pen.setPaused(false)
                 updateChrome()
+                save()
                 pen.requestRedraw(full = true, region = null)
             }
         }
     }
 
     private fun onTest() {
-        if (phase == Phase.PASSED) { nextLevel(); return }
-        if (!BridgeRules.roadComplete(state) || driveRunning) return
+        if (driveRunning || !BridgeRules.roadComplete(state)) return
         startDrive(DriveMode.MAIN, BridgeRules.level(state).vehicle)
     }
 
     private fun onBonus() {
-        if (phase != Phase.PASSED || driveRunning) return
+        if (driveRunning || progress.stars(state.level) == 0) return
         val bonus = BridgeRules.level(state).bonus ?: return
         startDrive(DriveMode.BONUS, bonus)
     }
@@ -1028,7 +1067,7 @@ class BridgeActivity : TogetherActivity() {
         pen.setSideButtonErase(true)
         if (restored.passed) {
             phase = Phase.PASSED
-            progress.award(state.level, 1 or (if (BridgeRules.inkStar(state)) 2 else 0))
+            if (restored.passed) progress.award(state.level, 1 or (if (BridgeRules.inkStar(state)) 2 else 0))
             val result = BridgeRules.test(state)
             weakest = if (result is TestResult.Passed) BridgeRules.weakest(result.forces) else -1
             val bonus = BridgeRules.level(state).bonus
@@ -1041,8 +1080,9 @@ class BridgeActivity : TogetherActivity() {
                 status.text = getString(R.string.bridge_holds)
             }
             updateChrome()
-            pen.setPaused(true)
-            pen.setSideButtonErase(false)
+            pen.setPaused(false)
+            pen.setSideButtonErase(true)
+            pen.setInkVisible(true)
             pen.requestRedraw(full = true, region = null)
             return true
         }
@@ -1083,11 +1123,9 @@ class BridgeActivity : TogetherActivity() {
         broken = emptyList()
         weakest = -1
         updateChrome()
-        if (phase == Phase.BUILD) {
-            pen.setInkVisible(true)
-            pen.setSideButtonErase(true)
-            pen.setPaused(false)
-        }
+        pen.setInkVisible(true)
+        pen.setSideButtonErase(true)
+        pen.setPaused(false)
     }
 
     override fun onStop() {

@@ -31,6 +31,23 @@ class BridgeStarTest {
     }
 
 
+
+    @Test
+    fun theHintOffersWoodBeforeTheRopeThatNeedsIt() {
+        val design = BridgeSolutions.allStar(1)!!
+        val support = design.last { it.material == Material.WOOD && (it.a.y == -100f || it.b.y == -100f) }
+        var st = BridgeState(1)
+        for (b in design) {
+            if (b == support || b.material != Material.WOOD) continue
+            st = (BridgeRules.tryAdd(st, b.a, b.b, b.material) as AddResult.Ok).state
+        }
+        val hint = BridgeRules.hintPair(st)
+        assertNotNull("a hint exists for the missing tower post", hint)
+        assertEquals("the hint is the missing wood, not a rope in mid-air", support.a to support.b, hint)
+        assertTrue("the hinted wood can be built", BridgeRules.hintPair(st) != null &&
+            BridgeRules.tryAdd(st, hint!!.first, hint.second, Material.WOOD) is AddResult.Ok)
+    }
+
     @Test
     fun followingTheHintsFromAnEmptyBoardBuildsEveryBridge() {
         for (i in BridgeLevels.all.indices) {
@@ -157,7 +174,7 @@ class BridgeStarTest {
                     len <= BridgeRules.maxLength(Material.ROPE) && !(e == f) && e !in anchors
                 }.sortedBy { e -> hypot((e.x - f.x).toDouble(), (e.y - f.y).toDouble()) }.firstOrNull() ?: continue
                 if (f in anchors && near in anchors) continue
-                val r = BridgeRules.tryAdd(st, f, near, Material.ROPE)
+                val r = BridgeRules.tryAdd(st, f, near, Material.ROPE, enforceRopeSupport = false)
                 if (r is AddResult.Ok) {
                     st = r.state
                     addedIndices.add(st.beams.size - 1)

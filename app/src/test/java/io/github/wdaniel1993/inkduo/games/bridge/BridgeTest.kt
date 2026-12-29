@@ -23,8 +23,8 @@ class BridgeTest {
         val s = BridgeState(1)
         val wood = BridgeRules.tryAdd(s, p(0f, 0f), p(50f, 0f), Material.WOOD)
         assertTrue("wood is free on bridge 2", wood is AddResult.Ok)
-        val rope = BridgeRules.tryAdd(s, p(0f, -100f), p(50f, 0f), Material.ROPE)
-        assertTrue("rope is free on bridge 2", rope is AddResult.Ok)
+        val rope = BridgeRules.tryAdd((wood as AddResult.Ok).state, p(0f, -100f), p(50f, 0f), Material.ROPE)
+        assertTrue("rope is free on bridge 2 when tied to wood", rope is AddResult.Ok)
         assertEquals("no turn changes when a piece is placed", 0, (wood as AddResult.Ok).state.turn)
         val line = BridgeRules.tryAddLine(BridgeState(0), listOf(p(0f, 0f), p(50f, 0f), p(100f, 0f), p(150f, 0f), p(200f, 0f), p(250f, 0f)), Material.WOOD)
         assertTrue("one wood stroke lays the whole road", line is AddResult.Ok && (line as AddResult.Ok).state.beams.size == 5)
@@ -44,7 +44,7 @@ class BridgeTest {
         val ropeRoad = BridgeRules.tryAdd(level1, p(0f, 0f), p(50f, 0f), Material.ROPE)
         assertTrue("rope cannot be road", ropeRoad is AddResult.Refused && (ropeRoad as AddResult.Refused).reason == AddResult.Reason.NOT_ROAD)
         // A rope connects only at its two ends: never split at a grid point it passes over.
-        val ropeState = (BridgeRules.tryAdd(level1, p(0f, -100f), p(50f, 0f), Material.ROPE) as AddResult.Ok).state
+        val ropeState = BridgeState(1, beams = listOf(Beam.of(p(0f, -100f), p(50f, 0f), Material.ROPE)))
         assertEquals(1, BridgeRules.subdivide(ropeState, BridgeRules.level(ropeState)).size)
         val woodState = road(BridgeState(0), 0f, 100f)
         assertEquals("wood is split at the grid point it passes over", 2, BridgeRules.subdivide(woodState, BridgeRules.level(woodState)).size)
@@ -124,6 +124,55 @@ class BridgeTest {
     }
 
 
+
+
+    @Test
+    fun ropesNeedWoodOrAnAnchorAtBothEndsAndWoodMayEndFree() {
+        val a = p(0f, -100f) // tower anchor on bridge 2
+        val free = p(50f, -100f)
+        val free2 = p(100f, -100f)
+        val empty = BridgeState(1)
+        val noHold = BridgeRules.tryAdd(empty, a, free, Material.ROPE)
+        assertTrue("rope to a free dot is refused", noHold is AddResult.Refused && (noHold as AddResult.Refused).reason == AddResult.Reason.ROPE_UNSUPPORTED)
+        val bothFree = BridgeRules.tryAdd(empty, free, free2, Material.ROPE)
+        assertTrue("rope between two free dots is refused", bothFree is AddResult.Refused && (bothFree as AddResult.Refused).reason == AddResult.Reason.ROPE_UNSUPPORTED)
+        val post = BridgeRules.tryAdd(empty, p(50f, 0f), free, Material.WOOD)
+        assertTrue("wood may end at a free dot", post is AddResult.Ok)
+        var road = BridgeState(1)
+        road = (BridgeRules.tryAdd(road, p(0f, 0f), p(50f, 0f), Material.WOOD) as AddResult.Ok).state
+        road = (BridgeRules.tryAdd(road, p(50f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        val held = BridgeRules.tryAdd(road, a, p(50f, 0f), Material.ROPE)
+        assertTrue("rope to wood end is allowed", held is AddResult.Ok)
+        var long = BridgeState(1)
+        long = (BridgeRules.tryAdd(long, p(0f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        val passing = BridgeRules.tryAdd(long, a, p(50f, 0f), Material.ROPE)
+        assertTrue("rope to a point where wood passes is allowed", passing is AddResult.Ok)
+        val heldState = (held as AddResult.Ok).state
+        val codecOk = runCatching { BridgeCodec.decode(BridgeCodec.encode(heldState)) }
+        assertTrue("saved rope with support decodes", codecOk.isSuccess)
+        val ropeFirst = BridgeState(1, beams = listOf(heldState.beams.last()) + heldState.beams.dropLast(1))
+        assertTrue("a saved rope stored before its wood still decodes", runCatching { BridgeCodec.decode(BridgeCodec.encode(ropeFirst)) }.isSuccess)
+        val bad = BridgeState(1, beams = listOf(Beam.of(p(0f, -100f), p(50f, -100f), Material.ROPE)))
+        assertTrue("saved rope in mid-air is refused", runCatching { BridgeCodec.decode(BridgeCodec.encode(bad)) }.isFailure)
+    }
+
+    @Test
+    fun erasingWoodDropsARopeThatLostItsHoldAndRestoresItsInk() {
+        var st = BridgeState(1)
+        st = (BridgeRules.tryAdd(st, p(0f, 0f), p(50f, 0f), Material.WOOD) as AddResult.Ok).state
+        st = (BridgeRules.tryAdd(st, p(50f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        st = (BridgeRules.tryAdd(st, p(0f, -100f), p(100f, 0f), Material.ROPE) as AddResult.Ok).state
+        assertEquals(3, st.beams.size)
+        val inkBefore = BridgeRules.inkLeft(st)
+        val after = BridgeRules.remove(st, 1) // remove the wood beam ending at (100,0)
+        assertEquals("the unsupported rope is removed with the wood", 1, after.beams.size)
+        assertEquals(Material.WOOD, after.beams[0].material)
+        val inkAfter = BridgeRules.inkLeft(after)
+        val expectedBack = BridgeRules.cost(st.beams[1]) + BridgeRules.cost(st.beams[2])
+        assertEquals("wood and rope ink are back", inkBefore + expectedBack, inkAfter, 0.01f)
+        val stillHeld = BridgeRules.remove(st, 0) // rope still held by the other wood beam
+        assertEquals("a rope with another wood support stays", 2, stillHeld.beams.size)
+    }
 
     @Test
     fun bridge2MatchesTheNewBicycleNumbers() {
@@ -283,7 +332,7 @@ class BridgeTest {
     @Test
     fun aNewCodecKeepsMaterialsAndRefusesOldOrBlockedFiles() {
         val state = road(BridgeState(1), 0f, 50f)
-        val rope = (BridgeRules.tryAdd(state, p(50f, 0f), p(100f, -100f), Material.ROPE) as AddResult.Ok).state
+        val rope = (BridgeRules.tryAdd(state, p(0f, -100f), p(50f, 0f), Material.ROPE) as AddResult.Ok).state
         val back = BridgeCodec.decode(BridgeCodec.encode(rope))
         assertEquals("bridgeBuilders2", BridgeCodec.gameId)
         assertEquals(rope, back)
