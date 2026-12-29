@@ -150,29 +150,34 @@ change them deliberately.
   stiffness in x/y; ropes under pressure switch off and slack ropes reactivate; 16 rounds; a
   non-converged result is never a pass.
 - **Space:** bridge 2 towers only (tower tops the only anchors above, road ends anchors, no dots
-  below); bridge 3 no towers, dots above and a boat below; bridge 4 rock above, 4 cells, no cliff
+  below; bridge 3 no towers, dots above and a boat below; bridge 4 rock above, 4 cells, no cliff
   anchors below (only the road ends are anchors), dots below; bridge 5 anchors on the left cliff
   only (below-road anchors on the left cliff, road ends at both cliffs), one row below, no dots
   above; bridge 6 a boat in the middle of a 5-cell gap (block 75..175 below the road: below dots
   only near the cliffs, at x 50 and 200, rows 50 and 100; anchors on both cliffs below the road;
-  one row of sky dots above). Blocked space has no dots and nothing crosses it.
+  one row of sky dots above); bridge 7 a rock hanging over the middle of a 6-cell gap (block
+  100..200 above the road: no sky dots at x 150, rows -50 and -100; sky dots beside the rock and
+  one row of dots below the road across the gap; anchors on both cliffs below the road). Blocked
+  space has no dots and nothing crosses it.
 - **Vehicles (one value each):** on foot 24 (12 + 12 over Fox and Owl), bicycle 40, loaded cart
   78, bus 160, elephant 200. Two axles; five still pictures. **Bonus rule:** bonus heavier than
   required and at least half of winning designs fail with it; one pinned all-three-star design per
   bridge (`BridgeSolutions.allStar`). B1: on foot 24 → bicycle 40; B2: on foot 24 → bicycle 40;
   B3: loaded cart 78 → bus 160; B4: loaded cart 78 → bus 160; B5: loaded cart 78 → bus 160;
-  B6: loaded cart 78 → bus 160.
-- **Bridges (6 of 10 so far):** 1 cells 5, ink 850, target 120, on foot, bonus bicycle; 2 cells 6
+  B6: loaded cart 78 → bus 160; B7: loaded cart 78 → bus 160.
+- **Bridges (7 of 10 so far):** 1 cells 5, ink 850, target 120, on foot, bonus bicycle; 2 cells 6
   towers, ink 1000, target 80, on foot, bonus bicycle; 3 cells 4, boat below, ink 650, target 60,
   loaded cart 78, bonus bus; 4 cells 4, rock above, no cliff anchors, ink 650, target 60, loaded
   cart 78, bonus bus; 5 cells 5, one row below, anchors on the left cliff only, ink 1000, target
   130, loaded cart 78, bonus bus; 6 cells 5, boat in the middle, depth 2, one row of sky, ink
-  1000, target 130, loaded cart 78, bonus bus.
+  1000, target 130, loaded cart 78, bonus bus; 7 cells 6, rock over the middle, depth 1, two
+  rows of sky beside the rock, ink 1400, target 90, loaded cart 78, bonus bus.
 - **Goals visible before building:** the ink bar has a tick where the ink-star threshold ends
   (`BridgeInkBar.update(..., target)`); a centered "Bonus: Bus" line names the bonus vehicle.
   Start page: two-column sketch cards (gap, towers, boat, rock, anchors) with a single-line
   number + stars and a larger boat; the sketch draws the cliff anchors below the road, so bridge
-  5 (left cliff only) differs from bridge 1, and bridge 6's boat floats in the middle of the gap;
+  5 (left cliff only) differs from bridge 1, bridge 6's boat floats in the middle of the gap,
+  and bridge 7's rock hangs over the middle of the gap;
   rows are weighted to fit ten cards without scrolling
   (pinned by `BridgeStartLayoutTest` at 600 × 800 dp) and an odd card count keeps the last card
   half width. After "Bicycle crossed too!" the
@@ -208,6 +213,16 @@ change them deliberately.
   designs, 0 all-three-star wins); no recipe wins. Pinned 14-piece all-star leaves 160.0 ink, no
   loose ropes; removing all ropes fails it. The smallest seeded design has 13 pieces; shrink
   swaps found the 8-piece design below the seed's reach (attainability, not minimality).
+- **Bridge 7 tuning (Round 6):** 6 cells, depth 1, two rows of sky beside the rock, rock hanging
+  over the middle two cells (block 100..200 above the road), anchors on both cliffs, cart 78,
+  ink 1400, target 90, bus 160. Smallest known design 8 pieces, pinned (`BridgeSolutions.
+  smallest(6)`, main only, 2 ropes, cost 649.5, leaves 750.5 ink; every piece essential; reaches
+  the ink star and fails the bus). 96 of 15434 seeded bridges hold (0.6%), all 96 fail the bus
+  bonus; 90 ink-star winners; 758 unstable (rope rounds did not settle) and never counted as a
+  pass; wood-only holds 2 seeded designs (19 and 21 pieces: one reaches the ink star, neither
+  all three stars); no recipe wins. Pinned 19-piece all-star costs 1061.6, leaves 338.4 ink, no
+  loose ropes; removing all ropes fails it. The smallest seeded design has 13 pieces (4 ropes);
+  shrink swaps found the 8-piece design below the seed's reach (attainability, not minimality).
 - **Softened rules for bridges 5–10 (Daniel, Round 6):** wood alone may reach the ink star but
   no wood-only design may get all three stars (bridges 2–4 keep: wood never ink star); "no shared
   winners" counts only for the pinned designs (no pinned design of one bridge wins another).
@@ -219,19 +234,22 @@ change them deliberately.
 - **Proofs/tests:** `BridgeProofTest` exhausts all designs for bridges 1 and 2 (3 / 42 designs,
   0 wins); every bridge from 2 on also exhausts ALL wood-only designs up to 7 pieces costing at
   most ink - target (bridge 2: 4,715 designs; bridge 3: 504,303; bridge 4: exhaustive at cap 590;
-  bridge 5: exhaustive at cap 870; bridge 6: exhaustive at cap 870, 1,086,662 designs ~100 s) and
-  finds no wood-only ink star on 2-4 and no wood-only all three stars on 5+. Bridges 3-6 pin
-  smallest-known designs (8 / 7 / 8 / 8 pieces); every piece of a pinned smallest design is
+  bridge 5: exhaustive at cap 870; bridge 6: exhaustive at cap 870, 1,086,662 designs ~100 s;
+  bridge 7: exhaustive at cap 1310, 1,767,342 designs ~210 s) and
+  finds no wood-only ink star on 2-4 and no wood-only all three stars on 5+. Bridges 3-7 pin
+  smallest-known designs (8 / 7 / 8 / 8 / 8 pieces); every piece of a pinned smallest design is
   essential; every pinned all-star from bridge 2 on has no slack rope and fails when all ropes
   are removed. The 7-piece gap on bridge 3, the 6-piece gap on bridge 4 and any gap below bridge
-  5's and bridge 6's pinned 8 are NOT excluded exhaustively; offline probes found no smaller
-  design, and those probes are not checked in.
+  5's, bridge 6's and bridge 7's pinned 8 are NOT excluded exhaustively; offline probes found no
+  smaller design, and those probes are not checked in.
   Table: B1 266 solutions, 5.5%, 4 pieces/0 ropes; B2 886, 10.9%, 5/2; B3 234, 3.9%, seed min
   10 (pinned 8)/0, wood-only holds + never ink star, recipe wooden frame above; B4 17, 0.4%, seed
   min 8 (pinned 7)/2, wood-only holds but never ink star, no recipe; B5 160, 2.0%, seed min 11
   (pinned 8)/3, wood-only holds 2 seeded (no ink star, no all three stars), no recipe, 136
   unstable designs; B6 369, 2.3%, seed min 13 (pinned 8)/1, wood-only holds 234 seeded (4 ink
-  star, no all three stars), no recipe, 1345 unstable designs. No seeded winner of bridges 1-4
+  star, no all three stars), no recipe, 1345 unstable designs; B7 96, 0.6%, seed min 13 (pinned
+  8)/4, wood-only holds 2 seeded (1 ink star, no all three stars), no recipe, 758 unstable
+  designs. No seeded winner of bridges 1-4
   wins another bridge; from bridge 5 on no pinned design wins another bridge; same-cliff refused;
   storage `bridgeBuilders2`.
 - **Pictures:** tower posts slim with top anchors; boat fits the valley floor at every size; rock

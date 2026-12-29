@@ -9,7 +9,7 @@ import java.util.Locale
 /** Proofs over the seeded search and the exhaustive smaller-design enumeration. */
 class BridgeProofTest {
 
-    private val requiredPieces = listOf(4, 5, 8, 7, 8, 8)
+    private val requiredPieces = listOf(4, 5, 8, 7, 8, 8, 8)
 
     @Test
     fun everyBridgeHasTenSolutionsAndNoRecipeWinsMoreThanThree() {
@@ -138,6 +138,7 @@ class BridgeProofTest {
             listOf(17, 4070, 0.4, 8, 2, true, false, ""),
             listOf(160, 8062, 2.0, 11, 3, true, false, ""),
             listOf(369, 16240, 2.3, 13, 1, true, true, ""),
+            listOf(96, 15434, 0.6, 13, 4, true, true, ""),
         )
         for (i in BridgeLevels.all.indices) {
             val st = BridgeSearch.stats(i)
@@ -182,6 +183,13 @@ class BridgeProofTest {
                 assertEquals("bridge 6 ink-star winners", 130, st.inkStar)
                 assertEquals("bridge 6 bonus failures", 324, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
                 assertEquals("bridge 6 unstable designs", 1345, st.collapsed)
+            }
+            if (i == 6) {
+                assertEquals("bridge 7 wood-only holds", 2, st.woodOnly!!.passed)
+                assertEquals("bridge 7 wood-only ink star", 1, st.woodOnly!!.inkStar)
+                assertEquals("bridge 7 ink-star winners", 90, st.inkStar)
+                assertEquals("bridge 7 bonus failures", 96, winners.count { BridgeRules.test(it, BridgeLevels.level(i).bonus!!) !is TestResult.Passed })
+                assertEquals("bridge 7 unstable designs", 758, st.collapsed)
             }
             println(
                 "TABLE | ${i + 1} | ${st.passed} | $recipes | ${String.format(Locale.ROOT, "%.1f", share)}% | $woodHolds | $woodInkStar | $minPieces | $minRopes | ${st.complete}",

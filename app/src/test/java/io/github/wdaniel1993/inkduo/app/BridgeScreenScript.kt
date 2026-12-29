@@ -22,7 +22,7 @@ import org.junit.Assert.assertTrue
 object BridgeScreenScript {
 
     /** Short file-name word for each bridge's terrain (the screenshots name the shot with it). */
-    val names: List<String> = listOf("", "towers", "boat", "rock", "anchors", "boatmiddle", "frame", "bus", "split", "wide")
+    val names: List<String> = listOf("", "towers", "boat", "rock", "anchors", "boatmiddle", "rockmiddle", "bus", "split", "wide")
 
     private val winnerCache = HashMap<Int, BridgeState>()
 

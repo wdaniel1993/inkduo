@@ -177,9 +177,27 @@ class BridgeTest {
 
     @Test
     fun levelsAreFourWideEnoughProblemsWithATenCellLimit() {
-        assertEquals(6, BridgeLevels.all.size)
+        assertEquals(7, BridgeLevels.all.size)
         assertTrue(BridgeLevels.all.all { it.cells <= 6 })
-        assertEquals("six bridges have six levels so far", 6, BridgeLevels.all.size)
+        assertEquals("seven bridges have seven levels so far", 7, BridgeLevels.all.size)
+    }
+
+    @Test
+    fun bridgeSevenHangsItsRockOverTheMiddleOfASixCellGap() {
+        val level = BridgeLevels.level(6)
+        val targets = BridgeRules.snapTargets(level)
+        assertEquals("six cells", 300f, level.gap)
+        assertTrue("both cliffs have below-road anchors", Pt(0f, 50f) in targets && Pt(300f, 50f) in targets)
+        assertTrue("sky dots beside the rock stay", Pt(100f, -50f) in targets && Pt(200f, -50f) in targets)
+        assertTrue("sky dots two rows up beside the rock stay", Pt(100f, -100f) in targets && Pt(200f, -100f) in targets)
+        assertFalse("no sky dot under the rock", Pt(150f, -50f) in targets || Pt(150f, -100f) in targets)
+        assertTrue("one row of dots below the road across the gap", Pt(150f, 50f) in targets && targets.none { it.y >= 100f })
+        assertTrue("two rows of sky dots", targets.any { it.y == -100f })
+        assertEquals("one rock block", 1, level.blocks.size)
+        assertTrue("the rock hangs over the middle two cells", level.blocks[0].x0 == 100f && level.blocks[0].x1 == 200f && level.blocks[0].y1 <= 0f)
+        // A piece may not cross the rock.
+        val r = BridgeRules.tryAdd(BridgeState(6), Pt(100f, -50f), Pt(200f, -50f), Material.WOOD, enforceHand = false)
+        assertTrue("a beam through the rock is refused", r is AddResult.Refused && r.reason == AddResult.Reason.BLOCKED)
     }
 
     @Test
