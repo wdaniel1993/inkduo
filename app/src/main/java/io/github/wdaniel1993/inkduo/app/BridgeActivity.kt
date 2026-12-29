@@ -963,7 +963,7 @@ class BridgeActivity : TogetherActivity() {
         when (plan.result) {
             is TestResult.Passed -> {
                 val before = progress.stars(state.level)
-                progress.award(state.level, 4)
+                progress.award(state.level, 4 or (if (BridgeRules.inkStar(state)) 2 else 0))
                 currentPicture = plan.pictures.last()
                 weakest = -1
                 status.text = bonusOkText(plan.kind)

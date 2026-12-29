@@ -150,6 +150,28 @@ class BridgeFlowTest {
     }
 
     @Test
+    fun aPassedBonusTestWithTooLittleInkDoesNotAwardTheInkStar() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val design = BridgeSearch.winners(0, 4000).first {
+            BridgeRules.test(it, VehicleKind.BICYCLE) is TestResult.Passed &&
+                BridgeRules.test(it, VehicleKind.CART) is TestResult.Passed &&
+                !BridgeRules.inkStar(it)
+        }
+        for (beam in design.beams) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        runTest(a)
+        val before = a.starsForTest(0)
+        assertEquals("main pass without enough ink is one star", 1, before)
+        clickText(a, a.bonusOfferForTest(0))
+        frame(a)
+        skipDrive(a)
+        assertEquals("bonus pass keeps the ink star off", 5, a.starsForTest(0))
+        assertTrue("no ink star was added", a.starsForTest(0) and 2 == 0)
+        c.pause().stop().destroy()
+    }
+
+    @Test
     fun ropesNeedHoldInTheUiAndErasingWoodTakesTheRopeInTheSameUndoStep() {
         val c = open()
         val a = c.get()
