@@ -46,7 +46,7 @@ and in which order.
 
 - [ ] Racetrack
 - [ ] Sprouts
-- [ ] Bridge Builders: a passed bonus test also awards the ink star
+- [x] Bridge Builders: a passed bonus test also awards the ink star
       if enough ink is left.
 
 ## Later

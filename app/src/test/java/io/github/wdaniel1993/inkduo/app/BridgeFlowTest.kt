@@ -188,8 +188,27 @@ class BridgeFlowTest {
         clickText(a, a.getString(R.string.button_eraser))
         frame(a)
         val geo = BridgeGeometry(BridgeLevels.level(0), board.width.toFloat(), board.height.toFloat())
-        for (mid in listOf(Pt(50f, 25f), Pt(100f, 25f))) {
-            val e0 = geo.toView(Pt(mid.x - 8f, mid.y)); val e1 = geo.toView(Pt(mid.x + 8f, mid.y))
+        // Derive the two beams to erase from the built design: a retune of the seeded search must
+        // not silently point the eraser at empty track. Removing both must keep the road closed
+        // and leave enough ink for the ink star.
+        val built = a.beamsForTest
+        val drop = built.indices.firstNotNullOfOrNull { i ->
+            built.indices.drop(i + 1).firstOrNull { j ->
+                val rest = built.filterIndexed { k, _ -> k != i && k != j }
+                val st = BridgeState(0, beams = rest)
+                BridgeRules.roadComplete(st) && BridgeRules.inkStar(st)
+            }?.let { j -> listOf(built[i], built[j]) }
+        }
+        assertNotNull("two beams can go and the road still closes with the ink star", drop)
+        val pic = a.pictureForTest
+        for (beam in drop!!) {
+            val pa = BridgeRules.drawnPoint(pic, beam.a)
+            val pb = BridgeRules.drawnPoint(pic, beam.b)
+            val mx = (pa.x + pb.x) / 2f; val my = (pa.y + pb.y) / 2f
+            val dx = pb.x - pa.x; val dy = pb.y - pa.y
+            val len = kotlin.math.hypot(dx, dy).coerceAtLeast(1e-3f)
+            val nx = -dy / len * 8f; val ny = dx / len * 8f
+            val e0 = geo.toView(Pt(mx - nx, my - ny)); val e1 = geo.toView(Pt(mx + nx, my + ny))
             strokeView(board, e0.x, e0.y, e1.x, e1.y)
             frame(a)
         }
