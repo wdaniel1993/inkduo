@@ -122,6 +122,10 @@ class UpgradeFrom040Test {
         val c = Robolectric.buildActivity(TicTacToeActivity::class.java, intent).setup()
         try {
             frame(c.get())
+            assertTrue("the saved game opens the choice page", c.get().showingModePageForTest)
+            assertEquals("Continue", c.get().modeButtonTextForTest())
+            c.get().modeView("modeStart")!!.performClick()
+            shadowOf(Looper.getMainLooper()).idle(); frame(c.get())
             val state = c.get().stateForTest() as TicTacToeState
             assertEquals("the 0.4.0 saved move is still there", 0, state.cells[0])
             assertEquals("the 0.4.0 saved turn is still there", 1, state.turn)
