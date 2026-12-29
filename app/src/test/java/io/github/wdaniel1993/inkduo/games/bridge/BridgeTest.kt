@@ -177,9 +177,9 @@ class BridgeTest {
 
     @Test
     fun levelsAreFourWideEnoughProblemsWithATenCellLimit() {
-        assertEquals(5, BridgeLevels.all.size)
+        assertEquals(6, BridgeLevels.all.size)
         assertTrue(BridgeLevels.all.all { it.cells <= 6 })
-        assertEquals("five bridges have five levels so far", 5, BridgeLevels.all.size)
+        assertEquals("six bridges have six levels so far", 6, BridgeLevels.all.size)
     }
 
     @Test
@@ -193,6 +193,23 @@ class BridgeTest {
         assertTrue("the gap is five cells", level.gap == 250f)
         assertTrue("one row below the road", BridgeRules.snapTargets(level).any { it.y == 50f })
         assertTrue("no dots above the road", BridgeRules.snapTargets(level).none { it.y < 0f })
+    }
+
+    @Test
+    fun bridgeSixFloatsItsBoatInTheMiddleWithBelowDotsOnlyNearTheCliffs() {
+        val level = BridgeLevels.level(5)
+        val targets = BridgeRules.snapTargets(level)
+        assertTrue("both cliffs have below-road anchors", Pt(0f, 50f) in targets && Pt(250f, 50f) in targets)
+        assertTrue("below dots near the left cliff stay", Pt(50f, 50f) in targets && Pt(50f, 100f) in targets)
+        assertTrue("below dots near the right cliff stay", Pt(200f, 50f) in targets && Pt(200f, 100f) in targets)
+        assertFalse("no below dots under the boat", Pt(100f, 50f) in targets || Pt(150f, 50f) in targets)
+        assertFalse("no below dots under the boat deeper down", Pt(100f, 100f) in targets || Pt(150f, 100f) in targets)
+        assertTrue("one row of sky dots above the road", targets.any { it.y == -50f } && targets.none { it.y <= -100f })
+        assertTrue("the boat block floats in the middle", level.blocks.size == 1 && level.blocks[0].x0 > 0f && level.blocks[0].x0 < level.gap)
+        // A piece may not cross the boat's water.
+        val r = BridgeRules.tryAdd(BridgeState(5), Pt(50f, 50f), Pt(150f, 0f), Material.WOOD, enforceHand = false)
+        assertTrue("a brace through the boat is refused", r is AddResult.Refused && r.reason == AddResult.Reason.BLOCKED)
+        assertEquals("five cells", 250f, level.gap)
     }
 
     @Test
