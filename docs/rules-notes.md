@@ -226,10 +226,11 @@ change them deliberately.
   instance), so no calculation ever overlaps a cancelled one (the bots' search memos are plain
   hash maps). A fallback move that keeps Owl's turn (it takes a box) gets a fresh request, so Owl
   never stalls on its own turn; leaving, restarting or Undo interrupts the worker and throws the
-  old answer away. The pen never comes on while it is Owl's turn, the choice page is up or the
-  game is over (the pen session's own gate, checked wherever the pen would switch on; a dialog
-  asks that gate when it closes, so a menu opened while Owl answered hands the pen back on the
-  human's turn). Owl waits about half a second
+  old answer away. The pen never comes on while it is Owl's turn, the choice page is up or a
+  result is on the screen (the pen session's own gate, checked wherever the pen would switch on; a
+  dialog asks that gate when it closes, so a menu opened while Owl answered hands the pen back on
+  the human's turn). The 1 s result wait of Tic Tac Toe and Ultimate keeps the pen on, so the
+  winning mark can still be extended in its open cell. Owl waits about half a second
   and then draws the whole turn dashed with one refresh; "Owl is thinking…" appears only when the
   answer takes longer. Owl's last move carries a small dot in its cell corner (or on the edge
   midpoint) until the player draws; the dot's area is part of the next partial refresh. Undo in

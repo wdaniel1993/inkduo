@@ -498,12 +498,14 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     internal fun penAllowed(on: Boolean): Boolean = on && pen.dialogDepth == 0 && penGateOpen()
 
     /**
-     * Whether the screen allows the pen on right now: a game exists and is not over, the choice
-     * page is not up and it is not Owl's turn.
+     * Whether the screen allows the pen on right now: a game exists, the choice page is not up
+     * and it is not Owl's turn. A decided game (Tic Tac Toe, Ultimate) keeps the pen on until
+     * its result is on the screen, so the winning mark can still be extended in its open cell.
      */
     internal fun penGateOpen(): Boolean {
         val s = history?.state ?: return false
-        return !modePageShown && !owlToMove() && resultText(s) == null
+        val overShown = resultText(s) != null && flow.resultVisible
+        return !modePageShown && !owlToMove() && !overShown
     }
 
     /** True while the game waits for Owl to move (Owl mode, not over, turn is player 1). */

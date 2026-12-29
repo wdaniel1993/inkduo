@@ -108,17 +108,20 @@ class BotRunnerTest {
         val r = runner()
         val active = java.util.concurrent.atomic.AtomicInteger(0)
         val maxActive = java.util.concurrent.atomic.AtomicInteger(0)
+        val started = CountDownLatch(1)
         val done = CountDownLatch(1)
         val busy = {
             val n = active.incrementAndGet()
             maxActive.updateAndGet { maxOf(it, n) }
-            val until = System.nanoTime() + 150_000_000L
+            started.countDown()
+            val until = System.nanoTime() + 400_000_000L
             while (System.nanoTime() < until) Thread.onSpinWait()
             active.decrementAndGet()
             "move"
         }
         r.request(compute = busy, onResult = { delivered.add("old:$it") })
-        Thread.sleep(30)
+        assertTrue("the first compute started", started.await(2, TimeUnit.SECONDS))
+        // Well inside the 400 ms busy window of the first compute, even on a loaded machine.
         r.request(compute = busy, onResult = { delivered.add("new:$it"); done.countDown() })
         assertTrue("the new turn answers", done.await(3, TimeUnit.SECONDS))
         assertEquals("two computes never run side by side", 1, maxActive.get())
