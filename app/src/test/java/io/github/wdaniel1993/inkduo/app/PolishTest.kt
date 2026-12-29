@@ -9,9 +9,16 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.GameOptions
+import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
+import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -149,6 +156,38 @@ class PolishTest {
             menu.pause().stop()
         } finally {
             runCatching { menu.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    /**
+     * Delta review finding 4: the banner's title line and token come from the continuable game
+     * the banner opens — a newer FINISHED Owl save must not blank its "to move" line.
+     */
+    @Test
+    fun keepPlayingBannerReadsTheContinuableGameNotANewerFinishedOne() {
+        Store(app).clearSession("ticTacToe")
+        Store(app).clearSession("ticTacToe-owl")
+        val area = Area(0f, 0f, 600f, 600f)
+        val line = Stroke(listOf(InkPoint(100f, 100f, 1f), InkPoint(200f, 200f, 1f)))
+        // An unfinished two-player game (with ink, so it is continuable) ...
+        var two = TicTacToe.start(GameOptions(area))
+        two = TicTacToe.play(two, Cell(0, 0))
+        Store(app).saveSession(Session("ticTacToe", TicTacToeCodec.encode(two), listOf(DrawnStroke(InkStyle.SOLID, line))))
+        Thread.sleep(30)
+        // ... and a NEWER, finished Owl game.
+        var owl = TicTacToe.start(GameOptions(area, mapOf("starter" to "0")))
+        for ((r, c) in listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1, 0 to 2)) owl = TicTacToe.play(owl, Cell(r, c))
+        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(owl), level = "MEDIUM"))
+        val menu = Robolectric.buildActivity(MenuActivity::class.java).setup()
+        try {
+            val activity = menu.get()
+            frame(activity)
+            assertTrue("the unfinished two-player game is offered", hasText(activity, "Keep playing"))
+            val expected = activity.getString(R.string.keep_playing_turn, activity.getString(R.string.title_tictactoe), "Owl")
+            assertTrue("the banner names the player to move in the continuable game ($expected)", hasText(activity, expected))
+        } finally {
+            runCatching { menu.pause().stop().destroy() }
             shadowOf(Looper.getMainLooper()).idle()
         }
     }

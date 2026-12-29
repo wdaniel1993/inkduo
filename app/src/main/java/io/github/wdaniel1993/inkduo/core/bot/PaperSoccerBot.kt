@@ -29,7 +29,7 @@ class PaperSoccerBot : Bot<PaperSoccerState, SoccerMove> {
         return when (level) {
             BotLevel.HARD -> hard(state, legal, me, rng, deadline)
             BotLevel.MEDIUM -> medium(state, legal, me, rng, deadline)
-            BotLevel.EASY -> easy(state, legal, me, rng)
+            BotLevel.EASY -> easy(state, legal, me, rng, deadline)
         }
     }
 
@@ -75,12 +75,19 @@ class PaperSoccerBot : Bot<PaperSoccerState, SoccerMove> {
     }
 
     /** Cheap one-ply ranking used to order the candidates before the expensive search. */
-    private fun ranked(state: PaperSoccerState, legal: List<SoccerMove>, me: Int): List<Pair<SoccerMove, Int>> =
-        legal.map { m -> m to valueOf(PaperSoccer.play(state, m), me) }
-            .sortedWith(compareByDescending<Pair<SoccerMove, Int>> { it.second }.thenBy { it.first.to })
+    private fun ranked(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, deadline: BotDeadline): List<Pair<SoccerMove, Int>> {
+        val scored = ArrayList<Pair<SoccerMove, Int>>()
+        for (m in legal) {
+            if (deadline.expired()) break
+            scored.add(m to valueOf(PaperSoccer.play(state, m), me))
+        }
+        // Nothing scored before the deadline: the quick-move last resort (still a legal move).
+        if (scored.isEmpty()) return listOf(legal.first() to 0)
+        return scored.sortedWith(compareByDescending<Pair<SoccerMove, Int>> { it.second }.thenBy { it.first.to })
+    }
 
     private fun hard(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random, deadline: BotDeadline): SoccerMove {
-        val order = ranked(state, legal, me)
+        val order = ranked(state, legal, me, deadline)
         var bestV = Int.MIN_VALUE
         val ties = ArrayList<SoccerMove>()
         for ((m, _) in order) {
@@ -95,7 +102,7 @@ class PaperSoccerBot : Bot<PaperSoccerState, SoccerMove> {
     }
 
     private fun medium(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random, deadline: BotDeadline): SoccerMove {
-        val order = ranked(state, legal, me)
+        val order = ranked(state, legal, me, deadline)
         val scored = ArrayList<Pair<SoccerMove, Int>>()
         for ((m, _) in order) {
             if (deadline.expired()) break
@@ -109,8 +116,8 @@ class PaperSoccerBot : Bot<PaperSoccerState, SoccerMove> {
         return sorted[0].first
     }
 
-    private fun easy(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random): SoccerMove {
-        val ranked = ranked(state, legal, me)
+    private fun easy(state: PaperSoccerState, legal: List<SoccerMove>, me: Int, rng: Random, deadline: BotDeadline): SoccerMove {
+        val ranked = ranked(state, legal, me, deadline)
         if (ranked.size > 1 && rng.nextDouble() < 0.52) {
             return ranked[1 + rng.nextInt(minOf(3, ranked.size - 1))].first
         }

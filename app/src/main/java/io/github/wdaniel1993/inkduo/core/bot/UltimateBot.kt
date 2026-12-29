@@ -35,7 +35,7 @@ class UltimateBot(
         return when (level) {
             BotLevel.HARD -> hard(state, legal, rng, deadline)
             BotLevel.MEDIUM -> medium(state, legal, rng, deadline)
-            BotLevel.EASY -> easy(state, legal, rng)
+            BotLevel.EASY -> easy(state, legal, rng, deadline)
         }
     }
 
@@ -152,18 +152,25 @@ class UltimateBot(
 
     private fun medium(state: UltimateState, legal: List<UltimateMove>, rng: Random, deadline: BotDeadline): UltimateMove {
         val me = state.turn
-        val scored = legal.map { m ->
+        val scored = ArrayList<Pair<UltimateMove, Int>>()
+        for (m in legal) {
+            if (deadline.expired()) return legal[rng.nextInt(legal.size)]
             val ns = play(state, m)
-            m to (terminal(ns, me, 1) ?: evaluate(ns, me))
-        }.sortedWith(compareByDescending<Pair<UltimateMove, Int>> { it.second }.thenBy { it.first.board * 9 + it.first.cell })
+            scored.add(m to (terminal(ns, me, 1) ?: evaluate(ns, me)))
+        }
+        scored.sortWith(compareByDescending<Pair<UltimateMove, Int>> { it.second }.thenBy { it.first.board * 9 + it.first.cell })
         if (scored.size > 1 && scored[0].second < 95000 && rng.nextDouble() < 0.12) return scored[1].first
         return scored[0].first
     }
 
-    private fun easy(state: UltimateState, legal: List<UltimateMove>, rng: Random): UltimateMove {
+    private fun easy(state: UltimateState, legal: List<UltimateMove>, rng: Random, deadline: BotDeadline): UltimateMove {
         val me = state.turn
-        val scored = legal.map { m -> m to evaluate(play(state, m), me) }
-            .sortedWith(compareByDescending<Pair<UltimateMove, Int>> { it.second }.thenBy { it.first.board * 9 + it.first.cell })
+        val scored = ArrayList<Pair<UltimateMove, Int>>()
+        for (m in legal) {
+            if (deadline.expired()) return legal[rng.nextInt(legal.size)]
+            scored.add(m to evaluate(play(state, m), me))
+        }
+        scored.sortWith(compareByDescending<Pair<UltimateMove, Int>> { it.second }.thenBy { it.first.board * 9 + it.first.cell })
         if (scored.size > 1 && rng.nextDouble() < 0.42) {
             return scored[1 + rng.nextInt(minOf(3, scored.size - 1))].first
         }

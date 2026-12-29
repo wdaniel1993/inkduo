@@ -17,8 +17,8 @@ class TicTacToeBot : Bot<TicTacToeState, Cell> {
         if (deadline.expired()) return legal[rng.nextInt(legal.size)]
         return when (level) {
             BotLevel.HARD -> bestFull(state, legal, rng, deadline)
-            BotLevel.MEDIUM -> medium(state, legal, rng)
-            BotLevel.EASY -> easy(state, legal, rng)
+            BotLevel.MEDIUM -> medium(state, legal, rng, deadline)
+            BotLevel.EASY -> easy(state, legal, rng, deadline)
         }
     }
 
@@ -70,22 +70,26 @@ class TicTacToeBot : Bot<TicTacToeState, Cell> {
     }
 
     /** Two plies (my move, their best answer) with a small heuristic; a rare plausible slip. */
-    private fun medium(state: TicTacToeState, legal: List<Cell>, rng: Random): Cell {
+    private fun medium(state: TicTacToeState, legal: List<Cell>, rng: Random, deadline: BotDeadline): Cell {
         val me = state.turn
-        val scored = legal.map { m ->
+        val scored = ArrayList<Pair<Cell, Int>>()
+        for (m in legal) {
+            if (deadline.expired()) return legal[rng.nextInt(legal.size)]
             val ns = play(state, m)
-            val v = winnerScore(ns, me, 0) ?: (-bestReply(ns, me) * 10)
-            m to v
-        }.sortedWith(compareByDescending<Pair<Cell, Int>> { it.second }.thenBy { it.first.index })
+            val v = winnerScore(ns, me, 0) ?: (-bestReply(ns, me, deadline) * 10)
+            scored.add(m to v)
+        }
+        scored.sortWith(compareByDescending<Pair<Cell, Int>> { it.second }.thenBy { it.first.index })
         // A fair opponent: mostly the best two-ply move, now and then the next plausible one.
         if (scored.size > 1 && scored[0].second < 90 && rng.nextDouble() < 0.12) return scored[1].first
         return scored[0].first
     }
 
-    private fun bestReply(state: TicTacToeState, me: Int): Int {
+    private fun bestReply(state: TicTacToeState, me: Int, deadline: BotDeadline): Int {
         val opp = state.turn
         var worst = -999
         for (m in legalOf(state)) {
+            if (deadline.expired()) break
             val ns = play(state, m)
             val v = when (val o = TicTacToe.outcome(ns)) {
                 is Outcome.Winner -> if (o.player == opp) 30 else -30
@@ -111,7 +115,7 @@ class TicTacToeBot : Bot<TicTacToeState, Cell> {
     }
 
     /** Easy: still sees an immediate win or block, but picks a plausible lesser move otherwise. */
-    private fun easy(state: TicTacToeState, legal: List<Cell>, rng: Random): Cell {
+    private fun easy(state: TicTacToeState, legal: List<Cell>, rng: Random, deadline: BotDeadline): Cell {
         val me = state.turn
         val opp = 1 - me
         val win = legal.firstOrNull { play(state, it).let { ns -> TicTacToe.outcome(ns) == Outcome.Winner(me) } }
@@ -121,8 +125,12 @@ class TicTacToeBot : Bot<TicTacToeState, Cell> {
             legalOf(ns).any { reply -> TicTacToe.outcome(play(ns, reply)) == Outcome.Winner(opp) }
         }
         // Never looks random: score every legal cell, then sometimes choose the second-best.
-        val ranked = legal.map { m -> m to heuristic(play(state, m), me) }
-            .sortedWith(compareByDescending<Pair<Cell, Int>> { it.second }.thenBy { it.first.index })
+        val ranked = ArrayList<Pair<Cell, Int>>()
+        for (m in legal) {
+            if (deadline.expired()) return legal[rng.nextInt(legal.size)]
+            ranked.add(m to heuristic(play(state, m), me))
+        }
+        ranked.sortWith(compareByDescending<Pair<Cell, Int>> { it.second }.thenBy { it.first.index })
         if (block != null && rng.nextDouble() < 0.45) {
             // A real mistake: forget the block and take a different plausible cell.
             val others = ranked.filter { it.first != block }

@@ -25,7 +25,7 @@ class DotsAndBoxesBot : Bot<DotsAndBoxesState, Edge> {
         return when (level) {
             BotLevel.HARD -> hard(state, legal, rng, deadline)
             BotLevel.MEDIUM -> medium(state, legal, rng, deadline)
-            BotLevel.EASY -> easy(state, legal, rng)
+            BotLevel.EASY -> easy(state, legal, rng, deadline)
         }
     }
 
@@ -221,13 +221,16 @@ class DotsAndBoxesBot : Bot<DotsAndBoxesState, Edge> {
         return legal.sortedBy { edgeKey(it) }[rng.nextInt(minOf(4, legal.size))]
     }
 
-    private fun easy(state: DotsAndBoxesState, legal: List<Edge>, rng: Random): Edge {
-        val ranked = legal.map { m ->
+    private fun easy(state: DotsAndBoxesState, legal: List<Edge>, rng: Random, deadline: BotDeadline): Edge {
+        val ranked = ArrayList<Pair<Edge, Int>>()
+        for (m in legal) {
+            if (deadline.expired()) return quick(legal, rng)
             val ns = play(state, m)
             val g = gained(state, ns)
             val third = if (g == 0) -thirdSides(ns) * 5 else 20
-            m to (g * 50 + third)
-        }.sortedWith(compareByDescending<Pair<Edge, Int>> { it.second }.thenBy { edgeKey(it.first) })
+            ranked.add(m to (g * 50 + third))
+        }
+        ranked.sortWith(compareByDescending<Pair<Edge, Int>> { it.second }.thenBy { edgeKey(it.first) })
         // Real mistakes: skip the clear best move for a plausible lesser one now and then.
         if (ranked.size > 1 && rng.nextDouble() < 0.55) {
             return ranked[1 + rng.nextInt(minOf(2, ranked.size - 1))].first

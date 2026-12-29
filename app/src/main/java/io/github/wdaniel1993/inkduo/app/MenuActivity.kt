@@ -177,9 +177,12 @@ class MenuActivity : InkActivity() {
         }.sortedByDescending { store.sessionSavedAt(it.first) }
     }
 
-    /** The newest saved session of a game. */
-    private fun savedKey(gameId: String, store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? =
-        savedSessions(gameId, store).firstOrNull()
+    /** The continuable session the banner resumed (the newest save may be a finished one). */
+    private fun keepSession(store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? {
+        val key = keepKey ?: return null
+        val session = store.loadSession(key)?.takeIf { it.game == key } ?: return null
+        return key to session
+    }
 
     /** The newest session of a game that is unfinished and not empty (a finished 4x4 must not hide a 6x6). */
     private fun continuableKey(gameId: String, store: Store): Pair<String, io.github.wdaniel1993.inkduo.core.data.Session>? =
@@ -249,9 +252,8 @@ class MenuActivity : InkActivity() {
             line.all { s.boards[it] == 0 || s.boards[it] == 1 } && line.map { s.boards[it] }.distinct().size == 1
         } || s.boards.all { it != null }
 
-    /** The player whose turn it is (0 Fox, 1 Owl), or null when the game is over or waiting for a name. */
-    private fun playerToMove(gameId: String, store: Store): Int? {
-        val session = savedKey(gameId, store)?.second ?: return null
+    /** The player whose turn it is (0 Fox, 1 Owl) in [session], or null when the game is over or waiting for a name. */
+    private fun playerToMove(gameId: String, session: io.github.wdaniel1993.inkduo.core.data.Session): Int? {
         return runCatching {
             when (gameId) {
                 "ticTacToe" -> io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec.decode(session.state).let { if (tttOver(it)) null else it.turn }
@@ -298,7 +300,7 @@ class MenuActivity : InkActivity() {
             setOnClickListener { open(game, keepKey) }
         }
         // The icon of the player to move; no token while the game waits for a name.
-        val next = playerToMove(game.id, Store(this@MenuActivity))
+        val next = keepSession(Store(this@MenuActivity))?.second?.let { playerToMove(game.id, it) }
         val token = ImageView(this).apply {
             if (next != null) setImageResource(if (next == 1) R.drawable.token_owl else R.drawable.token_fox)
         }
@@ -398,11 +400,11 @@ class MenuActivity : InkActivity() {
     /** "Dots and Boxes, Fox to move" for every game that knows whose turn it is; else the title. */
     private fun keepPlayingLine(game: GameInfo): String {
         val title = getString(game.title)
-        val store = Store(this)
-        val key = savedKey(game.id, store)?.first
-        val player = playerToMove(game.id, store) ?: return title
+        val found = keepSession(Store(this)) ?: return title
+        val key = found.first
+        val player = playerToMove(game.id, found.second) ?: return title
         // A game against Owl names the bot "Owl" (player 1), like the game screen does.
-        val name = if (key?.endsWith("-owl") == true && player == 1) getString(R.string.player_b) else Ui.playerName(this, player)
+        val name = if (key.endsWith("-owl") && player == 1) getString(R.string.player_b) else Ui.playerName(this, player)
         return getString(R.string.keep_playing_turn, title, name)
     }
 

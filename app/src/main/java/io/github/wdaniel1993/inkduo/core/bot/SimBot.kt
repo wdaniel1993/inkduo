@@ -27,11 +27,21 @@ class SimBot : Bot<SimState, SimEdge> {
         return when (level) {
             BotLevel.HARD -> hard(state, legal, rng, deadline)
             BotLevel.MEDIUM -> medium(state, legal, rng, deadline)
-            BotLevel.EASY -> easy(state, legal, rng)
+            BotLevel.EASY -> easy(state, legal, rng, deadline)
         }
     }
 
     private fun quick(legal: List<SimEdge>, rng: Random): SimEdge = legal[rng.nextInt(legal.size)]
+
+    /** Scores every legal line with the heuristic, best first; null as soon as the deadline expires. */
+    private fun rank(state: SimState, legal: List<SimEdge>, me: Int, deadline: BotDeadline): List<Pair<SimEdge, Int>>? {
+        val scored = ArrayList<Pair<SimEdge, Int>>()
+        for (m in legal) {
+            if (deadline.expired()) return null
+            scored.add(m to heuristic(state, m, me))
+        }
+        return scored.sortedWith(compareByDescending<Pair<SimEdge, Int>> { it.second }.thenBy { it.first.pair })
+    }
 
     private fun legal(state: SimState): List<SimEdge> {
         if (Sim.outcome(state) != null) return emptyList()
@@ -165,14 +175,14 @@ class SimBot : Bot<SimState, SimEdge> {
             }
             return best ?: quick(legal, rng)
         }
-        val scored = legal.map { m -> m to heuristic(state, m, me) }.sortedWith(compareByDescending<Pair<SimEdge, Int>> { it.second }.thenBy { it.first.pair })
+        val scored = rank(state, legal, me, deadline) ?: return quick(legal, rng)
         if (scored.size > 1 && scored[0].second < 5000 && rng.nextDouble() < 0.10) return scored[1].first
         return scored[0].first
     }
 
-    private fun easy(state: SimState, legal: List<SimEdge>, rng: Random): SimEdge {
+    private fun easy(state: SimState, legal: List<SimEdge>, rng: Random, deadline: BotDeadline): SimEdge {
         val me = state.turn
-        val scored = legal.map { m -> m to heuristic(state, m, me) }.sortedWith(compareByDescending<Pair<SimEdge, Int>> { it.second }.thenBy { it.first.pair })
+        val scored = rank(state, legal, me, deadline) ?: return quick(legal, rng)
         // Real mistakes: choose a plausible lesser safe move; never a uniformly random edge.
         if (scored.size > 1 && scored[0].second > -9000 && rng.nextDouble() < 0.42) {
             return scored[1 + rng.nextInt(minOf(2, scored.size - 1))].first

@@ -99,6 +99,33 @@ class BotRunnerTest {
         assertTrue("no answer is delivered after cancel", delivered.isEmpty())
     }
 
+    /**
+     * One calculation at a time: a superseded worker that ignores the interrupt must not overlap
+     * the new compute (bots carry plain HashMap search memos, so two computes on one instance race).
+     */
+    @Test
+    fun onlyOneCalculationRunsAtATime() {
+        val r = runner()
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val maxActive = java.util.concurrent.atomic.AtomicInteger(0)
+        val done = CountDownLatch(1)
+        val busy = {
+            val n = active.incrementAndGet()
+            maxActive.updateAndGet { maxOf(it, n) }
+            val until = System.nanoTime() + 150_000_000L
+            while (System.nanoTime() < until) Thread.onSpinWait()
+            active.decrementAndGet()
+            "move"
+        }
+        r.request(compute = busy, onResult = { delivered.add("old:$it") })
+        Thread.sleep(30)
+        r.request(compute = busy, onResult = { delivered.add("new:$it"); done.countDown() })
+        assertTrue("the new turn answers", done.await(3, TimeUnit.SECONDS))
+        assertEquals("two computes never run side by side", 1, maxActive.get())
+        Thread.sleep(200)
+        assertEquals("only the new answer is delivered", listOf("new:move"), delivered.toList())
+    }
+
     @Test
     fun aNewRequestInterruptsTheOldCalculation() {
         val r = runner()

@@ -127,6 +127,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private var modePageView: LinearLayout? = null
     private var modePageShown = false
     private var modeChoice = DuelChoice()
+
+    /** True once a level pill was tapped on the choice page: that pick beats the stored level. */
+    private var levelPickedOnPage = false
     private var modeTwo: Button? = null
     private var modeOwl: Button? = null
     private var levelButtons: List<Button> = emptyList()
@@ -308,11 +311,13 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         board.clearStrokes()
         lastMoveMark = null
         if (session != null && restored != null) {
-            // A running Owl game remembers the level it was started with, not just the last choice.
-            if (owlMode) {
+            // A running Owl game remembers the level it was started with, not just the last choice
+            // — unless the player just picked another level on the choice page.
+            if (owlMode && !levelPickedOnPage) {
                 session.level?.let { saved -> runCatching { BotLevel.valueOf(saved) }.getOrNull()?.let { owlLevel = it } }
-                modeChoice = DuelChoice(DuelMode.OWL, owlLevel)
             }
+            levelPickedOnPage = false
+            if (owlMode) modeChoice = DuelChoice(DuelMode.OWL, owlLevel)
             for (ink in session.ink) board.add(ink)
             // The undo steps come back too; a snapshot that no longer decodes is dropped.
             val past = session.undo.mapNotNull { snapshot ->
@@ -465,8 +470,8 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     private fun apply(effect: FlowEffect) {
         when (effect) {
-            // A dialog or the opponent page is up: nothing (not even a restored Start) may switch the pen on behind it.
-            is FlowEffect.SetPen -> pen.setPaused(!effect.on || pen.dialogDepth > 0 || modePageShown)
+            // A dialog, the opponent page or Owl's turn: nothing may switch the pen on behind it.
+            is FlowEffect.SetPen -> pen.setPaused(!penAllowed(effect.on))
             is FlowEffect.Redraw -> {
                 syncUi()
                 pen.requestRedraw(effect.full, effect.region?.toRect())
@@ -480,6 +485,19 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     }
 
     private fun runnableFor(timer: FlowTimer): Runnable = if (timer == FlowTimer.REDRAW) redrawDue else resultDue
+
+    /**
+     * Whether the pen may be on: no dialog or choice page is up and it is not Owl's turn (Owl
+     * moves by itself, so the human must not draw ink before it answers).
+     */
+    internal fun penAllowed(on: Boolean): Boolean = on && pen.dialogDepth == 0 && !modePageShown && !owlToMove()
+
+    /** True while the game waits for Owl to move (Owl mode, not over, turn is player 1). */
+    private fun owlToMove(): Boolean {
+        if (!owlMode) return false
+        val s = history?.state ?: return false
+        return resultText(s) == null && turn(s) == 1
+    }
 
     /**
      * Cards, status, buttons and live ink; the pen pause and the redraws are the flow's effects.
@@ -680,6 +698,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             owlMode = false
             owlLevel = choice.level
             modeChoice = choice
+            levelPickedOnPage = false
             modePageShown = true
             updateModePage()
             modePageView?.visibility = View.VISIBLE
@@ -721,7 +740,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val specs = listOf("modeEasy" to R.string.bot_easy, "modeMedium" to R.string.bot_medium, "modeHard" to R.string.bot_hard)
         levelButtons = specs.map { (tag, label) ->
             val level = when (tag) { "modeEasy" -> BotLevel.EASY; "modeMedium" -> BotLevel.MEDIUM; else -> BotLevel.HARD }
-            pill(tag, label) { modeChoice = modeChoice.copy(level = level); updateModePage() }
+            pill(tag, label) { modeChoice = modeChoice.copy(level = level); levelPickedOnPage = true; updateModePage() }
         }
         levels.addView(levelButtons[0], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginEnd = Design.dp(this@BoardGameActivity, 8) })
         levels.addView(levelButtons[1], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 4); marginEnd = Design.dp(this@BoardGameActivity, 4) })
@@ -777,9 +796,16 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         showModePage()
     }
 
+    /** The level stored with a running Owl save of this game, if there is one. */
+    private fun storedOwlLevel(): BotLevel? =
+        store.loadSession(OpponentPrefs.sessionKey(sessionKey, DuelMode.OWL))?.level
+            ?.let { runCatching { BotLevel.valueOf(it) }.getOrNull() }
+
     /** Shows the choice page with the current opponent and level preselected; the pen stays off. */
     private fun showModePage() {
-        modeChoice = DuelChoice(if (owlMode) DuelMode.OWL else DuelMode.TWO, owlLevel)
+        // Preselect what Start will actually resume: the saved Owl game's own level first.
+        modeChoice = DuelChoice(if (owlMode) DuelMode.OWL else DuelMode.TWO, storedOwlLevel() ?: owlLevel)
+        levelPickedOnPage = false
         modePageShown = true
         updateModePage()
         modePageView?.visibility = View.VISIBLE
@@ -877,7 +903,11 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         }
         botBusy = false
         botMoves = null
-        botStartedState = cur
+        // A turn that is still Owl's — a fallback move that took a box, a bounce, or the end of a
+        // capped list — gets a fresh request; only a finished turn (or an empty answer) is pinned,
+        // so the same state never restarts in a loop.
+        val turnDone = !any || resultText(cur) != null || turn(cur) != 1
+        botStartedState = if (turnDone) cur else null
         if (!any) {
             send(FlowEvent.Start(now(), false))
             return

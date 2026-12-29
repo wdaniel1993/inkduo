@@ -17,6 +17,8 @@ import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.GameOptions
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec
+import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesState
 import io.github.wdaniel1993.inkduo.games.tictactoe.Cell
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeCodec
@@ -417,6 +419,121 @@ class DuelOwlTest {
         c.pause().stop().destroy()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
         assertEquals("the saved running game keeps its level", BotLevel.EASY.name, Store(app).loadSession("ticTacToe-owl")?.level)
+    }
+
+    /**
+     * Delta finding 1: a fallback move that keeps Owl's turn (it takes a box) must start a fresh
+     * request, not pin the state and leave Owl stuck with the turn forever.
+     */
+    @Test
+    fun owlFallbackMoveThatKeepsTheTurnGetsAFreshRequest() {
+        // The 4x4 board rectangle of the Dots screen.
+        val probeIntent = Intent(app, DotsAndBoxesActivity::class.java).putExtra(DotsAndBoxesActivity.EXTRA_QUICK, true)
+        val probe = Robolectric.buildActivity(DotsAndBoxesActivity::class.java, probeIntent).setup()
+        val pb = findBoard(probe.get().window.decorView)!!
+        val boardArea = Ui.boardArea(Area(0f, 0f, pb.width.toFloat(), pb.height.toFloat()), 1f, DotsAndBoxesActivity.BOARD_INSET_DP * app.resources.displayMetrics.density)
+        probe.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // 4x4 dots: only two edges are missing, each completes a different box (both keep the turn).
+        val size = 4
+        val bps = size - 1
+        val horizontal = MutableList(size * bps) { true }
+        val vertical = MutableList(bps * size) { true }
+        val owners = MutableList<Int?>(bps * bps) { 0 }
+        horizontal[0] = false          // h(0,0): top of box (0,0)
+        horizontal[1] = false          // h(0,1): top of box (0,1)
+        owners[0] = null
+        owners[1] = null
+        val s = DotsAndBoxesState(boardArea, size, horizontal, vertical, owners, turn = 1)
+        Store(app).saveSession(Session("dotsAndBoxes-4-owl", DotsAndBoxesCodec.encode(s), level = BotLevel.MEDIUM.name))
+        Store(app).clearSession("dotsAndBoxes-4")
+
+        // A slow Owl makes the runner time out, so the single quick fallback move is played.
+        val intent = Intent(app, DotsAndBoxesActivity::class.java)
+        intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
+        intent.putExtra(DotsAndBoxesActivity.EXTRA_QUICK, true)
+        val c = Robolectric.buildActivity(DotsAndBoxesActivity::class.java, intent)
+        c.get().botComputeDelayForTestMs = 1200L
+        c.setup()
+        val a = c.get()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertFalse("a saved Owl game resumes directly", a.showingModePageForTest)
+        assertTrue(a.owlModeForTest)
+        assertEquals("it is Owl's turn", 1, (a.stateForTest() as DotsAndBoxesState).turn)
+        // Two boxes in a row: after the first fallback box Owl still has the turn, so a fresh
+        // request must take the second and finish the game.
+        waitForBot(a, timeoutMs = 8000) { (a.stateForTest() as? DotsAndBoxesState)?.owners?.all { it != null } == true }
+        val done = a.stateForTest() as DotsAndBoxesState
+        assertTrue("both boxes are claimed (${done.owners})", done.owners.all { it != null })
+        assertEquals("Owl took both instead of stalling on its own turn", listOf(1, 1), done.owners.take(2))
+        c.pause().stop().destroy()
+    }
+
+    /**
+     * Delta finding 5: the choice page preselects the level the saved Owl game carries (not only
+     * the last choice), and a level tapped on the page wins when Start resumes that game.
+     */
+    @Test
+    fun choicePagePreselectsTheStoredOwlLevelAndATappedLevelWins() {
+        val area = boardArea()
+        // An older saved Owl game at EASY ...
+        var owl = TicTacToe.start(GameOptions(area))
+        owl = TicTacToe.play(owl, Cell(0, 0))
+        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(owl), level = BotLevel.EASY.name))
+        Thread.sleep(30)
+        // ... and a NEWER two-player game, so the screen resumes two players.
+        var two = TicTacToe.start(GameOptions(area))
+        two = TicTacToe.play(two, Cell(1, 1))
+        Store(app).saveSession(Session("ticTacToe", TicTacToeCodec.encode(two)))
+        // The last choice says HARD, which is not the level the Owl save carries.
+        OpponentPrefs.save(app, "ticTacToe", DuelChoice(DuelMode.TWO, BotLevel.HARD))
+        val c = open(true)
+        val a = c.get()
+        assertFalse("the newer two-player game resumes directly", a.showingModePageForTest)
+        assertFalse(a.owlModeForTest)
+        findText(a.window.decorView, "≡")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val menu = ShadowAlertDialog.getLatestAlertDialog()!!
+        val adapter = menu.listView.adapter
+        val labels = (0 until adapter.count).map { adapter.getItem(it).toString() }
+        val idx = labels.indexOf(a.getString(R.string.menu_change_opponent))
+        assertTrue("the game menu offers Change opponent ($labels)", idx >= 0)
+        shadowOf(menu).clickOnItem(idx)
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertTrue("Change opponent opens the choice page", a.showingModePageForTest)
+        assertEquals("the page preselects the saved Owl game's level", BotLevel.EASY, a.modeChoiceForTest().level)
+        a.modeView("modeOwl")!!.performClick()
+        a.modeView("modeHard")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        a.modeView("modeStart")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle(); frame(a)
+        assertTrue(a.owlModeForTest)
+        assertEquals("the tapped level wins over the stored one", BotLevel.HARD, a.owlLevelForTest)
+        assertEquals("the saved Owl game continues", 1, (a.stateForTest() as TicTacToeState).cells.count { it != null })
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        assertEquals("the resumed game is stored at the tapped level", BotLevel.HARD.name, Store(app).loadSession("ticTacToe-owl")?.level)
+        c.pause().stop().destroy()
+    }
+
+    /**
+     * Delta finding 7: the pen never comes on while it is Owl's turn — the SetPen guard covers an
+     * Owl-to-move position (a restored Owl save whose turn is Owl's), not only dialogs and the page.
+     */
+    @Test
+    fun penStaysOffWhileItIsOwlsTurn() {
+        val area = boardArea()
+        var s = TicTacToe.start(GameOptions(area))
+        s = TicTacToe.play(s, Cell(0, 0)) // Fox moved: now Owl's turn.
+        Store(app).saveSession(Session("ticTacToe-owl", TicTacToeCodec.encode(s), level = BotLevel.MEDIUM.name))
+        val c = open(true)
+        val a = c.get()
+        assertTrue("the Owl game is restored", a.owlModeForTest)
+        assertEquals("it is Owl's turn", 1, (a.stateForTest() as TicTacToeState).turn)
+        assertFalse("the pen must not come on while Owl is to move", a.penAllowed(true))
+        waitForBot(a) { (a.stateForTest() as? TicTacToeState)?.cells?.count { it != null } == 2 }
+        assertTrue("after Owl's answer the pen may come on again", a.penAllowed(true))
+        c.pause().stop().destroy()
     }
 
     private fun boardArea(): Area {
