@@ -102,6 +102,7 @@
     <string name="bridge_draw_dots">Zeichne von Punkt zu Punkt.</string>
     <string name="bridge_same">Ein Balken braucht zwei Punkte.</string>
     <string name="bridge_twice">Diesen Balken gibt es schon.</string>
+    <string name="bridge_overlap">Dieser Balken liegt auf einem anderen. Baue daneben.</string>
     <string name="bridge_too_long">Zu lang — zeichne einen kürzeren Balken.</string>
     <string name="bridge_no_ink">Nicht genug Tinte. Radiere einen Balken.</string>
     <string name="button_test">Testen</string>

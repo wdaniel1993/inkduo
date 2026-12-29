@@ -133,7 +133,7 @@ object BridgeLevels {
 sealed class AddResult {
     data class Ok(val state: BridgeState) : AddResult()
     data class Refused(val reason: Reason) : AddResult()
-    enum class Reason { NOT_A_POINT, SAME_POINT, DUPLICATE, TOO_LONG, NO_INK, WRONG_MATERIAL, NOT_ROAD, BLOCKED, SAME_CLIFF }
+    enum class Reason { NOT_A_POINT, SAME_POINT, DUPLICATE, OVERLAP, TOO_LONG, NO_INK, WRONG_MATERIAL, NOT_ROAD, BLOCKED, SAME_CLIFF }
 }
 
 sealed class TestResult {
@@ -283,6 +283,64 @@ object BridgeRules {
         hi > 1e-3f && lo < len2 - 1e-3f
     }
 
+    /** True when [piece] lies on [design] (same material, collinear and inside its ends). */
+    private fun pieceWithin(piece: Beam, design: Beam): Boolean {
+        if (piece.material != design.material) return false
+        val dx = design.b.x - design.a.x
+        val dy = design.b.y - design.a.y
+        val len2 = dx * dx + dy * dy
+        if (len2 < 1e-6f) return false
+        fun inside(p: Pt): Boolean {
+            val cross = (p.x - design.a.x) * dy - (p.y - design.a.y) * dx
+            if (abs(cross) > 1e-2f * kotlin.math.sqrt(len2)) return false
+            val t = ((p.x - design.a.x) * dx + (p.y - design.a.y) * dy) / len2
+            return t >= -1e-3f && t <= 1f + 1e-3f
+        }
+        return inside(piece.a) && inside(piece.b)
+    }
+
+    /**
+     * The first uncovered part of [design], or null when the pieces already cover all of it.
+     * A long pinned wooden piece counts as covered by two short 50-unit pieces on the same line.
+     */
+    private fun uncoveredGap(state: BridgeState, design: Beam): Pair<Pt, Pt>? {
+        val dx = design.b.x - design.a.x
+        val dy = design.b.y - design.a.y
+        val len2 = dx * dx + dy * dy
+        if (len2 < 1e-6f) return null
+        data class Iv(val t0: Float, val p0: Pt, val t1: Float, val p1: Pt)
+        val ivs = ArrayList<Iv>()
+        for (e in state.beams) {
+            if (e.material != design.material) continue
+            val crossA = (e.a.x - design.a.x) * dy - (e.a.y - design.a.y) * dx
+            val crossB = (e.b.x - design.a.x) * dy - (e.b.y - design.a.y) * dx
+            val tol = 1e-2f * kotlin.math.sqrt(len2)
+            if (abs(crossA) > tol || abs(crossB) > tol) continue
+            val ta = ((e.a.x - design.a.x) * dx + (e.a.y - design.a.y) * dy) / len2
+            val tb = ((e.b.x - design.a.x) * dx + (e.b.y - design.a.y) * dy) / len2
+            val pa = if (ta <= tb) e.a else e.b
+            val pb = if (ta <= tb) e.b else e.a
+            val loT = maxOf(0f, minOf(ta, tb))
+            val hiT = minOf(1f, maxOf(ta, tb))
+            if (hiT <= loT + 1e-4f) continue
+            val loP = if (loT <= 1e-4f) design.a else pa
+            val hiP = if (hiT >= 1f - 1e-4f) design.b else pb
+            ivs.add(Iv(loT, loP, hiT, hiP))
+        }
+        ivs.sortBy { it.t0 }
+        var cursor = 0f
+        var cursorPt = design.a
+        for (iv in ivs) {
+            if (iv.t1 <= cursor + 1e-4f) continue
+            if (iv.t0 > cursor + 1e-4f) return cursorPt to iv.p0
+            if (iv.t1 > cursor) {
+                cursor = iv.t1
+                cursorPt = iv.p1
+            }
+        }
+        return if (cursor < 1f - 1e-4f) cursorPt to design.b else null
+    }
+
     fun hintPair(state: BridgeState, broken: List<Int> = emptyList(), weakest: Int = -1): Pair<Pt, Pt>? {
         val level = level(state)
         val design = BridgeSolutions.allStar(state.level)
@@ -290,11 +348,17 @@ object BridgeRules {
             tryAdd(state, a, b, m) is AddResult.Ok
 
         if (design != null) {
-            // Still on the pinned route: every placed piece is a piece of that design.
-            val onRoute = state.beams.all { b -> design.any { it.a == b.a && it.b == b.b && it.material == b.material } }
+            // Still on the pinned route: every placed piece lies on a piece of that design.
+            // A pinned long piece may be built from shorter pieces (one long stroke makes 50s).
+            val onRoute = state.beams.all { b -> design.any { d -> pieceWithin(b, d) } }
             if (onRoute) {
-                val missing = design.filter { b -> state.beams.none { it.a == b.a && it.b == b.b } }
-                val options = missing.filter { b -> b.material in materialsForLevel(state.level) && placeable(b.a, b.b, b.material) }
+                data class Missing(val material: Material, val a: Pt, val b: Pt)
+                val missing = design.mapNotNull { d ->
+                    uncoveredGap(state, d)?.let { (a, b) -> Missing(d.material, a, b) }
+                }
+                val options = missing.filter {
+                    it.material in materialsForLevel(state.level) && placeable(it.a, it.b, it.material)
+                }
                 val pick = options.firstOrNull()
                 if (pick != null) return pick.a to pick.b
             }
@@ -373,6 +437,11 @@ object BridgeRules {
             if (a == b) continue
             val beam = Beam.of(a, b, material)
             if (cur.beams.any { it.a == beam.a && it.b == beam.b }) continue
+            // A wooden piece may not lie on top of an existing piece: a 100-unit beam over
+            // two 50s would strengthen the road for free.
+            if (material == Material.WOOD && overlapsExisting(cur, a, b)) {
+                return AddResult.Refused(AddResult.Reason.OVERLAP)
+            }
             when (val r = tryAdd(cur, a, b, material)) {
                 is AddResult.Ok -> { cur = r.state; added++ }
                 is AddResult.Refused -> return r

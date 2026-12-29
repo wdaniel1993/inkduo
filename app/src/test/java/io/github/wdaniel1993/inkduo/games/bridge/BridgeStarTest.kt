@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.hypot
 
 /** Pinned all-three-star designs, hints and the one on-foot weight value. */
 class BridgeStarTest {
@@ -26,6 +27,51 @@ class BridgeStarTest {
             assertNotNull("bridge ${i + 1} has a bonus vehicle", bonus)
             assertTrue("bridge ${i + 1}: bonus ${bonus!!.name} crosses too", BridgeRules.test(st, bonus) is TestResult.Passed)
             assertTrue("bridge ${i + 1}: bonus differs from main", bonus != BridgeLevels.level(i).vehicle)
+        }
+    }
+
+
+    @Test
+    fun followingTheHintsFromAnEmptyBoardBuildsEveryBridge() {
+        for (i in BridgeLevels.all.indices) {
+            val level = BridgeLevels.level(i)
+            var st = BridgeState(i)
+            val seen = HashSet<Pair<Pt, Pt>>()
+            var steps = 0
+            while (BridgeRules.test(st) !is TestResult.Passed) {
+                steps++
+                assertTrue("bridge ${i + 1}: hints stop before the bridge holds", steps <= 100)
+                val hint = BridgeRules.hintPair(st)
+                assertNotNull("bridge ${i + 1}: a hint exists at step $steps", hint)
+                assertTrue("bridge ${i + 1}: hint $hint repeated at step $steps", seen.add(hint!!.first to hint.second))
+                var built = false
+                for (m in BridgeRules.materialsForLevel(i)) {
+                    val pts = if (m == Material.WOOD) {
+                        val dx = hint.second.x - hint.first.x
+                        val dy = hint.second.y - hint.first.y
+                        val len2 = dx * dx + dy * dy
+                        BridgeRules.snapTargets(level).filter { p ->
+                            val t = ((p.x - hint.first.x) * dx + (p.y - hint.first.y) * dy) / len2
+                            if (t < -1e-3f || t > 1f + 1e-3f) return@filter false
+                            val px = hint.first.x + t * dx
+                            val py = hint.first.y + t * dy
+                            hypot((p.x - px).toDouble(), (p.y - py).toDouble()) <= 0.75
+                        }.sortedBy { p ->
+                            ((p.x - hint.first.x) * dx + (p.y - hint.first.y) * dy) / len2
+                        }.ifEmpty { listOf(hint.first, hint.second) }
+                    } else {
+                        listOf(hint.first, hint.second)
+                    }
+                    val r = BridgeRules.tryAddLine(st, pts, m)
+                    if (r is AddResult.Ok) {
+                        st = r.state
+                        built = true
+                        break
+                    }
+                }
+                assertTrue("bridge ${i + 1}: hint $hint cannot be built", built)
+            }
+            assertTrue("bridge ${i + 1}: the followed hints build a holding bridge", BridgeRules.test(st) is TestResult.Passed)
         }
     }
 

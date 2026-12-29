@@ -27,6 +27,48 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+
+  # Heavy bridge proofs (exhaustive walks and seeded searches) run separately from build so the
+  # rolling Test build never waits for them. They only run when bridge code or proof tests change.
+  bridge-proofs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Decide whether bridge proofs changed
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then BASE="$PR_BASE"; HEAD="$PR_HEAD"; else BASE="$PUSH_BEFORE"; HEAD="$PUSH_HEAD"; fi
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            FILES=$(git diff-tree --no-commit-id --name-only -r "$HEAD" || true)
+          else
+            FILES=$(git diff --name-only "$BASE" "$HEAD")
+          fi
+          echo "$FILES" | sed '/^$/d' | head -100
+          if echo "$FILES" | grep -Eq '^(app/src/main/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/app/BridgeProofTest\.kt|\.github/workflows/(ci|release)\.yml$|app/build\.gradle\.kts$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: steps.changes.outputs.run == 'true'
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - if: steps.changes.outputs.run == 'true'
+        run: ./gradlew :app:bridgeProofs
+
   # Rolling "Test build" prerelease for the tablet: only after a green build on main or on a PR
   # from this repository (never a fork). Only this job has contents: write, and it uses neither
   # the "release" environment nor its signing secrets.

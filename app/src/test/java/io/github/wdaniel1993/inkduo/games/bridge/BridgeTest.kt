@@ -123,6 +123,19 @@ class BridgeTest {
         for (i in sa.indices) assertEquals("mirrored utilisation $i", sa[i], sb[i], 0.15)
     }
 
+
+    @Test
+    fun noWoodenPieceMayCoverAnotherPiece() {
+        var st = BridgeState(0)
+        st = (BridgeRules.tryAdd(st, p(0f, 0f), p(50f, 0f), Material.WOOD) as AddResult.Ok).state
+        st = (BridgeRules.tryAdd(st, p(50f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        val over = BridgeRules.tryAddLine(st, listOf(p(0f, 0f), p(100f, 0f)), Material.WOOD)
+        assertTrue("a 100-unit stroke over two 50s is refused", over is AddResult.Refused && (over as AddResult.Refused).reason == AddResult.Reason.OVERLAP)
+        val long = (BridgeRules.tryAdd(BridgeState(0), p(0f, 0f), p(100f, 0f), Material.WOOD) as AddResult.Ok).state
+        val short = BridgeRules.tryAddLine(long, listOf(p(0f, 0f), p(50f, 0f)), Material.WOOD)
+        assertTrue("a 50-unit stroke over half of a 100 is refused", short is AddResult.Refused && (short as AddResult.Refused).reason == AddResult.Reason.OVERLAP)
+    }
+
     @Test
     fun piecesBetweenAnchorsOnTheSameCliffAreRefused() {
         for (levelIndex in BridgeLevels.all.indices) {

@@ -538,6 +538,7 @@ class BridgeActivity : TogetherActivity() {
                     AddResult.Reason.NOT_A_POINT -> R.string.bridge_draw_dots
                     AddResult.Reason.SAME_POINT -> R.string.bridge_same
                     AddResult.Reason.DUPLICATE -> R.string.bridge_twice
+                    AddResult.Reason.OVERLAP -> R.string.bridge_overlap
                     AddResult.Reason.TOO_LONG -> R.string.bridge_too_long
                     AddResult.Reason.NO_INK -> R.string.bridge_no_ink
                     AddResult.Reason.WRONG_MATERIAL -> R.string.bridge_wrong_material

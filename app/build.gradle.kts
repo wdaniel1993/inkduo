@@ -84,6 +84,28 @@ tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
 }
 
+afterEvaluate {
+    val unit = tasks.named<Test>("testDebugUnitTest").get()
+    // Heavy bridge proofs (exhaustive walks and seeded searches) are not part of normal tests.
+    unit.filter { excludeTestsMatching("*BridgeProofTest*") }
+    tasks.register<Test>("bridgeProofs") {
+        group = "verification"
+        description = "Heavy bridge proofs: exhaustive walks and seeded searches (not in normal tests)"
+        dependsOn(unit.taskDependencies.getDependencies(unit))
+        testClassesDirs = unit.testClassesDirs
+        classpath = unit.classpath
+        useJUnit()
+        filter { includeTestsMatching("*BridgeProofTest*") }
+        maxHeapSize = "1500m"
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+        reports {
+            html.outputLocation.set(layout.buildDirectory.dir("reports/tests/bridgeProofs"))
+            junitXml.outputLocation.set(layout.buildDirectory.dir("test-results/bridgeProofs"))
+        }
+    }
+}
+
 dependencies {
     // Onyx Pen SDK, pinned as the spec requires (verified on the Note Air6 C by SadPaint, MIT).
     implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.4.4") {

@@ -102,6 +102,7 @@
     <string name="bridge_draw_dots">Draw from dot to dot.</string>
     <string name="bridge_same">A beam needs two dots.</string>
     <string name="bridge_twice">That beam is already there.</string>
+    <string name="bridge_overlap">That beam lies on another beam. Build beside it instead.</string>
     <string name="bridge_too_long">Too long — draw a shorter beam.</string>
     <string name="bridge_no_ink">Not enough ink. Erase a beam.</string>
     <string name="button_test">Test</string>
