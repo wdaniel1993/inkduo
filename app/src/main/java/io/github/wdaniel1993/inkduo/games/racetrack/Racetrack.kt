@@ -2,9 +2,13 @@ package io.github.wdaniel1993.inkduo.games.racetrack
 
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.Pt
 import io.github.wdaniel1993.inkduo.core.game.styleFor
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * A car on the dot grid: the dot it stands on and the move (in dots) that brought it there.
@@ -100,4 +104,41 @@ object Racetrack {
         val next = Car(toX, toY, toX - car.x, toY - car.y)
         return state.with(player, next).copy(turn = 1 - player)
     }
+
+    /** How close to a dot an endpoint has to be, as a fraction of the dot spacing. */
+    const val TOLERANCE = 0.45f
+
+    /** The dot nearest to [p] when it lies within [maxDistance] px, or null. */
+    fun dotNear(area: Area, p: Pt, maxDistance: Float = TOLERANCE * cell(area)): Pair<Int, Int>? {
+        val s = cell(area)
+        if (s <= 0f || maxDistance <= 0f) return null
+        val o = origin(area)
+        val x = ((p.x - o.x) / s).roundToInt()
+        val y = ((p.y - o.y) / s).roundToInt()
+        if (!onGrid(x, y)) return null
+        val dot = point(area, x, y)
+        return if (hypot(dot.x - p.x, dot.y - p.y) <= maxDistance) x to y else null
+    }
+
+    /**
+     * The move the ink stands for, lifted to play: one line drawn from the car's dot to one of the
+     * dots [moves] offers. The move is the dot drawn to; the line itself is painted by the screen.
+     */
+    fun readMove(state: RacetrackState, strokes: List<Stroke>): MoveResult<RacetrackMove> {
+        if (strokes.isEmpty()) return MoveResult.Rejected("Draw from your car to a dot")
+        val player = state.turn
+        val car = state.car(player)
+        val area = state.area
+        val first = strokes.first().points.first()
+        val last = strokes.last().points.last()
+        val from = dotNear(area, Pt(first.x, first.y))
+        if (from == null || from.first != car.x || from.second != car.y) return MoveResult.Rejected("Start the line at your car")
+        val to = dotNear(area, Pt(last.x, last.y)) ?: return MoveResult.Rejected("End the line on a dot")
+        val move = moves(state, player).firstOrNull { it.x == to.first && it.y == to.second }
+            ?: return MoveResult.Rejected("Draw to one of the marked dots")
+        return MoveResult.Accepted(move)
+    }
+
+    /** Play the accepted [step] of the player to move, or null when it is no longer one of [moves]. */
+    fun play(state: RacetrackState, step: RacetrackMove): RacetrackState? = move(state, state.turn, step.x, step.y)
 }

@@ -1,7 +1,9 @@
 package io.github.wdaniel1993.inkduo.games.racetrack
 
+import io.github.wdaniel1993.inkduo.core.TestInk.line
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -123,5 +125,93 @@ class RacetrackTest {
     fun foxIsSolidAndOwlIsDashed() {
         assertEquals(InkStyle.SOLID, Racetrack.inkStyle(0))
         assertEquals(InkStyle.DASHED, Racetrack.inkStyle(1))
+    }
+
+    // --- the ink of a move: draw from your car to a marked dot, lift to play ---
+
+    private fun strokeTo(state: RacetrackState, player: Int, toX: Int, toY: Int): MoveResult<RacetrackMove> {
+        val car = state.car(player)
+        val a = Racetrack.point(state.area, car.x, car.y)
+        val b = Racetrack.point(state.area, toX, toY)
+        return Racetrack.readMove(state, listOf(line(a.x, a.y, b.x, b.y)))
+    }
+
+    @Test
+    fun aLineFromTheCarToAMarkedDotIsTheMove() {
+        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        val marked = RacetrackMove(6, 9, sameAgain = false)
+        assertEquals(MoveResult.Accepted(marked), strokeTo(state, 0, 6, 9))
+        val played = Racetrack.play(state, marked)
+        assertEquals("the car stands on the dot drawn to with the move as its speed", Car(6, 9, 1, -1), played!!.fox)
+        assertEquals("turn passes", 1, played.turn)
+    }
+
+    @Test
+    fun theSameAgainDotIsOfferedWithItsMarkAndPlayedTheSameWay() {
+        val state = RacetrackState(tablet, fox = Car(5, 10, dx = 3, dy = -2), owl = Car(1, 1), turn = 0)
+        val result = strokeTo(state, 0, 8, 8)
+        assertEquals(MoveResult.Accepted(RacetrackMove(8, 8, sameAgain = true)), result)
+        val played = Racetrack.play(state, (result as MoveResult.Accepted).move)
+        assertEquals("same again keeps the speed", Car(8, 8, 3, -2), played!!.fox)
+    }
+
+    @Test
+    fun theLineHasToStartAtTheCar() {
+        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        val a = Racetrack.point(state.area, 4, 10)
+        val b = Racetrack.point(state.area, 5, 9)
+        assertEquals(
+            MoveResult.Rejected("Start the line at your car"),
+            Racetrack.readMove(state, listOf(line(a.x, a.y, b.x, b.y))),
+        )
+    }
+
+    @Test
+    fun theLineHasToEndOnADot() {
+        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        val s = Racetrack.cell(state.area)
+        val a = Racetrack.point(state.area, 5, 10)
+        val off = Racetrack.point(state.area, 6, 9)
+        // Half a dot past the marked dot (6, 9): on the grid, nowhere near a dot.
+        val result = Racetrack.readMove(state, listOf(line(a.x, a.y, off.x + s * 0.5f, off.y + s * 0.5f)))
+        assertEquals(MoveResult.Rejected("End the line on a dot"), result)
+    }
+
+    @Test
+    fun aDotThatIsNotMarkedIsRefused() {
+        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        assertEquals(MoveResult.Rejected("Draw to one of the marked dots"), strokeTo(state, 0, 7, 10))
+        assertEquals(MoveResult.Rejected("Draw to one of the marked dots"), strokeTo(state, 0, 5, 10))
+    }
+
+    @Test
+    fun nothingDrawnIsRefused() {
+        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        assertEquals(MoveResult.Rejected("Draw from your car to a dot"), Racetrack.readMove(state, emptyList()))
+    }
+
+    @Test
+    fun aLooseEndSnapsToTheMarkedDotItLandsOn() {
+        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 0)
+        val s = Racetrack.cell(state.area)
+        val a = Racetrack.point(state.area, 5, 10)
+        val b = Racetrack.point(state.area, 6, 9)
+        val near = Racetrack.readMove(state, listOf(line(a.x, a.y, b.x + s * 0.3f, b.y - s * 0.2f)))
+        assertEquals(MoveResult.Accepted(RacetrackMove(6, 9, sameAgain = false)), near)
+        val far = Racetrack.readMove(state, listOf(line(a.x, a.y, b.x + s * 0.5f, b.y)))
+        assertEquals(MoveResult.Rejected("End the line on a dot"), far)
+    }
+
+    @Test
+    fun owlDrawsTheMoveOnOwlSTurn() {
+        val state = RacetrackState(tablet, fox = Car(5, 10), owl = Car(15, 20), turn = 1)
+        assertEquals(MoveResult.Accepted(RacetrackMove(14, 19, sameAgain = false)), strokeTo(state, 1, 14, 19))
+        val p = Racetrack.point(state.area, 5, 10)
+        val q = Racetrack.point(state.area, 6, 9)
+        assertEquals(
+            "Fox's car is not a valid start for Owl",
+            MoveResult.Rejected("Start the line at your car"),
+            Racetrack.readMove(state, listOf(line(p.x, p.y, q.x, q.y))),
+        )
     }
 }
