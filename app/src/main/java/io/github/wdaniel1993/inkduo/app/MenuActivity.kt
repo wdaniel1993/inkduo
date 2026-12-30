@@ -634,7 +634,7 @@ class MenuArtView(context: Context) : View(context) {
         }
     }
 
-    /** Racetrack: an oval road with a start line, a solid Fox line and a dashed Owl line. */
+    /** Racetrack: an oval road with a start line, the arrow inside the loop, both cars driving its way. */
     private fun racetrackArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         wash(canvas, art.playerWash(0, 1), cx - s * 0.44f, cy - s * 0.34f, cx + s * 0.40f, cy + s * 0.26f)
         val rx = s * 0.40f
@@ -642,17 +642,39 @@ class MenuArtView(context: Context) : View(context) {
         canvas.drawOval(RectF(cx - rx, cy - ry, cx + rx, cy + ry), line)
         val inset = s * 0.14f
         canvas.drawOval(RectF(cx - rx + inset, cy - ry + inset, cx + rx - inset, cy + ry - inset), line)
-        canvas.drawLine(cx - s * 0.03f, cy - ry, cx + s * 0.03f, cy - ry + inset, thick)
-        val fox1 = cx + s * 0.08f to cy - ry + s * 0.06f
-        val fox2 = cx + rx - s * 0.06f to cy - s * 0.06f
-        canvas.drawLine(fox1.first, fox1.second, fox2.first, fox2.second, thick)
-        val owl = cx - s * 0.22f to cy - ry + s * 0.07f
-        canvas.drawLine(cx - s * 0.02f, cy - ry + s * 0.06f, owl.first, owl.second, dash)
-        canvas.drawCircle(fox2.first, fox2.second, s * 0.028f, fill)
-        canvas.drawCircle(owl.first, owl.second, s * 0.028f, fill)
+        canvas.drawLine(cx, cy - ry, cx, cy - ry + inset, thick)
+        // Both cars start on the line and drive the way the arrow points: Fox outer lane, Owl inner.
+        val foxStart = cx to cy - s * 0.265f
+        val owlStart = cx to cy - s * 0.181f
+        canvas.drawCircle(foxStart.first, foxStart.second, s * 0.020f, fill)
+        canvas.drawCircle(owlStart.first, owlStart.second, s * 0.020f, fill)
+        val fox2 = cx + s * 0.186f to cy - s * 0.2355f
+        val owl = cx + s * 0.103f to cy - s * 0.190f
+        canvas.drawLine(foxStart.first, foxStart.second, fox2.first, fox2.second, thick)
+        canvas.drawLine(owlStart.first, owlStart.second, owl.first, owl.second, dash)
+        canvas.drawCircle(fox2.first, fox2.second, s * 0.026f, fill)
+        canvas.drawCircle(owl.first, owl.second, s * 0.026f, fill)
+        racetrackArrow(canvas, cx, cy - s * 0.095f, s * 0.18f, s * 0.075f)
     }
 
-    /** Sprouts: three dots joined by a solid Fox line and a dashed Owl line, a new dot on the Fox line. */
+    /** A solid arrow pointing right: a shaft and a filled head. */
+    private fun racetrackArrow(canvas: Canvas, cx: Float, cy: Float, length: Float, head: Float) {
+        val tip = cx + length / 2f
+        val base = tip - head
+        canvas.drawLine(cx - length / 2f, cy, base, cy, thick)
+        val half = head * 0.62f
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(tip, cy)
+                lineTo(base, cy - half)
+                lineTo(base, cy + half)
+                close()
+            },
+            fill,
+        )
+    }
+
+    /** Sprouts: Fox's solid line with its new dot, Owl's dashed line and loop — only the dot with three ends is black. */
     private fun sproutsArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         wash(canvas, art.playerWash(0, 1), cx - s * 0.30f, cy - s * 0.30f, cx + s * 0.26f, cy + s * 0.30f)
         val r = s * 0.28f
@@ -660,18 +682,27 @@ class MenuArtView(context: Context) : View(context) {
             val a = Math.toRadians(-90.0 + i * 120.0)
             Pair(cx + r * kotlin.math.cos(a).toFloat(), cy + r * kotlin.math.sin(a).toFloat())
         }
-        // Fox joins dot 0 and dot 1 (solid) with a new dot on the line; Owl's line to dot 2 is dashed.
+        // Fox joins dot 0 and dot 1 (solid) with a new dot on the line; Owl's dashed line goes to dot 2,
+        // then a dashed loop at dot 2: three ends there, so dot 2 is full and the others are open rings.
         val mid = Pair((pts[0].first + pts[1].first) / 2f, (pts[0].second + pts[1].second) / 2f)
         canvas.drawLine(pts[0].first, pts[0].second, mid.first, mid.second, thick)
         canvas.drawLine(mid.first, mid.second, pts[1].first, pts[1].second, thick)
         canvas.drawLine(pts[1].first, pts[1].second, pts[2].first, pts[2].second, dash)
+        val loop = Pair(pts[2].first - s * 0.20f, pts[2].second + s * 0.13f)
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(pts[2].first, pts[2].second)
+                cubicTo(pts[2].first - s * 0.08f, pts[2].second + s * 0.12f, loop.first + s * 0.02f, loop.second + s * 0.10f, pts[2].first, pts[2].second)
+            },
+            dash,
+        )
         val dot = s * 0.032f
         val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
         for (p in listOf(pts[0], pts[1], mid)) {
             canvas.drawCircle(p.first, p.second, dot, white)
             canvas.drawCircle(p.first, p.second, dot, line)
         }
-        // A full dot turns solid black.
+        // A full dot (three ends) turns solid black.
         canvas.drawCircle(pts[2].first, pts[2].second, dot * 1.1f, fill)
     }
 

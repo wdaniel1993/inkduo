@@ -136,15 +136,13 @@ class RulesView : View {
         }
     }
 
-    /** Sprouts: three dots, one line between two of them and its new dot, one dot full. */
+    /** Sprouts: Fox's solid line with its new dot, Owl's dashed line and loop — only the dot with three ends is black. */
     private fun drawSprouts(canvas: Canvas, w: Float, h: Float) {
         val r = minOf(w, h) * 0.05f
         val a = android.graphics.PointF(w * 0.30f, h * 0.68f)
         val b = android.graphics.PointF(w * 0.74f, h * 0.62f)
         val c = android.graphics.PointF(w * 0.52f, h * 0.24f)
-        canvas.drawCircle(a.x, a.y, r, fill)
-        canvas.drawCircle(b.x, b.y, r, fill)
-        canvas.drawCircle(c.x, c.y, r, fill)
+        val mid = android.graphics.PointF(w * 0.51f, h * 0.80f)
         // A line from the left dot to the right one, a new dot on it.
         canvas.drawPath(
             android.graphics.Path().apply {
@@ -153,9 +151,7 @@ class RulesView : View {
             },
             line,
         )
-        canvas.drawCircle(w * 0.51f, h * 0.80f, r, paperFill)
-        canvas.drawCircle(w * 0.51f, h * 0.80f, r, line)
-        // A line back to the top dot: the top dot has two ends used, the middle dot is full.
+        // Owl's dashed line back to the top dot, then a loop at the top dot: three ends, so it is full.
         canvas.drawPath(
             android.graphics.Path().apply {
                 moveTo(c.x, c.y)
@@ -163,11 +159,24 @@ class RulesView : View {
             },
             dash,
         )
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(c.x, c.y)
+                cubicTo(w * 0.38f, h * 0.10f, w * 0.60f, h * 0.06f, c.x, c.y)
+            },
+            dash,
+        )
+        // One end and two ends: open rings. Three ends: filled black.
+        for (p in listOf(a, b, mid)) {
+            canvas.drawCircle(p.x, p.y, r, paperFill)
+            canvas.drawCircle(p.x, p.y, r, line)
+        }
+        canvas.drawCircle(c.x, c.y, r, fill)
     }
 
     private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
 
-    /** Racetrack: an oval road with a start line and two moves round it. */
+    /** Racetrack: an oval road with a start line, the direction arrow inside the loop, both cars driving its way. */
     private fun drawRacetrack(canvas: Canvas, w: Float, h: Float) {
         val cx = w * 0.5f
         val cy = h * 0.5f
@@ -175,10 +184,38 @@ class RulesView : View {
         val ry = h * 0.30f
         canvas.drawOval(android.graphics.RectF(cx - rx, cy - ry, cx + rx, cy + ry), heavy)
         canvas.drawOval(android.graphics.RectF(cx - rx + w * 0.12f, cy - ry + h * 0.12f, cx + rx - w * 0.12f, cy + ry - h * 0.12f), line)
-        canvas.drawLine(cx - w * 0.02f, cy - ry, cx + w * 0.02f, cy - ry + h * 0.12f, heavy)
-        canvas.drawLine(cx + w * 0.05f, cy - ry + h * 0.04f, cx + rx - w * 0.05f, cy - h * 0.07f, heavy)
-        canvas.drawLine(cx - w * 0.02f, cy - ry + h * 0.05f, cx - rx + w * 0.12f, cy - h * 0.08f, dash)
-        canvas.drawCircle(cx + rx - w * 0.05f, cy - h * 0.07f, w * 0.018f, fill)
+        canvas.drawLine(cx, cy - ry, cx, cy - ry + h * 0.12f, heavy)
+        // The two cars start side by side on the start line and both drive the way the arrow points:
+        // Fox along the outer lane, Owl along the inner one, each staying on the road.
+        val foxStart = android.graphics.PointF(cx, cy - h * 0.270f)
+        val owlStart = android.graphics.PointF(cx, cy - h * 0.198f)
+        canvas.drawCircle(foxStart.x, foxStart.y, w * 0.013f, fill)
+        canvas.drawCircle(owlStart.x, owlStart.y, w * 0.013f, fill)
+        val foxEnd = android.graphics.PointF(cx + w * 0.168f, cy - h * 0.239f)
+        val owlEnd = android.graphics.PointF(cx + w * 0.094f, cy - h * 0.203f)
+        canvas.drawLine(foxStart.x, foxStart.y, foxEnd.x, foxEnd.y, heavy)
+        canvas.drawCircle(foxEnd.x, foxEnd.y, w * 0.017f, fill)
+        canvas.drawLine(owlStart.x, owlStart.y, owlEnd.x, owlEnd.y, dash)
+        canvas.drawCircle(owlEnd.x, owlEnd.y, w * 0.017f, fill)
+        // The direction arrow inside the loop, next to the start line, pointing the way round.
+        directionArrow(canvas, cx, cy - h * 0.10f, w * 0.16f, w * 0.055f)
+    }
+
+    /** A solid arrow pointing right: a shaft and a filled head. */
+    private fun directionArrow(canvas: Canvas, cx: Float, cy: Float, length: Float, head: Float) {
+        val tip = cx + length / 2f
+        val base = tip - head
+        canvas.drawLine(cx - length / 2f, cy, base, cy, heavy)
+        val half = head * 0.62f
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(tip, cy)
+                lineTo(base, cy - half)
+                lineTo(base, cy + half)
+                close()
+            },
+            fill,
+        )
     }
 
     /** Bridge Builders: two solid cliffs, grid dots and anchors, a braced road across the gap. */

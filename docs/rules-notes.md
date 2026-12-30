@@ -360,6 +360,9 @@ change them deliberately.
 - The rule card text (EN/DE) is the wording Daniel set for v0.6.0: one lap in the arrow's
   direction, the move repeated and changed by one dot each way, stay on the track or crash and
   restart from standstill, the other player gets one last move after a finish.
+- The rules picture (`RulesView.drawRacetrack`) and the menu drawing (`MenuActivity.racetrackArt`)
+  show the arrow inside the loop and both cars driving its way: Fox along the outer lane, Owl
+  along the inner one, both moves starting on the start line and staying on the road band.
 
 ## Sprouts (v0.6.0)
 
@@ -368,7 +371,9 @@ change them deliberately.
 - A turn is one line from a dot to another, or back to the same dot (a loop). It may not cross or
   touch a line, itself or another dot. Every line gets a new dot on it, near the middle where
   there is the most room. A dot takes `ENDS_PER_DOT` = 3 line ends; a new dot already has 2, a
-  loop uses 2. Full dots turn solid black.
+  loop uses 2. Full dots turn solid black. The rules picture (`RulesView.drawSprouts`) and the
+  menu drawing (`MenuActivity.sproutsArt`) follow the same rule: the only black dot is one with
+  three ends (a line plus a loop), every other dot is an open ring.
 - The gap rule (`Sprouts.GAP_FRACTION` = 0.03 of the board's short side) is one shared rule: the
   stroke check and the free-space search (`SproutsSearch`, a fine raster of 240 cells along the
   board's longer side, flooded into components) use the same distance, so the game never ends
