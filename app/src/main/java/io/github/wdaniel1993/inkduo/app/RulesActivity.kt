@@ -132,8 +132,40 @@ class RulesView : View {
             "whatIsIt" -> drawWhatIsIt(canvas, w, h)
             "bridgeBuilders2" -> drawBridge(canvas, w, h)
             "racetrack" -> drawRacetrack(canvas, w, h)
+            "sprouts" -> drawSprouts(canvas, w, h)
         }
     }
+
+    /** Sprouts: three dots, one line between two of them and its new dot, one dot full. */
+    private fun drawSprouts(canvas: Canvas, w: Float, h: Float) {
+        val r = minOf(w, h) * 0.05f
+        val a = android.graphics.PointF(w * 0.30f, h * 0.68f)
+        val b = android.graphics.PointF(w * 0.74f, h * 0.62f)
+        val c = android.graphics.PointF(w * 0.52f, h * 0.24f)
+        canvas.drawCircle(a.x, a.y, r, fill)
+        canvas.drawCircle(b.x, b.y, r, fill)
+        canvas.drawCircle(c.x, c.y, r, fill)
+        // A line from the left dot to the right one, a new dot on it.
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(a.x, a.y)
+                cubicTo(w * 0.40f, h * 0.86f, w * 0.62f, h * 0.86f, b.x, b.y)
+            },
+            line,
+        )
+        canvas.drawCircle(w * 0.51f, h * 0.80f, r, paperFill)
+        canvas.drawCircle(w * 0.51f, h * 0.80f, r, line)
+        // A line back to the top dot: the top dot has two ends used, the middle dot is full.
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(c.x, c.y)
+                cubicTo(w * 0.76f, h * 0.30f, w * 0.74f, h * 0.44f, b.x, b.y)
+            },
+            dash,
+        )
+    }
+
+    private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
 
     /** Racetrack: an oval road with a start line and two moves round it. */
     private fun drawRacetrack(canvas: Canvas, w: Float, h: Float) {

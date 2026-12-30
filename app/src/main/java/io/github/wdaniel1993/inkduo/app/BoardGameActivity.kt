@@ -649,6 +649,19 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     /** The game as it stands, for a subclass that drives extra input (the phone pad). */
     protected val currentGameState: S? get() = history?.state
 
+    /**
+     * A state change the screen drives itself, without new ink (Sprouts ends the game when its
+     * background search finds no line left): the state is replaced in place — no undo step — the
+     * game is saved and its result (if any) shown.
+     */
+    protected fun finishHere(next: S) {
+        val h = history ?: return
+        if (h.state == next) return
+        h.settle(next)
+        saveNow()
+        send(FlowEvent.Start(now(), resultText(next) != null))
+    }
+
     /** True while the dotted example move is on the board (no move played yet). */
     val showingExample: Boolean get() = showExample()
 

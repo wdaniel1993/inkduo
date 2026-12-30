@@ -29,10 +29,10 @@ object SproutsSearch {
     internal var lastRefusal: String? = null
 
     /** The raster of one position: the gap rule's blocked cells, their free components and the dots' exits. */
-    class FreeGrid(val state: SproutsState) {
+    class FreeGrid(val state: SproutsState, side: Float = SIDE) {
         val area: Area get() = state.area
         val gap = Sprouts.gap(state.area)
-        val cell = max(state.area.width, state.area.height) / SIDE
+        val cell = max(state.area.width, state.area.height) / side
         val halfDiag = cell * 0.7072f
 
         /** A cell centre at least this far from every line and dot is free. */
@@ -194,8 +194,13 @@ object SproutsSearch {
      * (every line the search draws is checked with the gap rule the stroke check uses).
      */
     fun anyMove(state: SproutsState): Boolean {
-        val grid = FreeGrid(state)
-        for (link in links(state, grid)) if (line(state, link, grid) != null) return true
+        // A coarser grid blocks a little more than the gap rule does (half a cell diagonal on
+        // top), so a "no line left" verdict is confirmed on a doubled grid before it stands: the
+        // game is never ended while a tight line could still be drawn.
+        for (side in listOf(SIDE, SIDE * 2)) {
+            val grid = FreeGrid(state, side)
+            for (link in links(state, grid)) if (line(state, link, grid) != null) return true
+        }
         return false
     }
 

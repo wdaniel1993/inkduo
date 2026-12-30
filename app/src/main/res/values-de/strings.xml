@@ -354,4 +354,15 @@
     <string name="racetrack_draw_title">Eigene Strecke</string>
     <string name="racetrack_draw_how">Zeichne in einem Zug eine geschlossene Runde</string>
     <string name="how_racetrack_draw">Zeichne eine geschlossene Runde</string>
+    <string name="title_sprouts">Sprossen</string>
+    <string name="rules_sprouts">Ziehe eine Linie von einem Punkt zu einem anderen oder zurück zum selben Punkt. Eine Linie darf keine andere Linie, sich selbst oder einen anderen Punkt kreuzen oder berühren. Auf jeder Linie wächst nahe der Mitte ein neuer Punkt; ein Punkt nimmt drei Linienenden auf, und ein Punkt mit allen drei wird ganz schwarz. Wer die letzte mögliche Linie zieht, gewinnt. %1$s und %2$s sind abwechselnd dran, und nach jeder Partie beginnt der andere.</string>
+    <string name="how_sprouts">Ziehe eine Linie von Punkt zu Punkt</string>
+    <string name="sprouts_choose_dots">Wie viele Punkte?</string>
+    <string name="sprouts_dots_n">%1$d Punkte</string>
+    <string name="msg_sprouts_dot_full">Dieser Punkt ist voll</string>
+    <string name="msg_sprouts_loop_ends">Eine Schleife braucht zwei freie Enden</string>
+    <string name="msg_sprouts_cross_line">Die Linie kreuzt oder berührt eine Linie</string>
+    <string name="msg_sprouts_cross_dot">Die Linie kreuzt oder berührt einen Punkt</string>
+    <string name="msg_sprouts_cross_self">Die Linie kreuzt sich selbst</string>
+    <string name="msg_sprouts_too_short">Die Linie ist zu kurz</string>
 </resources>

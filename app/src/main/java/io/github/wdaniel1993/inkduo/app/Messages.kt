@@ -45,6 +45,12 @@ object Messages {
         "Draw one squiggle first" to R.string.msg_squiggle_first,
         "No part is being drawn" to R.string.msg_monster_no_part,
         "Stay inside your part of the page" to R.string.msg_monster_stay_zone,
+        "That dot is full" to R.string.msg_sprouts_dot_full,
+        "A loop needs two free ends" to R.string.msg_sprouts_loop_ends,
+        "The line crosses or touches a line" to R.string.msg_sprouts_cross_line,
+        "The line crosses or touches a dot" to R.string.msg_sprouts_cross_dot,
+        "The line crosses itself" to R.string.msg_sprouts_cross_self,
+        "The line is too short" to R.string.msg_sprouts_too_short,
     )
 
     fun localize(context: Context, message: String): String =

@@ -355,4 +355,15 @@
     <string name="racetrack_draw_title">Your own track</string>
     <string name="racetrack_draw_how">Draw one closed loop in one stroke</string>
     <string name="how_racetrack_draw">Draw one closed loop</string>
+    <string name="title_sprouts">Sprouts</string>
+    <string name="rules_sprouts">Draw a line from one dot to another, or back to the same dot. A line may not cross or touch another line, itself or another dot. A new dot grows on every line near its middle; a dot takes three line ends, and a dot that has all three turns solid black. Whoever draws the last possible line wins. %1$s and %2$s take turns, and the starter swaps after every game.</string>
+    <string name="how_sprouts">Draw a line from dot to dot</string>
+    <string name="sprouts_choose_dots">How many dots?</string>
+    <string name="sprouts_dots_n">%1$d dots</string>
+    <string name="msg_sprouts_dot_full">That dot is full</string>
+    <string name="msg_sprouts_loop_ends">A loop needs two free ends</string>
+    <string name="msg_sprouts_cross_line">The line crosses or touches a line</string>
+    <string name="msg_sprouts_cross_dot">The line crosses or touches a dot</string>
+    <string name="msg_sprouts_cross_self">The line crosses itself</string>
+    <string name="msg_sprouts_too_short">The line is too short</string>
 </resources>

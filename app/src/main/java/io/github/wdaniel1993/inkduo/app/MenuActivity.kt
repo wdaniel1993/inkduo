@@ -516,10 +516,12 @@ class MenuActivity : InkActivity() {
         )
 
         /**
-         * Games with a screen and a rule card but no menu card yet: none at the moment —
-         * Racetrack joined the menu with its choice page, so this stays for the next game.
+         * Games with a screen and a rule card but no menu card yet: neither the track nor the
+         * dot game joins the menu before its choice page (Sprouts waits for its choice page).
          */
-        val prepared: List<GameInfo> = emptyList()
+        val prepared: List<GameInfo> = listOf(
+            GameInfo("sprouts", R.string.title_sprouts, R.string.rules_sprouts, SproutsActivity::class.java, Group.DUEL),
+        )
 
         fun find(id: String): GameInfo = (all + prepared).first { it.id == id }
     }
