@@ -17,8 +17,10 @@ import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackMove
 import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
 import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -124,22 +126,37 @@ open class RacetrackScreensTest {
             shot("${prefix}start", a)
 
             // Fox's first move by pen, then Owl's, so the shot shows both lines and the marked dots.
+            // The pair is picked so the position is still live: Fox has a dot to draw to next turn.
             val board = findBoard(a.window.decorView)!!
             val st0 = a.stateForTest()!!
-            val m0 = Racetrack.moves(st0, 0).first { m ->
-                Racetrack.play(st0, m)?.let { s -> s.turn == 1 && Racetrack.moves(s, 1).isNotEmpty() } == true
+            var m0: RacetrackMove? = null
+            var m1: RacetrackMove? = null
+            outer@ for (f in Racetrack.moves(st0, 0)) {
+                val s1 = Racetrack.play(st0, f) ?: continue
+                if (s1.turn != 1) continue
+                for (o in Racetrack.moves(s1, 1)) {
+                    val s2 = Racetrack.play(s1, o) ?: continue
+                    if (s2.turn == 0 && Racetrack.moves(s2, 0).isNotEmpty()) {
+                        m0 = f
+                        m1 = o
+                        break@outer
+                    }
+                }
             }
+            val foxMove = m0 ?: error("no live two-move opening on the oval")
+            val owlMove = m1!!
             val from = Racetrack.point(st0.area, st0.fox.x, st0.fox.y)
-            val to = Racetrack.point(st0.area, m0.x, m0.y)
+            val to = Racetrack.point(st0.area, foxMove.x, foxMove.y)
             playStroke(a, board, from.x, from.y, to.x, to.y)
+            assertEquals("Fox's move is on the board", 1, board.strokeCount)
 
             val st1 = a.stateForTest()!!
-            val m1 = Racetrack.moves(st1, 1).firstOrNull { m ->
-                Racetrack.play(st1, m)?.let { s -> s.turn == 0 && Racetrack.moves(s, 0).isNotEmpty() } == true
-            } ?: Racetrack.moves(st1, 1).first()
+            assertEquals("Owl to move after Fox's line", 1, st1.turn)
             val of = Racetrack.point(st1.area, st1.owl.x, st1.owl.y)
-            val ot = Racetrack.point(st1.area, m1.x, m1.y)
+            val ot = Racetrack.point(st1.area, owlMove.x, owlMove.y)
             playStroke(a, board, of.x, of.y, ot.x, ot.y)
+            assertEquals("Owl's move is on the board too", 2, board.strokeCount)
+            assertEquals("it is Fox's turn again with dots to draw to", 0, a.stateForTest()!!.turn)
             shot("${prefix}race", a)
         } finally {
             c.pause().stop().destroy()
