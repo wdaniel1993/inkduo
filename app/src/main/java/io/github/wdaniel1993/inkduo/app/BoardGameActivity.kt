@@ -902,8 +902,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun pageAction(): PageAction {
         val session = savedSessionFor(modeChoice.mode) ?: return PageAction.START
         if (modeChoice.mode == DuelMode.TWO) return PageAction.CONTINUE
-        val stored = storedOwlLevel() ?: BotLevel.MEDIUM
-        return if (modeChoice.level == stored) PageAction.CONTINUE else PageAction.NEW_GAME
+        val level = modeChoice.level
+        val stored = offeredLevel(storedOwlLevel() ?: BotLevel.MEDIUM)
+        return if (level == stored) PageAction.CONTINUE else PageAction.NEW_GAME
     }
 
     private fun updateModePage() {

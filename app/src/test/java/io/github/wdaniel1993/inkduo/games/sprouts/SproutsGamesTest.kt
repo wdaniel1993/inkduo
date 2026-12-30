@@ -83,6 +83,21 @@ class SproutsGamesTest {
     }
 
     @Test
+    fun aLinkPathCanBeSearchedWithTheFirstPathBlocked() {
+        val s = Sprouts.start(tablet, 3)
+        val grid = SproutsSearch.FreeGrid(s)
+        val link = SproutsSearch.links(s, grid).first { it.a != it.b }
+        val from = grid.exits[link.a].filter { grid.comp[it] == link.comp }
+        val to = grid.exits[link.b].filter { grid.comp[it] == link.comp }.toSet()
+        val first = SproutsSearch.path(grid, from, to, link.comp)
+        assertNotNull("a fresh board has a path for the link", first)
+        val blockedSet = first!!.toSet()
+        // With the first path blocked the search either finds a different route or none at all.
+        val alternate = SproutsSearch.path(grid, from, to, link.comp, blocked = blockedSet)
+        assertTrue("a blocked path is never returned again", alternate == null || alternate.any { it !in blockedSet })
+    }
+
+    @Test
     fun aLoopIsFoundAndTheHintOfAFreshBoardPrefersTwoDots() {
         // The first link of a fresh board is a loop, and the first exit cell used to give a tight
         // arc that crossed itself: the search returned no line for it at all.

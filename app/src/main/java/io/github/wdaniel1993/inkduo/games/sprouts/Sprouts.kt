@@ -211,7 +211,21 @@ object Sprouts {
         route.add(to)
         val plain = resample(route, step)
         val smoothed = smooth(plain)
-        return listOf(smoothed, plain).distinct()
+        val out = ArrayList<List<Pt>>(3)
+        for (c in listOf(smoothed, plain)) if (out.none { it == c }) out.add(c)
+        // Last resort: the route resampled without dropping any drawn point and without
+        // smoothing — for a corridor the plain candidate's dropped corners cut through. Still
+        // sampled densely, so a self-crossing stroke is caught.
+        val exact = ArrayList<Pt>(raw.size + 2)
+        exact.add(from)
+        for (p in raw) {
+            val last = exact.last()
+            if (hypot(p.x - last.x, p.y - last.y) > 1e-3f) exact.add(p)
+        }
+        if (hypot(to.x - exact.last().x, to.y - exact.last().y) > 1e-3f) exact.add(to) else exact[exact.size - 1] = to
+        val direct = resample(exact, step)
+        if (direct.size >= 3 && out.none { it == direct }) out.add(direct)
+        return out
     }
 
     /** The polyline [pts] resampled every [step] px, both ends kept exactly. */

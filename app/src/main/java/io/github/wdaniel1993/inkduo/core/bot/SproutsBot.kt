@@ -115,7 +115,7 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         // Quick legal line first, never cut by the deadline: whatever happens, Owl moves. A line
         // the fine raster misses is looked for on the coarser one by the game's own random move.
         val quick = pos.options(rng, 1, BotDeadline.NONE).firstOrNull()
-            ?: SproutsSearch.randomMove(state, rng)
+            ?: SproutsSearch.randomMove(state, rng, deadlineNanos = deadline.endNanos)
             ?: return null
         if (deadline.expired()) return quick
         // A candidate's own work (one line, one position) runs a few ms past the last check, so

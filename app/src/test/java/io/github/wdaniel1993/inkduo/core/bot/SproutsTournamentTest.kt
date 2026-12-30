@@ -35,6 +35,8 @@ class SproutsTournamentTest {
         var aWins = 0
         var bWins = 0
         var unfinished = 0
+        var illegal = 0
+        var firstIllegal: String? = null
         var worstMs = 0L
         var worstMove: SproutsMove? = null
         var worstState: SproutsState? = null
@@ -56,6 +58,16 @@ class SproutsTournamentTest {
                     worstMs = ms
                     worstMove = m
                     worstState = s
+                }
+                // Every tournament move must pass the one gap rule the pen check uses, and only
+                // touch dots with a free end. (Not asserted through readMove: re-tidying a route
+                // that is legal as it stands can shift it; the bot plays its move directly.)
+                val refused = Sprouts.gapRefusal(s, m.a, m.b, m.points)
+                    ?: if (s.dots[m.a].free < 1) "dot a full" else null
+                    ?: if (m.b != m.a && s.dots[m.b].free < 1) "dot b full" else null
+                if (refused != null) {
+                    illegal++
+                    if (firstIllegal == null) firstIllegal = "move ${m.a}->${m.b} refused: $refused"
                 }
                 s = Sprouts.play(s, m)
                 ply++
@@ -81,6 +93,7 @@ class SproutsTournamentTest {
             worstMs < TURN_MS + 400,
         )
         assertEquals("no game is left unfinished: Owl always moves when a line is left", 0, unfinished)
+        assertEquals("every bot move passes the gap rule (${firstIllegal ?: "none"})", 0, illegal)
         return t
     }
 

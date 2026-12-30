@@ -309,7 +309,11 @@ object SproutsSearch {
             return null
         }
         val cells = path(grid, fromCells, toCells.toSet(), link.comp) ?: run { lastRefusal = "no path"; return null }
-        return lineFor(state, link, grid, cells)
+        lineFor(state, link, grid, cells)?.let { return it }
+        // The shortest path can graze a dot or a line the gap rule keeps clear. One alternate
+        // path — the cells of the first one blocked — catches the corridor the first one missed.
+        val alternate = path(grid, fromCells, toCells.toSet(), link.comp, blocked = cells.toSet())
+        return if (alternate != null) lineFor(state, link, grid, alternate) else null
     }
 
     /** The route [cells] as a real line: resampled, tidied, snapped and checked with the gap rule. */
@@ -376,10 +380,15 @@ object SproutsSearch {
     }
 
     /** A random legal line, or null when none is left; both grids unless one is given. */
-    fun randomMove(state: SproutsState, rnd: Random, grid: FreeGrid? = null): SproutsMove? {
+    fun randomMove(state: SproutsState, rnd: Random, grid: FreeGrid? = null, deadlineNanos: Long = Long.MAX_VALUE): SproutsMove? {
+        var first = true
         for (g in grids(state, grid)) {
             val all = links(state, g).shuffled(rnd)
             for (link in all) {
+                // The first try is never skipped, so an expired deadline still gives a move if
+                // one is at hand; the rest of the sweep stops as soon as the turn's time is out.
+                if (!first && (System.nanoTime() >= deadlineNanos || Thread.currentThread().isInterrupted)) return null
+                first = false
                 val m = line(state, link, g, rnd) ?: line(state, link, g, null)
                 if (m != null) return m
             }
@@ -400,7 +409,7 @@ object SproutsSearch {
     }
 
     /** The shortest cell path from any of [sources] to any of [targets] inside component [comp]. */
-    internal fun path(grid: FreeGrid, sources: List<Int>, targets: Set<Int>, comp: Int): List<Int>? {
+    internal fun path(grid: FreeGrid, sources: List<Int>, targets: Set<Int>, comp: Int, blocked: Set<Int> = emptySet()): List<Int>? {
         val n = grid.cols * grid.rows
         val prev = IntArray(n) { -1 }
         val queue = IntArray(n)
@@ -428,6 +437,7 @@ object SproutsSearch {
                     if (nc < 0 || nc >= grid.cols || nr < 0 || nr >= grid.rows) continue
                     val idx = nr * grid.cols + nc
                     if (prev[idx] != -1 || grid.comp[idx] != comp) continue
+                    if (idx in blocked) continue
                     prev[idx] = cur
                     queue[tail++] = idx
                 }

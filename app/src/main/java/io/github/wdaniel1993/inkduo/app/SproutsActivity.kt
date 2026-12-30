@@ -227,11 +227,18 @@ class SproutsActivity : BoardGameActivity<SproutsState, SproutsMove>() {
         val token = ++searchToken
         searchPendingForTest = true
         search.execute {
-            val any = runCatching { SproutsSearch.anyMove(state) }.getOrDefault(true)
+            val result = runCatching { SproutsSearch.anyMove(state) }
             main.post {
                 if (token != searchToken) return@post
                 searchPendingForTest = false
-                if (!any && currentGameState == state) finishHere(Sprouts.finish(state))
+                if (currentGameState != state) {
+                    // The search answered for a position that is gone (Change opponent, a new game):
+                    // let the position be searched again if it ever comes back.
+                    if (searched == state) searched = null
+                    return@post
+                }
+                if (!result.getOrDefault(true)) finishHere(Sprouts.finish(state))
+                else if (result.isFailure && searched == state) searched = null
             }
         }
     }
