@@ -264,6 +264,33 @@ class SproutsScreenTest {
     }
 
     @Test
+    fun undoTakesBackTheLastLine() {
+        val controller = open()
+        try {
+            val activity = controller.get()
+            clickCount(activity, 3)
+            val s = activity.stateForTest()!!
+            val board = findBoard(activity.window.decorView)!!
+            val a = s.dots[0]
+            val b = s.dots[1]
+            stroke(board, a.x, a.y, b.x, b.y)
+            settle(activity)
+            assertEquals("the line was played", 1, activity.stateForTest()!!.moves)
+            val undo = findText(activity.window.decorView, activity.getString(io.github.wdaniel1993.inkduo.R.string.button_undo))
+            assertNotNull("the screen offers Undo", undo)
+            undo!!.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            settle(activity)
+            val after = activity.stateForTest()!!
+            assertEquals("Undo takes the line back", 0, after.moves)
+            assertEquals("no line is left on the board", 0, after.lines.size)
+            assertEquals("Fox draws again", 0, after.turn)
+        } finally {
+            close(controller)
+        }
+    }
+
+    @Test
     fun theHintDrawsAGreyDashedRingRoundTheMarkedDots() {
         val area = Area(0f, 0f, 900f, 900f)
         val state = SproutsState(area = area, dots = listOf(SproutDot(300f, 450f), SproutDot(650f, 450f)))
@@ -299,6 +326,13 @@ class SproutsScreenTest {
     private fun findBoard(view: View): InkBoardView? {
         if (view is InkBoardView) return view
         if (view is android.view.ViewGroup) for (i in 0 until view.childCount) findBoard(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun findText(view: View, label: String): View? {
+        if (view.visibility != View.VISIBLE) return null
+        if ((view is android.widget.Button && view.text.toString() == label) || (view is TextView && view.text.toString() == label)) return view
+        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) findText(view.getChildAt(i), label)?.let { return it }
         return null
     }
 

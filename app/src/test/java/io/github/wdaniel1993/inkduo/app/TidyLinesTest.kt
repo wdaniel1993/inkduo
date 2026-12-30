@@ -12,12 +12,14 @@ import io.github.wdaniel1993.inkduo.app.boards.DotsAndBoxesPainter
 import io.github.wdaniel1993.inkduo.app.boards.PaperSoccerPainter
 import io.github.wdaniel1993.inkduo.app.boards.RacetrackPainter
 import io.github.wdaniel1993.inkduo.app.boards.SimPainter
+import io.github.wdaniel1993.inkduo.app.boards.SproutsPainter
 import io.github.wdaniel1993.inkduo.app.boards.TicTacToePainter
 import io.github.wdaniel1993.inkduo.app.boards.UltimatePainter
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.Pt
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesState
@@ -25,6 +27,9 @@ import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerState
 import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
 import io.github.wdaniel1993.inkduo.games.sim.SimState
+import io.github.wdaniel1993.inkduo.games.sprouts.SproutDot
+import io.github.wdaniel1993.inkduo.games.sprouts.SproutLine
+import io.github.wdaniel1993.inkduo.games.sprouts.SproutsState
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
 import io.github.wdaniel1993.inkduo.games.ultimate.UltimateState
 import org.junit.Assert.assertEquals
@@ -188,6 +193,47 @@ class TidyLinesTest {
         assertEquals(b.x, tidy[0].stroke.points[1].x, 0.01f)
         assertEquals(b.y, tidy[0].stroke.points[1].y, 0.01f)
         assertEquals("Owl's line stays dashed", InkStyle.DASHED, tidy[0].style)
+    }
+
+    @Test
+    fun sproutsTidyDrawsEachStoredLineInItsDrawersStyle() {
+        val board = Area(0f, 0f, 600f, 600f)
+        val dots = listOf(
+            SproutDot(150f, 150f, 2),
+            SproutDot(300f, 120f, 2),
+            SproutDot(450f, 150f, 2),
+            SproutDot(300f, 400f, 1),
+        )
+        // Each move adds two lines (split at its new dot), so move 0 is lines 0 and 1.
+        val lines = listOf(
+            SproutLine(0, 1, listOf(Pt(150f, 150f), Pt(230f, 128f), Pt(300f, 120f))),
+            SproutLine(1, 2, listOf(Pt(300f, 120f), Pt(380f, 128f), Pt(450f, 150f))),
+            SproutLine(2, 3, listOf(Pt(450f, 150f), Pt(400f, 280f), Pt(300f, 400f))),
+            SproutLine(3, 0, listOf(Pt(300f, 400f), Pt(220f, 270f), Pt(150f, 150f))),
+        )
+        val state = SproutsState(board, dots, lines, turn = 0, starter = 0, moves = 2)
+        // Sloppy hand ink that bows away from the stored route: tidy shows the route, not the ink.
+        val sloppy = lines.map { l ->
+            DrawnStroke(InkStyle.SOLID, Stroke(l.points.map { p -> InkPoint(p.x + 6f, p.y - 4f, 1f) }))
+        }
+        val tidy = SproutsPainter.tidy(state, sloppy)!!
+        assertEquals("one tidy stroke per stored line", 4, tidy.size)
+        for ((i, l) in lines.withIndex()) {
+            assertEquals("line $i keeps its stored route", l.points.map { it.x to it.y }, tidy[i].stroke.points.map { it.x to it.y })
+            assertEquals(
+                "line $i is drawn by the player of its move",
+                if (i / 2 == 0) InkStyle.SOLID else InkStyle.DASHED,
+                tidy[i].style,
+            )
+        }
+        // Owl starts: the same two moves swap the styles.
+        val owlStarts = SproutsPainter.tidy(state.copy(starter = 1), sloppy)!!
+        assertEquals(InkStyle.DASHED, owlStarts[0].style)
+        assertEquals(InkStyle.DASHED, owlStarts[1].style)
+        assertEquals(InkStyle.SOLID, owlStarts[2].style)
+        assertEquals(InkStyle.SOLID, owlStarts[3].style)
+        // An empty board has nothing to tidy: the live ink shows.
+        assertNull("no line yet, no tidy ink", SproutsPainter.tidy(SproutsState(board, dots), sloppy))
     }
 
     @Test
