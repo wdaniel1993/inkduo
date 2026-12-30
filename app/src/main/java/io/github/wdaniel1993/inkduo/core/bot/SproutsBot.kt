@@ -24,8 +24,8 @@ import kotlin.math.hypot
  *   turn.
  * - **Medium** looks two plies: it takes an immediate win and values the position after the
  *   answer, but cannot see a trap one move further out.
- * - **Easy** picks from the same lines by the one-ply value and slips now and then
- *   ([EASY_SLIP]): it takes another candidate than the best one.
+ * - **Easy** mostly just draws one of a few lines and only now and then ([EASY_CAREFUL]) looks
+ *   one move ahead; it never sees a trap or an ending.
  *
  * The search builds only the free-space raster of the position ([SproutsSearch.FreeGrid]); which
  * components a dot can leave into is read off the ring of cells around it, not the stroke-accurate
@@ -34,8 +34,8 @@ import kotlin.math.hypot
 class SproutsBot : Bot<SproutsState, SproutsMove> {
 
     /** One position as the bot sees it: the raster, the cells beside every dot, the usable links. */
-    private class Position(val state: SproutsState) {
-        val grid = SproutsSearch.FreeGrid(state)
+    private class Position(val state: SproutsState, val side: Float = SproutsSearch.SIDE) {
+        val grid = SproutsSearch.FreeGrid(state, side)
 
         /** Component id of every free cell within reach of each dot (repeats kept for the loop count). */
         val cells: List<List<Int>> = state.dots.indices.map { dotCells(it) }
@@ -105,21 +105,34 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
             // With `moves` lines left the side to move makes the last one iff the count is odd.
             val winner = if (moves % 2 == 1) state.turn else 1 - state.turn
             val edge = minOf(moves, 24)
-            return if (winner == me) WIN + edge else -WIN - edge
+            val base = if (winner == me) WIN + edge else -WIN - edge
+            // Room to play: own choices count for the mover, the other player's against.
+            val mob = minOf(links.size, 40) * MOBILITY_WEIGHT
+            return base + if (state.turn == me) mob else -mob
         }
 
-        /** Up to [limit] real lines (checked by the gap rule), the links shuffled by [rng]. */
-        fun options(rng: Random, limit: Int): List<SproutsMove> {
+        /**
+         * Up to [limit] real lines (each checked by the gap rule), the links shuffled by [rng].
+         * Stops at the deadline; a position the fine grid closes is looked at on the doubled grid.
+         */
+        fun options(rng: Random, limit: Int, deadline: BotDeadline): List<SproutsMove> {
+            val out = lines(rng, limit, deadline)
+            if (out.isNotEmpty()) return out
+            if (side > SproutsSearch.SIDE) return out
+            return Position(state, SproutsSearch.SIDE * 2).lines(rng, limit, deadline)
+        }
+
+        private fun lines(rng: Random, limit: Int, deadline: BotDeadline): List<SproutsMove> {
             val out = ArrayList<SproutsMove>(limit)
-            if (links.isNotEmpty()) {
-                for (link in links.shuffled(rng)) {
-                    if (out.size >= limit) break
-                    SproutsSearch.line(state, link, grid)?.let { out.add(it) }
-                }
-            }
-            if (out.isEmpty()) {
-                // Nothing usable through the ring scan: the search's own far grid may still hold a line.
-                out.addAll(SproutsSearch.candidateMoves(state, limit))
+            if (links.isEmpty()) return out
+            // Two dots first: a loop is the dearest line to find and the odd one out, so it is only
+            // looked at when no line between two dots is left.
+            val order = links.shuffled(rng).sortedBy { if (it.a == it.b) 1 else 0 }
+            var tried = 0
+            for (link in order) {
+                if (out.size >= limit || tried >= limit * 3 || deadline.expired()) break
+                tried++
+                SproutsSearch.line(state, link, grid)?.let { out.add(it) }
             }
             return out
         }
@@ -129,13 +142,13 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         if (state.over) return null
         val rng = Random(seed)
         val pos = Position(state)
-        // Quick legal line first: whatever happens, Owl moves inside the deadline.
-        val quick = pos.options(rng, 1).firstOrNull() ?: return null
+        // Quick legal line first, never cut by the deadline: whatever happens, Owl moves.
+        val quick = pos.options(rng, 1, BotDeadline.NONE).firstOrNull() ?: return null
         if (deadline.expired()) return quick
         val pick = when (level) {
             BotLevel.HARD -> root(pos, HARD_DEPTH, HARD_BRANCH, HARD_INNER, rng, deadline)
             BotLevel.MEDIUM -> root(pos, MEDIUM_DEPTH, MEDIUM_BRANCH, MEDIUM_BRANCH, rng, deadline)
-            BotLevel.EASY -> easy(pos, rng)
+            BotLevel.EASY -> easy(pos, rng, deadline)
         }
         return pick ?: quick
     }
@@ -151,7 +164,7 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
     ): SproutsMove? {
         val state = pos.state
         val me = state.turn
-        val moves = pos.options(rng, branch)
+        val moves = pos.options(rng, branch, deadline)
         if (moves.isEmpty()) return null
         var best = Int.MIN_VALUE
         val ties = ArrayList<SproutsMove>()
@@ -183,7 +196,7 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         if (deadline.expired()) return SEARCH_ABORTED
         val pos = Position(s)
         if (depth <= 0) return pos.value(me)
-        val moves = pos.options(rng, branch)
+        val moves = pos.options(rng, branch, deadline)
         if (moves.isEmpty()) return if (s.turn == me) -WIN else WIN
         val player = s.turn
         var best = if (player == me) -WIN else WIN
@@ -202,25 +215,25 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         return best
     }
 
-    /** Easy: the best of a few lines by the one-ply value, slipping now and then. */
-    private fun easy(pos: Position, rng: Random): SproutsMove? {
+    /**
+     * Easy: a beginner's line — any of a few lines will do (now and then it finds the best one of
+     * them by the one-ply value, mostly it just draws).
+     */
+    private fun easy(pos: Position, rng: Random, deadline: BotDeadline): SproutsMove? {
         val state = pos.state
         val me = state.turn
-        val moves = pos.options(rng, EASY_BRANCH)
+        val moves = pos.options(rng, EASY_BRANCH, deadline)
         if (moves.isEmpty()) return null
+        if (rng.nextDouble() >= EASY_CAREFUL) return moves[rng.nextInt(moves.size)]
         var best = Int.MIN_VALUE
         var bestMove = moves[0]
         for (m in moves) {
+            if (deadline.expired()) break
             val v = Position(Sprouts.play(state, m)).value(me)
             if (v > best) {
                 best = v
                 bestMove = m
             }
-        }
-        // A slip: takes another candidate than the best one.
-        if (moves.size > 1 && rng.nextDouble() < EASY_SLIP) {
-            val others = moves.filter { it !== bestMove }
-            if (others.isNotEmpty()) return others[rng.nextInt(others.size)]
         }
         return bestMove
     }
@@ -228,6 +241,9 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
     private companion object {
         /** A position whose last line is the bot's own, inside the search and at the root. */
         const val WIN = 100_000
+
+        /** What one usable link is worth to the player to move (on top of the parity verdict). */
+        const val MOBILITY_WEIGHT = 2
 
         /** Hard looks three plies ahead (line, answer, answer's answer). */
         const val HARD_DEPTH = 3
@@ -240,8 +256,8 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         const val MEDIUM_DEPTH = 2
         const val MEDIUM_BRANCH = 3
 
-        /** Easy's lines and how often it takes another than the best. */
+        /** Easy's lines and how often it takes the best of them by the one-ply value. */
         const val EASY_BRANCH = 4
-        const val EASY_SLIP = 0.35
+        const val EASY_CAREFUL = 0.35
     }
 }
