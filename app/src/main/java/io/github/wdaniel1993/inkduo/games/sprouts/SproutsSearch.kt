@@ -1,0 +1,391 @@
+package io.github.wdaniel1993.inkduo.games.sprouts
+
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.Pt
+import java.util.Random
+import kotlin.math.ceil
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The free-space search behind "is a line still possible?" and the bot's real lines. The board is
+ * cut into a fine raster; a cell a line may not use is blocked when its centre comes within the
+ * gap rule's distance ([Sprouts.gap], grown by half a cell diagonal so a path of cell centres
+ * stays clear at every point between two centres), and the free cells are flooded into
+ * components. Two dots can still be joined when free cells next to them lie in the same
+ * component — leaving a dot into a cell is checked with the same gap rule as a stroke.
+ */
+object SproutsSearch {
+
+    /** Cells along the board's longer side: fine enough that the gap is several cells wide. */
+    const val SIDE = 240f
+
+    /** A pair of dots that can still be joined, through free-space component [comp]; a == b is a loop. */
+    data class Link(val a: Int, val b: Int, val comp: Int)
+
+    /** Why the last [line] call came back empty (diagnostics for tests). */
+    @Volatile
+    internal var lastRefusal: String? = null
+
+    /** The raster of one position: the gap rule's blocked cells, their free components and the dots' exits. */
+    class FreeGrid(val state: SproutsState) {
+        val area: Area get() = state.area
+        val gap = Sprouts.gap(state.area)
+        val cell = max(state.area.width, state.area.height) / SIDE
+        val halfDiag = cell * 0.7072f
+
+        /** A cell centre at least this far from every line and dot is free. */
+        val clear = gap + halfDiag
+        val cols = max(1, ceil(state.area.width / cell).toInt())
+        val rows = max(1, ceil(state.area.height / cell).toInt())
+
+        private val lineBlocked = BooleanArray(cols * rows)
+        private val dotBlocked = BooleanArray(cols * rows)
+
+        /** Component id of each cell; -1 for a blocked cell. */
+        val comp = IntArray(cols * rows) { -1 }
+
+        /** Free cells just outside each dot that a line may leave the dot into. */
+        val exits: List<List<Int>> by lazy { state.dots.indices.map { exitCells(it) } }
+
+        fun cx(c: Int): Float = state.area.left + (c + 0.5f) * cell
+        fun cy(r: Int): Float = state.area.top + (r + 0.5f) * cell
+
+        private fun colAt(x: Float): Int = kotlin.math.floor(((x - state.area.left) / cell).toDouble()).toInt()
+        private fun rowAt(y: Float): Int = kotlin.math.floor(((y - state.area.top) / cell).toDouble()).toInt()
+
+        /** Marks every cell whose centre is within [margin] of the segment [a]..[b]. */
+        private fun eachCell(minX: Float, maxX: Float, minY: Float, maxY: Float, margin: Float, mark: (Float, Float, Int, Int) -> Unit) {
+            val c0 = max(0, colAt(minX - margin))
+            val c1 = min(cols - 1, colAt(maxX + margin))
+            val r0 = max(0, rowAt(minY - margin))
+            val r1 = min(rows - 1, rowAt(maxY + margin))
+            for (r in r0..r1) for (c in c0..c1) mark(cx(c), cy(r), c, r)
+        }
+
+        private fun markSegment(a: Pt, b: Pt) {
+            eachCell(min(a.x, b.x), max(a.x, b.x), min(a.y, b.y), max(a.y, b.y), clear + cell) { x, y, c, r ->
+                if (Sprouts.segmentDistance(Pt(x, y), a, b) <= clear) lineBlocked[r * cols + c] = true
+            }
+        }
+
+        private fun markDot(x: Float, y: Float) {
+            eachCell(x, x, y, y, clear + cell) { px, py, c, r ->
+                if (hypot(px - x, py - y) <= clear) dotBlocked[r * cols + c] = true
+            }
+        }
+
+        private fun isFree(idx: Int): Boolean = !lineBlocked[idx] && !dotBlocked[idx]
+
+        init {
+            for (line in state.lines) {
+                val pts = line.points
+                for (i in 0 until pts.size - 1) markSegment(pts[i], pts[i + 1])
+            }
+            for (d in state.dots) markDot(d.x, d.y)
+            flood()
+        }
+
+        private fun flood() {
+            val n = cols * rows
+            val queue = IntArray(n)
+            var next = 0
+            for (start in 0 until n) {
+                if (comp[start] != -1 || !isFree(start)) continue
+                val id = next++
+                var head = 0
+                var tail = 0
+                comp[start] = id
+                queue[tail++] = start
+                while (head < tail) {
+                    val cur = queue[head++]
+                    val c = cur % cols
+                    val r = cur / cols
+                    for (dr in -1..1) {
+                        for (dc in -1..1) {
+                            if (dr == 0 && dc == 0) continue
+                            val nc = c + dc
+                            val nr = r + dr
+                            if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue
+                            val idx = nr * cols + nc
+                            if (comp[idx] != -1 || !isFree(idx)) continue
+                            comp[idx] = id
+                            queue[tail++] = idx
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Free cells around dot [d] that a straight line from the dot reaches without breaking the gap rule. */
+        private fun exitCells(d: Int): List<Int> {
+            val dot = state.dots[d]
+            val reach = Sprouts.attach(state.area) + 2.2f * cell
+            val origin = Pt(dot.x, dot.y)
+            val out = ArrayList<Int>()
+            eachCell(dot.x, dot.x, dot.y, dot.y, reach) { x, y, c, r ->
+                val idx = r * cols + c
+                if (comp[idx] < 0) return@eachCell
+                val p = Pt(x, y)
+                val dist = hypot(p.x - origin.x, p.y - origin.y)
+                if (dist > reach) return@eachCell
+                if (stubClear(state, d, origin, p)) out.add(idx)
+            }
+            return out
+        }
+
+        /** Whether a straight stub from dot [d] out to [to] keeps the gap rule (attach zone and all). */
+        private fun stubClear(state: SproutsState, d: Int, from: Pt, to: Pt): Boolean {
+            val len = hypot(to.x - from.x, to.y - from.y)
+            if (len <= Sprouts.gap(state.area)) return false
+            val gap = Sprouts.gap(state.area)
+            val steps = max(2, ceil(len / (cell * 0.5f)).toInt())
+            for (i in 1..steps) {
+                val t = i.toFloat() / steps
+                val p = Pt(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
+                val limit = Sprouts.gapAt(state.area, hypot(p.x - from.x, p.y - from.y))
+                for (k in state.dots.indices) {
+                    if (k == d) continue
+                    if (hypot(p.x - state.dots[k].x, p.y - state.dots[k].y) < gap - 1e-3f) return false
+                }
+                for (line in state.lines) {
+                    if (Sprouts.polylineDistance(p, line.points) < limit - 1e-3f) return false
+                }
+            }
+            return true
+        }
+
+        fun cellOf(p: Pt): Int {
+            val c = ((p.x - state.area.left) / cell).toInt().coerceIn(0, cols - 1)
+            val r = ((p.y - state.area.top) / cell).toInt().coerceIn(0, rows - 1)
+            return r * cols + c
+        }
+
+        fun pointOf(idx: Int): Pt = Pt(cx(idx % cols), cy(idx / cols))
+    }
+
+    /**
+     * Every pair of dots that can still be joined (each with the free component it joins through),
+     * top to bottom, left to right. Empty means no line is left: the game is over.
+     */
+    fun links(state: SproutsState, grid: FreeGrid = FreeGrid(state)): List<Link> {
+        val comps = grid.exits.map { cells -> cells.map { grid.comp[it] }.distinct() }
+        val out = ArrayList<Link>()
+        for (a in state.dots.indices) {
+            if (state.dots[a].free < 1 || comps[a].isEmpty()) continue
+            for (b in a until state.dots.size) {
+                if (state.dots[b].free < 1) continue
+                if (a == b) {
+                    if (state.dots[a].free < 2) continue
+                    // A loop needs two free cells next to the dot in one component: out and back in.
+                    val cells = grid.exits[a]
+                    for (c in comps[a]) if (cells.count { grid.comp[it] == c } >= 2) out.add(Link(a, b, c))
+                } else {
+                    for (c in comps[a]) if (c in comps[b]) out.add(Link(a, b, c))
+                }
+            }
+        }
+        return out.sortedWith(compareBy({ it.a }, { it.b }))
+    }
+
+    /**
+     * Whether the player to move has any line left: a link for which a real line can be drawn
+     * (every line the search draws is checked with the gap rule the stroke check uses).
+     */
+    fun anyMove(state: SproutsState): Boolean {
+        val grid = FreeGrid(state)
+        for (link in links(state, grid)) if (line(state, link, grid) != null) return true
+        return false
+    }
+
+    /** A real line for [link] — a path through its free component, snapped and smoothed — or null. */
+    fun line(state: SproutsState, link: Link, grid: FreeGrid = FreeGrid(state), rnd: Random? = null): SproutsMove? {
+        val fromCells = grid.exits[link.a].filter { grid.comp[it] == link.comp }
+        val toCells = grid.exits[link.b].filter { grid.comp[it] == link.comp }
+        if (fromCells.isEmpty() || toCells.isEmpty()) {
+            lastRefusal = "no exit cell"
+            return null
+        }
+        val cells: List<Int> = if (link.a == link.b) {
+            val start = fromCells[if (rnd != null) rnd.nextInt(fromCells.size) else 0]
+            val targets = toCells.filter { it != start }.toSet()
+            if (targets.isEmpty()) {
+                lastRefusal = "loop needs two exit cells"
+                return null
+            }
+            path(grid, listOf(start), targets, link.comp) ?: run { lastRefusal = "no loop path"; return null }
+        } else {
+            path(grid, fromCells, toCells.toSet(), link.comp) ?: run { lastRefusal = "no path"; return null }
+        }
+        val raw = ArrayList<Pt>(cells.size + 2)
+        raw.add(state.dot(link.a))
+        for (cell in cells) raw.add(grid.pointOf(cell))
+        raw.add(state.dot(link.b))
+        lastRefusal = null
+        for (pts in tidyRoutes(state, link.a, link.b, raw)) {
+            val r = Sprouts.gapRefusal(state, link.a, link.b, pts)
+            if (r == null) return SproutsMove(link.a, link.b, pts)
+            lastRefusal = r
+        }
+        return null
+    }
+
+    /** A random legal line, or null when none is left. */
+    fun randomMove(state: SproutsState, rnd: Random, grid: FreeGrid = FreeGrid(state)): SproutsMove? {
+        val all = links(state, grid).shuffled(rnd)
+        for (link in all) {
+            val m = line(state, link, grid, rnd) ?: line(state, link, grid, null)
+            if (m != null) return m
+        }
+        return null
+    }
+
+    /** The first legal line for each link, up to [limit]. */
+    fun candidateMoves(state: SproutsState, limit: Int, grid: FreeGrid = FreeGrid(state)): List<SproutsMove> {
+        val out = ArrayList<SproutsMove>()
+        for (link in links(state, grid)) {
+            if (out.size >= limit) break
+            line(state, link, grid)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /** The shortest cell path from any of [sources] to any of [targets] inside component [comp]. */
+    internal fun path(grid: FreeGrid, sources: List<Int>, targets: Set<Int>, comp: Int): List<Int>? {
+        val n = grid.cols * grid.rows
+        val prev = IntArray(n) { -1 }
+        val queue = IntArray(n)
+        var head = 0
+        var tail = 0
+        for (s in sources) {
+            if (grid.comp[s] != comp || prev[s] != -1) continue
+            prev[s] = s
+            queue[tail++] = s
+        }
+        var found = -1
+        while (head < tail) {
+            val cur = queue[head++]
+            if (targets.contains(cur)) {
+                found = cur
+                break
+            }
+            val c = cur % grid.cols
+            val r = cur / grid.cols
+            for (dr in -1..1) {
+                for (dc in -1..1) {
+                    if (dr == 0 && dc == 0) continue
+                    val nc = c + dc
+                    val nr = r + dr
+                    if (nc < 0 || nc >= grid.cols || nr < 0 || nr >= grid.rows) continue
+                    val idx = nr * grid.cols + nc
+                    if (prev[idx] != -1 || grid.comp[idx] != comp) continue
+                    prev[idx] = cur
+                    queue[tail++] = idx
+                }
+            }
+        }
+        if (found < 0) return null
+        val out = ArrayList<Int>()
+        var cur = found
+        while (true) {
+            out.add(cur)
+            val p = prev[cur]
+            if (p == cur) break
+            cur = p
+        }
+        out.reverse()
+        return out
+    }
+
+    /**
+     * A cell path as candidate lines: resampled, the straight segments that keep the gap kept
+     * (others dropped), the ends on the dots; the smoothed one first, the plain one as fallback.
+     * The route the path took is never left.
+     */
+    internal fun tidyRoutes(state: SproutsState, a: Int, b: Int, raw: List<Pt>): List<List<Pt>> {
+        val gap = Sprouts.gap(state.area)
+        val even = Sprouts.resample(raw, gap / 5f)
+        val keep = (if (a == b) simplifyLoop(state, a, even) else simplify(state, a, b, even))
+            .let { Sprouts.resample(it, gap / 5f) }
+        val plain = withEnds(state, a, b, keep)
+        val smoothed = withEnds(state, a, b, Sprouts.smooth(keep))
+        val direct = withEnds(state, a, b, even)
+        val out = ArrayList<List<Pt>>(3)
+        for (c in listOf(smoothed, plain, direct)) if (out.none { it == c }) out.add(c)
+        return out
+    }
+
+    /** Greedy line of sight: keep a point only when the straight chord to a later point breaks the gap. */
+    private fun simplify(state: SproutsState, a: Int, b: Int, even: List<Pt>): List<Pt> {
+        val out = ArrayList<Pt>()
+        out.add(even.first())
+        var i = 0
+        while (i < even.size - 1) {
+            var j = even.size - 1
+            while (j > i + 1 && !segmentClear(state, a, b, even[i], even[j])) j--
+            out.add(even[j])
+            i = j
+        }
+        return out
+    }
+
+    /** A loop is simplified in two halves, from the dot to its farthest point and back. */
+    private fun simplifyLoop(state: SproutsState, a: Int, even: List<Pt>): List<Pt> {
+        val dot = state.dot(a)
+        var m = 0
+        var best = -1f
+        for (i in even.indices) {
+            val d = hypot(even[i].x - dot.x, even[i].y - dot.y)
+            if (d > best) {
+                best = d
+                m = i
+            }
+        }
+        if (m <= 0 || m >= even.size - 1) return simplify(state, a, a, even)
+        val first = simplify(state, a, a, even.subList(0, m + 1))
+        val second = simplify(state, a, a, even.subList(m, even.size))
+        return first + second.drop(1)
+    }
+
+    /** The ends on the two dots, the middle as given; never fewer than three points. */
+    private fun withEnds(state: SproutsState, a: Int, b: Int, pts: List<Pt>): List<Pt> {
+        val out = ArrayList<Pt>(pts.size + 2)
+        out.add(state.dot(a))
+        for (k in 1 until pts.size - 1) out.add(pts[k])
+        out.add(state.dot(b))
+        if (out.size < 3) return listOf(state.dot(a), midOf(state.dot(a), state.dot(b)), state.dot(b))
+        return out
+    }
+
+    private fun midOf(a: Pt, b: Pt): Pt = Pt((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+
+    /** Whether the straight segment [from]..[to] keeps the gap rule (the dots' own attachment aside). */
+    internal fun segmentClear(state: SproutsState, a: Int, b: Int, from: Pt, to: Pt): Boolean {
+        val gap = Sprouts.gap(state.area)
+        val len = hypot(to.x - from.x, to.y - from.y)
+        val steps = max(1, ceil(len / (gap / 4f)).toInt())
+        for (i in 1 until steps) {
+            val t = i.toFloat() / steps
+            val p = Pt(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
+            if (!pointClear(state, a, b, p)) return false
+        }
+        return true
+    }
+
+    private fun pointClear(state: SproutsState, a: Int, b: Int, p: Pt): Boolean {
+        val gap = Sprouts.gap(state.area)
+        for (k in state.dots.indices) {
+            if (k == a || k == b) continue
+            val d = state.dots[k]
+            if (hypot(p.x - d.x, p.y - d.y) < gap - 1e-3f) return false
+        }
+        val r = minOf(
+            hypot(p.x - state.dot(a).x, p.y - state.dot(a).y),
+            hypot(p.x - state.dot(b).x, p.y - state.dot(b).y),
+        )
+        val limit = Sprouts.gapAt(state.area, r)
+        for (line in state.lines) if (Sprouts.polylineDistance(p, line.points) < limit - 1e-3f) return false
+        return true
+    }
+}
