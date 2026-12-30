@@ -1,0 +1,104 @@
+package io.github.wdaniel1993.inkduo.core.bot
+
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.games.sprouts.Sprouts
+import io.github.wdaniel1993.inkduo.games.sprouts.SproutsMove
+import io.github.wdaniel1993.inkduo.games.sprouts.SproutsSearch
+import io.github.wdaniel1993.inkduo.games.sprouts.SproutsState
+import io.github.wdaniel1993.inkduo.games.sprouts.SproutsTestSupport
+import java.util.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The Sprouts bot: real lines from the same search that decides whether a line is left, the
+ * parity value per free-space component, and the three levels inside the turn deadline.
+ */
+class SproutsBotTest {
+
+    private val tablet = Area(48f, 220f, 1180f, 944f)
+    private val bot = SproutsBot()
+
+    private fun midGame(n: Int, seed: Long, moves: Int): SproutsState {
+        var s = Sprouts.start(tablet, n)
+        val rng = Random(seed)
+        repeat(moves) {
+            val m = SproutsSearch.randomMove(s, rng) ?: return s
+            s = Sprouts.play(s, m)
+        }
+        return s
+    }
+
+    private fun playOut(a: BotLevel, b: BotLevel, n: Int, starter: Int, seed: Long): SproutsState {
+        var st = Sprouts.start(tablet, n, starter = starter)
+        var ply = 0
+        while (!st.over && ply < 3 * n) {
+            val level = if (st.turn == 0) a else b
+            val m = bot.move(st, level, seed * 131 + ply) ?: break
+            st = Sprouts.play(st, m)
+            ply++
+            if (!SproutsSearch.anyMove(st)) {
+                st = Sprouts.finish(st)
+                break
+            }
+        }
+        return st
+    }
+
+    @Test
+    fun probeTimings() {
+        for (moves in 0..4) {
+            val s = midGame(3, 5L, moves)
+            for (level in BotLevel.entries) {
+                val t4 = System.nanoTime()
+                val m = bot.move(s, level, 7L, BotDeadline.after(300L))
+                val ms = (System.nanoTime() - t4) / 1_000_000
+                println("PROBE | move $moves $level ${if (m != null) "move" else "NO MOVE"} in $ms ms")
+            }
+        }
+        val t0 = System.nanoTime()
+        val g = playOut(BotLevel.HARD, BotLevel.MEDIUM, 3, 0, 1L)
+        println("PROBE | Hard vs Medium 3 dots: ${g.moves} moves in ${(System.nanoTime() - t0) / 1_000_000} ms, over=${g.over}")
+    }
+
+    @Test
+    fun everyLevelPlaysALegalSeededMoveAndNullWhenTheGameIsOver() {
+        val s = midGame(3, 11L, 2)
+        for (level in BotLevel.entries) {
+            val a = bot.move(s, level, 42L)
+            val b = bot.move(s, level, 42L)
+            assertNotNull("$level gives a move", a)
+            assertEquals("$level is seeded", a, b)
+            assertTrue("$level move is legal ink", Sprouts.readMove(s, listOf(SproutsTestSupport.stroke(a!!))) is io.github.wdaniel1993.inkduo.core.game.MoveResult.Accepted)
+        }
+        val done = Sprouts.finish(s)
+        for (level in BotLevel.entries) assertNull("$level: no move once over", bot.move(done, level, 42L))
+    }
+
+    @Test
+    fun everyLevelRespectsAOneMillisecondDeadline() {
+        val s = midGame(3, 9L, 2)
+        for (level in BotLevel.entries) {
+            val t0 = System.nanoTime()
+            val m = bot.move(s, level, 6L, BotDeadline.after(1L))
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            assertNotNull("$level still moves with 1 ms", m)
+            assertTrue("$level returns quickly with 1 ms (was $ms ms)", ms < 400)
+            assertNotNull("$level still moves with 0 ms", bot.move(s, level, 6L, BotDeadline.after(0L)))
+        }
+    }
+
+    @Test
+    fun aGamePlayedByBotsReachesARealEnd() {
+        for (n in listOf(3, 4)) {
+            val end = playOut(BotLevel.MEDIUM, BotLevel.EASY, n, starter = 0, seed = n.toLong())
+            assertTrue("a $n-dot game ends", end.over)
+            assertTrue("it took real moves (${end.moves})", end.moves >= 2 * n)
+            assertFalse("no line is left at the end", SproutsSearch.anyMove(end))
+        }
+    }
+}
