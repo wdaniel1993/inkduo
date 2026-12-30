@@ -239,7 +239,7 @@ object Racetrack {
      * otherwise. Standing on the line counts as past it. A crossing anywhere but at the start
      * line on this road (the far side of the loop) does not count.
      */
-    private fun crossing(track: Track, from: Car, to: Car): Int {
+    internal fun crossing(track: Track, from: Car, to: Car): Int {
         val line = track.startLine
         val a = line.side(from.x.toFloat(), from.y.toFloat())
         val b = line.side(to.x.toFloat(), to.y.toFloat())

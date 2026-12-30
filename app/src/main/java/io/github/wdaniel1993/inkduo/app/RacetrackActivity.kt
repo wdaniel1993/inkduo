@@ -19,6 +19,10 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.BoardPaints
 import io.github.wdaniel1993.inkduo.app.boards.RacetrackPainter
+import io.github.wdaniel1993.inkduo.core.bot.Bot
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.bot.RacetrackBot
+import io.github.wdaniel1993.inkduo.core.bot.RacetrackDistances
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
@@ -235,6 +239,15 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         is Outcome.Scored -> null
     }
 
+    private val bot = RacetrackBot()
+    override fun botFor(level: BotLevel): Bot<RacetrackState, RacetrackMove> = bot
+
+    /** Owl's move is the line from Owl's car to the dot it drives to. */
+    override fun botStroke(state: RacetrackState, move: RacetrackMove): Stroke {
+        val car = state.car(state.turn)
+        return BotInk.line(Racetrack.point(state.area, car.x, car.y), Racetrack.point(state.area, move.x, move.y))
+    }
+
     // ---------- the phone pad ----------
 
     override fun belowBoard(): View? {
@@ -270,6 +283,9 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
     }
 
     override fun stateShown(state: RacetrackState) {
+        // The moves-left table Hard plays off: built on a background thread as soon as a race is
+        // on the screen, never on the pen path.
+        RacetrackDistances.preload(state.track)
         if (padButtons.isEmpty()) return
         val live = resultText(state) == null && !(owlMode && state.turn == 1)
         val moves = if (live) Racetrack.moves(state, state.turn) else emptyList()
