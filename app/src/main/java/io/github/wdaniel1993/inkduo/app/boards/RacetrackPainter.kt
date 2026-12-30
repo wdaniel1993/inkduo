@@ -107,6 +107,50 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
         startLine(area, state.track, start, canvas)
     }
 
+    /**
+     * The arrow just past the start line: the way the lap runs. It follows the centreline, so it
+     * stays on the road round a corner, and its head is filled ink.
+     */
+    internal fun directionArrow(canvas: Canvas, track: Track, area: Area, paints: BoardPaints, w: Float) {
+        val headBase = ARROW_TIP - ARROW_HEAD
+        val shaft = Path()
+        var cells = ARROW_TAIL
+        var first = true
+        while (cells <= headBase + 0.001f) {
+            val b = board(area, Racetrack.pointAlong(track, cells))
+            if (first) {
+                shaft.moveTo(b.x, b.y)
+                first = false
+            } else {
+                shaft.lineTo(b.x, b.y)
+            }
+            cells += 0.25f
+        }
+        val pen = Paint(paints.line).apply {
+            strokeWidth = w
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        canvas.drawPath(shaft, pen)
+        val base = Racetrack.pointAlong(track, headBase)
+        val tip = Racetrack.pointAlong(track, ARROW_TIP)
+        val dx = tip.x - base.x
+        val dy = tip.y - base.y
+        val len = hypot(dx, dy)
+        if (len <= 1e-3f) return
+        val ax = -dy / len * ARROW_HALF
+        val ay = dx / len * ARROW_HALF
+        val head = Path()
+        val t = board(area, tip)
+        val p1 = board(area, Pt(base.x + ax, base.y + ay))
+        val p2 = board(area, Pt(base.x - ax, base.y - ay))
+        head.moveTo(t.x, t.y)
+        head.lineTo(p1.x, p1.y)
+        head.lineTo(p2.x, p2.y)
+        head.close()
+        canvas.drawPath(head, paints.fill)
+    }
+
     /** The road itself: two edges, the dots on the road, the start line. */
     private fun drawRoad(canvas: Canvas, track: Track, area: Area, paints: BoardPaints) {
         prepare(track)
@@ -123,6 +167,7 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
             val p = board(area, g)
             canvas.drawCircle(p.x, p.y, dotR, paints.fill)
         }
+        directionArrow(canvas, track, area, paints, 3.4f * d)
         val start = Paint(paints.ring).apply { strokeWidth = 1.8f * d; strokeCap = Paint.Cap.ROUND }
         startLine(area, track, start, canvas)
     }
@@ -137,6 +182,7 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
         }
         canvas.drawPath(path(area, leftEdge), edge)
         canvas.drawPath(path(area, rightEdge), edge)
+        directionArrow(canvas, track, area, paints, 1.8f * d)
         val start = Paint(paints.ring).apply { strokeWidth = 1.4f * d; strokeCap = Paint.Cap.ROUND }
         startLine(area, track, start, canvas)
         val cell = Racetrack.cell(area)
@@ -253,6 +299,12 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
         val pad = max(Racetrack.cell(state.area) * 0.05f, 5f * density) + 3f * density
         return Rect((p.x - pad).toInt(), (p.y - pad).toInt(), (p.x + pad).toInt(), (p.y + pad).toInt())
     }
+
+    /** The direction arrow past the start line: from [ARROW_TAIL] to [ARROW_TIP] cells along the lap. */
+    private const val ARROW_TAIL = 1.0f
+    private const val ARROW_TIP = 3.2f
+    private const val ARROW_HEAD = 1.1f
+    private const val ARROW_HALF = 0.8f
 
     /** Tidy lines: each move is a straight line from the car's dot to the dot it was drawn to. */
     override fun tidy(state: RacetrackState, ink: List<DrawnStroke>): List<DrawnStroke> {

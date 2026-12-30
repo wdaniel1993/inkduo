@@ -18,6 +18,7 @@ import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackMove
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackState
 import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
 import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec
 import org.junit.Assert.assertEquals
@@ -127,16 +128,23 @@ open class RacetrackScreensTest {
 
             // Fox's first move by pen, then Owl's, so the shot shows both lines and the marked dots.
             // The pair is picked so the position is still live: Fox has a dot to draw to next turn.
+            // Both moves go the way the lap runs (the arrow's way), never backwards over the line.
             val board = findBoard(a.window.decorView)!!
             val st0 = a.stateForTest()!!
+            val dir = st0.track.startLine.normal
+            fun forward(car: Int, from: RacetrackState, to: RacetrackState): Boolean {
+                val a0 = from.car(car)
+                val b0 = to.car(car)
+                return (b0.x - a0.x) * dir.x + (b0.y - a0.y) * dir.y > 0f
+            }
             var m0: RacetrackMove? = null
             var m1: RacetrackMove? = null
             outer@ for (f in Racetrack.moves(st0, 0)) {
                 val s1 = Racetrack.play(st0, f) ?: continue
-                if (s1.turn != 1) continue
+                if (s1.turn != 1 || !forward(0, st0, s1)) continue
                 for (o in Racetrack.moves(s1, 1)) {
                     val s2 = Racetrack.play(s1, o) ?: continue
-                    if (s2.turn == 0 && Racetrack.moves(s2, 0).isNotEmpty()) {
+                    if (s2.turn == 0 && forward(1, s1, s2) && Racetrack.moves(s2, 0).isNotEmpty()) {
                         m0 = f
                         m1 = o
                         break@outer

@@ -96,6 +96,18 @@ data class RacetrackState(
     fun finished(player: Int): Boolean = crossings(player) >= Racetrack.LAP
 }
 
+/** What a played move says in the status line, or null for an ordinary move. */
+enum class RacetrackNotice {
+    /** The mover had no dot left and stopped where it was, missing a turn. */
+    CRASH,
+
+    /** The mover crossed the line first: the other player has one last move. */
+    LAST_MOVE,
+
+    /** The move went backwards over the start line. */
+    WRONG_WAY,
+}
+
 object Racetrack {
     /** Cells across. Fixed: the same 20 x 26 grid on every device, never scaled by screen size. */
     const val COLS = 20
@@ -284,6 +296,23 @@ object Racetrack {
         return when {
             foxDone -> Outcome.Winner(0)
             owlDone -> Outcome.Winner(1)
+            else -> null
+        }
+    }
+
+    /**
+     * What the move from [before] to [after] says in the status line: the mover crashed (its car
+     * stayed on its dot because no dot was left), it was the mover's lap that gives the other
+     * player one last move, or the move went backwards over the start line. Null otherwise.
+     */
+    fun notice(before: RacetrackState, after: RacetrackState): RacetrackNotice? {
+        val p = before.turn
+        val a = before.car(p)
+        val b = after.car(p)
+        return when {
+            a.x == b.x && a.y == b.y -> RacetrackNotice.CRASH
+            !before.lastChance && after.lastChance -> RacetrackNotice.LAST_MOVE
+            crossing(before.track, a, b) < 0 -> RacetrackNotice.WRONG_WAY
             else -> null
         }
     }
@@ -503,12 +532,8 @@ object Racetrack {
         return centre[seg]
     }
 
-    /**
-     * The stretch of the centreline from [CROSSING_REACH] cells before the start to
-     * [CROSSING_REACH] cells after it: the road next to it is where a crossing of the start line
-     * counts.
-     */
-    internal fun startZone(track: Track): List<Pt> {
+    /** The segment of the centreline nearest to [Track.start] and the fraction along it. */
+    private fun startParam(track: Track): Pair<Int, Float> {
         val c = track.centre
         val n = c.size
         var seg = 0
@@ -529,6 +554,31 @@ object Racetrack {
                 tAt = t
             }
         }
+        return seg to tAt
+    }
+
+    /**
+     * A point [cells] along the lap from [Track.start], in grid units: positive is the way the lap
+     * runs, negative back along the road. Follows the centreline, so it stays on the road round
+     * corners too.
+     */
+    fun pointAlong(track: Track, cells: Float): Pt {
+        val (seg, tAt) = startParam(track)
+        return if (cells >= 0f) {
+            alongCentreline(track.centre, seg, tAt, cells, forward = true)
+        } else {
+            alongCentreline(track.centre, seg, tAt, -cells, forward = false)
+        }
+    }
+
+    /**
+     * The stretch of the centreline from [CROSSING_REACH] cells before the start to
+     * [CROSSING_REACH] cells after it: the road next to it is where a crossing of the start line
+     * counts.
+     */
+    internal fun startZone(track: Track): List<Pt> {
+        val c = track.centre
+        val (seg, tAt) = startParam(track)
         val steps = 8
         val out = ArrayList<Pt>(2 * steps + 1)
         for (k in -steps..steps) {
@@ -557,25 +607,7 @@ object Racetrack {
      */
     private fun startDirection(track: Track): Pt {
         val c = track.centre
-        val n = c.size
-        var seg = 0
-        var tAt = 0f
-        var best = Float.MAX_VALUE
-        for (i in 0 until n) {
-            val a = c[i]
-            val b = c[(i + 1) % n]
-            val dx = b.x - a.x
-            val dy = b.y - a.y
-            val len2 = dx * dx + dy * dy
-            if (len2 <= 0f) continue
-            val t = (((track.start.x - a.x) * dx + (track.start.y - a.y) * dy) / len2).coerceIn(0f, 1f)
-            val d = hypot(track.start.x - (a.x + t * dx), track.start.y - (a.y + t * dy))
-            if (d < best) {
-                best = d
-                seg = i
-                tAt = t
-            }
-        }
+        val (seg, tAt) = startParam(track)
         val ahead = alongCentreline(c, seg, tAt, TANGENT_REACH, forward = true)
         val behind = alongCentreline(c, seg, tAt, TANGENT_REACH, forward = false)
         val dx = ahead.x - behind.x

@@ -33,6 +33,7 @@ import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackGame
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackMove
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackNotice
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackState
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
 import io.github.wdaniel1993.inkduo.games.racetrack.Track
@@ -229,6 +230,13 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
     /** On a phone the cards are hidden, so the status line names whose turn it is. */
     override fun defaultStatus(state: RacetrackState): String =
         if (narrow) getString(R.string.racetrack_turn, nameOf(state.turn)) else ""
+
+    /** A move backwards over the start line says so in the status line. */
+    override fun effectText(before: RacetrackState, after: RacetrackState, move: RacetrackMove): String? =
+        when (Racetrack.notice(before, after)) {
+            RacetrackNotice.WRONG_WAY -> getString(R.string.racetrack_wrong_way)
+            else -> null
+        }
 
     override fun resultText(state: RacetrackState): String? = when (val outcome = Racetrack.outcome(state)) {
         null -> null

@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import io.github.wdaniel1993.inkduo.games.racetrack.Car
 import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
 import io.github.wdaniel1993.inkduo.core.data.Store
@@ -156,6 +157,38 @@ class RacetrackScreenTest {
             val started = shadowOf(activity).nextStartedActivityForResult
             assertNotNull("the pen page was asked for", started)
             assertEquals(RacetrackDrawActivity::class.java.name, started.intent.component?.className)
+        } finally {
+            close(controller)
+        }
+    }
+
+    @Test
+    fun aMoveBackwardsOverTheStartLineSaysWrongWay() {
+        val controller = open(RacetrackActivity::class.java)
+        try {
+            val activity = controller.get()
+            card(activity, "racetrack.card.oval")!!.performClick()
+            settle(activity)
+            val board = findBoard(activity.window.decorView)!!
+            val before = activity.stateForTest()!!
+            val back = Racetrack.moves(before, 0).firstOrNull {
+                Racetrack.crossing(before.track, before.fox, Car(it.x, it.y)) < 0
+            }
+            assertNotNull("a first move backwards over the line is offered", back)
+            val from = Racetrack.point(before.area, before.fox.x, before.fox.y)
+            val to = Racetrack.point(before.area, back!!.x, back.y)
+            playStroke(activity, board, from.x, from.y, to.x, to.y)
+            assertEquals("the status line says so", "Wrong way", status(activity))
+
+            // The words stay until the next move is played.
+            val after = activity.stateForTest()!!
+            val owl = Racetrack.moves(after, 1).firstOrNull { m ->
+                Racetrack.crossing(after.track, after.owl, Car(m.x, m.y)) >= 0
+            } ?: Racetrack.moves(after, 1).first()
+            val of = Racetrack.point(after.area, after.owl.x, after.owl.y)
+            val ot = Racetrack.point(after.area, owl.x, owl.y)
+            playStroke(activity, board, of.x, of.y, ot.x, ot.y)
+            assertTrue("\"Wrong way\" is gone after the next move: ${status(activity)}", status(activity) != "Wrong way")
         } finally {
             close(controller)
         }

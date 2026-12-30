@@ -353,8 +353,9 @@
     <string name="racetrack_turn">%1$s: ziehe vom Auto zu einem markierten Punkt</string>
     <string name="racetrack_pad_same">Nochmal</string>
     <string name="racetrack_draw_title">Eigene Strecke</string>
-    <string name="racetrack_draw_how">Zeichne in einem Zug eine geschlossene Runde</string>
+    <string name="racetrack_draw_how">Zeichne in einem Zug eine geschlossene Runde; die Fahrt läuft so, wie du zeichnest</string>
     <string name="how_racetrack_draw">Zeichne eine geschlossene Runde</string>
+    <string name="racetrack_wrong_way">Falsche Richtung</string>
     <string name="title_sprouts">Sprossen</string>
     <string name="rules_sprouts">Ziehe eine Linie von einem Punkt zu einem anderen oder zurück zum selben Punkt. Eine Linie darf keine andere Linie, sich selbst oder einen anderen Punkt kreuzen oder berühren. Auf jeder Linie wächst nahe der Mitte ein neuer Punkt; ein Punkt nimmt drei Linienenden auf, und ein Punkt mit allen drei wird ganz schwarz. Wer die letzte mögliche Linie zieht, gewinnt. %1$s und %2$s sind abwechselnd dran, und nach jeder Partie beginnt der andere.</string>
     <string name="how_sprouts">Ziehe eine Linie von Punkt zu Punkt</string>
