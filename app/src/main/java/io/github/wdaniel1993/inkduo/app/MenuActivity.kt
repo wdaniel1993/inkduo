@@ -499,7 +499,6 @@ class MenuActivity : InkActivity() {
             GameInfo("dotsAndBoxes", R.string.title_dotsandboxes, R.string.rules_dotsandboxes, DotsAndBoxesActivity::class.java, Group.DUEL),
             GameInfo("paperSoccer", R.string.title_papersoccer, R.string.rules_papersoccer, PaperSoccerActivity::class.java, Group.DUEL),
             GameInfo("sim", R.string.title_sim, R.string.rules_sim, SimActivity::class.java, Group.DUEL),
-            GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
             GameInfo("squiggle", R.string.title_squiggle, R.string.rules_squiggle, SquiggleActivity::class.java, Group.TOGETHER),
             GameInfo("foldedMonster", R.string.title_monster, R.string.rules_monster, MonsterActivity::class.java, Group.TOGETHER),
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
@@ -509,7 +508,12 @@ class MenuActivity : InkActivity() {
             GameInfo("bridgeBuilders2", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
-        fun find(id: String): GameInfo = all.first { it.id == id }
+        /** Games with a screen and a rule card but no menu card yet (Racetrack joins the menu with its choice page). */
+        val prepared: List<GameInfo> = listOf(
+            GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
+        )
+
+        fun find(id: String): GameInfo = (all + prepared).first { it.id == id }
     }
 }
 
