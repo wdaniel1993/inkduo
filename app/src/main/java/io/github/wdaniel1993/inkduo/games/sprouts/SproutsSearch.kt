@@ -7,6 +7,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -138,23 +139,89 @@ object SproutsSearch {
             return out
         }
 
+        /**
+         * Every line segment of the position in a coarse bucket grid (a bucket holds each segment
+         * that reaches within [Sprouts.gap] of it), so a clearance question only tests the segments
+         * that can be near the point. Built only when a position needs stubs to be checked.
+         */
+        private val segments: Segments by lazy { Segments() }
+
+        private inner class Segments {
+            private val size = cell * 4f
+            private val cols = max(1, ceil(state.area.width / size).toInt())
+            private val rows = max(1, ceil(state.area.height / size).toInt())
+            private val count = state.lines.sumOf { line -> maxOf(0, line.points.size - 1) }
+            private val x1 = FloatArray(count)
+            private val y1 = FloatArray(count)
+            private val x2 = FloatArray(count)
+            private val y2 = FloatArray(count)
+            private val start = IntArray(cols * rows + 1)
+            private val ids: IntArray
+
+            init {
+                var k = 0
+                for (line in state.lines) {
+                    val pts = line.points
+                    for (i in 0 until pts.size - 1) {
+                        x1[k] = pts[i].x
+                        y1[k] = pts[i].y
+                        x2[k] = pts[i + 1].x
+                        y2[k] = pts[i + 1].y
+                        k++
+                    }
+                }
+                val per = IntArray(cols * rows)
+                for (i in 0 until count) eachBucket(i) { b -> per[b]++ }
+                for (b in 0 until cols * rows) start[b + 1] = start[b] + per[b]
+                ids = IntArray(start[cols * rows])
+                val fill = start.copyOf()
+                for (i in 0 until count) eachBucket(i) { b -> ids[fill[b]++] = i }
+            }
+
+            /** Every bucket that overlaps the segment's box grown by the gap (a point nearer than the gap lies in one). */
+            private inline fun eachBucket(i: Int, mark: (Int) -> Unit) {
+                val r = gap + 1e-3f
+                val c0 = max(0, floor(((min(x1[i], x2[i]) - r - state.area.left) / size).toDouble()).toInt())
+                val c1 = min(cols - 1, floor(((max(x1[i], x2[i]) + r - state.area.left) / size).toDouble()).toInt())
+                val r0 = max(0, floor(((min(y1[i], y2[i]) - r - state.area.top) / size).toDouble()).toInt())
+                val r1 = min(rows - 1, floor(((max(y1[i], y2[i]) + r - state.area.top) / size).toDouble()).toInt())
+                for (row in r0..r1) for (col in c0..c1) mark(row * cols + col)
+            }
+
+            /** Whether a segment comes closer to [p] than [limit]. */
+            fun near(p: Pt, limit: Float): Boolean {
+                val c = floor(((p.x - state.area.left) / size).toDouble()).toInt()
+                val r = floor(((p.y - state.area.top) / size).toDouble()).toInt()
+                if (c < 0 || c >= cols || r < 0 || r >= rows) return false
+                val b = r * cols + c
+                for (j in start[b] until start[b + 1]) {
+                    val i = ids[j]
+                    if (Sprouts.segmentDistance(p, x1[i], y1[i], x2[i], y2[i]) < limit - 1e-3f) return true
+                }
+                return false
+            }
+        }
+
         /** Whether a straight stub from dot [d] out to [to] keeps the gap rule (attach zone and all). */
         private fun stubClear(state: SproutsState, d: Int, from: Pt, to: Pt): Boolean {
             val len = hypot(to.x - from.x, to.y - from.y)
-            if (len <= Sprouts.gap(state.area)) return false
             val gap = Sprouts.gap(state.area)
+            if (len <= gap) return false
+            // Only the other dots whose gap zone the stub's box touches can be in the way.
+            val dots = state.dots.indices.filter { k ->
+                k != d &&
+                    state.dots[k].x >= min(from.x, to.x) - gap && state.dots[k].x <= max(from.x, to.x) + gap &&
+                    state.dots[k].y >= min(from.y, to.y) - gap && state.dots[k].y <= max(from.y, to.y) + gap
+            }
             val steps = max(2, ceil(len / (cell * 0.5f)).toInt())
             for (i in 1..steps) {
                 val t = i.toFloat() / steps
                 val p = Pt(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
                 val limit = Sprouts.gapAt(state.area, hypot(p.x - from.x, p.y - from.y))
-                for (k in state.dots.indices) {
-                    if (k == d) continue
+                for (k in dots) {
                     if (hypot(p.x - state.dots[k].x, p.y - state.dots[k].y) < gap - 1e-3f) return false
                 }
-                for (line in state.lines) {
-                    if (Sprouts.polylineDistance(p, line.points) < limit - 1e-3f) return false
-                }
+                if (segments.near(p, limit)) return false
             }
             return true
         }

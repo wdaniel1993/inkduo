@@ -16,7 +16,8 @@ import org.junit.Test
 
 /**
  * The Sprouts bot: real lines from the same search that decides whether a line is left, the
- * parity value per free-space component, and the three levels inside the turn deadline.
+ * parity value per free-space component, two levels (Hard plays as Medium) inside the turn
+ * deadline, and a move whenever the search still finds a line.
  */
 class SproutsBotTest {
 
@@ -47,22 +48,6 @@ class SproutsBotTest {
             }
         }
         return st
-    }
-
-    @Test
-    fun probeTimings() {
-        for (moves in 0..4) {
-            val s = midGame(3, 5L, moves)
-            for (level in BotLevel.entries) {
-                val t4 = System.nanoTime()
-                val m = bot.move(s, level, 7L, BotDeadline.after(300L))
-                val ms = (System.nanoTime() - t4) / 1_000_000
-                println("PROBE | move $moves $level ${if (m != null) "move" else "NO MOVE"} in $ms ms")
-            }
-        }
-        val t0 = System.nanoTime()
-        val g = playOut(BotLevel.HARD, BotLevel.MEDIUM, 3, 0, 1L)
-        println("PROBE | Hard vs Medium 3 dots: ${g.moves} moves in ${(System.nanoTime() - t0) / 1_000_000} ms, over=${g.over}")
     }
 
     @Test
@@ -99,6 +84,33 @@ class SproutsBotTest {
             assertTrue("a $n-dot game ends", end.over)
             assertTrue("it took real moves (${end.moves})", end.moves >= 2 * n)
             assertFalse("no line is left at the end", SproutsSearch.anyMove(end))
+        }
+    }
+
+    /**
+     * Owl never stands in a position the search still gives a line in: the ring scan the bot used
+     * to read its links from missed lines, and a 5-dot game stopped with a line left. Every move
+     * here must be there — the tournament asserts the same over 200 games, this is the short check.
+     */
+    @Test
+    fun owlMovesWhereverTheSearchStillFindsALine() {
+        for (n in listOf(3, 4, 5)) {
+            for (starter in listOf(0, 1)) {
+                var s = Sprouts.start(tablet, n, starter = starter)
+                var ply = 0
+                while (!s.over && ply < 3 * n) {
+                    val level = if (ply % 2 == 0) BotLevel.MEDIUM else BotLevel.EASY
+                    val m = bot.move(s, level, 17L * n + ply, BotDeadline.after(300L))
+                    assertNotNull("$level moves at $n dots, ply $ply", m)
+                    s = Sprouts.play(s, m!!)
+                    ply++
+                    if (!SproutsSearch.anyMove(s)) {
+                        s = Sprouts.finish(s)
+                        break
+                    }
+                }
+                assertTrue("the $n-dot game (starter $starter) ends", s.over)
+            }
         }
     }
 }

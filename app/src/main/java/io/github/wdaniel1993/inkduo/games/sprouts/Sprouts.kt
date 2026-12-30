@@ -259,12 +259,15 @@ object Sprouts {
     }
 
     /** Distance from [p] to the segment [a]..[b]. */
-    internal fun segmentDistance(p: Pt, a: Pt, b: Pt): Float {
-        val dx = b.x - a.x
-        val dy = b.y - a.y
+    internal fun segmentDistance(p: Pt, a: Pt, b: Pt): Float = segmentDistance(p, a.x, a.y, b.x, b.y)
+
+    /** Distance from [p] to the segment (ax, ay)..(bx, by), without building two points. */
+    internal fun segmentDistance(p: Pt, ax: Float, ay: Float, bx: Float, by: Float): Float {
+        val dx = bx - ax
+        val dy = by - ay
         val len2 = dx * dx + dy * dy
-        val t = if (len2 == 0f) 0f else (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).coerceIn(0f, 1f)
-        return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+        val t = if (len2 == 0f) 0f else (((p.x - ax) * dx + (p.y - ay) * dy) / len2).coerceIn(0f, 1f)
+        return hypot(p.x - (ax + t * dx), p.y - (ay + t * dy))
     }
 
     /** Distance from [p] to the polyline [pts]. */

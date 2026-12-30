@@ -5,7 +5,6 @@ import io.github.wdaniel1993.inkduo.games.sprouts.SproutsMove
 import io.github.wdaniel1993.inkduo.games.sprouts.SproutsSearch
 import io.github.wdaniel1993.inkduo.games.sprouts.SproutsState
 import java.util.Random
-import kotlin.math.hypot
 
 /**
  * Sprouts against Owl. Every move is a real line from [SproutsSearch] (the same search that
@@ -14,90 +13,69 @@ import kotlin.math.hypot
  * Sprouts is a parity game: every move uses two line ends and gives one back, so with no space
  * lost a game of n dots lasts 3n - 1 moves — the last line decides, and the only way to change
  * that is to cut free ends off where they can never be joined (the game ends early). The value of
- * a position ([evaluate]) therefore counts, per free-space component, how many line ends can
+ * a position ([Position.value]) therefore counts, per free-space component, how many line ends can
  * still leave their dots into it: a component with e usable ends carries e - 1 more lines, and
  * whose turn it is when those run out says who makes the last line.
  *
- * - **Hard** searches three plies (its own line, the answer, the answer's answer) with that value
- *   at the leaves, so it sees an immediate win (a line that leaves the other player none) and a
- *   trap the other player would spring on it. A node budget and the deadline keep it inside the
- *   turn.
+ * Sprouts is a parity game, and no search depth changed that in the tournament: a game of n dots
+ * with space to spare lasts 3n - 1 moves, so the winner is decided by the dot count and the
+ * starter, and **Hard** (three plies, and a full sweep of the other player's answers) did not
+ * beat **Medium** clearly (57.5% and 47.5% of decided games in two 40-game runs, both starters,
+ * sides swapped). The bot therefore offers **two levels**:
+ *
  * - **Medium** looks two plies: it takes an immediate win and values the position after the
  *   answer, but cannot see a trap one move further out.
  * - **Easy** mostly just draws one of a few lines and only now and then ([EASY_CAREFUL]) looks
  *   one move ahead; it never sees a trap or an ending.
  *
- * The search builds only the free-space raster of the position ([SproutsSearch.FreeGrid]); which
- * components a dot can leave into is read off the ring of cells around it, not the stroke-accurate
- * stub check, and every line it hands back is a real [SproutsSearch.line] checked by the gap rule.
+ * [BotLevel.HARD] plays as Medium, so the shared level enum never gives a Sprouts player a
+ * random bot; the Sprouts screens do not offer it.
+ *
+ * Positions it looks at are the search's own raster ([SproutsSearch.FreeGrid]) and its own links,
+ * so the bot never believes in a line the game does not have, and never faces a position with a
+ * line left and no move to give.
  */
 class SproutsBot : Bot<SproutsState, SproutsMove> {
 
-    /** One position as the bot sees it: the raster, the cells beside every dot, the usable links. */
-    private class Position(val state: SproutsState, val side: Float = SproutsSearch.SIDE) {
-        val grid = SproutsSearch.FreeGrid(state, side)
+    /** One position as the bot sees it: the raster, the links, the value. */
+    private class Position(val state: SproutsState) {
+        val grid = SproutsSearch.FreeGrid(state)
 
-        /** Component id of every free cell within reach of each dot (repeats kept for the loop count). */
-        val cells: List<List<Int>> = state.dots.indices.map { dotCells(it) }
+        /** The pairs of dots that can still be joined (loops last), from the game's own search. */
+        val links: List<SproutsSearch.Link> = SproutsSearch.links(state, grid)
 
-        val links: List<SproutsSearch.Link> = buildLinks()
-
-        private fun dotCells(d: Int): List<Int> {
-            val dot = state.dots[d]
-            val reach = Sprouts.attach(state.area) + 2.2f * grid.cell
-            val c0 = (((dot.x - reach - state.area.left) / grid.cell).toInt()).coerceIn(0, grid.cols - 1)
-            val c1 = (((dot.x + reach - state.area.left) / grid.cell).toInt()).coerceIn(0, grid.cols - 1)
-            val r0 = (((dot.y - reach - state.area.top) / grid.cell).toInt()).coerceIn(0, grid.rows - 1)
-            val r1 = (((dot.y + reach - state.area.top) / grid.cell).toInt()).coerceIn(0, grid.rows - 1)
-            val out = ArrayList<Int>()
-            for (r in r0..r1) {
-                val y = grid.cy(r)
-                if (kotlin.math.abs(y - dot.y) > reach) continue
-                for (c in c0..c1) {
-                    val id = grid.comp[r * grid.cols + c]
-                    if (id < 0) continue
-                    if (hypot(grid.cx(c) - dot.x, y - dot.y) <= reach) out.add(id)
-                }
+        /** Per dot: how many exit cells it has in each free component. */
+        private val exitsByComp: List<Map<Int, Int>> = state.dots.indices.map { d ->
+            val counts = HashMap<Int, Int>()
+            for (cell in grid.exits[d]) {
+                val id = grid.comp[cell]
+                if (id >= 0) counts[id] = (counts[id] ?: 0) + 1
             }
-            return out
-        }
-
-        private fun buildLinks(): List<SproutsSearch.Link> {
-            val out = ArrayList<SproutsSearch.Link>()
-            for (a in state.dots.indices) {
-                if (state.dots[a].free < 1 || cells[a].isEmpty()) continue
-                val compsA = cells[a].distinct()
-                for (b in a until state.dots.size) {
-                    if (state.dots[b].free < 1) continue
-                    if (a == b) {
-                        if (state.dots[a].free < 2) continue
-                        for (c in compsA) if (cells[a].count { it == c } >= 2) out.add(SproutsSearch.Link(a, b, c))
-                    } else {
-                        val compsB = cells[b].toSet()
-                        for (c in compsA) if (c in compsB) out.add(SproutsSearch.Link(a, b, c))
-                    }
-                }
-            }
-            return out
+            counts
         }
 
         /**
          * Whose turn it is when the joinable line ends run out: per component the usable ends are
          * the free ends of the dots that can leave into it; e ends carry e - 1 more lines. Trapped
          * ends (a dot with no free cell beside it) count for nothing, so a cut region ends the game
-         * early. Returns the value for [me]: a win if the last line is [me]'s.
+         * early. A dot that can reach two components gives its ends to the one with more room (the
+         * larger number of exit cells), the rest to the other. Returns the value for [me]: a win if
+         * the last line is [me]'s.
          */
         fun value(me: Int): Int {
             val endsByComp = HashMap<Int, Int>()
             for (i in state.dots.indices) {
                 val free = state.dots[i].free
                 if (free <= 0) continue
-                val comps = cells[i].distinct()
-                if (comps.isEmpty()) continue
-                val base = free / comps.size
-                val extra = free % comps.size
-                for ((k, c) in comps.withIndex()) {
-                    endsByComp[c] = (endsByComp[c] ?: 0) + base + if (k < extra) 1 else 0
+                val counts = exitsByComp[i]
+                if (counts.isEmpty()) continue
+                val order = counts.entries.sortedWith(
+                    compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key },
+                )
+                val base = free / order.size
+                val extra = free % order.size
+                for ((k, e) in order.withIndex()) {
+                    endsByComp[e.key] = (endsByComp[e.key] ?: 0) + base + if (k < extra) 1 else 0
                 }
             }
             var moves = 0
@@ -113,20 +91,12 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
 
         /**
          * Up to [limit] real lines (each checked by the gap rule), the links shuffled by [rng].
-         * Stops at the deadline; a position the fine grid closes is looked at on the doubled grid.
+         * Two dots first: a loop is the dearest line to find and the odd one out, so it is only
+         * looked at when no line between two dots is left. Stops at the deadline.
          */
         fun options(rng: Random, limit: Int, deadline: BotDeadline): List<SproutsMove> {
-            val out = lines(rng, limit, deadline)
-            if (out.isNotEmpty()) return out
-            if (side > SproutsSearch.SIDE) return out
-            return Position(state, SproutsSearch.SIDE * 2).lines(rng, limit, deadline)
-        }
-
-        private fun lines(rng: Random, limit: Int, deadline: BotDeadline): List<SproutsMove> {
             val out = ArrayList<SproutsMove>(limit)
             if (links.isEmpty()) return out
-            // Two dots first: a loop is the dearest line to find and the odd one out, so it is only
-            // looked at when no line between two dots is left.
             val order = links.shuffled(rng).sortedBy { if (it.a == it.b) 1 else 0 }
             var tried = 0
             for (link in order) {
@@ -142,13 +112,21 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         if (state.over) return null
         val rng = Random(seed)
         val pos = Position(state)
-        // Quick legal line first, never cut by the deadline: whatever happens, Owl moves.
-        val quick = pos.options(rng, 1, BotDeadline.NONE).firstOrNull() ?: return null
+        // Quick legal line first, never cut by the deadline: whatever happens, Owl moves. A line
+        // the fine raster misses is looked for on the coarser one by the game's own random move.
+        val quick = pos.options(rng, 1, BotDeadline.NONE).firstOrNull()
+            ?: SproutsSearch.randomMove(state, rng)
+            ?: return null
         if (deadline.expired()) return quick
-        val pick = when (level) {
-            BotLevel.HARD -> root(pos, HARD_DEPTH, HARD_BRANCH, HARD_INNER, rng, deadline)
-            BotLevel.MEDIUM -> root(pos, MEDIUM_DEPTH, MEDIUM_BRANCH, MEDIUM_BRANCH, rng, deadline)
-            BotLevel.EASY -> easy(pos, rng, deadline)
+        // A candidate's own work (one line, one position) runs a few ms past the last check, so
+        // the search stops a little early: what comes back is inside the turn, not just near it.
+        val search = BotDeadline(deadline.endNanos - SEARCH_MARGIN_NANOS)
+        if (deadline.endNanos != Long.MAX_VALUE && search.expired()) return quick
+        val pick = if (level == BotLevel.EASY) {
+            easy(pos, rng, search)
+        } else {
+            // Two levels only: Hard plays as Medium (see the class comment).
+            root(pos, DEPTH, BRANCH, INNER, rng, search)
         }
         return pick ?: quick
     }
@@ -242,19 +220,18 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         /** A position whose last line is the bot's own, inside the search and at the root. */
         const val WIN = 100_000
 
+        /** Kept free at the end of the turn: one candidate's work can run a few ms past a check. */
+        const val SEARCH_MARGIN_NANOS = 30_000_000L
+
         /** What one usable link is worth to the player to move (on top of the parity verdict). */
         const val MOBILITY_WEIGHT = 2
 
-        /** Hard looks three plies ahead (line, answer, answer's answer). */
-        const val HARD_DEPTH = 3
+        /** The searching level (Medium, and Hard with it) looks two plies ahead. */
+        const val DEPTH = 2
 
-        /** Lines looked at from the start position and deeper, for Hard. */
-        const val HARD_BRANCH = 3
-        const val HARD_INNER = 2
-
-        /** Medium looks two plies ahead. */
-        const val MEDIUM_DEPTH = 2
-        const val MEDIUM_BRANCH = 3
+        /** Lines looked at from the start position and at the answer. */
+        const val BRANCH = 6
+        const val INNER = 3
 
         /** Easy's lines and how often it takes the best of them by the one-ply value. */
         const val EASY_BRANCH = 4
