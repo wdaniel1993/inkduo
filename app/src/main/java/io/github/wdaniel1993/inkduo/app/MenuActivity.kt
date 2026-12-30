@@ -559,6 +559,8 @@ class MenuArtView(context: Context) : View(context) {
     private val thick = Paint(dLine).apply { strokeWidth = 9f * density }
     private val thin = Paint(dLine).apply { strokeWidth = 4f * density }
     private val dash = Paint(line).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density, 5f * density), 0f) }
+    // Finer dashes for a short curved loop, so the loop still reads as one closed shape.
+    private val dashLoop = Paint(line).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * density, 4f * density), 0f) }
     private val fill = Paint(dFill)
 
     override fun onDraw(canvas: Canvas) {
@@ -592,7 +594,14 @@ class MenuArtView(context: Context) : View(context) {
         line.strokeWidth = 5f * k
         thick.strokeWidth = 7f * k
         thin.strokeWidth = 2.5f * k
-        dash.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * k, 5f * k), 0f)
+        // The dashed paint follows the same weight as the line, with square ends and a gap wider than the
+        // stroke: round ends burned half a stroke at each dash and closed the gaps into a solid line.
+        dash.strokeWidth = 5f * k
+        dash.strokeCap = Paint.Cap.BUTT
+        dash.pathEffect = android.graphics.DashPathEffect(floatArrayOf(7f * k, 6f * k), 0f)
+        dashLoop.strokeWidth = 4f * k
+        dashLoop.strokeCap = Paint.Cap.BUTT
+        dashLoop.pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * k, 4f * k), 0f)
         val cx = w / 2f
         val cy = h / 2f
         val s = minOf(w, h)
@@ -644,12 +653,12 @@ class MenuArtView(context: Context) : View(context) {
         canvas.drawOval(RectF(cx - rx + inset, cy - ry + inset, cx + rx - inset, cy + ry - inset), line)
         canvas.drawLine(cx, cy - ry, cx, cy - ry + inset, thick)
         // Both cars start on the line and drive the way the arrow points: Fox outer lane, Owl inner.
-        val foxStart = cx to cy - s * 0.265f
-        val owlStart = cx to cy - s * 0.181f
+        val foxStart = cx to cy - s * 0.272f
+        val owlStart = cx to cy - s * 0.182f
         canvas.drawCircle(foxStart.first, foxStart.second, s * 0.020f, fill)
         canvas.drawCircle(owlStart.first, owlStart.second, s * 0.020f, fill)
-        val fox2 = cx + s * 0.186f to cy - s * 0.2355f
-        val owl = cx + s * 0.103f to cy - s * 0.190f
+        val fox2 = cx + s * 0.210f to cy - s * 0.228f
+        val owl = cx + s * 0.150f to cy - s * 0.192f
         canvas.drawLine(foxStart.first, foxStart.second, fox2.first, fox2.second, thick)
         canvas.drawLine(owlStart.first, owlStart.second, owl.first, owl.second, dash)
         canvas.drawCircle(fox2.first, fox2.second, s * 0.026f, fill)
@@ -678,9 +687,11 @@ class MenuArtView(context: Context) : View(context) {
     private fun sproutsArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         wash(canvas, art.playerWash(0, 1), cx - s * 0.30f, cy - s * 0.30f, cx + s * 0.26f, cy + s * 0.30f)
         val r = s * 0.28f
+        // The triangle sits a little above the middle so the loop under dot 2 stays inside the card.
+        val ay = cy - s * 0.06f
         val pts = (0 until 3).map { i ->
             val a = Math.toRadians(-90.0 + i * 120.0)
-            Pair(cx + r * kotlin.math.cos(a).toFloat(), cy + r * kotlin.math.sin(a).toFloat())
+            Pair(cx + r * kotlin.math.cos(a).toFloat(), ay + r * kotlin.math.sin(a).toFloat())
         }
         // Fox joins dot 0 and dot 1 (solid) with a new dot on the line; Owl's dashed line goes to dot 2,
         // then a dashed loop at dot 2: three ends there, so dot 2 is full and the others are open rings.
@@ -688,13 +699,17 @@ class MenuArtView(context: Context) : View(context) {
         canvas.drawLine(pts[0].first, pts[0].second, mid.first, mid.second, thick)
         canvas.drawLine(mid.first, mid.second, pts[1].first, pts[1].second, thick)
         canvas.drawLine(pts[1].first, pts[1].second, pts[2].first, pts[2].second, dash)
-        val loop = Pair(pts[2].first - s * 0.20f, pts[2].second + s * 0.13f)
+        // A round teardrop loop below-left of the dot, wide enough that the dashes leave a clear hole in it.
         canvas.drawPath(
             android.graphics.Path().apply {
                 moveTo(pts[2].first, pts[2].second)
-                cubicTo(pts[2].first - s * 0.08f, pts[2].second + s * 0.12f, loop.first + s * 0.02f, loop.second + s * 0.10f, pts[2].first, pts[2].second)
+                cubicTo(
+                    pts[2].first - s * 0.24f, pts[2].second + s * 0.06f,
+                    pts[2].first - s * 0.10f, pts[2].second + s * 0.34f,
+                    pts[2].first, pts[2].second,
+                )
             },
-            dash,
+            dashLoop,
         )
         val dot = s * 0.032f
         val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
