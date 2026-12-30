@@ -695,6 +695,117 @@ object Racetrack {
     }
 
     /**
+     * The arrow that says which way the lap runs, in grid units. [onRoad] is true when it sits on
+     * the road just behind the start line because the infield had no room for it; otherwise it is
+     * beside the road inside the loop next to the start line, where no dot and no car ever is.
+     */
+    data class DirectionArrow(val outline: List<Pt>, val onRoad: Boolean)
+
+    /**
+     * The direction arrow of [track]: a real arrow with a shaft and a filled head, pointing along
+     * the driving direction at the start line. It is placed beside the road inside the loop next
+     * to the start line; where the infield has no room for it, it goes on the road just behind the
+     * line, out of reach of the start dots and the dots of a first move from standstill.
+     */
+    fun directionArrow(track: Track): DirectionArrow {
+        val u = track.startLine.normal
+        val s = pointAlong(track, 0f)
+        val perp = Pt(-u.y, u.x)
+        val probe = ROAD_HALF + 0.8f
+        val inward = if (insideLoop(track.centre, Pt(s.x + perp.x * probe, s.y + perp.y * probe))) perp else Pt(-perp.x, -perp.y)
+        val side = ROAD_HALF + ARROW_GAP + ARROW_HEAD_HALF
+        fun at(a: Float, i: Float) = Pt(s.x + u.x * a + inward.x * i, s.y + u.y * a + inward.y * i)
+        val outline = listOf(
+            at(ARROW_TAIL, side - ARROW_SHAFT_HALF),
+            at(ARROW_HEAD_BASE, side - ARROW_SHAFT_HALF),
+            at(ARROW_HEAD_BASE, side - ARROW_HEAD_HALF),
+            at(ARROW_TIP, side),
+            at(ARROW_HEAD_BASE, side + ARROW_HEAD_HALF),
+            at(ARROW_HEAD_BASE, side + ARROW_SHAFT_HALF),
+            at(ARROW_TAIL, side + ARROW_SHAFT_HALF),
+        )
+        return if (arrowFits(track, outline)) DirectionArrow(outline, false) else DirectionArrow(roadArrow(track), true)
+    }
+
+    /** Whether every point of the closed [outline] lies inside the loop, clear of the road. */
+    private fun arrowFits(track: Track, outline: List<Pt>): Boolean {
+        val n = outline.size
+        for (i in 0 until n) {
+            val a = outline[i]
+            val b = outline[(i + 1) % n]
+            val steps = max(1, ceil(hypot(b.x - a.x, b.y - a.y) / 0.1f).toInt())
+            for (k in 0..steps) {
+                val t = k.toFloat() / steps
+                val p = Pt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+                if (!insideLoop(track.centre, p)) return false
+                if (distanceTo(track, p) <= ROAD_HALF + ARROW_CLEAR) return false
+            }
+        }
+        return true
+    }
+
+    /** Whether [p] lies inside the closed polyline [poly] (ray casting). */
+    private fun insideLoop(poly: List<Pt>, p: Pt): Boolean {
+        var inside = false
+        var j = poly.size - 1
+        for (i in poly.indices) {
+            val a = poly[i]
+            val b = poly[j]
+            if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    /** The arrow on the road just behind the start line, following the centreline round a corner. */
+    private fun roadArrow(track: Track): List<Pt> {
+        fun sidePoint(cells: Float, offset: Float): Pt {
+            val p = pointAlong(track, cells)
+            val ahead = pointAlong(track, cells + 0.2f)
+            val behind = pointAlong(track, cells - 0.2f)
+            val dx = ahead.x - behind.x
+            val dy = ahead.y - behind.y
+            val len = hypot(dx, dy)
+            if (len <= 1e-4f) return p
+            return Pt(p.x - dy / len * offset, p.y + dx / len * offset)
+        }
+        val out = ArrayList<Pt>()
+        var c = ROAD_ARROW_TAIL
+        while (c < ROAD_ARROW_BASE - 0.001f) {
+            out.add(sidePoint(c, ARROW_SHAFT_HALF))
+            c += 0.25f
+        }
+        out.add(sidePoint(ROAD_ARROW_BASE, ARROW_SHAFT_HALF))
+        out.add(sidePoint(ROAD_ARROW_BASE, ARROW_HEAD_HALF))
+        out.add(pointAlong(track, ROAD_ARROW_TIP))
+        out.add(sidePoint(ROAD_ARROW_BASE, -ARROW_HEAD_HALF))
+        out.add(sidePoint(ROAD_ARROW_BASE, -ARROW_SHAFT_HALF))
+        c = ROAD_ARROW_BASE - 0.25f
+        while (c > ROAD_ARROW_TAIL + 0.001f) {
+            out.add(sidePoint(c, -ARROW_SHAFT_HALF))
+            c -= 0.25f
+        }
+        out.add(sidePoint(ROAD_ARROW_TAIL, -ARROW_SHAFT_HALF))
+        return out
+    }
+
+    /** The arrow shape in grid units, along the lap: shaft half height, head length and width, gap to the road edge. */
+    private const val ARROW_TAIL = -1.4f
+    private const val ARROW_HEAD_BASE = 0.25f
+    private const val ARROW_TIP = 1.4f
+    private const val ARROW_SHAFT_HALF = 0.20f
+    private const val ARROW_HEAD_HALF = 0.60f
+    private const val ARROW_GAP = 0.75f
+
+    /** How much clear road-free space the infield arrow keeps from the road edge, in cells. */
+    private const val ARROW_CLEAR = 0.15f
+
+    /** The arrow on the road behind the start line, in cells along the centreline: tail, head base, tip. */
+    private const val ROAD_ARROW_TAIL = -5.2f
+    private const val ROAD_ARROW_BASE = -3.55f
+    private const val ROAD_ARROW_TIP = -2.4f
+
+    /**
      * The stretch of the centreline from [CROSSING_REACH] cells before the start to
      * [CROSSING_REACH] cells after it: the road next to it is where a crossing of the start line
      * counts.

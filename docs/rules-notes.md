@@ -341,9 +341,13 @@ change them deliberately.
   speed in the background at race start (cached per track, ~185 ms for the three ready tracks);
   Hard uses the table, Medium looks a few moves ahead, Easy brakes too late now and then. All
   levels answer within the 300 ms turn limit.
-- Direction: the lap runs the way the centreline runs, and an ink arrow 1.0 to 3.2 cells past the
-  start line (on the race board and in every preview) shows it; `Racetrack.pointAlong` follows the
-  centreline, so the arrow stays on the road round a corner. A move backwards over the line says
+- Direction: the lap runs the way the centreline runs, and a filled ink arrow with a shaft
+  (`Racetrack.directionArrow`) shows it on the race board and in every preview. The arrow sits
+  beside the road inside the loop next to the start line, pointing along the start line's
+  normal, clear of the road edge by 0.75 cells so it never covers a car (its ring reaches 0.6
+  cells past the dot) or a marked dot; where the infield has no room for it, it goes on the road
+  just behind the line, from 5.2 to 2.4 cells before the start, following the centreline
+  (`Racetrack.pointAlong`). A move backwards over the line says
   "Wrong way" / "Falsche Richtung", a crash says "Crash! <name> stops and misses a turn" /
   "Unfall! <name> bleibt stehen und setzt aus", and the lap that gives the other player one last
   move says "<name> is across. <other> has one last move" / "<name> ist im Ziel. <other> hat noch
