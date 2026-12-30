@@ -379,6 +379,62 @@ object SproutsSearch {
         return tried.asSequence().mapNotNull { p -> path(grid, listOf(p.first), setOf(p.second), link.comp) }
     }
 
+    /**
+     * A real line for [link] the long way round, as a hand draws it: the shortest route is
+     * blocked and the search takes the detour, blocking again while a longer one is still found
+     * (at most [tries] routes), and the longest accepted route at the end is the line. For a loop
+     * the widest pair of exit cells across the dot is tried first, then round the first loop's own
+     * cells. This is what the space test in the docs plays: wide detours and big loops, not the
+     * shortest path. Null when no detour is accepted.
+     */
+    fun wideLine(state: SproutsState, link: Link, grid: FreeGrid, rnd: Random? = null, tries: Int = 3): SproutsMove? {
+        var best: SproutsMove? = null
+        var bestLen = -1f
+        fun consider(cells: List<Int>) {
+            val m = lineFor(state, link, grid, cells) ?: return
+            val len = length(m.points)
+            if (len > bestLen) {
+                bestLen = len
+                best = m
+            }
+        }
+        if (link.a == link.b) {
+            for (cells in loopPaths(grid, link, rnd)) {
+                var blocked = HashSet<Int>()
+                var route: List<Int>? = cells
+                var k = 0
+                while (route != null && k < tries) {
+                    consider(route)
+                    blocked.addAll(route)
+                    route = path(grid, listOf(cells.first()), setOf(cells.last()), link.comp, blocked)
+                    k++
+                }
+                if (best != null) return best
+            }
+            return null
+        }
+        val fromCells = grid.exits[link.a].filter { grid.comp[it] == link.comp }
+        val toCells = grid.exits[link.b].filter { grid.comp[it] == link.comp }
+        if (fromCells.isEmpty() || toCells.isEmpty()) return null
+        var blocked = HashSet<Int>()
+        var route = path(grid, fromCells, toCells.toSet(), link.comp)
+        var k = 0
+        while (route != null && k < tries) {
+            consider(route)
+            blocked.addAll(route)
+            route = path(grid, fromCells, toCells.toSet(), link.comp, blocked)
+            k++
+        }
+        return best
+    }
+
+    /** Length of a route through [pts] in board pixels. */
+    private fun length(pts: List<Pt>): Float {
+        var len = 0f
+        for (i in 1 until pts.size) len += abs(pts[i].x - pts[i - 1].x) + abs(pts[i].y - pts[i - 1].y)
+        return len
+    }
+
     /** A random legal line, or null when none is left; both grids unless one is given. */
     fun randomMove(state: SproutsState, rnd: Random, grid: FreeGrid? = null, deadlineNanos: Long = Long.MAX_VALUE): SproutsMove? {
         var first = true

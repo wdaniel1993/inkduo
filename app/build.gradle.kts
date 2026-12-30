@@ -163,10 +163,11 @@ tasks.withType<Test>().configureEach {
     dependsOn(copyRobolectricSdk)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
-    // Heavy bridge proofs (exhaustive walks and seeded searches) never run in a unit-test task,
-    // whatever the variant: only :app:bridgeProofs runs them.
+    // Heavy bridge proofs (exhaustive walks and seeded searches) and the 300-game Sprouts space
+    // test never run in a unit-test task, whatever the variant: only :app:bridgeProofs runs them.
     if (name == "testDebugUnitTest" || name == "testReleaseUnitTest") {
         filter { excludeTestsMatching("*BridgeProofTest*") }
+        filter { excludeTestsMatching("*SproutsWideProofTest*") }
     }
 }
 
@@ -174,12 +175,13 @@ afterEvaluate {
     val unit = tasks.named<Test>("testDebugUnitTest").get()
     tasks.register<Test>("bridgeProofs") {
         group = "verification"
-        description = "Heavy bridge proofs: exhaustive walks and seeded searches (not in normal tests)"
+        description = "Heavy proofs: exhaustive bridge walks and seeded searches, and the 300-game Sprouts space test (not in normal tests)"
         dependsOn(unit.taskDependencies.getDependencies(unit))
         testClassesDirs = unit.testClassesDirs
         classpath = unit.classpath
         useJUnit()
         filter { includeTestsMatching("*BridgeProofTest*") }
+        filter { includeTestsMatching("*SproutsWideProofTest*") }
         maxHeapSize = "1500m"
         systemProperty("robolectric.offline", "true")
         systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)

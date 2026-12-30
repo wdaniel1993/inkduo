@@ -384,3 +384,12 @@ change them deliberately.
   starter. Tournament (200 games, 3/4/5 dots rotating, sides swapped, both starters, 300 ms per
   turn): Medium 156 - 44 Easy, 78.0% of decided, 0 unfinished, slowest move 290 ms. Random full
   games last at least 2n moves (0% end under 2n on the tested boards).
+- Space test with lines as a real hand draws them (`SproutsWideProofTest`, `SproutsSearch.wideLine`):
+  48 short, direct random games say little about real players, so 300 games per dot count are
+  played with wide detours (the shortest route blocked, the detour taken, up to three routes, the
+  longest accepted one kept) and big loops (the widest exit pair across the dot, then round its
+  own cells): **3 dots 300 games 6..8 moves (mean 7.7), 0 under 6 (0.0%); 4 dots 7..11 (mean 10.2),
+  1 under 8 (0.3%); 5 dots 10..14 (mean 12.5), 0 under 10 (0.0%)** — far under the 5% limit, no
+  gap or board change. Nothing goes past 3n - 1 and no game stops with a line still left. The
+  300-game run takes about four minutes, so the class runs in `:app:bridgeProofs` (CI runs it when
+  the Sprouts sources or the proof test change), not in the normal unit tests.

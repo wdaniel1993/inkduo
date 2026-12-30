@@ -76,7 +76,7 @@ jobs:
           else
             FILES=$(git diff --name-only "$BASE" "$HEAD")
           fi
-          CHANGED=$(printf '%s\n' "$FILES" | grep -E '^(app/src/main/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/games/bridge/|\.github/workflows/(ci|release)\.yml$|app/build\.gradle\.kts$)' || true)
+          CHANGED=$(printf '%s\n' "$FILES" | grep -E '^(app/src/main/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/test/java/io/github/wdaniel1993/inkduo/games/bridge/|app/src/main/java/io/github/wdaniel1993/inkduo/games/sprouts/|app/src/test/java/io/github/wdaniel1993/inkduo/games/sprouts/SproutsWideProofTest\.kt$|\.github/workflows/(ci|release)\.yml$|app/build\.gradle\.kts$)' || true)
           if [ -n "$CHANGED" ]; then
             echo "$CHANGED"
             ./gradlew :app:bridgeProofs
