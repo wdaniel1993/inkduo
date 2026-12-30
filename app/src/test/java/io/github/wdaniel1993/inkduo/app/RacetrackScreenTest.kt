@@ -10,9 +10,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.games.racetrack.Car
 import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackMove
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackNotice
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackState
 import io.github.wdaniel1993.inkduo.core.data.Store
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -191,6 +196,72 @@ class RacetrackScreenTest {
             assertTrue("\"Wrong way\" is gone after the next move: ${status(activity)}", status(activity) != "Wrong way")
         } finally {
             close(controller)
+        }
+    }
+
+    @Test
+    fun aCrashSaysInTheStatusLineWhoStopped() {
+        // A saved race one move short of a crash: the position is found on the oval with the
+        // board's own area, then seeded so the screen restores it.
+        val first = open(RacetrackActivity::class.java)
+        val area = try {
+            card(first.get(), "racetrack.card.oval")!!.performClick()
+            settle(first.get())
+            first.get().stateForTest()!!.area
+        } finally {
+            close(first)
+        }
+        val queue = ArrayDeque<RacetrackState>()
+        queue.add(Racetrack.start(area, RacetrackTracks.oval))
+        var found: Pair<RacetrackState, RacetrackMove>? = null
+        var nodes = 0
+        while (queue.isNotEmpty() && nodes < 4000 && found == null) {
+            val s = queue.removeFirst()
+            nodes++
+            for (m in Racetrack.moves(s, s.turn)) {
+                val next = Racetrack.play(s, m) ?: continue
+                val n = Racetrack.notice(s, next)
+                if (n != null && n.kind == RacetrackNotice.Kind.CRASH) {
+                    found = s to m
+                    break
+                }
+                if (Racetrack.outcome(next) == null) queue.add(next)
+            }
+        }
+        val (before, move) = found ?: error("no crash reachable on the oval in $nodes positions")
+        val crash = Racetrack.notice(before, Racetrack.play(before, move)!!)!!
+        val expected = "Crash! ${if (crash.player == 0) "Fox" else "Owl"} stops and misses a turn"
+        Store(app).saveSession(Session("racetrack", RacetrackCodec.encode(before)))
+
+        val controller = open(RacetrackActivity::class.java)
+        try {
+            val activity = controller.get()
+            val board = findBoard(activity.window.decorView)!!
+            val state = activity.stateForTest()!!
+            assertEquals("the seeded race came back on the oval", RacetrackTracks.oval, state.track)
+            val car = state.car(state.turn)
+            val from = Racetrack.point(state.area, car.x, car.y)
+            val to = Racetrack.point(state.area, move.x, move.y)
+            playStroke(activity, board, from.x, from.y, to.x, to.y)
+            assertEquals("the status line names the car that stopped", expected, status(activity))
+
+            // It stays until the next move is played.
+            settle(activity)
+            assertEquals("the words stay", expected, status(activity))
+            val after = activity.stateForTest()!!
+            val next = Racetrack.moves(after, after.turn).firstOrNull { m ->
+                Racetrack.notice(after, Racetrack.play(after, m)!!)?.kind != RacetrackNotice.Kind.CRASH
+            }
+            if (next != null) {
+                val c2 = after.car(after.turn)
+                val f2 = Racetrack.point(after.area, c2.x, c2.y)
+                val t2 = Racetrack.point(after.area, next.x, next.y)
+                playStroke(activity, board, f2.x, f2.y, t2.x, t2.y)
+                assertTrue("the crash words are gone after the next move: ${status(activity)}", status(activity) != expected)
+            }
+        } finally {
+            close(controller)
+            Store(app).clearSession("racetrack")
         }
     }
 

@@ -96,16 +96,21 @@ data class RacetrackState(
     fun finished(player: Int): Boolean = crossings(player) >= Racetrack.LAP
 }
 
-/** What a played move says in the status line, or null for an ordinary move. */
-enum class RacetrackNotice {
-    /** The mover had no dot left and stopped where it was, missing a turn. */
-    CRASH,
+/**
+ * What a played move says in the status line, or null for an ordinary move. [player] is the
+ * player the words are about.
+ */
+data class RacetrackNotice(val kind: Kind, val player: Int) {
+    enum class Kind {
+        /** The player had no dot left and stopped where it was, missing a turn. */
+        CRASH,
 
-    /** The mover crossed the line first: the other player has one last move. */
-    LAST_MOVE,
+        /** The player crossed the line first: the other player has one last move. */
+        LAST_MOVE,
 
-    /** The move went backwards over the start line. */
-    WRONG_WAY,
+        /** The move went backwards over the start line. */
+        WRONG_WAY,
+    }
 }
 
 object Racetrack {
@@ -301,18 +306,22 @@ object Racetrack {
     }
 
     /**
-     * What the move from [before] to [after] says in the status line: the mover crashed (its car
-     * stayed on its dot because no dot was left), it was the mover's lap that gives the other
-     * player one last move, or the move went backwards over the start line. Null otherwise.
+     * What the move from [before] to [after] says in the status line: a car left standing where it
+     * was because no dot was left (the mover, or the other car that [settle] stopped at once), the
+     * mover's lap that gives the other player one last move, or a move backwards over the start
+     * line. Null for an ordinary move.
      */
     fun notice(before: RacetrackState, after: RacetrackState): RacetrackNotice? {
         val p = before.turn
-        val a = before.car(p)
-        val b = after.car(p)
+        val other = 1 - p
+        val moverCrashed = after.car(p).x == before.car(p).x && after.car(p).y == before.car(p).y
+        val otherWasMoving = before.car(other).dx != 0 || before.car(other).dy != 0
+        val otherCrashed = otherWasMoving && after.car(other).dx == 0 && after.car(other).dy == 0
         return when {
-            a.x == b.x && a.y == b.y -> RacetrackNotice.CRASH
-            !before.lastChance && after.lastChance -> RacetrackNotice.LAST_MOVE
-            crossing(before.track, a, b) < 0 -> RacetrackNotice.WRONG_WAY
+            moverCrashed -> RacetrackNotice(RacetrackNotice.Kind.CRASH, p)
+            otherCrashed -> RacetrackNotice(RacetrackNotice.Kind.CRASH, other)
+            !before.lastChance && after.lastChance -> RacetrackNotice(RacetrackNotice.Kind.LAST_MOVE, p)
+            crossing(before.track, before.car(p), after.car(p)) < 0 -> RacetrackNotice(RacetrackNotice.Kind.WRONG_WAY, p)
             else -> null
         }
     }

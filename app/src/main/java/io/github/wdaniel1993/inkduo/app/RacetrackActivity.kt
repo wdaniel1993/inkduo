@@ -231,12 +231,19 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
     override fun defaultStatus(state: RacetrackState): String =
         if (narrow) getString(R.string.racetrack_turn, nameOf(state.turn)) else ""
 
-    /** A move backwards over the start line says so in the status line. */
-    override fun effectText(before: RacetrackState, after: RacetrackState, move: RacetrackMove): String? =
-        when (Racetrack.notice(before, after)) {
-            RacetrackNotice.WRONG_WAY -> getString(R.string.racetrack_wrong_way)
-            else -> null
+    /**
+     * What a move says in the status line: a crash ("Crash! Fox stops and misses a turn"), the lap
+     * that gives the other player one last move, or a move backwards over the line. It stays
+     * until the next move is played.
+     */
+    override fun effectText(before: RacetrackState, after: RacetrackState, move: RacetrackMove): String? {
+        val n = Racetrack.notice(before, after) ?: return null
+        return when (n.kind) {
+            RacetrackNotice.Kind.CRASH -> getString(R.string.racetrack_crash, nameOf(n.player))
+            RacetrackNotice.Kind.LAST_MOVE -> getString(R.string.racetrack_last_move, nameOf(n.player), nameOf(1 - n.player))
+            RacetrackNotice.Kind.WRONG_WAY -> getString(R.string.racetrack_wrong_way)
         }
+    }
 
     override fun resultText(state: RacetrackState): String? = when (val outcome = Racetrack.outcome(state)) {
         null -> null

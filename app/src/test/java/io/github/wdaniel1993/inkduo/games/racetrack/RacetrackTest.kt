@@ -208,6 +208,43 @@ class RacetrackTest {
         assertEquals("the turn is back with Fox", 0, played.turn)
     }
 
+    @Test
+    fun aCrashSaysWhichCarStopped() {
+        // Fox is stuck at (19, 3) with speed (3, -1): on Owl's next move the game finds Fox has
+        // no dot left, stops Fox and hands the turn back to Owl.
+        val owlMoves = RacetrackState(tablet, ring, fox = Car(19, 3, dx = 3, dy = -1), owl = Car(10, 22), turn = 1)
+        val afterOwl = Racetrack.play(owlMoves, Racetrack.moves(owlMoves, 1).first())!!
+        assertEquals("Fox stopped where it was, speed zero", Car(19, 3, 0, 0), afterOwl.fox)
+        assertEquals("Owl keeps the turn after Fox's missed turn", 1, afterOwl.turn)
+        assertEquals(RacetrackNotice(RacetrackNotice.Kind.CRASH, 0), Racetrack.notice(owlMoves, afterOwl))
+        // A move that leaves the other car stuck stops it at once, and the words name that car.
+        val stuck = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(18, 3, dx = 2, dy = -2), turn = 0)
+        val played = Racetrack.play(stuck, RacetrackMove(6, 3, sameAgain = false))!!
+        assertEquals(Car(18, 3, 0, 0), played.owl)
+        assertEquals(RacetrackNotice(RacetrackNotice.Kind.CRASH, 1), Racetrack.notice(stuck, played))
+    }
+
+    @Test
+    fun theLapIsAnnouncedAndTheOtherGetsOneLastMove() {
+        val before = RacetrackState(tablet, ring, fox = Car(8, 4, dx = 2, dy = 0), owl = Car(15, 22), turn = 0)
+        val after = Racetrack.play(before, RacetrackMove(11, 4, sameAgain = false))!!
+        assertEquals(RacetrackNotice(RacetrackNotice.Kind.LAST_MOVE, 0), Racetrack.notice(before, after))
+        // Owl's own lap is the one that is announced: "Owl is across. Fox has one last move".
+        val owlOn = RacetrackState(tablet, ring, fox = Car(15, 22), owl = Car(8, 4, dx = 2, dy = 0), turn = 1)
+        val owlDone = Racetrack.play(owlOn, RacetrackMove(11, 4, sameAgain = false))!!
+        assertEquals(RacetrackNotice(RacetrackNotice.Kind.LAST_MOVE, 1), Racetrack.notice(owlOn, owlDone))
+    }
+
+    @Test
+    fun aMoveBackwardsOverTheLineIsWrongWayAndAnOrdinaryMoveSaysNothing() {
+        val back = RacetrackState(tablet, ring, fox = Car(12, 4, dx = -2, dy = 0), owl = Car(15, 22), turn = 0)
+        val after = Racetrack.play(back, RacetrackMove(9, 4, sameAgain = false))!!
+        assertEquals(RacetrackNotice(RacetrackNotice.Kind.WRONG_WAY, 0), Racetrack.notice(back, after))
+        val ordinary = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(15, 22), turn = 0)
+        val next = Racetrack.play(ordinary, RacetrackMove(6, 3, sameAgain = false))!!
+        assertNull("an ordinary move says nothing", Racetrack.notice(ordinary, next))
+    }
+
     // --- the ink of a move: draw from your car to a marked dot, lift to play ---
 
     private fun strokeTo(state: RacetrackState, player: Int, toX: Int, toY: Int): MoveResult<RacetrackMove> {
