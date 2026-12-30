@@ -171,7 +171,32 @@ class SproutsTest {
         val nx = -dy / len
         val ny = dx / len
         val near = Pt(a.x + dx * 0.4f + nx * gap * 0.5f, a.y + dy * 0.4f + ny * gap * 0.5f)
-        assertEquals("The line crosses or touches a line", refusal(g, stroke(a, near, g.dot(2))))
+        assertEquals("Too close to another line", refusal(g, stroke(a, near, g.dot(2))))
+    }
+
+    @Test
+    fun aLineThatComesTooCloseToADotIsRefused() {
+        val s = Sprouts.start(tablet)
+        val gap = Sprouts.gap(tablet)
+        // From dot 0 to dot 1 through a point half a gap above dot 2: clear of the dot's own
+        // circle, but well inside the gap.
+        val d2 = s.dot(2)
+        val way = Pt(d2.x, d2.y - gap * 0.55f)
+        assertEquals("Too close to a dot", refusal(s, stroke(s.dot(0), way, s.dot(1))))
+    }
+
+    @Test
+    fun aLineThatComesTooCloseToItselfIsRefused() {
+        val s = Sprouts.start(tablet)
+        val gap = Sprouts.gap(tablet)
+        val a = s.dot(0)
+        val b = s.dot(1)
+        // Out to the right, a short step down, straight back left half a gap below the first leg,
+        // then down to dot 1: the two legs never cross, they are just too close.
+        val out = Pt(a.x + 200f, a.y)
+        val down = Pt(a.x + 200f, a.y + gap * 0.55f)
+        val back = Pt(a.x + 20f, a.y + gap * 0.55f)
+        assertEquals("The line is too close to itself", refusal(s, stroke(a, out, down, back, b)))
     }
 
     @Test

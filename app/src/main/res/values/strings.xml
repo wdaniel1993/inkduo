@@ -368,5 +368,8 @@
     <string name="msg_sprouts_cross_line">The line crosses or touches a line</string>
     <string name="msg_sprouts_cross_dot">The line crosses or touches a dot</string>
     <string name="msg_sprouts_cross_self">The line crosses itself</string>
+    <string name="msg_sprouts_close_line">Too close to another line</string>
+    <string name="msg_sprouts_close_dot">Too close to a dot</string>
+    <string name="msg_sprouts_close_self">The line is too close to itself</string>
     <string name="msg_sprouts_too_short">The line is too short</string>
 </resources>

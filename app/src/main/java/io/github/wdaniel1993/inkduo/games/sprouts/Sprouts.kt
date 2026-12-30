@@ -335,11 +335,18 @@ object Sprouts {
             for (k in state.dots.indices) {
                 if (k == a || k == b) continue
                 val d = state.dots[k]
-                if (hypot(p.x - d.x, p.y - d.y) < gap - 1e-3f) return "The line crosses or touches a dot"
+                if (hypot(p.x - d.x, p.y - d.y) < gap - 1e-3f) {
+                    // Through the dot's own circle it is a touch; merely within a gap of it, too close.
+                    val touch = polylineDistance(Pt(d.x, d.y), pts) <= dotTouch(state.area)
+                    return if (touch) "The line crosses or touches a dot" else "Too close to a dot"
+                }
             }
             val limit = gapAt(state.area, near[i])
             for (line in state.lines) {
-                if (polylineDistance(p, line.points) < limit - 1e-3f) return "The line crosses or touches a line"
+                if (polylineDistance(p, line.points) < limit - 1e-3f) {
+                    val cross = crossesLine(pts, line.points, pa, pb, attach)
+                    return if (cross) "The line crosses or touches a line" else "Too close to another line"
+                }
             }
             for (j in 0 until i) {
                 // Only parts far enough apart along the line count as a self-touch: a bend of the
@@ -347,11 +354,75 @@ object Sprouts {
                 if (arc[i] - arc[j] <= SELF_ARC_GAPS * gap) continue
                 val sameDot = (ra[i] <= attach && ra[j] <= attach) || (rb[i] <= attach && rb[j] <= attach)
                 val selfLimit = if (sameDot) minOf(limit, gapAt(state.area, near[j])) else gap
-                if (hypot(p.x - pts[j].x, p.y - pts[j].y) < selfLimit - 1e-3f) return "The line crosses itself"
+                if (hypot(p.x - pts[j].x, p.y - pts[j].y) < selfLimit - 1e-3f) {
+                    val cross = selfCrosses(pts, pa, pb, attach)
+                    return if (cross) "The line crosses itself" else "The line is too close to itself"
+                }
             }
         }
         return null
     }
+
+    /** The radius of a dot on the board in core units, mirroring `SproutsPainter.dotRadius` without density. */
+    internal fun dotTouch(area: Area): Float = area.minSide * 0.011f
+
+    /** Signed area of the triangle a, b, c. */
+    private fun orient(a: Pt, b: Pt, c: Pt): Float = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+
+    /** Whether the segments a-b and c-d cross or touch (a shared point counts as touching). */
+    private fun segmentsCrossOrTouch(a: Pt, b: Pt, c: Pt, d: Pt): Boolean {
+        val o1 = orient(a, b, c)
+        val o2 = orient(a, b, d)
+        val o3 = orient(c, d, a)
+        val o4 = orient(c, d, b)
+        if (((o1 > 0f && o2 < 0f) || (o1 < 0f && o2 > 0f)) && ((o3 > 0f && o4 < 0f) || (o3 < 0f && o4 > 0f))) return true
+        val eps = TOUCH_EPS
+        return segmentDistance(a, c, d) <= eps || segmentDistance(b, c, d) <= eps ||
+            segmentDistance(c, a, b) <= eps || segmentDistance(d, a, b) <= eps
+    }
+
+    /**
+     * Whether the new route [pts] crosses or touches the line [other]. Lines meet at their dots, so
+     * a meeting within [attach] of either of the new line's own dots does not count.
+     */
+    private fun crossesLine(pts: List<Pt>, other: List<Pt>, pa: Pt, pb: Pt, attach: Float): Boolean {
+        fun near(p: Pt, q: Pt, d: Pt) = hypot(p.x - d.x, p.y - d.y) <= attach && hypot(q.x - d.x, q.y - d.y) <= attach
+        for (i in 0 until pts.size - 1) {
+            val a = pts[i]
+            val b = pts[i + 1]
+            for (j in 0 until other.size - 1) {
+                val c = other[j]
+                val d = other[j + 1]
+                if (!segmentsCrossOrTouch(a, b, c, d)) continue
+                if (near(a, b, pa) || near(a, b, pb)) continue
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Whether the route crosses or touches itself away from its own dots (where a loop's ends meet). */
+    private fun selfCrosses(pts: List<Pt>, pa: Pt, pb: Pt, attach: Float): Boolean {
+        val n = pts.size
+        for (i in 0 until n - 1) {
+            val a = pts[i]
+            val b = pts[i + 1]
+            for (j in i + 2 until n - 1) {
+                val c = pts[j]
+                val d = pts[j + 1]
+                if (!segmentsCrossOrTouch(a, b, c, d)) continue
+                val nearA = hypot(a.x - pa.x, a.y - pa.y) <= attach && hypot(b.x - pa.x, b.y - pa.y) <= attach &&
+                    hypot(c.x - pa.x, c.y - pa.y) <= attach && hypot(d.x - pa.x, d.y - pa.y) <= attach
+                val nearB = hypot(a.x - pb.x, a.y - pb.y) <= attach && hypot(b.x - pb.x, b.y - pb.y) <= attach &&
+                    hypot(c.x - pb.x, c.y - pb.y) <= attach && hypot(d.x - pb.x, d.y - pb.y) <= attach
+                if (!nearA && !nearB) return true
+            }
+        }
+        return false
+    }
+
+    /** How close two segments have to be to count as touching rather than merely near, in px. */
+    private const val TOUCH_EPS = 0.05f
 
     /**
      * Where on [move] the new dot goes: near the middle, at the sample point with the most room

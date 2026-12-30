@@ -371,7 +371,13 @@ change them deliberately.
 - A turn is one line from a dot to another, or back to the same dot (a loop). It may not cross or
   touch a line, itself or another dot. Every line gets a new dot on it, near the middle where
   there is the most room. A dot takes `ENDS_PER_DOT` = 3 line ends; a new dot already has 2, a
-  loop uses 2. Full dots turn solid black. The rules picture (`RulesView.drawSprouts`) and the
+  loop uses 2. Full dots turn solid black. The rules screen tells a real crossing or touch
+  ("The line crosses or touches a line" / "The line crosses itself" / "The line crosses or
+  touches a dot") apart from a mere gap violation ("Too close to another line" / "The line is
+  too close to itself" / "Too close to a dot"): a dot is touched when the route comes within
+  the dot's own circle (`Sprouts.dotTouch`, 1.1 % of the board's short side), a line or the
+  route itself is touched when two of its segments actually meet (`segmentsCrossOrTouch`,
+  ignoring meetings at the route's own dots). The gap rule itself is unchanged. The rules picture (`RulesView.drawSprouts`) and the
   menu drawing (`MenuActivity.sproutsArt`) follow the same rule: the only black dot is one with
   three ends (a line plus a loop), every other dot is an open ring.
 - The gap rule (`Sprouts.GAP_FRACTION` = 0.03 of the board's short side) is one shared rule: the

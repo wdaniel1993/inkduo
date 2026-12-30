@@ -50,6 +50,9 @@ object Messages {
         "The line crosses or touches a line" to R.string.msg_sprouts_cross_line,
         "The line crosses or touches a dot" to R.string.msg_sprouts_cross_dot,
         "The line crosses itself" to R.string.msg_sprouts_cross_self,
+        "Too close to another line" to R.string.msg_sprouts_close_line,
+        "Too close to a dot" to R.string.msg_sprouts_close_dot,
+        "The line is too close to itself" to R.string.msg_sprouts_close_self,
         "The line is too short" to R.string.msg_sprouts_too_short,
     )
 
