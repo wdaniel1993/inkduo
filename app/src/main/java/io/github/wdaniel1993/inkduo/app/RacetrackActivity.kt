@@ -24,7 +24,6 @@ import io.github.wdaniel1993.inkduo.core.bot.BotLevel
 import io.github.wdaniel1993.inkduo.core.bot.RacetrackBot
 import io.github.wdaniel1993.inkduo.core.bot.RacetrackDistances
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
-import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.Game
 import io.github.wdaniel1993.inkduo.core.game.Outcome
@@ -105,11 +104,6 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
             },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@RacetrackActivity, 4) },
         )
-        if (savedState() != null) {
-            val cont = Ui.primaryButton(this, getString(R.string.duel_continue)) { resumeSaved() }
-            cont.tag = CONTINUE_TAG
-            page.addView(cont, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 92)).apply { topMargin = Design.dp(this@RacetrackActivity, 8) })
-        }
         val cards = ArrayList<TrackCard>()
         RacetrackTracks.ready.forEachIndexed { i, track ->
             val label = when (i) {
@@ -147,7 +141,9 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
             row += 2
         }
         page.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@RacetrackActivity, Design.GAP_DP / 2) })
-        root.addView(page, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // Above the game screen and below the choice page (the root stack is game, this page,
+        // choice page): the track page only shows once the choice page is done with.
+        root.addView(page, 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         trackPage = page
     }
 
@@ -178,11 +174,6 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
     /** The stored drawn loop as a track text; only a prepared one is offered as a card again. */
     private fun storedDrawn(): String? = prefs.getString(KEY_DRAWN, null)
 
-    private fun savedState(): RacetrackState? {
-        val session = Store(this).loadSession(gameId)?.takeIf { it.game == gameId } ?: return null
-        return runCatching { RacetrackCodec.decode(session.state) }.getOrNull()
-    }
-
     private fun track(): Track = chosen?.let { runCatching { decodeTrack(it) }.getOrNull() } ?: RacetrackTracks.oval
 
     /** A ready track was tapped: remember it, close the page and let the race begin. */
@@ -195,12 +186,10 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         begin()
     }
 
-    /** "Continue": the saved race comes back (its own track, cars and crossings included). */
-    private fun resumeSaved() {
-        savedState()?.let { saved -> chosen = encodeTrack(saved.track) }
-        picking = false
-        trackPage?.visibility = View.GONE
-        begin()
+    /** The choice page's New game: the new race needs a track again, so the track page comes up. */
+    override fun freshFromPage() {
+        picking = true
+        trackPage?.visibility = View.VISIBLE
     }
 
     private fun openDrawPage() {
@@ -219,8 +208,17 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
 
     override fun newState(area: Area): RacetrackState = Racetrack.start(area, track())
 
-    override fun validRestored(state: RacetrackState): Boolean =
-        state.area.isCloseTo(area()) && encodeTrack(state.track) == encodeTrack(track())
+    /**
+     * A saved race comes back on its own track (the choice page's Continue, or the Keep-playing
+     * banner): the stored track is adopted and the track page stays out of the way.
+     */
+    override fun validRestored(state: RacetrackState): Boolean {
+        if (!state.area.isCloseTo(area())) return false
+        chosen = encodeTrack(state.track)
+        picking = false
+        trackPage?.visibility = View.GONE
+        return true
+    }
 
     override fun rematch(state: RacetrackState): RacetrackState = Racetrack.start(area(), state.track)
 
@@ -321,7 +319,6 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         const val PAGE_TAG = "racetrack.page"
         const val CARD_TAG = "racetrack.card"
         const val DRAW_TAG = "racetrack.drawOwn"
-        const val CONTINUE_TAG = "racetrack.continue"
         const val PAD_TAG = "racetrack.pad"
         const val PAD_BUTTON_DP = 88
         const val REQUEST_DRAW = 41

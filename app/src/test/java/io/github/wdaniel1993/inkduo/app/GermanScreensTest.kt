@@ -81,6 +81,7 @@ open class GermanScreensTest {
             PaperSoccerActivity::class.java,
             SimActivity::class.java,
             UltimateActivity::class.java,
+            RacetrackActivity::class.java,
             SquiggleActivity::class.java,
             MonsterActivity::class.java,
             TwoHalvesActivity::class.java,

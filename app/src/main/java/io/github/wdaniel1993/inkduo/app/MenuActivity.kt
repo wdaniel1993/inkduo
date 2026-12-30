@@ -347,6 +347,8 @@ class MenuActivity : InkActivity() {
     }
 
     private var threeColumnTab = false
+    /** Four rows of cards in the two-column grid: cards go compact so their titles still fit. */
+    private var tightGrid = false
 
     /** Duel: six cards in three rows of two. Together from 750 dp: rows of three, Gallery fills the last two columns. */
     private fun fillGrid(g: Group) {
@@ -395,6 +397,9 @@ class MenuActivity : InkActivity() {
             return
         }
         grid.columnCount = 2
+        // Four rows of duel cards (six games and the Gallery) squeeze the cards: they take the
+        // compact shape the phone uses — title only, tighter padding — so every title still fits.
+        tightGrid = !threeColumnTab && (gamesIn(g).size + 1 + 1) / 2 > 3
         val cards = gamesIn(g).map { gameCard(it) } + galleryCard(showTag = g == Group.DUEL)
         grid.rowCount = (cards.size + 1) / 2
         cards.forEachIndexed { index, card ->
@@ -432,7 +437,7 @@ class MenuActivity : InkActivity() {
     private fun tagOf(group: Group): Int = if (group == Group.DUEL) R.string.tag_duel else R.string.tag_together
 
     private fun card(title: String, tag: String, artTag: Int, dashed: Boolean = false, onClick: () -> Unit): View {
-        val compact = narrow || threeColumnTab
+        val compact = narrow || threeColumnTab || tightGrid
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Design.rounded(this@MenuActivity, dashed = dashed)
@@ -465,10 +470,11 @@ class MenuActivity : InkActivity() {
         val intent = Intent(this, game.activity)
         if (game.activity == TicTacToeActivity::class.java || game.activity == UltimateActivity::class.java ||
             game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
-            game.activity == SimActivity::class.java
+            game.activity == SimActivity::class.java || game.activity == RacetrackActivity::class.java
         ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
         if (key != null && game.activity in listOf(TicTacToeActivity::class.java, UltimateActivity::class.java,
-                DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java)) {
+                DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java,
+                RacetrackActivity::class.java)) {
             intent.putExtra(BoardGameActivity.EXTRA_FORCE_MODE, if (key.endsWith("-owl")) "owl" else "two")
             // The Keep-playing banner goes straight into the game; tapping a game card always
             // opens "Who is playing?" instead.
@@ -491,7 +497,7 @@ class MenuActivity : InkActivity() {
         const val BUILD_STAMP_TAG = "menuBuildStamp"
 
         /** Games with a separate "Against Owl" save per board (`<key>-owl`). */
-        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim")
+        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim", "racetrack")
 
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
@@ -499,6 +505,7 @@ class MenuActivity : InkActivity() {
             GameInfo("dotsAndBoxes", R.string.title_dotsandboxes, R.string.rules_dotsandboxes, DotsAndBoxesActivity::class.java, Group.DUEL),
             GameInfo("paperSoccer", R.string.title_papersoccer, R.string.rules_papersoccer, PaperSoccerActivity::class.java, Group.DUEL),
             GameInfo("sim", R.string.title_sim, R.string.rules_sim, SimActivity::class.java, Group.DUEL),
+            GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
             GameInfo("squiggle", R.string.title_squiggle, R.string.rules_squiggle, SquiggleActivity::class.java, Group.TOGETHER),
             GameInfo("foldedMonster", R.string.title_monster, R.string.rules_monster, MonsterActivity::class.java, Group.TOGETHER),
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
@@ -508,10 +515,11 @@ class MenuActivity : InkActivity() {
             GameInfo("bridgeBuilders2", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
-        /** Games with a screen and a rule card but no menu card yet (Racetrack joins the menu with its choice page). */
-        val prepared: List<GameInfo> = listOf(
-            GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
-        )
+        /**
+         * Games with a screen and a rule card but no menu card yet: none at the moment —
+         * Racetrack joined the menu with its choice page, so this stays for the next game.
+         */
+        val prepared: List<GameInfo> = emptyList()
 
         fun find(id: String): GameInfo = (all + prepared).first { it.id == id }
     }

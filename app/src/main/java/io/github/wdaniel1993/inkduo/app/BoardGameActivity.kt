@@ -106,6 +106,12 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
      */
     protected open val setupUp: Boolean get() = false
 
+    /**
+     * Called when the choice page's New game button starts a fresh game: a screen with a setup
+     * page of its own (Racetrack's track choice) opens it again for the new game.
+     */
+    protected open fun freshFromPage() {}
+
     /** Called with the state whenever the screen is synced (buttons a screen adds follow it). */
     protected open fun stateShown(state: S) {}
 
@@ -338,11 +344,14 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     /** Creates the game (or restores the saved one) once the board is laid out. */
     protected fun begin() {
-        if (modePageShown || history != null || setupUp || board.width == 0 || board.height == 0) return
+        if (modePageShown || history != null || board.width == 0 || board.height == 0) return
         val pickedOnPage = levelPickedOnPage
         levelPickedOnPage = false
         val session = store.loadSession(activeSessionKey)?.takeIf { it.game == activeSessionKey }
         val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }?.takeIf { validRestored(it) }
+        // A setup page the screen shows before the first game stays up for a new game only: the
+        // choice page's Continue (a saved game) comes back over it.
+        if (setupUp && restored == null) return
         board.clearStrokes()
         lastMoveMark = null
         if (session != null && restored != null) {
@@ -915,6 +924,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         scoredWinner = null
         board.clearStrokes()
         history = null
+        freshFromPage()
         begin()
     }
 

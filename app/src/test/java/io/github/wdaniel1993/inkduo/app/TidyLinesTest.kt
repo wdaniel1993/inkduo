@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import io.github.wdaniel1993.inkduo.app.boards.DotsAndBoxesPainter
 import io.github.wdaniel1993.inkduo.app.boards.PaperSoccerPainter
+import io.github.wdaniel1993.inkduo.app.boards.RacetrackPainter
 import io.github.wdaniel1993.inkduo.app.boards.SimPainter
 import io.github.wdaniel1993.inkduo.app.boards.TicTacToePainter
 import io.github.wdaniel1993.inkduo.app.boards.UltimatePainter
@@ -21,6 +22,8 @@ import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesState
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerState
+import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
 import io.github.wdaniel1993.inkduo.games.sim.SimState
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToeState
 import io.github.wdaniel1993.inkduo.games.ultimate.UltimateState
@@ -160,6 +163,30 @@ class TidyLinesTest {
         assertEquals(2, tidy[0].stroke.points.size)
         assertEquals(start.x, tidy[0].stroke.points[0].x, 0.01f)
         assertEquals(end.y, tidy[0].stroke.points[1].y, 0.01f)
+        assertEquals("Owl's line stays dashed", InkStyle.DASHED, tidy[0].style)
+    }
+
+    @Test
+    fun racetrackTidyDrawsEachMoveBetweenItsTwoDots() {
+        val race = Area(0f, 0f, 600f, 780f)
+        val start = Racetrack.start(race, RacetrackTracks.oval)
+        val move = Racetrack.moves(start, 0).first()
+        val a = Racetrack.point(race, start.fox.x, start.fox.y)
+        val b = Racetrack.point(race, move.x, move.y)
+        // A sloppy hand line that bows away from the straight dot-to-dot line.
+        val sloppy = listOf(
+            DrawnStroke(
+                InkStyle.DASHED,
+                Stroke(listOf(InkPoint(a.x + 2f, a.y + 3f, 1f), InkPoint((a.x + b.x) / 2f, (a.y + b.y) / 2f + 8f, 1f), InkPoint(b.x - 2f, b.y + 2f, 1f))),
+            ),
+        )
+        val tidy = RacetrackPainter.tidy(start, sloppy)
+        assertEquals(1, tidy.size)
+        assertEquals("a straight line between the two dots", 2, tidy[0].stroke.points.size)
+        assertEquals(a.x, tidy[0].stroke.points[0].x, 0.01f)
+        assertEquals(a.y, tidy[0].stroke.points[0].y, 0.01f)
+        assertEquals(b.x, tidy[0].stroke.points[1].x, 0.01f)
+        assertEquals(b.y, tidy[0].stroke.points[1].y, 0.01f)
         assertEquals("Owl's line stays dashed", InkStyle.DASHED, tidy[0].style)
     }
 
