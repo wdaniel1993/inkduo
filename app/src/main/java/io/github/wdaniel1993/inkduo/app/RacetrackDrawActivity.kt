@@ -34,9 +34,9 @@ class RacetrackDrawActivity : TogetherActivity() {
             onDone = {},
             onUndo = null,
             showDone = false,
+            showCards = false,
         )
         screen.setPrompt(getString(R.string.racetrack_draw_how))
-        screen.setTurn(0, getString(R.string.how_racetrack_draw))
         screen.setStatus("")
         // The guide under the ink: the dot grid and the box the loop has to stay inside.
         screen.board.underlay = { canvas ->

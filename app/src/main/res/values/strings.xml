@@ -355,7 +355,6 @@
     <string name="racetrack_pad_same">Same again</string>
     <string name="racetrack_draw_title">Your own track</string>
     <string name="racetrack_draw_how">Draw one closed loop in one stroke; the race runs the way you draw</string>
-    <string name="how_racetrack_draw">Draw one closed loop</string>
     <string name="racetrack_wrong_way">Wrong way</string>
     <string name="racetrack_crash">Crash! %1$s stops and misses a turn</string>
     <string name="racetrack_last_move">%1$s is across. %2$s has one last move</string>

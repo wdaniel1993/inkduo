@@ -92,6 +92,29 @@ class RacetrackDrawTest {
         }
     }
 
+    @Test
+    fun nobodyHasATurnOnTheDrawPageSoThereAreNoPlayerCards() {
+        val controller = open()
+        try {
+            val activity = controller.get()
+            var cards = 0
+            val texts = StringBuilder()
+            fun walk(v: View) {
+                if (v is PlayerCardView) cards++
+                if (v is TextView) texts.append(v.text).append('|')
+                if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(activity.window.decorView)
+            assertEquals("no Fox or Owl card on the draw page", 0, cards)
+            assertTrue(
+                "the page says the race runs the way you draw: $texts",
+                texts.contains("the race runs the way you draw"),
+            )
+        } finally {
+            close(controller)
+        }
+    }
+
     private fun ellipseLength(rx: Float, ry: Float): Float {
         // Ramanujan's approximation of an ellipse perimeter.
         val h = ((rx - ry) * (rx - ry)) / ((rx + ry) * (rx + ry))
