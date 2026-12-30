@@ -341,6 +341,21 @@ change them deliberately.
   speed in the background at race start (cached per track, ~185 ms for the three ready tracks);
   Hard uses the table, Medium looks a few moves ahead, Easy brakes too late now and then. All
   levels answer within the 300 ms turn limit.
+- Direction: the lap runs the way the centreline runs, and an ink arrow 1.0 to 3.2 cells past the
+  start line (on the race board and in every preview) shows it; `Racetrack.pointAlong` follows the
+  centreline, so the arrow stays on the road round a corner. A move backwards over the line says
+  "Wrong way" / "Falsche Richtung", a crash says "Crash! <name> stops and misses a turn" /
+  "Unfall! <name> bleibt stehen und setzt aus", and the lap that gives the other player one last
+  move says "<name> is across. <other> has one last move" / "<name> ist im Ziel. <other> hat noch
+  einen Zug" (`Racetrack.notice` classifies into `RacetrackNotice.Kind` CRASH / LAST_MOVE /
+  WRONG_WAY with the player it is about; the note stays until the next move is played).
+- The road border is `Racetrack.roadEdges`: the centreline offset exactly `ROAD_HALF` each way,
+  with `trimLoops` dropping the ear an offset makes on the inside of a corner tighter than the
+  road (at each crossing the shorter arc goes and the crossing point takes its place). The
+  kidney's plain offset crossed itself on both sides; the trimmed border is a simple loop.
+- The rule card text (EN/DE) is the wording Daniel set for v0.6.0: one lap in the arrow's
+  direction, the move repeated and changed by one dot each way, stay on the track or crash and
+  restart from standstill, the other player gets one last move after a finish.
 
 ## Sprouts (v0.6.0)
 

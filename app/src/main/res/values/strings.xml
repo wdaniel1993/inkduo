@@ -343,7 +343,7 @@
     <string name="msg_monster_no_part">No part is being drawn</string>
     <string name="msg_monster_stay_zone">Stay inside your part of the page</string>
     <string name="title_racetrack">Racetrack</string>
-    <string name="rules_racetrack">Race around the track from dot to dot. Each move changes your last move by one dot sideways and one up or down, and the whole line must stay on the track. Cross the start line first to win the lap; a crossing backwards counts minus one.</string>
+    <string name="rules_racetrack">Race one lap in the direction of the arrow. Each move repeats your last one, but you may change it by one dot sideways and one up or down. Stay on the track: if no dot is left, you crash and start again from standstill. If you cross the line first, the other player gets one last move.</string>
     <string name="how_racetrack">Draw to a marked dot</string>
     <string name="racetrack_choose_track">Choose a track</string>
     <string name="racetrack_track_oval">Oval</string>
