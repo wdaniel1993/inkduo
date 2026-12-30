@@ -375,6 +375,120 @@ object Racetrack {
     const val MIN_TRACK_LENGTH = 40f
 
     /**
+     * The two road edges of [track], in grid units: the centreline moved [ROAD_HALF] cells to each
+     * side, with the loops taken out that an offset makes on the inside of a corner tighter than
+     * the road is wide. Every point that is kept sits exactly [ROAD_HALF] from the centreline.
+     */
+    fun roadEdges(track: Track): Pair<List<Pt>, List<Pt>> {
+        val c = track.centre
+        val n = c.size
+        val left = ArrayList<Pt>(n)
+        val right = ArrayList<Pt>(n)
+        for (i in 0 until n) {
+            val a = c[(i - 1 + n) % n]
+            val b = c[(i + 1) % n]
+            val tx = b.x - a.x
+            val ty = b.y - a.y
+            val len = hypot(tx, ty)
+            if (len <= 1e-4f) {
+                left.add(c[i])
+                right.add(c[i])
+                continue
+            }
+            val nx = -ty / len
+            val ny = tx / len
+            left.add(Pt(c[i].x + nx * ROAD_HALF, c[i].y + ny * ROAD_HALF))
+            right.add(Pt(c[i].x - nx * ROAD_HALF, c[i].y - ny * ROAD_HALF))
+        }
+        return trimLoops(left) to trimLoops(right)
+    }
+
+    /**
+     * Takes the loops out of a closed offset polyline: wherever two of its edges cross, the
+     * shorter of the two arcs between them is dropped and the crossing point takes its place, so
+     * what is left is one simple border. The points that stay are the original ones, untouched.
+     */
+    internal fun trimLoops(input: List<Pt>): List<Pt> {
+        var pts = input
+        while (pts.size >= 4) {
+            val n = pts.size
+            var cut: Pair<Int, Int>? = null
+            var at: Pt? = null
+            loop@ for (i in 0 until n) {
+                for (j in i + 1 until n) {
+                    if (j == i + 1 || (i == 0 && j == n - 1)) continue
+                    val p = segmentCrossPoint(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]) ?: continue
+                    cut = i to j
+                    at = p
+                    break@loop
+                }
+            }
+            val c = cut ?: break
+            val p = at!!
+            val (i, j) = c
+            // The two arcs between the crossing edges: i+1 .. j (inside), and j+1 .. n-1, 0 .. i (outside).
+            val inside = ArrayList<Pt>()
+            for (k in i + 1..j) inside.add(pts[k])
+            val outside = ArrayList<Pt>()
+            for (k in j + 1 until n) outside.add(pts[k])
+            for (k in 0..i) outside.add(pts[k])
+            val keepInside = pathLength(inside) > pathLength(outside)
+            val next = ArrayList<Pt>()
+            if (keepInside) {
+                next.add(p)
+                next.addAll(inside)
+            } else {
+                next.addAll(outside)
+                next.add(p)
+            }
+            pts = next.filterIndexed { k, q ->
+                val prev = next[(k - 1 + next.size) % next.size]
+                hypot(q.x - prev.x, q.y - prev.y) > 1e-4f
+            }
+        }
+        return pts
+    }
+
+    /** Length of the open polyline [pts] in cells, including the step from its last point to its first. */
+    private fun pathLength(pts: List<Pt>): Float {
+        if (pts.size < 2) return 0f
+        var len = 0f
+        for (i in 0 until pts.size) {
+            val a = pts[i]
+            val b = pts[(i + 1) % pts.size]
+            len += hypot(b.x - a.x, b.y - a.y)
+        }
+        return len
+    }
+
+    /** Where the segments a-b and c-d cross, or null when they do not properly cross. */
+    private fun segmentCrossPoint(a: Pt, b: Pt, c: Pt, d: Pt): Pt? {
+        val rx = b.x - a.x
+        val ry = b.y - a.y
+        val sx = d.x - c.x
+        val sy = d.y - c.y
+        val denom = rx * sy - ry * sx
+        if (kotlin.math.abs(denom) < 1e-7f) return null
+        val t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / denom
+        val u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / denom
+        if (t <= 0f || t >= 1f || u <= 0f || u >= 1f) return null
+        return Pt(a.x + rx * t, a.y + ry * t)
+    }
+
+    /** Whether the closed polyline [pts] crosses itself: two edges that share no corner cross. */
+    internal fun selfCrosses(pts: List<Pt>): Boolean {
+        val n = pts.size
+        if (n < 4) return false
+        for (i in 0 until n) {
+            for (j in i + 1 until n) {
+                if (j == i + 1 || (i == 0 && j == n - 1)) continue
+                if (segmentsCross(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true
+            }
+        }
+        return false
+    }
+
+    /**
      * Along-the-track distance in cells from which two points of the loop count as separate parts:
      * closer along the loop they are just the curve itself, farther apart their edges may not touch.
      */

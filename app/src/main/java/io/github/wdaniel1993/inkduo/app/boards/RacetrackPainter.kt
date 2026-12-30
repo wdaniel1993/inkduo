@@ -36,31 +36,6 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
         return Pt(o.x + p.x * s, o.y + p.y * s)
     }
 
-    /** The two road edges: the centreline moved half a road to each side, in grid units. */
-    private fun edges(track: Track): Pair<List<Pt>, List<Pt>> {
-        val c = track.centre
-        val n = c.size
-        val left = ArrayList<Pt>(n)
-        val right = ArrayList<Pt>(n)
-        for (i in 0 until n) {
-            val a = c[(i - 1 + n) % n]
-            val b = c[(i + 1) % n]
-            val tx = b.x - a.x
-            val ty = b.y - a.y
-            val len = hypot(tx, ty)
-            if (len <= 1e-4f) {
-                left.add(c[i])
-                right.add(c[i])
-                continue
-            }
-            val nx = -ty / len
-            val ny = tx / len
-            left.add(Pt(c[i].x + nx * Racetrack.ROAD_HALF, c[i].y + ny * Racetrack.ROAD_HALF))
-            right.add(Pt(c[i].x - nx * Racetrack.ROAD_HALF, c[i].y - ny * Racetrack.ROAD_HALF))
-        }
-        return left to right
-    }
-
     /** The road dots and the two edges of [track], worked out once per track. */
     private fun prepare(track: Track) {
         if (cachedTrack == track) return
@@ -70,7 +45,7 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
                 if (Racetrack.onTrack(track, Pt(x.toFloat(), y.toFloat()))) dots.add(Pt(x.toFloat(), y.toFloat()))
             }
         }
-        val (l, r) = edges(track)
+        val (l, r) = Racetrack.roadEdges(track)
         roadDots = dots
         leftEdge = l
         rightEdge = r

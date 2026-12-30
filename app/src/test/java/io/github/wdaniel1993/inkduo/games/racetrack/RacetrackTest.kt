@@ -563,7 +563,52 @@ class RacetrackTest {
         }
     }
 
-    // --- a lap on every track: possible, and the shortest one goes all the way round ---
+    // --- the road border: two cells off the centreline, with no loops at tight corners ---
+
+    @Test
+    fun noRoadEdgeCrossesItselfOnAnyTrack() {
+        // The ready tracks, a smooth loop with ends tighter than the road is wide, and a loop
+        // drawn with the pen round sharp corners.
+        val sharpEllipse = ellipseTrack(4f, 10f)
+        val rectangle = listOf(Pt(5f, 5f), Pt(15f, 5f), Pt(15f, 21f), Pt(5f, 21f), Pt(5f, 5f))
+        val drawn = (Racetrack.trackFromStrokes(tablet, listOf(pen(rectangle))) as? MoveResult.Accepted<*>)?.move as? Track
+        assertNotNull("a loop drawn round sharp corners is a track", drawn)
+        for (track in RacetrackTracks.ready + listOf(sharpEllipse, drawn!!)) {
+            val (l, r) = Racetrack.roadEdges(track)
+            assertTrue("an edge keeps points: ${l.size} / ${r.size}", l.size >= 4 && r.size >= 4)
+            assertFalse("the left edge of the loop crosses itself", Racetrack.selfCrosses(l))
+            assertFalse("the right edge of the loop crosses itself", Racetrack.selfCrosses(r))
+            for (p in l + r) {
+                assertTrue(
+                    "no edge point lies further out than the road: ${Racetrack.distanceTo(track, p)}",
+                    Racetrack.distanceTo(track, p) <= Racetrack.ROAD_HALF + 0.02f,
+                )
+            }
+            val exact = (l + r).count { kotlin.math.abs(Racetrack.distanceTo(track, it) - Racetrack.ROAD_HALF) < 0.01f }
+            assertTrue("the edge points sit ${Racetrack.ROAD_HALF} cells off the centreline", exact >= (l.size + r.size) * 0.8)
+        }
+    }
+
+    @Test
+    fun theTrimTakesTheLoopsOutOfACrossingBorder() {
+        // A bowtie cross itself; the trim leaves one simple border through the crossing point.
+        val bowtie = listOf(Pt(0f, 0f), Pt(4f, 4f), Pt(4f, 0f), Pt(0f, 4f))
+        assertTrue("the untrimmed border crosses itself", Racetrack.selfCrosses(bowtie))
+        val trimmed = Racetrack.trimLoops(bowtie)
+        assertFalse("the trimmed border is simple", Racetrack.selfCrosses(trimmed))
+        assertTrue("it keeps the crossing point", trimmed.any { kotlin.math.abs(it.x - 2f) < 0.01f && kotlin.math.abs(it.y - 2f) < 0.01f })
+    }
+
+    private fun ellipseTrack(rx: Float, ry: Float, n: Int = 60, cx: Float = 10f, cy: Float = 13f): Track =
+        Track(
+            (0 until n).map { i ->
+                val a = Math.toRadians(-90.0 + 360.0 * i / n)
+                Pt(cx + rx * Math.cos(a).toFloat(), cy + ry * Math.sin(a).toFloat())
+            },
+            start = Pt(cx, cy - ry),
+        )
+
+
 
     /** A node of the lap search: the car, its crossing count, its depth and the node it came from. */
     private class LapNode(val car: Car, val crossings: Int, val depth: Int, val parent: LapNode?)
