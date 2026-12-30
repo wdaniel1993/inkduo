@@ -233,6 +233,122 @@ object SproutsSearch {
         }
 
         fun pointOf(idx: Int): Pt = Pt(cx(idx % cols), cy(idx / cols))
+
+        /**
+         * Open-space clearance of every cell: its distance in board px to the nearest blocked cell
+         * (where the gap rule forbids the pen), by a two-pass chamfer distance. A line whose cells
+         * all keep at least a gap of clearance runs about two gaps from every line and dot.
+         */
+        val clearance: FloatArray by lazy {
+            val n = cols * rows
+            val d = FloatArray(n)
+            val big = Float.MAX_VALUE / 4f
+            for (i in 0 until n) d[i] = if (isFree(i)) big else 0f
+            val diag = 1.4142f
+            for (r in 0 until rows) {
+                for (c in 0 until cols) {
+                    val i = r * cols + c
+                    if (d[i] == 0f) continue
+                    var v = d[i]
+                    if (c > 0) v = min(v, d[i - 1] + 1f)
+                    if (r > 0) {
+                        v = min(v, d[i - cols] + 1f)
+                        if (c > 0) v = min(v, d[i - cols - 1] + diag)
+                        if (c < cols - 1) v = min(v, d[i - cols + 1] + diag)
+                    }
+                    d[i] = v
+                }
+            }
+            for (r in rows - 1 downTo 0) {
+                for (c in cols - 1 downTo 0) {
+                    val i = r * cols + c
+                    if (d[i] == 0f) continue
+                    var v = d[i]
+                    if (c < cols - 1) v = min(v, d[i + 1] + 1f)
+                    if (r < rows - 1) {
+                        v = min(v, d[i + cols] + 1f)
+                        if (c < cols - 1) v = min(v, d[i + cols + 1] + diag)
+                        if (c > 0) v = min(v, d[i + cols - 1] + diag)
+                    }
+                    d[i] = v
+                }
+            }
+            for (i in 0 until n) d[i] *= cell
+            d
+        }
+
+        /** Whether the cell centre is in open space: about two gaps from every line and dot. */
+        fun isOpen(idx: Int): Boolean = clearance[idx] >= gap
+    }
+
+    /**
+     * The route a player draws through open space: the shortest cell path that keeps to open
+     * cells ([FreeGrid.isOpen]) except within [radius] of its own two endpoint dots, where every
+     * line must pass close to its dots. Null when there is no such route (a tight board): the
+     * caller falls back to [path].
+     */
+    internal fun openPath(
+        grid: FreeGrid,
+        sources: List<Int>,
+        targets: Set<Int>,
+        comp: Int,
+        dots: List<Pt>,
+        radius: Float,
+        blocked: Set<Int> = emptySet(),
+    ): List<Int>? {
+        val n = grid.cols * grid.rows
+        val prev = IntArray(n) { -1 }
+        val queue = IntArray(n)
+        var head = 0
+        var tail = 0
+        for (s in sources) {
+            if (grid.comp[s] != comp || prev[s] != -1) continue
+            prev[s] = s
+            queue[tail++] = s
+        }
+        var found = -1
+        while (head < tail) {
+            val cur = queue[head++]
+            if (targets.contains(cur)) {
+                found = cur
+                break
+            }
+            val c = cur % grid.cols
+            val r = cur / grid.cols
+            for (dr in -1..1) {
+                for (dc in -1..1) {
+                    if (dr == 0 && dc == 0) continue
+                    val nc = c + dc
+                    val nr = r + dr
+                    if (nc < 0 || nc >= grid.cols || nr < 0 || nr >= grid.rows) continue
+                    val idx = nr * grid.cols + nc
+                    if (prev[idx] != -1 || grid.comp[idx] != comp) continue
+                    if (idx in blocked) continue
+                    if (!grid.isOpen(idx) && !nearAny(grid, idx, dots, radius)) continue
+                    prev[idx] = cur
+                    queue[tail++] = idx
+                }
+            }
+        }
+        if (found < 0) return null
+        val out = ArrayList<Int>()
+        var cur = found
+        while (true) {
+            out.add(cur)
+            val p = prev[cur]
+            if (p == cur) break
+            cur = p
+        }
+        out.reverse()
+        return out
+    }
+
+    /** Whether the centre of cell [idx] lies within [radius] of one of [dots]. */
+    private fun nearAny(grid: FreeGrid, idx: Int, dots: List<Pt>, radius: Float): Boolean {
+        val x = grid.cx(idx % grid.cols)
+        val y = grid.cy(idx / grid.cols)
+        for (d in dots) if (hypot(x - d.x, y - d.y) <= radius) return true
+        return false
     }
 
     /**
@@ -293,37 +409,49 @@ object SproutsSearch {
         return null
     }
 
-    /** A real line for [link] — a path through its free component, snapped and smoothed — or null. */
-    fun line(state: SproutsState, link: Link, grid: FreeGrid = FreeGrid(state), rnd: Random? = null): SproutsMove? {
+    /**
+     * A real line for [link] — a path through its free component, snapped and smoothed — or null.
+     * With [wide] the route prefers open space (about two gaps clear of lines where there is room)
+     * and is drawn as a soft curve; without it the shortest path and the light smoothing are used,
+     * which is what the searches count on being cheap.
+     */
+    fun line(state: SproutsState, link: Link, grid: FreeGrid = FreeGrid(state), rnd: Random? = null, wide: Boolean = false): SproutsMove? {
         val fromCells = grid.exits[link.a].filter { grid.comp[it] == link.comp }
         val toCells = grid.exits[link.b].filter { grid.comp[it] == link.comp }
         if (fromCells.isEmpty() || toCells.isEmpty()) {
             lastRefusal = "no exit cell"
             return null
         }
+        val radius = Sprouts.attach(state.area) + 2f * Sprouts.gap(state.area)
         if (link.a == link.b) {
             // A loop only keeps the gap rule when its two arms leave the dot on opposite sides:
             // the widest pairs are tried first (see [loopPaths]).
-            for (cells in loopPaths(grid, link, rnd)) lineFor(state, link, grid, cells)?.let { return it }
+            for (cells in loopPaths(grid, link, rnd, wide)) lineFor(state, link, grid, cells, soft = wide)?.let { return it }
             if (lastRefusal == null) lastRefusal = "no loop path"
             return null
         }
-        val cells = path(grid, fromCells, toCells.toSet(), link.comp) ?: run { lastRefusal = "no path"; return null }
-        lineFor(state, link, grid, cells)?.let { return it }
-        // The shortest path can graze a dot or a line the gap rule keeps clear. One alternate
+        val dots = listOf(state.dot(link.a), state.dot(link.b))
+        // The route through open space first; a board with no room for it falls back to the
+        // shortest path, hugging what is in the way.
+        val cells = (if (wide) openPath(grid, fromCells, toCells.toSet(), link.comp, dots, radius) else null)
+            ?: path(grid, fromCells, toCells.toSet(), link.comp)
+            ?: run { lastRefusal = "no path"; return null }
+        lineFor(state, link, grid, cells, soft = wide)?.let { return it }
+        // The first route can graze a dot or a line the gap rule keeps clear. One alternate
         // path — the cells of the first one blocked — catches the corridor the first one missed.
-        val alternate = path(grid, fromCells, toCells.toSet(), link.comp, blocked = cells.toSet())
-        return if (alternate != null) lineFor(state, link, grid, alternate) else null
+        val alternate = (if (wide) openPath(grid, fromCells, toCells.toSet(), link.comp, dots, radius, cells.toSet()) else null)
+            ?: path(grid, fromCells, toCells.toSet(), link.comp, blocked = cells.toSet())
+        return if (alternate != null) lineFor(state, link, grid, alternate, soft = wide) else null
     }
 
     /** The route [cells] as a real line: resampled, tidied, snapped and checked with the gap rule. */
-    private fun lineFor(state: SproutsState, link: Link, grid: FreeGrid, cells: List<Int>): SproutsMove? {
+    private fun lineFor(state: SproutsState, link: Link, grid: FreeGrid, cells: List<Int>, soft: Boolean = false): SproutsMove? {
         val raw = ArrayList<Pt>(cells.size + 2)
         raw.add(state.dot(link.a))
         for (cell in cells) raw.add(grid.pointOf(cell))
         raw.add(state.dot(link.b))
         lastRefusal = null
-        for (pts in tidyRoutes(state, link.a, link.b, raw)) {
+        for (pts in tidyRoutes(state, link.a, link.b, raw, soft)) {
             val r = Sprouts.gapRefusal(state, link.a, link.b, pts)
             if (r == null) return SproutsMove(link.a, link.b, pts)
             lastRefusal = r
@@ -341,13 +469,14 @@ object SproutsSearch {
      * with the one opposite it across the dot (the widest loop first); [rnd] only changes the order
      * the best pairs are tried in, so random games vary.
      */
-    private fun loopPaths(grid: FreeGrid, link: Link, rnd: Random?): Sequence<List<Int>> {
+    private fun loopPaths(grid: FreeGrid, link: Link, rnd: Random?, wide: Boolean = false): Sequence<List<Int>> {
         val cells = grid.exits[link.a].filter { grid.comp[it] == link.comp }
         if (cells.size < 2) {
             lastRefusal = "loop needs two exit cells"
             return emptySequence()
         }
         val dot = grid.state.dot(link.a)
+        val radius = Sprouts.attach(grid.area) + 2f * Sprouts.gap(grid.area)
         val byAngle = cells.map { idx ->
             idx to atan2(
                 (grid.cy(idx / grid.cols) - dot.y).toDouble(),
@@ -376,7 +505,14 @@ object SproutsSearch {
         }
         val best = pairs.distinctBy { it.first to it.second }.sortedBy { it.third }.take(LOOP_TRIES)
         val tried = if (rnd == null) best else best.shuffled(rnd)
-        return tried.asSequence().mapNotNull { p -> path(grid, listOf(p.first), setOf(p.second), link.comp) }
+        return tried.asSequence().mapNotNull { p ->
+            val route = if (wide) {
+                openPath(grid, listOf(p.first), setOf(p.second), link.comp, listOf(dot), radius)
+            } else {
+                null
+            }
+            route ?: path(grid, listOf(p.first), setOf(p.second), link.comp)
+        }
     }
 
     /**
@@ -517,7 +653,7 @@ object SproutsSearch {
      * (others dropped), the ends on the dots; the smoothed one first, the plain one as fallback.
      * The route the path took is never left.
      */
-    internal fun tidyRoutes(state: SproutsState, a: Int, b: Int, raw: List<Pt>): List<List<Pt>> {
+    internal fun tidyRoutes(state: SproutsState, a: Int, b: Int, raw: List<Pt>, soft: Boolean = false): List<List<Pt>> {
         val gap = Sprouts.gap(state.area)
         val even = Sprouts.resample(raw, gap / 5f)
         val keep = (if (a == b) simplifyLoop(state, a, even) else simplify(state, a, b, even))
@@ -525,7 +661,11 @@ object SproutsSearch {
         val plain = withEnds(state, a, b, keep)
         val smoothed = withEnds(state, a, b, Sprouts.smooth(keep))
         val direct = withEnds(state, a, b, even)
-        val out = ArrayList<List<Pt>>(3)
+        val out = ArrayList<List<Pt>>(4)
+        if (soft) {
+            val rounded = withEnds(state, a, b, Sprouts.soft(keep, radius = 3, passes = 3))
+            if (out.none { it == rounded }) out.add(rounded)
+        }
         for (c in listOf(smoothed, plain, direct)) if (out.none { it == c }) out.add(c)
         return out
     }

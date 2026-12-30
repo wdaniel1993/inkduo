@@ -397,8 +397,20 @@ change them deliberately.
   read from the same `links` the search uses to decide whether a line is left. Sprouts is parity:
   n dots with room to spare lasts 3n - 1 moves, so the winner follows from the dot count and the
   starter. Tournament (200 games, 3/4/5 dots rotating, sides swapped, both starters, 300 ms per
-  turn): Medium 156 - 44 Easy, 78.0% of decided, 0 unfinished, slowest move 290 ms. Random full
+  turn): Medium 149 - 51 Easy, 74.5% of decided, 0 unfinished, slowest move 287 ms (before the
+  open-space routes: 156 - 44, 78.0%); random full
   games last at least 2n moves (0% end under 2n on the tested boards).
+- Owl's lines (`SproutsSearch.line(..., wide = true)`, used for every line the bot plays — the
+  quick line, the root's candidates and Easy's lines; the tree's own answer lines keep the cheap
+  shortest path) prefer open space: `FreeGrid.clearance` is a chamfer distance from every free
+  cell to the blocked cells, and `openPath` takes the shortest route through open cells (about
+  two gaps clear of every line and dot) except within `attach + 2 gaps` of its own two dots,
+  falling back to the shortest path where the board has no room. They are drawn as soft curves:
+  `Sprouts.soft` rounds the corners of the simplified route (moving average, radius 3, 3 passes)
+  and the candidates fall back to the lighter smoothing, plain and direct routes if that breaks
+  the gap rule. `SproutsBotTest` pins both: a line keeps ≥ 1.8 gaps from the existing line away
+  from its own dots, and the worst turn between consecutive points stays under 15°. The space
+  test (`wideLine`) keeps its own routes, so its numbers are unchanged.
 - Space test with lines as a real hand draws them (`SproutsWideProofTest`, `SproutsSearch.wideLine`):
   48 short, direct random games say little about real players, so 300 games per dot count are
   played with wide detours (the shortest route blocked, the detour taken, up to three routes, the

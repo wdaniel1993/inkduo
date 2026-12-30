@@ -7,6 +7,8 @@ import io.github.wdaniel1993.inkduo.core.game.Pt
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -270,6 +272,33 @@ object Sprouts {
         }
         out.add(pts.last())
         return out
+    }
+
+    /**
+     * A soft curve: [passes] rounds of a moving average over [radius] points either side (the
+     * ends stay on their dots). Rounds the corners of a route without leaving it.
+     */
+    internal fun soft(pts: List<Pt>, radius: Int = 3, passes: Int = 3): List<Pt> {
+        if (pts.size < 3) return pts
+        var cur = pts
+        repeat(passes) {
+            val out = ArrayList<Pt>(cur.size)
+            out.add(cur.first())
+            for (i in 1 until cur.size - 1) {
+                var sx = 0f
+                var sy = 0f
+                var n = 0
+                for (k in max(0, i - radius)..min(cur.size - 1, i + radius)) {
+                    sx += cur[k].x
+                    sy += cur[k].y
+                    n++
+                }
+                out.add(Pt(sx / n, sy / n))
+            }
+            out.add(cur.last())
+            cur = out
+        }
+        return cur
     }
 
     /** Distance from [p] to the segment [a]..[b]. */

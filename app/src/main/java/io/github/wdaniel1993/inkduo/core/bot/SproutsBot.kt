@@ -92,9 +92,11 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         /**
          * Up to [limit] real lines (each checked by the gap rule), the links shuffled by [rng].
          * Two dots first: a loop is the dearest line to find and the odd one out, so it is only
-         * looked at when no line between two dots is left. Stops at the deadline.
+         * looked at when no line between two dots is left. Stops at the deadline. [wide] draws the
+         * lines the way Owl plays them — through open space, as soft curves — which costs more, so
+         * the search inside the tree uses the cheap shortest path.
          */
-        fun options(rng: Random, limit: Int, deadline: BotDeadline): List<SproutsMove> {
+        fun options(rng: Random, limit: Int, deadline: BotDeadline, wide: Boolean = false): List<SproutsMove> {
             val out = ArrayList<SproutsMove>(limit)
             if (links.isEmpty()) return out
             val order = links.shuffled(rng).sortedBy { if (it.a == it.b) 1 else 0 }
@@ -102,7 +104,7 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
             for (link in order) {
                 if (out.size >= limit || tried >= limit * 3 || deadline.expired()) break
                 tried++
-                SproutsSearch.line(state, link, grid)?.let { out.add(it) }
+                SproutsSearch.line(state, link, grid, wide = wide)?.let { out.add(it) }
             }
             return out
         }
@@ -114,7 +116,7 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
         val pos = Position(state)
         // Quick legal line first, never cut by the deadline: whatever happens, Owl moves. A line
         // the fine raster misses is looked for on the coarser one by the game's own random move.
-        val quick = pos.options(rng, 1, BotDeadline.NONE).firstOrNull()
+        val quick = pos.options(rng, 1, BotDeadline.NONE, wide = true).firstOrNull()
             ?: SproutsSearch.randomMove(state, rng, deadlineNanos = deadline.endNanos)
             ?: return null
         if (deadline.expired()) return quick
@@ -142,7 +144,7 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
     ): SproutsMove? {
         val state = pos.state
         val me = state.turn
-        val moves = pos.options(rng, branch, deadline)
+        val moves = pos.options(rng, branch, deadline, wide = true)
         if (moves.isEmpty()) return null
         var best = Int.MIN_VALUE
         val ties = ArrayList<SproutsMove>()
@@ -200,7 +202,7 @@ class SproutsBot : Bot<SproutsState, SproutsMove> {
     private fun easy(pos: Position, rng: Random, deadline: BotDeadline): SproutsMove? {
         val state = pos.state
         val me = state.turn
-        val moves = pos.options(rng, EASY_BRANCH, deadline)
+        val moves = pos.options(rng, EASY_BRANCH, deadline, wide = true)
         if (moves.isEmpty()) return null
         if (rng.nextDouble() >= EASY_CAREFUL) return moves[rng.nextInt(moves.size)]
         var best = Int.MIN_VALUE

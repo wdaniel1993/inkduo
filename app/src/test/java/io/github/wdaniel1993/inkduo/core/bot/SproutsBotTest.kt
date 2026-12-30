@@ -7,6 +7,7 @@ import io.github.wdaniel1993.inkduo.games.sprouts.SproutsSearch
 import io.github.wdaniel1993.inkduo.games.sprouts.SproutsState
 import io.github.wdaniel1993.inkduo.games.sprouts.SproutsTestSupport
 import java.util.Random
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -111,6 +112,51 @@ class SproutsBotTest {
                 }
                 assertTrue("the $n-dot game (starter $starter) ends", s.over)
             }
+        }
+    }
+
+    /**
+     * Owl's lines look for open space: away from its own dots a line keeps about two gaps from
+     * every line already on the board where there is room for it, instead of hugging them.
+     */
+    @Test
+    fun owlTakesTheOpenSpaceRouteInsteadOfHuggingALine() {
+        val gap = Sprouts.gap(tablet)
+        var s = Sprouts.start(tablet, 4)
+        val first = SproutsSearch.line(s, SproutsSearch.links(s).first { it.a != it.b })!!
+        s = Sprouts.play(s, first)
+        val m = bot.move(s, BotLevel.MEDIUM, 5L, BotDeadline.after(300L))!!
+        assertNull("Owl's line passes the gap rule", Sprouts.gapRefusal(s, m.a, m.b, m.points))
+        val own = listOf(s.dot(m.a), s.dot(m.b))
+        var away = 0
+        for (p in m.points) {
+            if (own.any { hypot(p.x - it.x, p.y - it.y) < 4.2f * gap }) continue
+            away++
+            for (line in s.lines) {
+                val d = Sprouts.polylineDistance(p, line.points)
+                assertTrue("Owl's line keeps about two gaps from the line on the board (was $d < ${1.8f * gap})", d >= 1.8f * gap)
+            }
+        }
+        assertTrue("some of Owl's line runs away from its own dots ($away points)", away >= 5)
+    }
+
+    /** Owl draws soft curves: the direction turns a little from point to point, never a hard corner. */
+    @Test
+    fun owlDrawsASoftCurveNotHardCorners() {
+        val s = Sprouts.start(tablet, 4)
+        for (seed in listOf(7L, 8L, 9L)) {
+            val m = bot.move(s, BotLevel.MEDIUM, seed, BotDeadline.after(300L))!!
+            assertTrue("the line has a real route (${m.points.size} points)", m.points.size >= 10)
+            var worst = 0.0
+            for (i in 1 until m.points.size - 1) {
+                val ax = m.points[i].x - m.points[i - 1].x
+                val ay = m.points[i].y - m.points[i - 1].y
+                val bx = m.points[i + 1].x - m.points[i].x
+                val by = m.points[i + 1].y - m.points[i].y
+                val ang = Math.toDegrees(Math.atan2(Math.abs((ax * by - ay * bx).toDouble()), (ax * bx + ay * by).toDouble()))
+                if (ang > worst) worst = ang
+            }
+            assertTrue("seed $seed: a soft curve, no hard corner (worst turn ${"%.1f".format(worst)} degrees)", worst < 15.0)
         }
     }
 }
