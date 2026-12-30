@@ -797,8 +797,13 @@ object Racetrack {
     private const val ARROW_HEAD_HALF = 0.60f
     private const val ARROW_GAP = 0.75f
 
-    /** How much clear road-free space the infield arrow keeps from the road edge, in cells. */
-    private const val ARROW_CLEAR = 0.15f
+    /**
+     * How much clear road-free space the infield arrow keeps from the road edge, in cells. A car dot
+     * can sit 2.0 cells from the centreline and its ring reaches 0.6 past it, so the outline must
+     * stay more than 2.6 cells from the centreline to be sure of clearing every dot (review: a
+     * narrow drawn rectangle let a marked dot come 0.47 cells from the arrow).
+     */
+    private const val ARROW_CLEAR = 0.6f
 
     /** The arrow on the road behind the start line, in cells along the centreline: tail, head base, tip. */
     private const val ROAD_ARROW_TAIL = -5.2f

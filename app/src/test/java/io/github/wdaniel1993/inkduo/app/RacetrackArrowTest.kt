@@ -141,6 +141,25 @@ class RacetrackArrowTest {
     }
 
     @Test
+    fun theInfieldArrowClearsEveryDotOnTheRoadOnAnyTrack() {
+        // Two legs 6.15 cells apart leave a 2.15-cell strip of infield: too tight for the arrow to
+        // stay 0.6 cells clear of a car dot on either band, so it must fall back to the road
+        // (review counterexample: a marked dot came 0.47 cells from the infield arrow).
+        val tight = Track(listOf(Pt(2f, 3.65f), Pt(18f, 3.65f), Pt(18f, 9.8f), Pt(2f, 9.8f)), start = Pt(10f, 3.65f))
+        for (track in listOf(tight) + RacetrackTracks.ready + drawnTracks()) {
+            val arrow = Racetrack.directionArrow(track)
+            if (arrow.onRoad) continue
+            for (x in 0..20) for (y in 0..26) {
+                val p = Pt(x.toFloat(), y.toFloat())
+                if (Racetrack.distanceTo(track, p) > Racetrack.ROAD_HALF) continue
+                val gap = gapToArrow(p, arrow.outline)
+                assertTrue("the infield arrow keeps clear of the dot ($x, $y) on $track: gap $gap", gap > 0.6f)
+            }
+        }
+        assertTrue("a 2.15-cell infield has no room for the arrow", Racetrack.directionArrow(tight).onRoad)
+    }
+
+    @Test
     fun thePaintedArrowInkNeverLandsOnACarOrAMarkedDot() {
         val w = 1080
         val h = 1440
