@@ -19,8 +19,13 @@ import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
 import io.github.wdaniel1993.inkduo.app.boards.BoardPaints
 import io.github.wdaniel1993.inkduo.app.boards.SproutsPainter
 import io.github.wdaniel1993.inkduo.core.data.StateCodec
+import io.github.wdaniel1993.inkduo.core.bot.Bot
+import io.github.wdaniel1993.inkduo.core.bot.BotLevel
+import io.github.wdaniel1993.inkduo.core.bot.SproutsBot
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.Game
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import io.github.wdaniel1993.inkduo.games.sprouts.Sprouts
 import io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec
 import io.github.wdaniel1993.inkduo.games.sprouts.SproutsGame
@@ -188,6 +193,18 @@ class SproutsActivity : BoardGameActivity<SproutsState, SproutsMove>() {
     override fun rematch(state: SproutsState): SproutsState = Sprouts.rematch(state)
 
     override fun turn(state: SproutsState): Int = state.turn
+
+    // ---------- Owl: two levels (Hard does not beat Medium clearly, see SproutsBot) ----------
+
+    private val bot = SproutsBot()
+
+    override val botLevels: List<BotLevel> get() = listOf(BotLevel.EASY, BotLevel.MEDIUM)
+
+    override fun botFor(level: BotLevel): Bot<SproutsState, SproutsMove> = bot
+
+    /** Owl's move is the line the search found: its own route from dot to dot. */
+    override fun botStroke(state: SproutsState, move: SproutsMove): Stroke =
+        Stroke(move.points.map { p -> InkPoint(p.x, p.y, 1f) })
 
     override fun instruction(state: SproutsState): String = getString(R.string.how_sprouts)
 

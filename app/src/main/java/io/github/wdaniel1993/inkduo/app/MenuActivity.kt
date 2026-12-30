@@ -232,6 +232,10 @@ class MenuActivity : InkActivity() {
                     (session.ink.isNotEmpty() || session.undo.isNotEmpty()) &&
                         io.github.wdaniel1993.inkduo.games.racetrack.Racetrack.outcome(s) == null
                 }
+                "sprouts" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && !s.over
+                }
                 "squiggle" -> {
                     val s = io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(state)
                     // Between the first and the second picture the game is not finished.
@@ -285,6 +289,9 @@ class MenuActivity : InkActivity() {
                 "sim" -> io.github.wdaniel1993.inkduo.games.sim.SimCodec.decode(session.state).let { if (it.loser == null) it.turn else null }
                 "racetrack" -> io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec.decode(session.state).let {
                     if (io.github.wdaniel1993.inkduo.games.racetrack.Racetrack.outcome(it) == null) it.turn else null
+                }
+                "sprouts" -> io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec.decode(session.state).let {
+                    if (it.over) null else it.turn
                 }
                 "squiggle" -> io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(session.state).let { st ->
                     when (st.phase) {
@@ -470,11 +477,12 @@ class MenuActivity : InkActivity() {
         val intent = Intent(this, game.activity)
         if (game.activity == TicTacToeActivity::class.java || game.activity == UltimateActivity::class.java ||
             game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
-            game.activity == SimActivity::class.java || game.activity == RacetrackActivity::class.java
+            game.activity == SimActivity::class.java || game.activity == RacetrackActivity::class.java ||
+            game.activity == SproutsActivity::class.java
         ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
         if (key != null && game.activity in listOf(TicTacToeActivity::class.java, UltimateActivity::class.java,
                 DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java,
-                RacetrackActivity::class.java)) {
+                RacetrackActivity::class.java, SproutsActivity::class.java)) {
             intent.putExtra(BoardGameActivity.EXTRA_FORCE_MODE, if (key.endsWith("-owl")) "owl" else "two")
             // The Keep-playing banner goes straight into the game; tapping a game card always
             // opens "Who is playing?" instead.
@@ -497,7 +505,7 @@ class MenuActivity : InkActivity() {
         const val BUILD_STAMP_TAG = "menuBuildStamp"
 
         /** Games with a separate "Against Owl" save per board (`<key>-owl`). */
-        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim", "racetrack")
+        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim", "racetrack", "sprouts")
 
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
@@ -506,6 +514,7 @@ class MenuActivity : InkActivity() {
             GameInfo("paperSoccer", R.string.title_papersoccer, R.string.rules_papersoccer, PaperSoccerActivity::class.java, Group.DUEL),
             GameInfo("sim", R.string.title_sim, R.string.rules_sim, SimActivity::class.java, Group.DUEL),
             GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
+            GameInfo("sprouts", R.string.title_sprouts, R.string.rules_sprouts, SproutsActivity::class.java, Group.DUEL),
             GameInfo("squiggle", R.string.title_squiggle, R.string.rules_squiggle, SquiggleActivity::class.java, Group.TOGETHER),
             GameInfo("foldedMonster", R.string.title_monster, R.string.rules_monster, MonsterActivity::class.java, Group.TOGETHER),
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
@@ -515,15 +524,7 @@ class MenuActivity : InkActivity() {
             GameInfo("bridgeBuilders2", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
-        /**
-         * Games with a screen and a rule card but no menu card yet: neither the track nor the
-         * dot game joins the menu before its choice page (Sprouts waits for its choice page).
-         */
-        val prepared: List<GameInfo> = listOf(
-            GameInfo("sprouts", R.string.title_sprouts, R.string.rules_sprouts, SproutsActivity::class.java, Group.DUEL),
-        )
-
-        fun find(id: String): GameInfo = (all + prepared).first { it.id == id }
+        fun find(id: String): GameInfo = all.first { it.id == id }
     }
 }
 
@@ -599,6 +600,7 @@ class MenuArtView(context: Context) : View(context) {
             R.string.title_ultimate -> ultimate(canvas, cx, cy, s)
             R.string.title_sim -> sim(canvas, cx, cy, s)
             R.string.title_racetrack -> racetrackArt(canvas, cx, cy, s)
+            R.string.title_sprouts -> sproutsArt(canvas, cx, cy, s)
             R.string.title_twohalves -> twoHalves(canvas, cx, cy, s)
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
@@ -648,6 +650,29 @@ class MenuArtView(context: Context) : View(context) {
         canvas.drawLine(cx - s * 0.02f, cy - ry + s * 0.06f, owl.first, owl.second, dash)
         canvas.drawCircle(fox2.first, fox2.second, s * 0.028f, fill)
         canvas.drawCircle(owl.first, owl.second, s * 0.028f, fill)
+    }
+
+    /** Sprouts: three dots joined by a solid Fox line and a dashed Owl line, a new dot on the Fox line. */
+    private fun sproutsArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.playerWash(0, 1), cx - s * 0.30f, cy - s * 0.30f, cx + s * 0.26f, cy + s * 0.30f)
+        val r = s * 0.28f
+        val pts = (0 until 3).map { i ->
+            val a = Math.toRadians(-90.0 + i * 120.0)
+            Pair(cx + r * kotlin.math.cos(a).toFloat(), cy + r * kotlin.math.sin(a).toFloat())
+        }
+        // Fox joins dot 0 and dot 1 (solid) with a new dot on the line; Owl's line to dot 2 is dashed.
+        val mid = Pair((pts[0].first + pts[1].first) / 2f, (pts[0].second + pts[1].second) / 2f)
+        canvas.drawLine(pts[0].first, pts[0].second, mid.first, mid.second, thick)
+        canvas.drawLine(mid.first, mid.second, pts[1].first, pts[1].second, thick)
+        canvas.drawLine(pts[1].first, pts[1].second, pts[2].first, pts[2].second, dash)
+        val dot = s * 0.032f
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+        for (p in listOf(pts[0], pts[1], mid)) {
+            canvas.drawCircle(p.first, p.second, dot, white)
+            canvas.drawCircle(p.first, p.second, dot, line)
+        }
+        // A full dot turns solid black.
+        canvas.drawCircle(pts[2].first, pts[2].second, dot * 1.1f, fill)
     }
 
     /** What Is It?: a small drawing with a big question mark. */

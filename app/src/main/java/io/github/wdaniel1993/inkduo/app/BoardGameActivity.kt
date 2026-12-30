@@ -196,6 +196,15 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     protected open fun botFor(level: BotLevel): Bot<S, M>? = null
     protected open fun botStroke(state: S, move: M): Stroke? = null
 
+    /**
+     * The bot levels the choice page offers. Every duel offers Easy, Medium and Hard; Sprouts
+     * offers two only, because its Hard does not beat Medium clearly (see [SproutsBot]).
+     */
+    protected open val botLevels: List<BotLevel> get() = listOf(BotLevel.EASY, BotLevel.MEDIUM, BotLevel.HARD)
+
+    /** A stored or chosen level the page cannot offer falls back to the first one it does. */
+    private fun offeredLevel(level: BotLevel): BotLevel = if (level in botLevels) level else botLevels.first()
+
     internal val owlModeForTest: Boolean get() = owlMode
     internal val owlLevelForTest: BotLevel get() = owlLevel
     internal val showingModePageForTest: Boolean get() = modePageShown
@@ -367,7 +376,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             // A running Owl game remembers the level it was started with, not just the last choice
             // — unless the player just picked another level on the choice page.
             if (owlMode && !pickedOnPage) {
-                session.level?.let { saved -> runCatching { BotLevel.valueOf(saved) }.getOrNull()?.let { owlLevel = it } }
+                session.level?.let { saved -> runCatching { BotLevel.valueOf(saved) }.getOrNull()?.let { owlLevel = offeredLevel(it) } }
             }
             if (owlMode) modeChoice = DuelChoice(DuelMode.OWL, owlLevel)
             for (ink in session.ink) board.add(ink)
@@ -789,7 +798,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             }
             if (runMode != null) {
                 owlMode = runMode == DuelMode.OWL
-                owlLevel = if (owlMode) storedOwlLevel() ?: choice.level else choice.level
+                owlLevel = offeredLevel(if (owlMode) storedOwlLevel() ?: choice.level else choice.level)
                 modeChoice = DuelChoice(runMode, owlLevel)
                 modePageShown = false
                 modePageView?.visibility = View.GONE
@@ -804,7 +813,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             owlSaved > twoSaved -> DuelMode.OWL
             else -> DuelMode.TWO
         }
-        val level = if (lastMode == DuelMode.OWL) storedOwlLevel() ?: choice.level else choice.level
+        val level = offeredLevel(if (lastMode == DuelMode.OWL) storedOwlLevel() ?: choice.level else choice.level)
         owlMode = lastMode == DuelMode.OWL
         owlLevel = level
         modeChoice = DuelChoice(lastMode, level)
@@ -847,7 +856,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             modeChoice = modeChoice.copy(mode = DuelMode.TWO); updateModePage()
         }
         modeOwl = pill("modeOwl", R.string.duel_mode_owl) {
-            modeChoice = modeChoice.copy(mode = DuelMode.OWL, level = storedOwlLevel() ?: modeChoice.level)
+            modeChoice = modeChoice.copy(mode = DuelMode.OWL, level = offeredLevel(storedOwlLevel() ?: modeChoice.level))
             levelPickedOnPage = false
             updateModePage()
         }
@@ -856,14 +865,19 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         }
         // Never baseline-aligned: the row's buttons share one height and sit centred in it.
         val levels = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
-        val specs = listOf("modeEasy" to R.string.bot_easy, "modeMedium" to R.string.bot_medium, "modeHard" to R.string.bot_hard)
-        levelButtons = specs.map { (tag, label) ->
-            val level = when (tag) { "modeEasy" -> BotLevel.EASY; "modeMedium" -> BotLevel.MEDIUM; else -> BotLevel.HARD }
+        levelButtons = botLevels.map { level ->
+            val (tag, label) = when (level) {
+                BotLevel.EASY -> "modeEasy" to R.string.bot_easy
+                BotLevel.MEDIUM -> "modeMedium" to R.string.bot_medium
+                BotLevel.HARD -> "modeHard" to R.string.bot_hard
+            }
             pill(tag, label) { modeChoice = modeChoice.copy(level = level); levelPickedOnPage = true; updateModePage() }
         }
-        levels.addView(levelButtons[0], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginEnd = Design.dp(this@BoardGameActivity, 8) })
-        levels.addView(levelButtons[1], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 4); marginEnd = Design.dp(this@BoardGameActivity, 4) })
-        levels.addView(levelButtons[2], LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f).apply { marginStart = Design.dp(this@BoardGameActivity, 8) })
+        levelButtons.forEachIndexed { i, b ->
+            val lp = LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f)
+            if (i > 0) lp.marginStart = Design.dp(this@BoardGameActivity, 12)
+            levels.addView(b, lp)
+        }
         content.addView(levels, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP) })
         modeStart = Ui.button(this, getString(R.string.duel_mode_start)) { onModePagePrimary() }.apply {
             tag = "modeStart"
@@ -896,7 +910,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         if (modeTwo == null || modeOwl == null || levelButtons.isEmpty()) return
         Ui.setOn(modeTwo!!, modeChoice.mode == DuelMode.TWO)
         Ui.setOn(modeOwl!!, modeChoice.mode == DuelMode.OWL)
-        val levels = listOf(BotLevel.EASY, BotLevel.MEDIUM, BotLevel.HARD)
+        val levels = botLevels
         levelButtons.forEachIndexed { i, b ->
             Ui.setOn(b, modeChoice.mode == DuelMode.OWL && modeChoice.level == levels[i])
             b.isEnabled = modeChoice.mode == DuelMode.OWL
@@ -923,7 +937,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun resumeFromModePage() {
         OpponentPrefs.save(this, sessionKey, modeChoice)
         owlMode = modeChoice.mode == DuelMode.OWL
-        owlLevel = if (owlMode) storedOwlLevel() ?: modeChoice.level else modeChoice.level
+        owlLevel = offeredLevel(if (owlMode) storedOwlLevel() ?: modeChoice.level else modeChoice.level)
         modePageShown = false
         modePageView?.visibility = View.GONE
         levelPickedOnPage = false
@@ -978,7 +992,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     /** Shows the choice page with the current opponent and level preselected; the pen stays off. */
     private fun showModePage() {
         // Preselect what Start will actually resume: the saved Owl game's own level first.
-        modeChoice = DuelChoice(if (owlMode) DuelMode.OWL else DuelMode.TWO, storedOwlLevel() ?: owlLevel)
+        modeChoice = DuelChoice(if (owlMode) DuelMode.OWL else DuelMode.TWO, offeredLevel(storedOwlLevel() ?: owlLevel))
         levelPickedOnPage = false
         modePageShown = true
         updateModePage()
