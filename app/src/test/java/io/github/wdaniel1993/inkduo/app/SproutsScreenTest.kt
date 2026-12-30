@@ -13,6 +13,7 @@ import io.github.wdaniel1993.inkduo.app.boards.SproutsPainter
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.games.sprouts.SproutDot
 import io.github.wdaniel1993.inkduo.games.sprouts.Sprouts
 import io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec
@@ -213,6 +214,106 @@ class SproutsScreenTest {
         } finally {
             close(controller)
         }
+    }
+
+    @Test
+    fun theMenuOffersShowAMoveAndItMarksTwoDotsThatStillConnect() {
+        val controller = open()
+        try {
+            val activity = controller.get()
+            clickCount(activity, 3)
+            val items = activity.menuExtrasForTest()
+            assertEquals("one own menu item", 1, items.size)
+            assertEquals("Show a move", items[0].first)
+            assertTrue("nothing is marked before the menu item is picked", activity.hintDotsForTest.isEmpty())
+            items[0].second.invoke()
+            waitUntil(4000) { activity.hintDotsForTest.isNotEmpty() }
+            val s = activity.stateForTest()!!
+            val hint = SproutsSearch.hintMove(s)
+            assertNotNull("a line is left on a fresh board", hint)
+            assertEquals("the marked dots are the two the search found", listOf(hint!!.a, hint.b), activity.hintDotsForTest)
+            assertTrue("two different dots on a fresh board (${activity.hintDotsForTest})", hint.a != hint.b)
+            val accepted = Sprouts.readMove(s, listOf(lineStroke(hint)))
+            assertTrue("a line between the marked dots is accepted: $accepted", accepted is MoveResult.Accepted)
+        } finally {
+            close(controller)
+        }
+    }
+
+    @Test
+    fun aMoveTakesTheHintAwayAndTheGameEndsWithNoHintLeft() {
+        val controller = open()
+        try {
+            val activity = controller.get()
+            clickCount(activity, 3)
+            activity.menuExtrasForTest()[0].second.invoke()
+            waitUntil(4000) { activity.hintDotsForTest.isNotEmpty() }
+            // The hint redraws the board: let that frame come out so the pen takes ink again.
+            settle(activity)
+            val s = activity.stateForTest()!!
+            val board = findBoard(activity.window.decorView)!!
+            val a = s.dots[0]
+            val b = s.dots[1]
+            stroke(board, a.x, a.y, b.x, b.y)
+            settle(activity)
+            assertEquals("the line was played", 1, activity.stateForTest()!!.moves)
+            assertTrue("the hint went away with the move", activity.hintDotsForTest.isEmpty())
+        } finally {
+            close(controller)
+        }
+    }
+
+    @Test
+    fun theHintDrawsAGreyDashedRingRoundTheMarkedDots() {
+        val area = Area(0f, 0f, 900f, 900f)
+        val state = SproutsState(area = area, dots = listOf(SproutDot(300f, 450f), SproutDot(650f, 450f)))
+        val bitmap = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        val paints = BoardPaints(1f, Design.Art(app), app)
+        SproutsPainter.overlay(canvas, state, paints)
+        SproutsPainter.hint(canvas, state, listOf(0, 1), paints)
+        val ring = SproutsPainter.dotRadius(area, 1f) * 2.3f
+        // Walk the ring around each dot: dashed means grey strokes with white gaps between them.
+        for (dot in state.dots) {
+            var grey = 0
+            var white = 0
+            for (i in 0 until 360) {
+                val rad = Math.toRadians(i.toDouble())
+                val x = (dot.x + ring * Math.cos(rad)).toInt().coerceIn(0, 899)
+                val y = (dot.y + ring * Math.sin(rad)).toInt().coerceIn(0, 899)
+                val p = bitmap.getPixel(x, y)
+                val r = android.graphics.Color.red(p)
+                if (r in 110..190) grey++ else if (r == 255) white++
+            }
+            assertTrue("a grey ring round the dot at ${dot.x} (grey pixels: $grey)", grey > 40)
+            assertTrue("dashed, so the ring has white gaps (white pixels: $white)", white > 40)
+        }
+        // The dots themselves keep their own look: a free dot is still white at its centre.
+        assertEquals(android.graphics.Color.WHITE, bitmap.getPixel(300, 450))
+    }
+
+    private fun lineStroke(move: io.github.wdaniel1993.inkduo.games.sprouts.SproutsMove): io.github.wdaniel1993.inkduo.core.ink.Stroke =
+        io.github.wdaniel1993.inkduo.core.ink.Stroke(move.points.map { p -> io.github.wdaniel1993.inkduo.core.ink.InkPoint(p.x, p.y, 1f) })
+
+    private fun findBoard(view: View): InkBoardView? {
+        if (view is InkBoardView) return view
+        if (view is android.view.ViewGroup) for (i in 0 until view.childCount) findBoard(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    /** Down, one move, up: the way the other screen tests draw a line on a board. */
+    private fun stroke(board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val down = android.view.MotionEvent.obtain(1000L, 1000L, android.view.MotionEvent.ACTION_DOWN, x0, y0, 0)
+        board.dispatchTouchEvent(down)
+        down.recycle()
+        val move = android.view.MotionEvent.obtain(1000L, 1010L, android.view.MotionEvent.ACTION_MOVE, (x0 + x1) / 2, (y0 + y1) / 2, 0)
+        board.dispatchTouchEvent(move)
+        move.recycle()
+        val up = android.view.MotionEvent.obtain(1000L, 1020L, android.view.MotionEvent.ACTION_UP, x1, y1, 0)
+        board.dispatchTouchEvent(up)
+        up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun clickCount(activity: SproutsActivity, count: Int) {

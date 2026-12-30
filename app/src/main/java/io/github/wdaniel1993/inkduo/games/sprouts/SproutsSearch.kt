@@ -3,6 +3,9 @@ package io.github.wdaniel1993.inkduo.games.sprouts
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.Pt
 import java.util.Random
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
@@ -190,18 +193,37 @@ object SproutsSearch {
     }
 
     /**
+     * The grids a search looks at, in order. A coarser grid blocks a little more than the gap rule
+     * does (half a cell diagonal on top), so a narrow channel the fine grid closes can still be
+     * free at the doubled grid: every search falls back to it before it gives up.
+     */
+    private fun grids(state: SproutsState, only: FreeGrid? = null): Sequence<FreeGrid> =
+        if (only != null) sequenceOf(only) else sequenceOf(SIDE, SIDE * 2).map { FreeGrid(state, it) }
+
+    /**
      * Whether the player to move has any line left: a link for which a real line can be drawn
      * (every line the search draws is checked with the gap rule the stroke check uses).
      */
     fun anyMove(state: SproutsState): Boolean {
-        // A coarser grid blocks a little more than the gap rule does (half a cell diagonal on
-        // top), so a "no line left" verdict is confirmed on a doubled grid before it stands: the
-        // game is never ended while a tight line could still be drawn.
-        for (side in listOf(SIDE, SIDE * 2)) {
-            val grid = FreeGrid(state, side)
+        for (grid in grids(state)) {
             for (link in links(state, grid)) if (line(state, link, grid) != null) return true
         }
         return false
+    }
+
+    /**
+     * The dot pair of one line that is still possible, for the menu's "Show a move": two different
+     * dots whenever such a line exists, a loop (the same dot twice) only when nothing else is left.
+     * Null when no line is left at all.
+     */
+    fun hintMove(state: SproutsState): SproutsMove? {
+        for (grid in grids(state)) {
+            val all = links(state, grid)
+            for (link in all.filter { it.a != it.b } + all.filter { it.a == it.b }) {
+                line(state, link, grid)?.let { return it }
+            }
+        }
+        return null
     }
 
     /** A real line for [link] — a path through its free component, snapped and smoothed — or null. */
@@ -212,17 +234,19 @@ object SproutsSearch {
             lastRefusal = "no exit cell"
             return null
         }
-        val cells: List<Int> = if (link.a == link.b) {
-            val start = fromCells[if (rnd != null) rnd.nextInt(fromCells.size) else 0]
-            val targets = toCells.filter { it != start }.toSet()
-            if (targets.isEmpty()) {
-                lastRefusal = "loop needs two exit cells"
-                return null
-            }
-            path(grid, listOf(start), targets, link.comp) ?: run { lastRefusal = "no loop path"; return null }
-        } else {
-            path(grid, fromCells, toCells.toSet(), link.comp) ?: run { lastRefusal = "no path"; return null }
+        if (link.a == link.b) {
+            // A loop only keeps the gap rule when its two arms leave the dot on opposite sides:
+            // the widest pairs are tried first (see [loopPaths]).
+            for (cells in loopPaths(grid, link, rnd)) lineFor(state, link, grid, cells)?.let { return it }
+            if (lastRefusal == null) lastRefusal = "no loop path"
+            return null
         }
+        val cells = path(grid, fromCells, toCells.toSet(), link.comp) ?: run { lastRefusal = "no path"; return null }
+        return lineFor(state, link, grid, cells)
+    }
+
+    /** The route [cells] as a real line: resampled, tidied, snapped and checked with the gap rule. */
+    private fun lineFor(state: SproutsState, link: Link, grid: FreeGrid, cells: List<Int>): SproutsMove? {
         val raw = ArrayList<Pt>(cells.size + 2)
         raw.add(state.dot(link.a))
         for (cell in cells) raw.add(grid.pointOf(cell))
@@ -236,22 +260,74 @@ object SproutsSearch {
         return null
     }
 
-    /** A random legal line, or null when none is left. */
-    fun randomMove(state: SproutsState, rnd: Random, grid: FreeGrid = FreeGrid(state)): SproutsMove? {
-        val all = links(state, grid).shuffled(rnd)
-        for (link in all) {
-            val m = line(state, link, grid, rnd) ?: line(state, link, grid, null)
-            if (m != null) return m
+    /** How many loop routes around a dot are tried before a loop is given up. */
+    private const val LOOP_TRIES = 8
+
+    /**
+     * Candidate routes for a loop at [link.a], out of the dot and back in: a lazy sequence, so a
+     * route is only searched for when the one before it was refused. Two exit cells next to each
+     * other make a tight arc at the dot that always crosses itself, so each exit cell is paired
+     * with the one opposite it across the dot (the widest loop first); [rnd] only changes the order
+     * the best pairs are tried in, so random games vary.
+     */
+    private fun loopPaths(grid: FreeGrid, link: Link, rnd: Random?): Sequence<List<Int>> {
+        val cells = grid.exits[link.a].filter { grid.comp[it] == link.comp }
+        if (cells.size < 2) {
+            lastRefusal = "loop needs two exit cells"
+            return emptySequence()
+        }
+        val dot = grid.state.dot(link.a)
+        val byAngle = cells.map { idx ->
+            idx to atan2(
+                (grid.cy(idx / grid.cols) - dot.y).toDouble(),
+                (grid.cx(idx % grid.cols) - dot.x).toDouble(),
+            )
+        }.sortedBy { it.second }
+        val n = byAngle.size
+        // Each exit cell and the exit cell nearest to the opposite direction from the dot.
+        val pairs = ArrayList<Triple<Int, Int, Double>>()
+        for (i in 0 until n) {
+            var target = byAngle[i].second + PI
+            if (target > PI) target -= 2 * PI
+            var lo = 0
+            var hi = n
+            while (lo < hi) {
+                val mid = (lo + hi) / 2
+                if (byAngle[mid].second < target) lo = mid + 1 else hi = mid
+            }
+            for (j in listOf(lo - 1, lo)) {
+                if (j < 0 || j >= n || j == i) continue
+                val diff = abs(byAngle[j].second - byAngle[i].second)
+                // How far the pair is from pointing in opposite directions: 0 is straight across.
+                val off = abs(minOf(diff, 2 * PI - diff) - PI)
+                pairs.add(Triple(minOf(byAngle[i].first, byAngle[j].first), maxOf(byAngle[i].first, byAngle[j].first), off))
+            }
+        }
+        val best = pairs.distinctBy { it.first to it.second }.sortedBy { it.third }.take(LOOP_TRIES)
+        val tried = if (rnd == null) best else best.shuffled(rnd)
+        return tried.asSequence().mapNotNull { p -> path(grid, listOf(p.first), setOf(p.second), link.comp) }
+    }
+
+    /** A random legal line, or null when none is left; both grids unless one is given. */
+    fun randomMove(state: SproutsState, rnd: Random, grid: FreeGrid? = null): SproutsMove? {
+        for (g in grids(state, grid)) {
+            val all = links(state, g).shuffled(rnd)
+            for (link in all) {
+                val m = line(state, link, g, rnd) ?: line(state, link, g, null)
+                if (m != null) return m
+            }
         }
         return null
     }
 
-    /** The first legal line for each link, up to [limit]. */
-    fun candidateMoves(state: SproutsState, limit: Int, grid: FreeGrid = FreeGrid(state)): List<SproutsMove> {
+    /** The first legal line for each link, up to [limit]; both grids unless one is given. */
+    fun candidateMoves(state: SproutsState, limit: Int, grid: FreeGrid? = null): List<SproutsMove> {
         val out = ArrayList<SproutsMove>()
-        for (link in links(state, grid)) {
-            if (out.size >= limit) break
-            line(state, link, grid)?.let { out.add(it) }
+        for (g in grids(state, grid)) {
+            for (link in links(state, g)) {
+                if (out.size >= limit) return out
+                line(state, link, g)?.let { out.add(it) }
+            }
         }
         return out
     }

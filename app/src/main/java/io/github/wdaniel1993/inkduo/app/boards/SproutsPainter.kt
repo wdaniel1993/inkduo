@@ -47,6 +47,26 @@ object SproutsPainter : BoardPainter<SproutsState, SproutsMove> {
         }
     }
 
+    /**
+     * "Show a move": a ring round each dot of a line that can still be drawn (the same dot once
+     * for a loop). Grey and dashed, so it never reads as a dot — a dot is a black ring or a solid
+     * black disc.
+     */
+    fun hint(canvas: Canvas, state: SproutsState, dots: List<Int>, paints: BoardPaints) {
+        val d = paints.density
+        val r = dotRadius(state.area, d) * 2.3f
+        val ring = Paint(paints.line).apply {
+            color = android.graphics.Color.rgb(150, 150, 150)
+            strokeWidth = 2.4f * d
+            style = Paint.Style.STROKE
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(5f * d, 5f * d), 0f)
+        }
+        for (i in dots.distinct()) {
+            val dot = state.dots.getOrNull(i) ?: continue
+            canvas.drawCircle(dot.x, dot.y, r, ring)
+        }
+    }
+
     /** The example move: a straight line from the first dot to the second on an empty board. */
     override fun exampleStrokes(state: SproutsState): List<Stroke> {
         if (state.lines.isNotEmpty() || state.dots.size < 2) return emptyList()

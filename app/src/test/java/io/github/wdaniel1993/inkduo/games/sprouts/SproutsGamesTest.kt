@@ -83,6 +83,45 @@ class SproutsGamesTest {
     }
 
     @Test
+    fun aLoopIsFoundAndTheHintOfAFreshBoardPrefersTwoDots() {
+        // The first link of a fresh board is a loop, and the first exit cell used to give a tight
+        // arc that crossed itself: the search returned no line for it at all.
+        for (area in listOf(tablet, phone)) {
+            val s = Sprouts.start(area, 3)
+            val grid = SproutsSearch.FreeGrid(s)
+            for (loop in SproutsSearch.links(s, grid).filter { it.a == it.b }) {
+                val move = SproutsSearch.line(s, loop, grid)
+                assertNotNull("a loop is found at dot ${loop.a}", move)
+                assertEquals("the line comes back to the same dot", move!!.a, move.b)
+                val accepted = Sprouts.readMove(s, listOf(SproutsTestSupport.stroke(move)))
+                assertTrue("the loop is accepted by the stroke rule: $accepted", accepted is MoveResult.Accepted)
+            }
+            val hint = SproutsSearch.hintMove(s)
+            assertNotNull("a hint on a fresh board", hint)
+            assertTrue("the hint joins two different dots while such a line is left", hint!!.a != hint.b)
+        }
+    }
+
+    @Test
+    fun everyPositionWithALineLeftHasAMoveToShow() {
+        // Whatever the grid that finds it: a line the fine grid closes can be free at the doubled
+        // one, so anyMove, the hint and a random move agree on every position of a game.
+        val rnd = Random(2025)
+        for (n in listOf(3, 4, 5)) {
+            var s = Sprouts.start(tablet, n)
+            var guard = 0
+            while (guard++ < 3 * n + 6) {
+                val move = SproutsSearch.randomMove(s, rnd) ?: break
+                s = Sprouts.play(s, move)
+                if (SproutsSearch.anyMove(s)) {
+                    assertNotNull("a hint at move ${s.moves} of a $n-dot game", SproutsSearch.hintMove(s))
+                    assertNotNull("and a random move", SproutsSearch.randomMove(s, rnd))
+                }
+            }
+        }
+    }
+
+    @Test
     fun theSearchFindsAMoveOnEveryOpenPosition() {
         val rnd = Random(42)
         var s = Sprouts.start(tablet, 3)

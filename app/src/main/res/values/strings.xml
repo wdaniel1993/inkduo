@@ -156,6 +156,7 @@
     <string name="menu_back_to_games">Back to games</string>
     <string name="menu_change_opponent">Change opponent</string>
     <string name="menu_reset_score">Reset score</string>
+    <string name="menu_show_move">Show a move</string>
     <string name="reset_score_confirm">Reset the running score of this game to 0 : 0?</string>
     <string name="duel_score">%1$s %2$d : %3$d %4$s</string>
     <string name="restart_confirm">Restart the game? Everything drawn in this game is cleared.</string>

@@ -199,6 +199,12 @@ class SproutsActivity : BoardGameActivity<SproutsState, SproutsMove>() {
      * the pen path): when the search finds none, the game is marked over and its result shown.
      */
     override fun stateShown(state: SproutsState) {
+        // A hint belongs to the position it was found for: a new position takes it away.
+        if (state !== hintState) {
+            hintDots = emptyList()
+            hintState = null
+            hintToken++
+        }
         if (state.over || state == searched) return
         searched = state
         val token = ++searchToken
@@ -213,10 +219,51 @@ class SproutsActivity : BoardGameActivity<SproutsState, SproutsMove>() {
         }
     }
 
+    // ---------- "Show a move" ----------
+
+    /** The dots of the last "Show a move" hint, drawn over the board; empty while there is none. */
+    private var hintDots: List<Int> = emptyList()
+    private var hintState: SproutsState? = null
+    private var hintToken = 0
+    internal val hintDotsForTest: List<Int> get() = hintDots
+    internal var hintPendingForTest = false
+
+    override fun menuExtras(): List<Pair<String, () -> Unit>> =
+        listOf(getString(R.string.menu_show_move) to { showMove() })
+
+    /**
+     * "Show a move": the background search looks for one line that is still possible and rings its
+     * two dots over the board (the same dot once for a loop). The pen is never blocked: the answer
+     * comes a moment later and the board is redrawn.
+     */
+    private fun showMove() {
+        val state = currentGameState ?: return
+        if (state.over) return
+        val token = ++hintToken
+        hintPendingForTest = true
+        search.execute {
+            val move = runCatching { SproutsSearch.hintMove(state) }.getOrNull()
+            main.post {
+                if (token != hintToken) return@post
+                hintPendingForTest = false
+                if (currentGameState != state) return@post
+                hintState = state
+                hintDots = move?.let { m -> if (m.a == m.b) listOf(m.a) else listOf(m.a, m.b) } ?: emptyList()
+                updateScreen()
+            }
+        }
+    }
+
+    override fun extraOverlay(canvas: Canvas, state: SproutsState, paints: BoardPaints) {
+        if (hintState === state && hintDots.isNotEmpty()) SproutsPainter.hint(canvas, state, hintDots, paints)
+    }
+
     internal val pickingForTest: Boolean get() = picking
     internal fun chooseForTest(count: Int) = choose(count)
     internal fun dotsPageForTest(): View? = dotsPage
     internal val chosenForTest: Int get() = chosen
+    /** The header menu's own items, as the screen offers them (label to action). */
+    internal fun menuExtrasForTest(): List<Pair<String, () -> Unit>> = menuExtras()
 
     companion object {
         const val PAGE_TAG = "sprouts.page"

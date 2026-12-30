@@ -2,6 +2,7 @@ package io.github.wdaniel1993.inkduo.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
@@ -87,6 +88,12 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     /** Extra game-specific buttons for the bottom row. */
     protected open fun extraButtons(row: LinearLayout) {}
+
+    /** The game's own items in the header menu, listed below Rules (Sprouts' "Show a move"). */
+    protected open fun menuExtras(): List<Pair<String, () -> Unit>> = emptyList()
+
+    /** Marks drawn over the ink for the game's own menu items (Sprouts' "Show a move" rings). */
+    protected open fun extraOverlay(canvas: Canvas, state: S, paints: BoardPaints) {}
 
     /**
      * A view a screen places right under the board (Racetrack's finger pad on a phone); null for
@@ -236,6 +243,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             if (h != null) {
                 painter.overlay(canvas, h.state, paints)
                 lastMoveMark?.let { painter.markMove(canvas, h.state, it, paints) }
+                extraOverlay(canvas, h.state, paints)
             }
         }
         board.example = { canvas ->
@@ -294,6 +302,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                     onBack = { finish() },
                     onResetScore = if (wins.first + wins.second > 0) ({ confirmResetScore() }) else null,
                     onMode = if (modeEnabled) ({ changeOpponent() }) else null,
+                    extra = menuExtras(),
                 )
             },
         )
