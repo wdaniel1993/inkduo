@@ -204,7 +204,7 @@ class RacetrackTable internal constructor(
                 if (onRoadAt(ax + dx * 0.5f, ay + dy * 0.5f).not()) return false
                 if (onRoadAt(ax + dx * 0.25f, ay + dy * 0.25f).not()) return false
                 if (onRoadAt(ax + dx * 0.75f, ay + dy * 0.75f).not()) return false
-                val steps = maxOf(1, ceil(len / 0.2f).toInt())
+                val steps = maxOf(1, ceil(len / Racetrack.LINE_STEP).toInt())
                 for (i in 1 until steps) {
                     val t = i.toFloat() / steps
                     if (!onRoadAt(ax + dx * t, ay + dy * t)) return false
@@ -291,6 +291,9 @@ class RacetrackTable internal constructor(
 
         private const val BOX = 2f
 
+        /** Grown on top of the road's half width so the 0.001 on-road tolerance never misses a segment in a neighbouring box. */
+        private const val BOX_MARGIN = 0.02f
+
         private fun nearIndex(centre: List<Pt>): NearIndex {
             val gw = ceil((Racetrack.COLS + 1) / BOX).toInt() + 1
             val gh = ceil((Racetrack.ROWS + 1) / BOX).toInt() + 1
@@ -298,10 +301,10 @@ class RacetrackTable internal constructor(
             for (i in centre.indices) {
                 val a = centre[i]
                 val b = centre[(i + 1) % centre.size]
-                val x0 = (minOf(a.x, b.x) - Racetrack.ROAD_HALF).coerceAtLeast(0f)
-                val x1 = (maxOf(a.x, b.x) + Racetrack.ROAD_HALF).coerceAtMost(Racetrack.COLS.toFloat())
-                val y0 = (minOf(a.y, b.y) - Racetrack.ROAD_HALF).coerceAtLeast(0f)
-                val y1 = (maxOf(a.y, b.y) + Racetrack.ROAD_HALF).coerceAtMost(Racetrack.ROWS.toFloat())
+                val x0 = (minOf(a.x, b.x) - Racetrack.ROAD_HALF - BOX_MARGIN).coerceAtLeast(0f)
+                val x1 = (maxOf(a.x, b.x) + Racetrack.ROAD_HALF + BOX_MARGIN).coerceAtMost(Racetrack.COLS.toFloat())
+                val y0 = (minOf(a.y, b.y) - Racetrack.ROAD_HALF - BOX_MARGIN).coerceAtLeast(0f)
+                val y1 = (maxOf(a.y, b.y) + Racetrack.ROAD_HALF + BOX_MARGIN).coerceAtMost(Racetrack.ROWS.toFloat())
                 val cx0 = (x0 / BOX).toInt().coerceIn(0, gw - 1)
                 val cx1 = (x1 / BOX).toInt().coerceIn(0, gw - 1)
                 val cy0 = (y0 / BOX).toInt().coerceIn(0, gh - 1)

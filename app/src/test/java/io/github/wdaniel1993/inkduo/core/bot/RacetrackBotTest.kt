@@ -18,6 +18,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -29,6 +30,20 @@ class RacetrackBotTest {
 
     private val area = Area(48f, 220f, 944f, 1180f)
     private val bot = RacetrackBot()
+
+    /**
+     * The bot never builds the moves-left table itself — a race preloads it on the background
+     * thread — so the tests warm the three ready tables the same way (and time that one build).
+     */
+    @Before
+    fun warmTheReadyTables() {
+        val fresh = RacetrackTracks.ready.filter { RacetrackDistances.cached(it) == null }
+        if (fresh.isEmpty()) return
+        val t0 = System.nanoTime()
+        for (t in fresh) RacetrackDistances.of(t)
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        println("TABLE | ${fresh.size} ready track table(s) built in $ms ms")
+    }
 
     // --- the moves-left table ---
 
@@ -65,10 +80,8 @@ class RacetrackBotTest {
 
     @Test
     fun theTableGivesTheExactShortestLapOnEveryReadyTrack() {
-        val t0 = System.nanoTime()
         val result = RacetrackTracks.ready.map { it to RacetrackDistances.of(it) }
-        val ms = (System.nanoTime() - t0) / 1_000_000
-        println("TABLE | three ready tracks built in $ms ms; states ${result.map { it.second.states }}")
+        println("TABLE | states ${result.map { it.second.states }}")
         for ((track, table) in result) {
             val race = Racetrack.start(area, track)
             val lap = shortestLap(track)
@@ -293,6 +306,57 @@ class RacetrackBotTest {
             assertTrue("$level returns quickly with 1 ms (was $ms ms)", ms < 400)
             assertNotNull("$level still moves with 0 ms", bot.move(st, level, 6L, BotDeadline.after(0L)))
         }
+    }
+
+    @Test
+    fun hardValuesTheEnemysLastMoveFromTheEnemysSide() {
+        // The ring's start line is the vertical x = 10; past it is x > 10. Fox has finished on
+        // (11, 4), one cell past the line. Owl, behind the line at speed 3, can cross to x = 10
+        // (Fox would win) or to x = 12 (Owl is further past the line and wins). The value of the
+        // last-chance state for Fox is the enemy's best reply, so it is a loss — taking the
+        // maximum over Owl's replies made Hard walk into a finish the enemy could pass.
+        val ring = Track(listOf(Pt(2f, 4f), Pt(18f, 4f), Pt(18f, 22f), Pt(2f, 22f)), start = Pt(10f, 4f))
+        val table = RacetrackDistances.of(ring)
+        val lastChance = RacetrackState(
+            area, ring,
+            fox = Car(11, 4, dx = 2, dy = 0),
+            owl = Car(8, 5, dx = 3, dy = 0),
+            turn = 1,
+            foxCrossings = 1,
+            lastChance = true,
+        )
+        assertEquals("Owl's best reply wins, so the value for Fox is a loss", -1_000_000, bot.value(lastChance, 0, table))
+    }
+
+    @Test
+    fun theBotNeverBuildsTheTableItself() {
+        // A track the cache knows nothing about: even with a generous deadline the bot answers at
+        // once with a legal move and leaves the table to the background preload.
+        val loop = (0 until 50).map { i ->
+            val a = Math.toRadians(-90.0 + 360.0 * i / 50)
+            Pt(10f + 5.3f * Math.cos(a).toFloat(), 13f + 7.3f * Math.sin(a).toFloat())
+        }
+        val fresh = Track(loop, loop.first())
+        assertNull("nothing cached for the fresh track", RacetrackDistances.cached(fresh))
+        val st = RacetrackState(area, fresh, fox = Car(10, 6), owl = Car(15, 13), turn = 0)
+        assertTrue("the fixture has legal moves", Racetrack.moves(st, 0).isNotEmpty())
+        for (level in BotLevel.entries) {
+            val m = bot.move(st, level, 3L, BotDeadline.after(5_000L))
+            assertNotNull("$level still moves", m)
+            assertTrue("$level move is legal", Racetrack.moves(st, 0).contains(m))
+        }
+        assertNull("the bot did not build the table itself", RacetrackDistances.cached(fresh))
+    }
+
+    @Test
+    fun theTableRefusesTheGapLineTheRulesRefuse() {
+        // Legs 4.2 cells apart: a vertical move across the gap leaves the road for a sliver, and
+        // the table has to refuse it exactly as Racetrack.lineOnTrack does.
+        val narrow = Track(listOf(Pt(2f, 4f), Pt(18f, 4f), Pt(18f, 8.2f), Pt(2f, 8.2f)), start = Pt(10f, 4f))
+        assertFalse("the rules refuse the gap line", Racetrack.lineOnTrack(narrow, Pt(10f, 6f), Pt(10f, 7f)))
+        val table = RacetrackDistances.of(narrow)
+        assertFalse("the table refuses the same gap line", table.edge(10, 6, 10, 7))
+        assertTrue("the table keeps a line along the leg", table.edge(5, 4, 7, 4))
     }
 
     @Test

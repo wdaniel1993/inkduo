@@ -408,6 +408,35 @@ class RacetrackTest {
     }
 
     @Test
+    fun aMoveOnAHairpinThatCrossesTheStartLinesExtensionIsNoLap() {
+        // A pen-drawn loop whose return leg runs parallel to the start straight 6 cells below it:
+        // the return leg's road edge (y = 8) crosses the start line's extension (x = 10) exactly
+        // 4 cells from the start. That is no crossing: it is a different part of the loop.
+        val hairpin = Track(
+            listOf(Pt(2f, 4f), Pt(18f, 4f), Pt(18f, 22f), Pt(12f, 22f), Pt(12f, 10f), Pt(2f, 10f)),
+            start = Pt(10f, 4f),
+        )
+        assertNull("the hairpin is a valid track", Racetrack.trackRefusal(hairpin.centre))
+        assertTrue("(9, 8) lies on the return leg's road", Racetrack.onTrack(hairpin, Pt(9f, 8f)))
+        assertTrue("the line (9, 8)-(11, 8) stays on that road", Racetrack.lineOnTrack(hairpin, Pt(9f, 8f), Pt(11f, 8f)))
+        assertEquals("no lap for a move along the return leg", 0, Racetrack.crossing(hairpin, Car(9, 8), Car(11, 8)))
+        assertEquals("and none backwards either", 0, Racetrack.crossing(hairpin, Car(11, 8), Car(9, 8)))
+        assertEquals("the start line itself still counts forward", 1, Racetrack.crossing(hairpin, Car(9, 4), Car(11, 4)))
+        assertEquals("and backwards", -1, Racetrack.crossing(hairpin, Car(11, 4), Car(9, 4)))
+    }
+
+    @Test
+    fun aLineThatLeavesTheRoadBetweenTwoCloseLegsIsRefused() {
+        // Legs 4.2 cells apart: the road edges nearly touch and a vertical move across the gap
+        // leaves the road for a sliver about 0.2 cells wide, which a 0.2-cell walk steps over.
+        val narrow = Track(listOf(Pt(2f, 4f), Pt(18f, 4f), Pt(18f, 8.2f), Pt(2f, 8.2f)), start = Pt(10f, 4f))
+        assertNull("a loop with legs 4.2 apart is accepted", Racetrack.trackRefusal(narrow.centre))
+        assertTrue("(10, 6) is on the lower leg's road edge", Racetrack.onTrack(narrow, Pt(10f, 6f)))
+        assertTrue("(10, 7) is on the upper leg's road", Racetrack.onTrack(narrow, Pt(10f, 7f)))
+        assertFalse("the line between them leaves the road", Racetrack.lineOnTrack(narrow, Pt(10f, 6f), Pt(10f, 7f)))
+    }
+
+    @Test
     fun foxFinishesFirstAndOwlGetsOneLastMove() {
         val foxFinish = Racetrack.play(
             RacetrackState(tablet, ring, fox = Car(8, 4, dx = 2, dy = 0), owl = Car(15, 22), turn = 0),

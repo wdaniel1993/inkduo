@@ -343,7 +343,7 @@
     <string name="msg_monster_stay_zone">Stay inside your part of the page</string>
     <string name="title_racetrack">Racetrack</string>
     <string name="rules_racetrack">Race around the track from dot to dot. Each move changes your last move by one dot sideways and one up or down, and the whole line must stay on the track. Cross the start line first to win the lap; a crossing backwards counts minus one.</string>
-    <string name="how_racetrack">Draw from your car to a marked dot</string>
+    <string name="how_racetrack">Draw to a marked dot</string>
     <string name="racetrack_choose_track">Choose a track</string>
     <string name="racetrack_track_oval">Oval</string>
     <string name="racetrack_track_circuit">Circuit</string>

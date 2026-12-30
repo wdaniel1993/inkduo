@@ -27,9 +27,10 @@ class RacetrackBot : Bot<RacetrackState, RacetrackMove> {
         val legal = Racetrack.moves(state, state.turn)
         if (legal.isEmpty()) return null
         val rng = Random(seed)
-        if (deadline.expired()) return legal[rng.nextInt(legal.size)]
-        val table = RacetrackDistances.of(state.track)
-        if (deadline.expired()) return legal[rng.nextInt(legal.size)]
+        // The moves-left table is built on a background thread at race start; a bot turn never
+        // builds it itself, so a turn inside the deadline stays inside the deadline.
+        val table = RacetrackDistances.cached(state.track)
+        if (table == null || deadline.expired()) return legal[rng.nextInt(legal.size)]
         val pick = when (level) {
             BotLevel.HARD -> hard(state, legal, table, rng, deadline)
             BotLevel.MEDIUM -> medium(state, legal, table, rng, deadline)
@@ -71,21 +72,22 @@ class RacetrackBot : Bot<RacetrackState, RacetrackMove> {
      * The table's value of [s] for [me]: how many moves the other car still needs minus how many
      * mine needs, doubled, with one point for having the move. A decided race is worth [WIN].
      */
-    private fun value(s: RacetrackState, me: Int, table: RacetrackTable, depth: Int): Int {
+    internal fun value(s: RacetrackState, me: Int, table: RacetrackTable, depth: Int = 0): Int {
         val out = Racetrack.outcome(s)
         if (out != null) return when (out) {
             is Outcome.Winner -> if (out.player == me) WIN else -WIN
             else -> 0
         }
         if (s.lastChance) {
-            // My car has finished; the other player takes one last move. Look at what it can do.
+            // My car has finished; the other player takes one last move and picks it for their
+            // own sake, so the value is the worst of their replies for me.
             val enemy = 1 - me
-            var worst = -WIN
+            var worst = WIN
             for (m in Racetrack.moves(s, enemy)) {
                 val next = table.play(s, m) ?: continue
                 val v = value(next, me, table, depth + 1)
-                if (v > worst) worst = v
-                if (worst >= WIN) break
+                if (v < worst) worst = v
+                if (worst <= -WIN) break
             }
             return worst
         }

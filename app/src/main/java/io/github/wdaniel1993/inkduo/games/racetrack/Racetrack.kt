@@ -55,6 +55,14 @@ data class Track(val centre: List<Pt>, val start: Pt) {
 
     /** The start line across the road, worked out once from the centreline and [start]. */
     val startLine: StartLine by lazy { Racetrack.buildStartLine(this) }
+
+    /**
+     * The stretch of the centreline within [Racetrack.CROSSING_REACH] of the start, either way:
+     * a crossing of the start line only counts when its crossing point lies on the road next to
+     * this stretch (the line's extension crosses the far side of the loop too, and a pen-drawn
+     * hairpin may pass close to the start).
+     */
+    val startZone: List<Pt> by lazy { Racetrack.startZone(this) }
 }
 
 /**
@@ -236,8 +244,9 @@ object Racetrack {
     /**
      * How a move from [from] to [to] changes the player's crossing count: +1 when the line is
      * crossed from behind to past it (the way the lap runs), -1 when it is crossed backwards, 0
-     * otherwise. Standing on the line counts as past it. A crossing anywhere but at the start
-     * line on this road (the far side of the loop) does not count.
+     * otherwise. Standing on the line counts as past it. Only a crossing point on the road next
+     * to the start ([Track.startZone]) counts: the start line's extension crosses the far side of
+     * the loop too, and a pen-drawn hairpin may pass close to the start, neither of which is a lap.
      */
     internal fun crossing(track: Track, from: Car, to: Car): Int {
         val line = track.startLine
@@ -249,7 +258,7 @@ object Racetrack {
         val t = a / (a - b)
         val cx = from.x + (to.x - from.x) * t
         val cy = from.y + (to.y - from.y) * t
-        if (hypot(cx - track.start.x, cy - track.start.y) > CROSSING_REACH) return 0
+        if (distanceToZone(track.startZone, Pt(cx, cy)) > ROAD_HALF + 0.001f) return 0
         return if (!pastA) 1 else -1
     }
 
@@ -314,8 +323,15 @@ object Racetrack {
     /** The road is about four cells wide. */
     const val ROAD_WIDTH = ROAD_HALF * 2
 
-    /** How far from [Track.start] a crossing still counts: the road's half width plus two cells. */
-    private const val CROSSING_REACH = ROAD_HALF + 2f
+    /**
+     * How finely a line is sampled when its points are checked against the road, in cells: fine
+     * enough that even the narrowest gap between two road edges (legs just over four cells apart)
+     * is caught. The table builder walks the same step.
+     */
+    const val LINE_STEP = 0.05f
+
+    /** How far from [Track.start] along the loop a crossing of the start line may lie: the road's half width plus two cells. */
+    internal const val CROSSING_REACH = ROAD_HALF + 2f
 
     /** A loop shorter than this (in cells along its centreline) is refused: a lap needs room. */
     const val MIN_TRACK_LENGTH = 40f
@@ -356,7 +372,7 @@ object Racetrack {
     fun lineOnTrack(track: Track, a: Pt, b: Pt): Boolean {
         if (!onTrack(track, a) || !onTrack(track, b)) return false
         val len = hypot(b.x - a.x, b.y - a.y)
-        val steps = max(1, ceil(len / 0.2f).toInt())
+        val steps = max(1, ceil(len / LINE_STEP).toInt())
         for (i in 1 until steps) {
             val t = i.toFloat() / steps
             if (!onTrack(track, Pt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))) return false
@@ -488,7 +504,54 @@ object Racetrack {
     }
 
     /**
-     * The direction the lap runs at [Track.start]: the direction of the centreline from a point a
+     * The stretch of the centreline from [CROSSING_REACH] cells before the start to
+     * [CROSSING_REACH] cells after it: the road next to it is where a crossing of the start line
+     * counts.
+     */
+    internal fun startZone(track: Track): List<Pt> {
+        val c = track.centre
+        val n = c.size
+        var seg = 0
+        var tAt = 0f
+        var best = Float.MAX_VALUE
+        for (i in 0 until n) {
+            val a = c[i]
+            val b = c[(i + 1) % n]
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val len2 = dx * dx + dy * dy
+            if (len2 <= 0f) continue
+            val t = (((track.start.x - a.x) * dx + (track.start.y - a.y) * dy) / len2).coerceIn(0f, 1f)
+            val d = hypot(track.start.x - (a.x + t * dx), track.start.y - (a.y + t * dy))
+            if (d < best) {
+                best = d
+                seg = i
+                tAt = t
+            }
+        }
+        val steps = 8
+        val out = ArrayList<Pt>(2 * steps + 1)
+        for (k in -steps..steps) {
+            val cells = CROSSING_REACH * k / steps
+            out.add(
+                if (cells >= 0f) alongCentreline(c, seg, tAt, cells, forward = true)
+                else alongCentreline(c, seg, tAt, -cells, forward = false),
+            )
+        }
+        return out
+    }
+
+    /** Distance from a board point [p] to a short polyline [zone], in cells. */
+    private fun distanceToZone(zone: List<Pt>, p: Pt): Float {
+        var best = Float.MAX_VALUE
+        for (i in 0 until zone.size - 1) {
+            val d = segmentDistance(p, zone[i], zone[i + 1])
+            if (d < best) best = d
+        }
+        return best
+    }
+
+    /** The direction the lap runs at [Track.start]: the direction of the centreline from a point a
      * cell behind the start to a point a cell ahead of it, so a coarse polygon corner or an
      * unevenly sampled loop still gives the direction along the road.
      */

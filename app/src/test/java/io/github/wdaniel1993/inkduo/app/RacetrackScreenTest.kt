@@ -89,7 +89,7 @@ class RacetrackScreenTest {
             assertEquals("the turn passes to Owl", 1, after.turn)
             assertEquals("Fox stands on the dot drawn to", move.x to move.y, after.fox.x to after.fox.y)
             assertEquals("the line is kept as ink", 1, board.strokeCount)
-            assertEquals("the active card is Owl's and carries the instruction", "Your turn: Draw from your car to a marked dot", cards(activity).first { it.active }.lineText)
+            assertEquals("the active card is Owl's and carries the instruction", "Your turn: Draw to a marked dot", cards(activity).first { it.active }.lineText)
 
             val undo = button(activity, "Undo")!!
             assertTrue("Undo is offered", undo.isEnabled)

@@ -159,6 +159,8 @@ class BotBenchmarkTest {
 
     @Test
     fun levelsSeparateOnEveryGameWithTwoHundredGamesEach() {
+        // The app preloads a ready track's moves-left table at race start; the bot never builds it.
+        for (t in RacetrackTracks.ready) RacetrackDistances.of(t)
         val tTttMe = run("TicTacToe", 200, { a, b, a0, s, seed -> tttGame(a, b, a0, s, seed) }, BotLevel.MEDIUM, BotLevel.EASY)
         val tTttHm = run("TicTacToe", 200, { a, b, a0, s, seed -> tttGame(a, b, a0, s, seed) }, BotLevel.HARD, BotLevel.MEDIUM)
         val tSimMe = run("Sim", 200, { a, b, a0, s, seed -> simGame(a, b, a0, s, seed) }, BotLevel.MEDIUM, BotLevel.EASY)

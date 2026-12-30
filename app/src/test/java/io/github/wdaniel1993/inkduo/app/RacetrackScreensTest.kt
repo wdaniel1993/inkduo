@@ -1,0 +1,261 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.MoveResult
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
+import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
+import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.android.controller.ActivityController
+import java.io.File
+import java.io.FileOutputStream
+import java.time.Duration
+
+/**
+ * Racetrack screens in every size and language: the menu with the new duel card (four rows, so
+ * the compact cards) and the keep-playing banner, the "Who is playing?" page, the track page, the
+ * race at its start and after one move each (Fox solid, Owl dashed, the allowed dots marked; the
+ * 3 x 3 pad on a phone), the draw-your-own page and the rule card. The size and language
+ * subclasses carry the qualifiers and the output folder.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w992dp-h1323dp-300dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+open class RacetrackScreensTest {
+
+    protected val app get() = RuntimeEnvironment.getApplication()
+    protected open val outDir: File get() = File("build/screens").apply { mkdirs() }
+    protected open val prefix: String get() = "racetrack-"
+    protected open val shortPrefix: String get() = ""
+    protected open val realWidthDp: Float? = null
+    private val pageWidth get() = app.resources.displayMetrics.widthPixels
+    private val pageHeight get() = app.resources.displayMetrics.heightPixels
+
+    @Before
+    fun clean() {
+        val prefs = app.getSharedPreferences("inkduo", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        // The rule card has its own shot below: no first-open card in the way.
+        prefs.edit().putBoolean("rules_seen_racetrack", true).commit()
+        Store(app).clearSession("racetrack")
+        Store(app).clearSession("racetrack-owl")
+        Store(app).clearSession("squiggle")
+        Store(app).clearGallery()
+    }
+
+    @Test
+    fun racetrackScreensFit() {
+        menuScreens()
+        raceScreens()
+        drawPage()
+        ruleCard()
+    }
+
+    private fun menuName(base: String): String = if (shortPrefix.isEmpty()) base else "$shortPrefix$base"
+
+    private fun menuScreens() {
+        open(MenuActivity::class.java).let { c ->
+            shadowOf(Looper.getMainLooper()).idle()
+            shot(menuName("menu-duel"), c.get())
+            c.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        // A real in-progress squiggle for the banner, as the main screenshot test seeds it.
+        val area = Area(0f, 0f, 600f, 600f)
+        val drawn = Squiggle.addSquiggle(
+            Squiggle.start(area),
+            Stroke(listOf(InkPoint(60f, 240f, 1f), InkPoint(540f, 320f, 1f))),
+        ) as MoveResult.Accepted
+        Store(app).saveSession(Session("squiggle", SquiggleCodec.encode(drawn.move)))
+        Store(app).recordPlayed("squiggle")
+        open(MenuActivity::class.java).let { c ->
+            shadowOf(Looper.getMainLooper()).idle()
+            shot(menuName("menu-keep-playing"), c.get())
+            c.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        Store(app).clearSession("squiggle")
+    }
+
+    private fun raceScreens() {
+        val intent = Intent().setClass(app, RacetrackActivity::class.java)
+            .putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
+        val c = Robolectric.buildActivity(RacetrackActivity::class.java, intent).setup()
+        try {
+            val a = c.get()
+            settle(a)
+            shot("${prefix}choice-two", a)
+
+            clickTag(a, "modeOwl")
+            clickTag(a, "modeHard")
+            settle(a)
+            shot("${prefix}choice-owl", a)
+
+            clickTag(a, "modeTwo")
+            clickTag(a, "modeStart")
+            settle(a)
+            shot("${prefix}tracks", a)
+
+            clickTag(a, RacetrackActivity.CARD_TAG + ".oval")
+            settle(a)
+            shot("${prefix}start", a)
+
+            // Fox's first move by pen, then Owl's, so the shot shows both lines and the marked dots.
+            val board = findBoard(a.window.decorView)!!
+            val st0 = a.stateForTest()!!
+            val m0 = Racetrack.moves(st0, 0).first { m ->
+                Racetrack.play(st0, m)?.let { s -> s.turn == 1 && Racetrack.moves(s, 1).isNotEmpty() } == true
+            }
+            val from = Racetrack.point(st0.area, st0.fox.x, st0.fox.y)
+            val to = Racetrack.point(st0.area, m0.x, m0.y)
+            playStroke(a, board, from.x, from.y, to.x, to.y)
+
+            val st1 = a.stateForTest()!!
+            val m1 = Racetrack.moves(st1, 1).firstOrNull { m ->
+                Racetrack.play(st1, m)?.let { s -> s.turn == 0 && Racetrack.moves(s, 0).isNotEmpty() } == true
+            } ?: Racetrack.moves(st1, 1).first()
+            val of = Racetrack.point(st1.area, st1.owl.x, st1.owl.y)
+            val ot = Racetrack.point(st1.area, m1.x, m1.y)
+            playStroke(a, board, of.x, of.y, ot.x, ot.y)
+            shot("${prefix}race", a)
+        } finally {
+            c.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+            Store(app).clearSession("racetrack")
+            Store(app).clearSession("racetrack-owl")
+            app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().remove("racetrackTrack").commit()
+        }
+    }
+
+    private fun drawPage() {
+        val intent = Intent().setClass(app, RacetrackDrawActivity::class.java)
+        val c = Robolectric.buildActivity(RacetrackDrawActivity::class.java, intent).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            settle(c.get())
+            shot("${prefix}draw", c.get())
+        } finally {
+            c.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun ruleCard() {
+        val intent = Intent().setClass(app, RulesActivity::class.java)
+            .putExtra(RulesActivity.EXTRA_GAME, "racetrack")
+        val c = Robolectric.buildActivity(RulesActivity::class.java, intent).setup()
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            settle(c.get())
+            shot("${prefix}rule", c.get())
+        } finally {
+            c.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    // ---------- helpers ----------
+
+    private fun shot(name: String, activity: Activity) {
+        frame(activity)
+        val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp = realWidthDp)
+        assertTrue("$name must fit: $issues", issues.isEmpty())
+        val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
+        activity.window.decorView.draw(Canvas(bitmap))
+        FileOutputStream(File(outDir, "$name.png")).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        bitmap.recycle()
+    }
+
+    private fun open(cls: Class<out Activity>): ActivityController<out Activity> {
+        val intent = Intent().setClass(app, cls)
+        val controller = Robolectric.buildActivity(cls, intent).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(controller.get())
+        return controller
+    }
+
+    private fun frame(activity: Activity) {
+        val decor = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
+        )
+        decor.layout(0, 0, pageWidth, pageHeight)
+        decor.draw(Canvas(Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** A few layout passes and a drawn frame so a click's new page is laid out and the pen is back on. */
+    private fun settle(activity: Activity) {
+        val decor = activity.window.decorView
+        repeat(4) {
+            decor.requestLayout()
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(pageHeight, View.MeasureSpec.EXACTLY),
+            )
+            decor.layout(0, 0, pageWidth, pageHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        decor.draw(Canvas(Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun findBoard(view: View): InkBoardView? {
+        if (view is InkBoardView) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findBoard(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun clickTag(activity: Activity, tag: String) {
+        fun walk(v: View): View? {
+            if (v.visibility != View.VISIBLE) return null
+            if (v.tag == tag) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val target = walk(activity.window.decorView)
+        assertTrue("view tagged $tag", target != null)
+        target!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun playStroke(activity: Activity, board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y0, 0)
+        board.dispatchTouchEvent(down)
+        down.recycle()
+        val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, (x0 + x1) / 2, (y0 + y1) / 2, 0)
+        board.dispatchTouchEvent(move)
+        move.recycle()
+        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, x1, y1, 0)
+        board.dispatchTouchEvent(up)
+        up.recycle()
+        advance(450)
+        settle(activity)
+    }
+}

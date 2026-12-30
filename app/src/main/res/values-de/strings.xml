@@ -342,7 +342,7 @@
     <string name="msg_monster_stay_zone">Bleib in deinem Teil der Seite</string>
     <string name="title_racetrack">Rennstrecke</string>
     <string name="rules_racetrack">Fahre auf dem Punktraster rund um die Strecke, von Punkt zu Punkt. Jeder Zug darf sich zum letzten um einen Punkt seitlich und einen nach oben oder unten ändern, und die ganze Linie muss auf der Strecke bleiben. Wer zuerst über die Startlinie fährt, gewinnt die Runde; rückwärts gezählt geht es einen zurück.</string>
-    <string name="how_racetrack">Ziehe von deinem Auto zu einem markierten Punkt</string>
+    <string name="how_racetrack">Ziehe zum markierten Punkt</string>
     <string name="racetrack_choose_track">Wähle eine Strecke</string>
     <string name="racetrack_track_oval">Oval</string>
     <string name="racetrack_track_circuit">Rundkurs</string>
