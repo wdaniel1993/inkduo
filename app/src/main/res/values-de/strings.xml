@@ -340,4 +340,18 @@
     <string name="msg_squiggle_first">Zeichne zuerst einen Kritzel</string>
     <string name="msg_monster_no_part">Es wird gerade kein Teil gezeichnet</string>
     <string name="msg_monster_stay_zone">Bleib in deinem Teil der Seite</string>
+    <string name="title_racetrack">Rennstrecke</string>
+    <string name="rules_racetrack">Fahre auf dem Punktraster rund um die Strecke, von Punkt zu Punkt. Jeder Zug darf sich zum letzten um einen Punkt seitlich und einen nach oben oder unten ändern, und die ganze Linie muss auf der Strecke bleiben. Wer zuerst über die Startlinie fährt, gewinnt die Runde; rückwärts gezählt geht es einen zurück.</string>
+    <string name="how_racetrack">Ziehe von deinem Auto zu einem markierten Punkt</string>
+    <string name="racetrack_choose_track">Wähle eine Strecke</string>
+    <string name="racetrack_track_oval">Oval</string>
+    <string name="racetrack_track_circuit">Rundkurs</string>
+    <string name="racetrack_track_kidney">Niere</string>
+    <string name="racetrack_track_draw">Selbst zeichnen</string>
+    <string name="racetrack_track_mine">Deine Strecke</string>
+    <string name="racetrack_turn">%1$s: ziehe vom Auto zu einem markierten Punkt</string>
+    <string name="racetrack_pad_same">Nochmal</string>
+    <string name="racetrack_draw_title">Eigene Strecke</string>
+    <string name="racetrack_draw_how">Zeichne in einem Zug eine geschlossene Runde</string>
+    <string name="how_racetrack_draw">Zeichne eine geschlossene Runde</string>
 </resources>

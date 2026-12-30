@@ -88,6 +88,27 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     /** Extra game-specific buttons for the bottom row. */
     protected open fun extraButtons(row: LinearLayout) {}
 
+    /**
+     * A view a screen places right under the board (Racetrack's finger pad on a phone); null for
+     * the other duels.
+     */
+    protected open fun belowBoard(): View? = null
+
+    /**
+     * Whether the score line and the two player cards are shown. Racetrack turns them off on a
+     * phone to make room for its pad; the turn then lives in the status line.
+     */
+    protected open val showDuelHeader: Boolean get() = true
+
+    /**
+     * True while a page the subclass shows before the first game is up (Racetrack's track page):
+     * no game is created and the pen stays off until the subclass calls [begin].
+     */
+    protected open val setupUp: Boolean get() = false
+
+    /** Called with the state whenever the screen is synced (buttons a screen adds follow it). */
+    protected open fun stateShown(state: S) {}
+
     /** Whose ink a stroke for [move] belongs to; Tic Tac Toe keeps the mark's owner on a second leg. */
     protected open fun inkOwner(state: S, move: M): Int = turn(state)
 
@@ -197,7 +218,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         pen.penGate = { penGateOpen() }
         // The soccer goal box caption uses the screen's player names ("Owl" in a game against Owl).
         paints.nameOf = { player -> nameOf(player) }
-        pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
+        pen.chrome = listOf(status) + (if (showDuelHeader) listOf(cards[0], cards[1]) else emptyList()) + listOfNotNull(timing)
         pen.onPenDown = { send(FlowEvent.PenDown(now())) }
         pen.onPenLift = { stroke -> send(FlowEvent.PenUp(now(), stroke)) }
         pen.onRedrawn = { send(FlowEvent.FrameShown(now())) }
@@ -279,15 +300,17 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             tag = SCORE_TAG
         }
-        root.addView(scoreLine, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 44)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP / 2) })
-
         val narrowScreen = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 680f
         val cardHeight = Design.dp(this, if (narrowScreen) 152 else 132)
         for (player in 0..1) {
             cards.add(PlayerCardView(this))
         }
-        val playerRow = rowOf(this, cards[0], cards[1])
-        root.addView(playerRow, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP / 2) })
+        // A phone screen may trade the score line and the player cards for room (Racetrack's pad).
+        if (showDuelHeader) {
+            root.addView(scoreLine, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 44)).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP / 2) })
+            val playerRow = rowOf(this, cards[0], cards[1])
+            root.addView(playerRow, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight).apply { topMargin = Design.dp(this@BoardGameActivity, Design.GAP_DP / 2) })
+        }
 
         // The status line always keeps its height: showing a reason or a result must not resize
         // the board (that would move the ink and reopen the pen).
@@ -299,6 +322,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
         board = InkBoardView(this)
         root.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        belowBoard()?.let { extra -> root.addView(extra, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
 
         undoButton = Ui.button(this, getString(R.string.button_undo)) { undo() }
         newGameButton = Ui.button(this, getString(R.string.button_new_game)) { confirmNewGame() }
@@ -312,8 +336,9 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         return root
     }
 
-    private fun begin() {
-        if (modePageShown || history != null || board.width == 0 || board.height == 0) return
+    /** Creates the game (or restores the saved one) once the board is laid out. */
+    protected fun begin() {
+        if (modePageShown || history != null || setupUp || board.width == 0 || board.height == 0) return
         val pickedOnPage = levelPickedOnPage
         levelPickedOnPage = false
         val session = store.loadSession(activeSessionKey)?.takeIf { it.game == activeSessionKey }
@@ -582,7 +607,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             saveNow()
         }
         val wins = store.duelWins(activeScoreKey)
-        scoreLine.text = getString(R.string.duel_score, nameOf(0), wins.first, wins.second, nameOf(1))
+        if (showDuelHeader) scoreLine.text = getString(R.string.duel_score, nameOf(0), wins.first, wins.second, nameOf(1))
 
         val active = if (over) -1 else turn(s)
         for (player in 0..1) {
@@ -600,8 +625,20 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         newGameButton.visibility = if (over && flow.resultVisible) View.VISIBLE else View.GONE
         undoButton.isEnabled = h.canUndo
         board.liveStyle = styleFor(turn(s))
+        stateShown(s)
         maybeStartBot()
     }
+
+    /**
+     * A move played without the pen (the phone pad): the synthesized stroke goes in as if it had
+     * been lifted, so the same lift-to-play path reads it and the same timers redraw it.
+     */
+    protected fun playLift(stroke: Stroke) {
+        send(FlowEvent.PenUp(now(), stroke))
+    }
+
+    /** The game as it stands, for a subclass that drives extra input (the phone pad). */
+    protected val currentGameState: S? get() = history?.state
 
     /** True while the dotted example move is on the board (no move played yet). */
     val showingExample: Boolean get() = showExample()

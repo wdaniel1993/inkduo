@@ -32,6 +32,15 @@ object RacetrackTracks {
     /** The three ready tracks, in the order the choice page offers them. */
     val ready: List<Track> = listOf(oval, circuit, kidney)
 
+    /** The names the save file and the screen know the ready tracks by, in the same order. */
+    val names: List<String> = listOf("oval", "circuit", "kidney")
+
+    /** The ready track called [name], or null when the name is not one of the three. */
+    fun named(name: String): Track? = names.indexOf(name).takeIf { it >= 0 }?.let { ready[it] }
+
+    /** The name of [track] when it is one of the three ready tracks, else null (a drawn track). */
+    fun nameOf(track: Track): String? = ready.indexOf(track).takeIf { it >= 0 }?.let { names[it] }
+
     private fun trackOf(pts: List<Pt>, startNear: Pt): Track {
         val start = pts.minByOrNull { hypot(it.x - startNear.x, it.y - startNear.y) } ?: error("empty loop")
         return Track(pts, start)

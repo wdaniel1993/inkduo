@@ -131,7 +131,22 @@ class RulesView : View {
             "oneLineEach" -> drawOneLineEach(canvas, w, h)
             "whatIsIt" -> drawWhatIsIt(canvas, w, h)
             "bridgeBuilders2" -> drawBridge(canvas, w, h)
+            "racetrack" -> drawRacetrack(canvas, w, h)
         }
+    }
+
+    /** Racetrack: an oval road with a start line and two moves round it. */
+    private fun drawRacetrack(canvas: Canvas, w: Float, h: Float) {
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val rx = w * 0.36f
+        val ry = h * 0.30f
+        canvas.drawOval(android.graphics.RectF(cx - rx, cy - ry, cx + rx, cy + ry), heavy)
+        canvas.drawOval(android.graphics.RectF(cx - rx + w * 0.12f, cy - ry + h * 0.12f, cx + rx - w * 0.12f, cy + ry - h * 0.12f), line)
+        canvas.drawLine(cx - w * 0.02f, cy - ry, cx + w * 0.02f, cy - ry + h * 0.12f, heavy)
+        canvas.drawLine(cx + w * 0.05f, cy - ry + h * 0.04f, cx + rx - w * 0.05f, cy - h * 0.07f, heavy)
+        canvas.drawLine(cx - w * 0.02f, cy - ry + h * 0.05f, cx - rx + w * 0.12f, cy - h * 0.08f, dash)
+        canvas.drawCircle(cx + rx - w * 0.05f, cy - h * 0.07f, w * 0.018f, fill)
     }
 
     /** Bridge Builders: two solid cliffs, grid dots and anchors, a braced road across the gap. */

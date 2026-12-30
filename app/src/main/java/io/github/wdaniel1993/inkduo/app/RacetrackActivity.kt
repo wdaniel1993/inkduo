@@ -1,0 +1,347 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.app.boards.BoardPainter
+import io.github.wdaniel1993.inkduo.app.boards.BoardPaints
+import io.github.wdaniel1993.inkduo.app.boards.RacetrackPainter
+import io.github.wdaniel1993.inkduo.core.data.StateCodec
+import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.Game
+import io.github.wdaniel1993.inkduo.core.game.Outcome
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackGame
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackMove
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackState
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
+import io.github.wdaniel1993.inkduo.games.racetrack.Track
+import io.github.wdaniel1993.inkduo.games.racetrack.decodeTrack
+import io.github.wdaniel1993.inkduo.games.racetrack.encodeTrack
+
+/**
+ * Racetrack (duel): a lap round a loop on the 20 x 26 dot grid. The first page is the track
+ * choice — three ready tracks or one drawn with the pen — then the race itself: draw from your car
+ * to a marked dot and lift to play. On a phone the two player cards give way to a 3 x 3 pad of
+ * large buttons (each one a move: the centre is "same again"), since a finger cannot draw a line
+ * that starts exactly on a dot.
+ */
+class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
+
+    override val gameId = RacetrackCodec.gameId
+    override val titleRes = R.string.title_racetrack
+    override val game: Game<RacetrackState, RacetrackMove> = RacetrackGame
+    override val codec: StateCodec<RacetrackState> = RacetrackCodec
+    override val painter: BoardPainter<RacetrackState, RacetrackMove> = RacetrackPainter
+
+    private val prefs by lazy { getSharedPreferences("inkduo", Context.MODE_PRIVATE) }
+
+    /** The track of the game about to start: a ready name or a drawn one's own points. */
+    private var chosen: String? = null
+
+    /** True while the track choice page is up: no game exists and the pen stays off. */
+    private var picking = true
+    override val setupUp: Boolean get() = picking
+
+    private val narrow: Boolean get() = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 680f
+
+    /** On a phone the cards give way to the pad; the turn then lives in the status line. */
+    override val showDuelHeader: Boolean get() = !narrow
+
+    private var trackPage: View? = null
+    private val padButtons = ArrayList<Button>()
+    internal val padButtonsForTest: List<Button> get() = padButtons
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        chosen = prefs.getString(KEY_TRACK, null)
+        super.onCreate(savedInstanceState)
+        buildTrackPage()
+    }
+
+    // ---------- the track choice page ----------
+
+    private data class TrackCard(val key: String, val label: Int, val track: Track?, val dashed: Boolean)
+
+    private fun buildTrackPage() {
+        val root = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Design.PAPER)
+            setPadding(
+                Design.dp(this@RacetrackActivity, Design.MARGIN_DP), Design.dp(this@RacetrackActivity, 24),
+                Design.dp(this@RacetrackActivity, Design.MARGIN_DP), Design.dp(this@RacetrackActivity, Design.GAP_DP),
+            )
+            tag = PAGE_TAG
+        }
+        page.addView(
+            Design.header(this, getString(titleRes), onBack = { finish() }, onHelp = null),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        page.addView(
+            Design.text(this, 34f, 600).apply {
+                text = getString(R.string.racetrack_choose_track)
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@RacetrackActivity, 4) },
+        )
+        if (savedState() != null) {
+            val cont = Ui.primaryButton(this, getString(R.string.duel_continue)) { resumeSaved() }
+            cont.tag = CONTINUE_TAG
+            page.addView(cont, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 92)).apply { topMargin = Design.dp(this@RacetrackActivity, 8) })
+        }
+        val cards = ArrayList<TrackCard>()
+        RacetrackTracks.ready.forEachIndexed { i, track ->
+            val label = when (i) {
+                0 -> R.string.racetrack_track_oval
+                1 -> R.string.racetrack_track_circuit
+                else -> R.string.racetrack_track_kidney
+            }
+            cards.add(TrackCard(RacetrackTracks.names[i], label, track, false))
+        }
+        storedDrawn()?.let { text ->
+            runCatching { decodeTrack(text) }.getOrNull()?.let { cards.add(TrackCard(text, R.string.racetrack_track_mine, it, false)) }
+        }
+        cards.add(TrackCard(DRAW_KEY, R.string.racetrack_track_draw, null, true))
+
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var row = 0
+        while (row < cards.size) {
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+            }
+            for (col in 0..1) {
+                val card = cards.getOrNull(row + col)
+                val lp = LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
+                if (col > 0) lp.marginStart = Design.dp(this@RacetrackActivity, Design.GAP_DP / 2)
+                if (card == null) {
+                    line.addView(View(this), lp)
+                } else {
+                    line.addView(trackCard(card), lp)
+                }
+            }
+            grid.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
+                if (row > 0) topMargin = Design.dp(this@RacetrackActivity, Design.GAP_DP / 2)
+            })
+            row += 2
+        }
+        page.addView(grid, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = Design.dp(this@RacetrackActivity, Design.GAP_DP / 2) })
+        root.addView(page, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        trackPage = page
+    }
+
+    private fun trackCard(card: TrackCard): View {
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Design.rounded(this@RacetrackActivity, dashed = card.dashed)
+            setPadding(
+                Design.dp(this@RacetrackActivity, 16), Design.dp(this@RacetrackActivity, 12),
+                Design.dp(this@RacetrackActivity, 16), Design.dp(this@RacetrackActivity, 12),
+            )
+            isClickable = true
+            tag = if (card.key == DRAW_KEY) DRAW_TAG else "$CARD_TAG.${if (RacetrackTracks.named(card.key) != null) card.key else "drawn"}"
+            setOnClickListener { if (card.key == DRAW_KEY) openDrawPage() else choose(card.key) }
+        }
+        view.addView(TrackPreviewView(this, card.track), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        view.addView(
+            FitLabel(this, 31f, 600).apply {
+                text = getString(card.label)
+                gravity = Gravity.CENTER
+                maxLines = 2
+            },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@RacetrackActivity, 8) },
+        )
+        return view
+    }
+
+    /** The stored drawn loop as a track text; only a prepared one is offered as a card again. */
+    private fun storedDrawn(): String? = prefs.getString(KEY_DRAWN, null)
+
+    private fun savedState(): RacetrackState? {
+        val session = Store(this).loadSession(gameId)?.takeIf { it.game == gameId } ?: return null
+        return runCatching { RacetrackCodec.decode(session.state) }.getOrNull()
+    }
+
+    private fun track(): Track = chosen?.let { runCatching { decodeTrack(it) }.getOrNull() } ?: RacetrackTracks.oval
+
+    /** A ready track was tapped: remember it, close the page and let the race begin. */
+    private fun choose(trackText: String) {
+        chosen = trackText
+        prefs.edit().putString(KEY_TRACK, trackText).apply()
+        if (!RacetrackTracks.names.contains(trackText)) prefs.edit().putString(KEY_DRAWN, trackText).apply()
+        picking = false
+        trackPage?.visibility = View.GONE
+        begin()
+    }
+
+    /** "Continue": the saved race comes back (its own track, cars and crossings included). */
+    private fun resumeSaved() {
+        savedState()?.let { saved -> chosen = encodeTrack(saved.track) }
+        picking = false
+        trackPage?.visibility = View.GONE
+        begin()
+    }
+
+    private fun openDrawPage() {
+        startActivityForResult(Intent(this, RacetrackDrawActivity::class.java), REQUEST_DRAW)
+    }
+
+    @Deprecated("Plain startActivityForResult: the app carries no androidx activity library")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_DRAW && resultCode == RESULT_OK) {
+            data?.getStringExtra(RacetrackDrawActivity.EXTRA_TRACK)?.let { choose(it) }
+        }
+    }
+
+    // ---------- the race ----------
+
+    override fun newState(area: Area): RacetrackState = Racetrack.start(area, track())
+
+    override fun validRestored(state: RacetrackState): Boolean =
+        state.area.isCloseTo(area()) && encodeTrack(state.track) == encodeTrack(track())
+
+    override fun rematch(state: RacetrackState): RacetrackState = Racetrack.start(area(), state.track)
+
+    override fun turn(state: RacetrackState): Int = state.turn
+
+    override fun instruction(state: RacetrackState): String = getString(R.string.how_racetrack)
+
+    /** On a phone the cards are hidden, so the status line names whose turn it is. */
+    override fun defaultStatus(state: RacetrackState): String =
+        if (narrow) getString(R.string.racetrack_turn, nameOf(state.turn)) else ""
+
+    override fun resultText(state: RacetrackState): String? = when (val outcome = Racetrack.outcome(state)) {
+        null -> null
+        is Outcome.Winner -> getString(R.string.result_win, nameOf(outcome.player))
+        Outcome.Draw -> getString(R.string.result_draw)
+        is Outcome.Scored -> null
+    }
+
+    // ---------- the phone pad ----------
+
+    override fun belowBoard(): View? {
+        if (!narrow) return null
+        val pad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = PAD_TAG
+        }
+        for (row in 0..2) {
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            for (col in 0..2) {
+                val label = PAD_LABELS[row * 3 + col]
+                val same = row == 1 && col == 1
+                val b = Ui.button(this, label, if (same) getString(R.string.racetrack_pad_same) else label) { tapPad(col - 1, row - 1) }
+                // The pad's own sizes: three across a phone, 88 dp high (the audit's floor).
+                b.minWidth = 0
+                b.minHeight = 0
+                b.tag = "$PAD_TAG.$row.$col"
+                val lp = LinearLayout.LayoutParams(0, Design.dp(this, PAD_BUTTON_DP), 1f)
+                if (col > 0) lp.marginStart = Design.dp(this, 8)
+                line.addView(b, lp)
+                padButtons.add(b)
+            }
+            pad.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                if (row > 0) topMargin = Design.dp(this@RacetrackActivity, 8)
+            })
+        }
+        return pad
+    }
+
+    override fun stateShown(state: RacetrackState) {
+        if (padButtons.isEmpty()) return
+        val live = resultText(state) == null && !(owlMode && state.turn == 1)
+        val moves = if (live) Racetrack.moves(state, state.turn) else emptyList()
+        val car = state.car(state.turn)
+        padButtons.forEachIndexed { i, b ->
+            val tx = car.x + car.dx + (i % 3 - 1)
+            val ty = car.y + car.dy + (i / 3 - 1)
+            val ok = moves.any { it.x == tx && it.y == ty }
+            b.isEnabled = ok
+            b.alpha = if (ok) 1f else 0.35f
+        }
+    }
+
+    /** A pad button: the same move as drawing from the car to that dot. */
+    private fun tapPad(side: Int, up: Int) {
+        val s = currentGameState ?: return
+        if (resultText(s) != null) return
+        val car = s.car(s.turn)
+        val tx = car.x + car.dx + side
+        val ty = car.y + car.dy + up
+        if (Racetrack.moves(s, s.turn).none { it.x == tx && it.y == ty }) return
+        val from = Racetrack.point(s.area, car.x, car.y)
+        val to = Racetrack.point(s.area, tx, ty)
+        playLift(Stroke(listOf(InkPoint(from.x, from.y, 1f), InkPoint(to.x, to.y, 1f))))
+    }
+
+    internal val pickingForTest: Boolean get() = picking
+    internal fun chooseForTest(trackText: String) = choose(trackText)
+    internal fun trackPageForTest(): View? = trackPage
+    internal fun openDrawForTest() = openDrawPage()
+
+    companion object {
+        const val PAGE_TAG = "racetrack.page"
+        const val CARD_TAG = "racetrack.card"
+        const val DRAW_TAG = "racetrack.drawOwn"
+        const val CONTINUE_TAG = "racetrack.continue"
+        const val PAD_TAG = "racetrack.pad"
+        const val PAD_BUTTON_DP = 88
+        const val REQUEST_DRAW = 41
+
+        private const val KEY_TRACK = "racetrackTrack"
+        private const val KEY_DRAWN = "racetrackDrawn"
+
+        /** The nine pad buttons, row by row: the change of the last move (sideways, up or down). */
+        val PAD_LABELS = listOf("↖", "↑", "↗", "←", "=", "→", "↙", "↓", "↘")
+
+        /** A card's key for "draw your own": no track, opens the pen page. */
+        const val DRAW_KEY = ""
+    }
+}
+
+/** The small copy of a track on its choice card; a dashed loop for "draw your own". */
+class TrackPreviewView(context: Context, private val track: Track?) : View(context) {
+
+    private val paints by lazy { BoardPaints(resources.displayMetrics.density, Design.Art(context), context) }
+
+    override fun onDraw(canvas: Canvas) {
+        val area = Area(0f, 0f, width.toFloat(), height.toFloat())
+        if (track != null) {
+            RacetrackPainter.preview(canvas, track, area, paints)
+            return
+        }
+        val d = resources.displayMetrics.density
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.GRAY
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f * d
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(7f * d, 6f * d), 0f)
+        }
+        canvas.drawOval(
+            RectF(area.left + area.width * 0.14f, area.top + area.height * 0.14f, area.right - area.width * 0.14f, area.bottom - area.height * 0.14f),
+            pen,
+        )
+    }
+}

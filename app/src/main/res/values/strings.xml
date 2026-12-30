@@ -341,4 +341,18 @@
     <string name="msg_squiggle_first">Draw one squiggle first</string>
     <string name="msg_monster_no_part">No part is being drawn</string>
     <string name="msg_monster_stay_zone">Stay inside your part of the page</string>
+    <string name="title_racetrack">Racetrack</string>
+    <string name="rules_racetrack">Race around the track from dot to dot. Each move changes your last move by one dot sideways and one up or down, and the whole line must stay on the track. Cross the start line first to win the lap; a crossing backwards counts minus one.</string>
+    <string name="how_racetrack">Draw from your car to a marked dot</string>
+    <string name="racetrack_choose_track">Choose a track</string>
+    <string name="racetrack_track_oval">Oval</string>
+    <string name="racetrack_track_circuit">Circuit</string>
+    <string name="racetrack_track_kidney">Kidney</string>
+    <string name="racetrack_track_draw">Draw your own</string>
+    <string name="racetrack_track_mine">Your track</string>
+    <string name="racetrack_turn">%1$s: draw from the car to a marked dot</string>
+    <string name="racetrack_pad_same">Same again</string>
+    <string name="racetrack_draw_title">Your own track</string>
+    <string name="racetrack_draw_how">Draw one closed loop in one stroke</string>
+    <string name="how_racetrack_draw">Draw one closed loop</string>
 </resources>

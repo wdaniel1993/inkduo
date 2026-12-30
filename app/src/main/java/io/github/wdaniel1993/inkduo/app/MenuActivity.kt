@@ -227,6 +227,11 @@ class MenuActivity : InkActivity() {
                     val s = io.github.wdaniel1993.inkduo.games.sim.SimCodec.decode(state)
                     (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && s.loser == null
                 }
+                "racetrack" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) &&
+                        io.github.wdaniel1993.inkduo.games.racetrack.Racetrack.outcome(s) == null
+                }
                 "squiggle" -> {
                     val s = io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(state)
                     // Between the first and the second picture the game is not finished.
@@ -278,6 +283,9 @@ class MenuActivity : InkActivity() {
                     if (io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer.legalMoves(it).isEmpty()) null else it.turn
                 }
                 "sim" -> io.github.wdaniel1993.inkduo.games.sim.SimCodec.decode(session.state).let { if (it.loser == null) it.turn else null }
+                "racetrack" -> io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec.decode(session.state).let {
+                    if (io.github.wdaniel1993.inkduo.games.racetrack.Racetrack.outcome(it) == null) it.turn else null
+                }
                 "squiggle" -> io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(session.state).let { st ->
                     when (st.phase) {
                         io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase.SQUIGGLE -> st.squigglePlayer
@@ -491,6 +499,7 @@ class MenuActivity : InkActivity() {
             GameInfo("dotsAndBoxes", R.string.title_dotsandboxes, R.string.rules_dotsandboxes, DotsAndBoxesActivity::class.java, Group.DUEL),
             GameInfo("paperSoccer", R.string.title_papersoccer, R.string.rules_papersoccer, PaperSoccerActivity::class.java, Group.DUEL),
             GameInfo("sim", R.string.title_sim, R.string.rules_sim, SimActivity::class.java, Group.DUEL),
+            GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
             GameInfo("squiggle", R.string.title_squiggle, R.string.rules_squiggle, SquiggleActivity::class.java, Group.TOGETHER),
             GameInfo("foldedMonster", R.string.title_monster, R.string.rules_monster, MonsterActivity::class.java, Group.TOGETHER),
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
@@ -575,6 +584,7 @@ class MenuArtView(context: Context) : View(context) {
         when (tag) {
             R.string.title_ultimate -> ultimate(canvas, cx, cy, s)
             R.string.title_sim -> sim(canvas, cx, cy, s)
+            R.string.title_racetrack -> racetrackArt(canvas, cx, cy, s)
             R.string.title_twohalves -> twoHalves(canvas, cx, cy, s)
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
@@ -606,6 +616,24 @@ class MenuArtView(context: Context) : View(context) {
             canvas.drawCircle(x, road, s * 0.022f, fill)
             canvas.drawCircle(x, road + s * 0.22f, s * 0.022f, fill)
         }
+    }
+
+    /** Racetrack: an oval road with a start line, a solid Fox line and a dashed Owl line. */
+    private fun racetrackArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.playerWash(0, 1), cx - s * 0.44f, cy - s * 0.34f, cx + s * 0.40f, cy + s * 0.26f)
+        val rx = s * 0.40f
+        val ry = s * 0.30f
+        canvas.drawOval(RectF(cx - rx, cy - ry, cx + rx, cy + ry), line)
+        val inset = s * 0.14f
+        canvas.drawOval(RectF(cx - rx + inset, cy - ry + inset, cx + rx - inset, cy + ry - inset), line)
+        canvas.drawLine(cx - s * 0.03f, cy - ry, cx + s * 0.03f, cy - ry + inset, thick)
+        val fox1 = cx + s * 0.08f to cy - ry + s * 0.06f
+        val fox2 = cx + rx - s * 0.06f to cy - s * 0.06f
+        canvas.drawLine(fox1.first, fox1.second, fox2.first, fox2.second, thick)
+        val owl = cx - s * 0.22f to cy - ry + s * 0.07f
+        canvas.drawLine(cx - s * 0.02f, cy - ry + s * 0.06f, owl.first, owl.second, dash)
+        canvas.drawCircle(fox2.first, fox2.second, s * 0.028f, fill)
+        canvas.drawCircle(owl.first, owl.second, s * 0.028f, fill)
     }
 
     /** What Is It?: a small drawing with a big question mark. */
