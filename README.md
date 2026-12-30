@@ -1,6 +1,6 @@
 # inkduo
 
-Twelve pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
+Fourteen pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
 drawn by hand and accepted the moment the pen leaves the screen. Fully offline: no account, no
 server, no tracking, no permissions.
 
@@ -10,14 +10,14 @@ The design lives in [docs/spec.md](docs/spec.md) and what is still open or unbui
 down in [docs/rules-notes.md](docs/rules-notes.md).
 
 <p>
-  <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with five games">
+  <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with seven games">
   <img src="docs/design/screens/game-tictactoe-win.png" width="250" alt="Tic Tac Toe duel on the tablet">
   <img src="docs/design/screens/monster-drawing.png" width="250" alt="Folded Monster with Undo, Redo, Eraser and Done">
 </p>
 
 ## The games
 
-The menu has two tabs, **Duel** (five games) and **Together** (seven games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
+The menu has two tabs, **Duel** (seven games) and **Together** (seven games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
 
 **Duel** — two players compete on one board.
 
@@ -28,6 +28,16 @@ The menu has two tabs, **Duel** (five games) and **Together** (seven games), eac
 - **Dots and Boxes** — 6 × 6 dots (25 boxes) or a quick 4 × 4 board; closing a box gives a turn.
 - **Paper Soccer** — draw from the ball to a neighbour; landing on a line or the border bounces. A dot grid on white paper, goals shown in boxes with the scorers' colours.
 - **Sim** — join two dots at a time; whoever completes a triangle loses.
+- **Racetrack** — drive from dot to dot around a closed track: each move changes your last move by
+  one dot sideways and one up or down, and the whole line stays on the track. Three ready tracks
+  or draw your own; one lap, and a crossing backwards counts minus one.
+- **Sprouts** — join two dots with a line, or a dot back to itself, without crossing or touching
+  any line or dot; the app puts a new dot on every line. A dot takes three line ends and turns
+  solid black when it is full; whoever draws the last line wins.
+
+Every duel opens on a choice page: two players, or Against Owl with a level (Racetrack has Easy,
+Medium and Hard; Sprouts has Easy and Medium). The two-player game and the Owl game keep separate
+saves and scores.
 
 **Together** — both players work on the same picture.
 
@@ -186,8 +196,8 @@ One app module, the layers of the spec:
   gallery and PNG export.
 
 Game rules are plain Kotlin with no Android or Onyx imports, so they run as fast JVM unit tests
-(`app/src/test`): snapping, Tic Tac Toe and Ultimate, Dots and Boxes, Paper Soccer, Sim, the
-drawing games' state and tools, the JSON codecs, and screen-level Robolectric tests that reopen
+(`app/src/test`): snapping, Tic Tac Toe and Ultimate, Dots and Boxes, Paper Soccer, Sim, Racetrack
+and Sprouts, the drawing games' state and tools, the JSON codecs, and screen-level Robolectric tests that reopen
 games mid-phase and drive strokes through the pen listener.
 
 ## Test builds

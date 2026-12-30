@@ -44,8 +44,8 @@ and in which order.
 
 ## v0.6.0
 
-- [ ] Racetrack
-- [ ] Sprouts
+- [x] Racetrack
+- [x] Sprouts
 - [x] Bridge Builders: a passed bonus test also awards the ink star
       if enough ink is left.
 
