@@ -362,17 +362,20 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         val live = resultText(state) == null && !(owlMode && state.turn == 1)
         val options = Racetrack.padOptions(state, state.turn)
         val maxLen = options.maxOfOrNull { hypot(it.vx.toFloat(), it.vy.toFloat()) } ?: 0f
-        val side = padButtons.firstOrNull()?.width?.takeIf { it > 0 } ?: 0
-        val tall = padButtons.firstOrNull()?.height?.takeIf { it > 0 } ?: 0
-        val size = (if (side > 0 && tall > 0) minOf(side, tall) else Design.dp(this, PAD_BUTTON_DP)).toFloat()
-        val maxRadius = size / 2f - Design.dp(this, 8).toFloat()
-        val baseScale = Design.dp(this, 12).toFloat()
-        val scale = if (maxLen <= 0f) baseScale else minOf(baseScale, maxRadius / maxLen)
+        val maxDx = options.maxOfOrNull { abs(it.vx).toFloat() } ?: 0f
+        val maxDy = options.maxOfOrNull { abs(it.vy).toFloat() } ?: 0f
+        val first = padButtons.firstOrNull()
+        val w = (first?.width?.takeIf { it > 0 } ?: Design.dp(this, PAD_BUTTON_DP)).toFloat()
+        val h = (first?.height?.takeIf { it > 0 } ?: Design.dp(this, PAD_BUTTON_DP)).toFloat()
+        val baseScale = Design.dp(this, PadMoveButton.MAX_DP.toInt()).toFloat()
+        val scale = PadMoveButton.arrowScale(w, h, resources.displayMetrics.density, maxDx, maxDy, baseScale)
         padButtons.forEachIndexed { i, b ->
             val opt = options[i]
             b.option = opt
             b.cellScale = scale
             b.maxLen = maxLen
+            b.maxDx = maxDx
+            b.maxDy = maxDy
             b.thickFrame = opt.sameAgain
             b.isEnabled = live && opt.move != null
             b.alpha = 1f
@@ -463,9 +466,44 @@ class PadMoveButton(context: Context) : View(context) {
     var option: PadOption? = null
     var cellScale: Float = 10f
     var maxLen: Float = 1f
+    var maxDx: Float = 1f
+    var maxDy: Float = 1f
     var thickFrame: Boolean = false
 
     private val d get() = resources.displayMetrics.density
+
+    /** What the arrow of this button will be at this size: [tailX, tailY, tipX, tipY, scale]. */
+    internal fun arrowEnds(w: Float, h: Float): FloatArray {
+        val opt = option ?: return floatArrayOf(0f, 0f, 0f, 0f, 0f)
+        val use = arrowScale(w, h, d, maxDx, maxDy, cellScale)
+        val vx = opt.vx * use
+        val vy = opt.vy * use
+        val cx = w / 2f
+        val cy = h / 2f
+        return floatArrayOf(cx - vx / 2f, cy - vy / 2f, cx + vx / 2f, cy + vy / 2f, use)
+    }
+
+    companion object {
+        /** Up to 28 dp per dot. */
+        const val MAX_DP = 28f
+        /** Keep 10 dp clear of the frame. */
+        const val CLEAR_DP = 10f
+
+        /**
+         * One shared cell scale for all nine buttons: the base scale (up to 28 dp per dot),
+         * shrunk together when the longest arrow would come nearer than 10 dp to the frame.
+         */
+        internal fun arrowScale(w: Float, h: Float, d: Float, maxDx: Float, maxDy: Float, base: Float): Float {
+            val frameInset = 5.5f * d / 2f + d
+            val inkR = 3f * d
+            val safeX = w / 2f - frameInset - CLEAR_DP * d - inkR
+            val safeY = h / 2f - frameInset - CLEAR_DP * d - inkR
+            var s = base
+            if (maxDx > 0f) s = minOf(s, 2f * safeX / maxDx)
+            if (maxDy > 0f) s = minOf(s, 2f * safeY / maxDy)
+            return maxOf(0f, s)
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
@@ -483,25 +521,27 @@ class PadMoveButton(context: Context) : View(context) {
         if (opt.vx == 0 && opt.vy == 0) return
         val cx = w / 2f
         val cy = h / 2f
-        val fit = if (maxLen > 0f) (minOf(w, h) / 2f - 8f * d) / maxLen else cellScale
-        val use = if (fit > 0f) minOf(cellScale, fit) else cellScale
+        val use = arrowScale(w, h, d, maxDx, maxDy, cellScale)
+        if (use <= 0f) return
         val vx = opt.vx * use
         val vy = opt.vy * use
         val len = hypot(vx, vy)
         if (len < 0.5f * d) return
         val angle = atan2(vy, vx)
-        val tipX = cx + vx
-        val tipY = cy + vy
-        val head = min(7f * d, len * 0.45f)
+        val tailX = cx - vx / 2f
+        val tailY = cy - vy / 2f
+        val tipX = cx + vx / 2f
+        val tipY = cy + vy / 2f
+        val head = min(10f * d, len * 0.42f)
         val baseX = tipX - cos(angle) * head
         val baseY = tipY - sin(angle) * head
         val shaft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ink
-            strokeWidth = 3f * d
+            strokeWidth = 4f * d
             strokeCap = Paint.Cap.ROUND
         }
-        canvas.drawLine(cx, cy, baseX, baseY, shaft)
-        val half = head * 0.55f
+        canvas.drawLine(tailX, tailY, baseX, baseY, shaft)
+        val half = head * 0.58f
         val px = -sin(angle) * half
         val py = cos(angle) * half
         val path = Path().apply {
@@ -511,7 +551,7 @@ class PadMoveButton(context: Context) : View(context) {
             close()
         }
         canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.FILL })
-        canvas.drawCircle(cx, cy, 2.2f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.FILL })
+        canvas.drawCircle(tailX, tailY, 3f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.FILL })
     }
 }
 

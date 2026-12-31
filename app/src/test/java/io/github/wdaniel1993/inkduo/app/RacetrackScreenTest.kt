@@ -458,13 +458,27 @@ class RacetrackPhoneTest {
             val opts = io.github.wdaniel1993.inkduo.games.racetrack.Racetrack.padOptions(state, state.turn)
             assertEquals("nine options", 9, opts.size)
             val scale = pad[0].cellScale
+            val d = activity.resources.displayMetrics.density
             assertTrue("a positive arrow scale", scale > 0f)
+            assertEquals("standstill arrows use the 28 dp per dot cap", 28f * d, scale, 0.01f)
             assertTrue("the state stores the longest move", pad[0].maxLen > 0f)
             pad.forEachIndexed { i, b ->
                 assertEquals("option $i", opts[i], b.option)
                 assertEquals("same scale on all nine", scale, b.cellScale, 0.0001f)
                 assertEquals("only the middle has the thick frame", i == 4, b.thickFrame)
                 assertEquals("enabled exactly when allowed", opts[i].move != null && state.turn == 0, b.isEnabled)
+                val ends = b.arrowEnds(b.width.toFloat(), b.height.toFloat())
+                val cx = b.width / 2f
+                val cy = b.height / 2f
+                assertEquals("arrow $i is centred in x", 2f * cx, ends[0] + ends[2], 0.01f)
+                assertEquals("arrow $i is centred in y", 2f * cy, ends[1] + ends[3], 0.01f)
+                if (opts[i].move == null) {
+                    assertEquals("empty middle arrow has no vector", 0f, ends[2] - ends[0], 0.001f)
+                    assertEquals("empty middle arrow has no vector", 0f, ends[3] - ends[1], 0.001f)
+                } else {
+                    assertEquals("arrow $i x equals its move", opts[i].vx * scale, ends[2] - ends[0], 0.01f)
+                    assertEquals("arrow $i y equals its move", opts[i].vy * scale, ends[3] - ends[1], 0.01f)
+                }
             }
             assertEquals("top-left: 1 left, 1 up", "1 left, 1 up", pad[0].contentDescription.toString())
             assertEquals("top-middle: 1 up", "1 up", pad[1].contentDescription.toString())
@@ -506,9 +520,26 @@ class RacetrackPhoneTest {
             val before = activity.stateForTest()!!
             assertEquals("high speed came back", 3, before.fox.dx)
             val d = activity.resources.displayMetrics.density
-            val fit = pad[0].cellScale * pad[0].maxLen
-            val room = minOf(pad[0].width, pad[0].height) / 2f - 8f * d
-            assertTrue("the longest arrow fits: $fit vs $room", fit <= room + 0.5f)
+            val scale = pad[0].cellScale
+            assertTrue("never above 28 dp per dot: ${scale / d} dp", scale <= 28f * d + 0.01f)
+            val frameInset = 5.5f * d / 2f + d
+            val roomX = pad[0].width / 2f - frameInset - 10f * d
+            val roomY = pad[0].height / 2f - frameInset - 10f * d
+            assertTrue("the longest x reaches at most the clear area", pad[0].maxDx * scale / 2f + 3f * d <= roomX + 0.5f)
+            assertTrue("the longest y reaches at most the clear area", pad[0].maxDy * scale / 2f + 3f * d <= roomY + 0.5f)
+            assertEquals("the scale shrank because the longest arrow did not fit at 28 dp", pad[0].maxDx * 28f * d / 2f + 3f * d > roomX, true)
+            pad.forEachIndexed { i, b ->
+                val ends = b.arrowEnds(b.width.toFloat(), b.height.toFloat())
+                val cx = b.width / 2f
+                val cy = b.height / 2f
+                assertEquals("high-speed arrow $i is centred", 2f * cx, ends[0] + ends[2], 0.01f)
+                assertEquals("high-speed arrow $i is centred", 2f * cy, ends[1] + ends[3], 0.01f)
+                val o = b.option!!
+                if (o.move != null) {
+                    assertEquals("high-speed arrow $i x matches the move", o.vx * scale, ends[2] - ends[0], 0.01f)
+                    assertEquals("high-speed arrow $i y matches the move", o.vy * scale, ends[3] - ends[1], 0.01f)
+                }
+            }
             val topMiddle = pad[1]
             assertEquals("top middle says 3 right, 1 up", "3 right, 1 up", topMiddle.contentDescription.toString())
             assertEquals("its option is the (3, -1) vector", 3 to -1, topMiddle.option!!.vx to topMiddle.option!!.vy)
