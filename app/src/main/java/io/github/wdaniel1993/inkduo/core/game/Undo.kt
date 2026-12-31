@@ -45,6 +45,16 @@ class UndoHistory<S>(initial: S, initialInk: Int, past: List<Snapshot<S>> = empt
         return true
     }
 
+    /**
+     * A state change the game itself makes, not a move (Sprouts marks a position over once its
+     * background search finds no line left): the current state is replaced and the undo steps
+     * stay as they were, so Undo still takes back the last line.
+     */
+    fun settle(next: S) {
+        current = next
+        state = next
+    }
+
     /** Takes back the last move: returns the state before it, or null when there is nothing to undo. */
     fun undo(): S? {
         val snapshot = entries.removeLastOrNull() ?: return null

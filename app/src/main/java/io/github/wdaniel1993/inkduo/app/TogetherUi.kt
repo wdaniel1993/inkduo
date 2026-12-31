@@ -34,6 +34,8 @@ class TogetherScreen(
     onRestart: (() -> Unit)? = null,
     showEraser: Boolean = false,
     private val onEraseStroke: ((io.github.wdaniel1993.inkduo.core.ink.Stroke) -> Unit)? = null,
+    /** False on a page where nobody has a turn (the Racetrack "Draw your own" page): no player cards. */
+    private val showCards: Boolean = true,
 ) {
 
     val root = FrameLayout(activity)
@@ -89,10 +91,12 @@ class TogetherScreen(
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
-        column.addView(
-            rowOf(activity, cards[0], cards[1]),
-            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 132)).apply { topMargin = Design.dp(activity, Design.GAP_DP) },
-        )
+        if (showCards) {
+            column.addView(
+                rowOf(activity, cards[0], cards[1]),
+                LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(activity, 132)).apply { topMargin = Design.dp(activity, Design.GAP_DP) },
+            )
+        }
         prompt = Design.text(activity, 27f, 600).apply { gravity = Gravity.CENTER }
         if (showAnother) {
             // "Another prompt": a new prompt before the first line of the picture is drawn.
@@ -144,7 +148,7 @@ class TogetherScreen(
 
         pen = PenSession(activity, board)
         penForMenu = pen
-        pen.chrome = listOf(status, cards[0], cards[1]) + listOfNotNull(timing)
+        pen.chrome = listOf(status) + (if (showCards) listOf(cards[0], cards[1]) else emptyList()) + listOfNotNull(timing)
         pen.onStroke = { stroke ->
             if (erasing && onEraseStroke != null) onEraseStroke.invoke(stroke) else onStroke(stroke)
         }
@@ -182,6 +186,7 @@ class TogetherScreen(
 
     /** The same turn cards as the duels: the active one is black and says what to do. */
     fun setTurn(player: Int?, instruction: String) {
+        if (!showCards) return
         for (p in 0..1) {
             val active = player != null && p == player
             cards[p].bind(

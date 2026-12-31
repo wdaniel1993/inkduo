@@ -42,6 +42,13 @@ and in which order.
       per turn
 - [x] Separate score for games against the bot
 
+## v0.6.0
+
+- [x] Racetrack
+- [x] Sprouts
+- [x] Bridge Builders: a passed bonus test also awards the ink star
+      if enough ink is left.
+
 ## Later
 
 - [ ] Two devices on the local network, as an experiment. One
@@ -49,12 +56,8 @@ and in which order.
       shared page format, network permission and reconnecting
 - [ ] Games with secrets for two devices, such as Battleship
 - [ ] Growing Map
-- [ ] Racetrack
-- [ ] Sprouts
 - [ ] Check the orientation lock on large screens before raising
       targetSdk (Android 16 / targetSdk 36)
-- [ ] Bridge Builders: a passed bonus test also awards the ink star
-      if enough ink is left.
 
 ## Ideas, not decided
 

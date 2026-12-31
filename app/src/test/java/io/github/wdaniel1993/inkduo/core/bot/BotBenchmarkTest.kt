@@ -7,6 +7,9 @@ import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxes
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesState
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer
 import io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccerState
+import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackState
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
 import io.github.wdaniel1993.inkduo.games.sim.Sim
 import io.github.wdaniel1993.inkduo.games.sim.SimState
 import io.github.wdaniel1993.inkduo.games.tictactoe.TicTacToe
@@ -28,6 +31,7 @@ class BotBenchmarkTest {
     private val sim = SimBot()
     private val dots = DotsAndBoxesBot()
     private val soccer = PaperSoccerBot()
+    private val racetrack = RacetrackBot()
 
     // The node cap keeps the 200-game Ultimate run minutes instead of hours; the 300 ms turn
     // deadline is applied to every move like on the tablet.
@@ -105,6 +109,23 @@ class BotBenchmarkTest {
         }
     }
 
+    /** Racetrack: the ready tracks take turns, one per game index. */
+    private fun racetrackGame(a: BotLevel, b: BotLevel, aIsPlayer0: Boolean, starter: Int, seed: Long): Int {
+        val track = RacetrackTracks.ready[(seed.toInt() and 0x7fffffff) % 3]
+        var st: RacetrackState = Racetrack.start(area, track)
+        var ply = 0
+        while (Racetrack.outcome(st) == null && ply < 1000) {
+            val level = if (st.turn == 0 == aIsPlayer0) a else b
+            val m = timed(racetrack, st, level, seed + ply) ?: break
+            st = Racetrack.play(st, m) ?: break
+            ply++
+        }
+        return when (val o = Racetrack.outcome(st)) {
+            is Outcome.Winner -> if (o.player == 0 == aIsPlayer0) 0 else 1
+            else -> 2
+        }
+    }
+
     private fun ultimateGame(a: BotLevel, b: BotLevel, aIsPlayer0: Boolean, starter: Int, seed: Long): Int {
         var st: UltimateState = Ultimate.start(GameOptions(area, mapOf("starter" to starter.toString())))
         var ply = 0
@@ -138,6 +159,8 @@ class BotBenchmarkTest {
 
     @Test
     fun levelsSeparateOnEveryGameWithTwoHundredGamesEach() {
+        // The app preloads a ready track's moves-left table at race start; the bot never builds it.
+        for (t in RacetrackTracks.ready) RacetrackDistances.of(t)
         val tTttMe = run("TicTacToe", 200, { a, b, a0, s, seed -> tttGame(a, b, a0, s, seed) }, BotLevel.MEDIUM, BotLevel.EASY)
         val tTttHm = run("TicTacToe", 200, { a, b, a0, s, seed -> tttGame(a, b, a0, s, seed) }, BotLevel.HARD, BotLevel.MEDIUM)
         val tSimMe = run("Sim", 200, { a, b, a0, s, seed -> simGame(a, b, a0, s, seed) }, BotLevel.MEDIUM, BotLevel.EASY)
@@ -150,12 +173,14 @@ class BotBenchmarkTest {
         val tSocHm = run("PaperSoccer", 200, { a, b, a0, s, seed -> soccerGame(a, b, a0, s, seed) }, BotLevel.HARD, BotLevel.MEDIUM)
         val tUltMe = run("Ultimate", 200, { a, b, a0, s, seed -> ultimateGame(a, b, a0, s, seed) }, BotLevel.MEDIUM, BotLevel.EASY)
         val tUltHm = run("Ultimate", 200, { a, b, a0, s, seed -> ultimateGame(a, b, a0, s, seed) }, BotLevel.HARD, BotLevel.MEDIUM)
+        val tRtMe = run("Racetrack", 200, { a, b, a0, s, seed -> racetrackGame(a, b, a0, s, seed) }, BotLevel.MEDIUM, BotLevel.EASY)
+        val tRtHm = run("Racetrack", 200, { a, b, a0, s, seed -> racetrackGame(a, b, a0, s, seed) }, BotLevel.HARD, BotLevel.MEDIUM)
         println("BENCH | slowest move at the ${TURN_MS} ms per-turn budget: $worstMoveMs ms")
         assertTrue("every move stays inside the ${TURN_MS} ms turn budget (slowest was $worstMoveMs ms)", worstMoveMs < TURN_MS + 400)
-        for ((name, t) in listOf("TicTacToe" to tTttMe, "Sim" to tSimMe, "Dots4" to tD4Me, "Dots6" to tD6Me, "PaperSoccer" to tSocMe, "Ultimate" to tUltMe)) {
+        for ((name, t) in listOf("TicTacToe" to tTttMe, "Sim" to tSimMe, "Dots4" to tD4Me, "Dots6" to tD6Me, "PaperSoccer" to tSocMe, "Ultimate" to tUltMe, "Racetrack" to tRtMe)) {
             assertTrue("$name: Medium beats Easy at least 65% of decided games (was ${t.share}%)", t.decided > 0 && t.share >= 65.0)
         }
-        for ((name, t) in listOf("Sim" to tSimHm, "Dots4" to tD4Hm, "Dots6" to tD6Hm, "PaperSoccer" to tSocHm, "Ultimate" to tUltHm)) {
+        for ((name, t) in listOf("Sim" to tSimHm, "Dots4" to tD4Hm, "Dots6" to tD6Hm, "PaperSoccer" to tSocHm, "Ultimate" to tUltHm, "Racetrack" to tRtHm)) {
             assertTrue("$name: Hard beats Medium at least 65% of decided games (was ${t.share}%)", t.decided > 0 && t.share >= 65.0)
         }
         assertTrue("TicTacToe: Hard never loses to Medium (${tTttHm})", tTttHm.bWins == 0)

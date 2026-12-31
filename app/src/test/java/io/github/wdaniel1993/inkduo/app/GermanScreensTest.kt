@@ -57,6 +57,9 @@ open class GermanScreensTest {
             Messages.localize(app, "That cell is taken"),
         )
         assertEquals("an unknown message falls through", "something else", Messages.localize(app, "something else"))
+        assertEquals("a near line is named in German", "Zu nah an einer anderen Linie", Messages.localize(app, "Too close to another line"))
+        assertEquals("a near dot is named in German", "Zu nah an einem Punkt", Messages.localize(app, "Too close to a dot"))
+        assertEquals("a near self is named in German", "Die Linie kommt sich selbst zu nah", Messages.localize(app, "The line is too close to itself"))
     }
 
     @Test
@@ -81,6 +84,7 @@ open class GermanScreensTest {
             PaperSoccerActivity::class.java,
             SimActivity::class.java,
             UltimateActivity::class.java,
+            RacetrackActivity::class.java,
             SquiggleActivity::class.java,
             MonsterActivity::class.java,
             TwoHalvesActivity::class.java,

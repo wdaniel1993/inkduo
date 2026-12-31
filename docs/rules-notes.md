@@ -306,3 +306,131 @@ change them deliberately.
 - The bot levels separate on every game (200 games per matchup, sides swapped, 300 ms per turn):
   Medium beats Easy and Hard beats Medium in at least 65% of decided games; Tic Tac Toe Hard
   never loses.
+
+## Racetrack (v0.6.0)
+
+- The grid is fixed at 20 x 26 cells (dots at x 0..20, y 0..26) on every device, never scaled by
+  the screen: square cells, centred in the board area. Both cars start side by side on the start
+  line, Fox to move.
+- A move is the last move repeated, changed by at most one dot sideways and one up or down; a car
+  still standing still starts from zero. The allowed dots are shown, the one reached by repeating
+  the move unchanged is marked "same again" (`RacetrackMove.sameAgain`). Off the grid, off the
+  road, a line that leaves the road and the other car's dot are not offered; the car can pass
+  over the other car's dot on the way, it may only not land on it.
+- The road is the track's centreline grown by `ROAD_HALF` (2 cells, so about four cells wide).
+  The whole line must lie on the road, checked every `LINE_STEP` (0.05 cells) so a sliver between
+  two legs of a pen-drawn track cannot be stepped over.
+- A player with no allowed dot left crashes: the car stays where it is, its speed becomes zero and
+  the turn passes (`Racetrack.settle`; the other player is settled the same way if the crash
+  leaves them stuck too). After a finish, a crash of the last-chance player ends the race.
+- One lap: one forward crossing of the start line (`LAP = 1`); a crossing backwards counts -1, so
+  the shortcut does not pay. Standing on the line counts as past it. A crossing only counts when
+  its point lies on the road next to the start (`Track.startZone`, the centreline within
+  `CROSSING_REACH` = 4 cells of the start) — the line's extension crosses the far side of the
+  loop too, and a pen-drawn hairpin may pass close to the start. If Fox finishes first, Owl gets
+  one last move; if both finish, the car further past the line wins (`TIE` = 0.01 cells), else it
+  is a draw.
+- Three ready tracks (Oval, Circuit, Kidney), 16 to 22 moves for a perfect lap, and "Draw your
+  own": one closed loop in one stroke, resampled every 0.5 cells and smoothed (circular moving
+  average, radius 2, two passes). Refused with a clear reason when it is not closed (the pen's
+  ends further apart than `CLOSE_TOLERANCE` = 2.5 cells), shorter than `MIN_TRACK_LENGTH` = 40
+  cells, leaves the page (the centreline closer than `ROAD_HALF` to a board edge), crosses itself,
+  or two parts that are far apart along the loop come so close that their road edges touch.
+- A drawn track is saved with the game (`racetrack` key, own `racetrack-owl` for Owl); the ready
+  tracks are saved by name. The bot builds its distances-to-finish table for every position and
+  speed in the background at race start (cached per track, ~185 ms for the three ready tracks);
+  Hard uses the table, Medium looks a few moves ahead, Easy brakes too late now and then. All
+  levels answer within the 300 ms turn limit.
+- Direction: the lap runs the way the centreline runs, and a filled ink arrow with a shaft
+  (`Racetrack.directionArrow`) shows it on the race board and in every preview. The arrow sits
+  beside the road inside the loop next to the start line, pointing along the start line's
+  normal, clear of the road edge by 0.75 cells so it never covers a car (its ring reaches 0.6
+  cells past the dot) or a marked dot; where the infield has no room for it, it goes on the road
+  just behind the line, from 5.2 to 2.4 cells before the start, following the centreline
+  (`Racetrack.pointAlong`). A move backwards over the line says
+  "Wrong way" / "Falsche Richtung", a too-fast crash says "Too fast! <name> crashes and misses a
+  turn" / "Zu schnell! <name> hat einen Unfall und setzt aus", a crash caused only by the other
+  car blocking the way keeps "Crash! <name> stops and misses a turn" / "Unfall! <name> bleibt
+  stehen und setzt aus" (`Racetrack.crashTooFast`), and the lap that gives the other player one
+  last move says "<name> is across. <other> has one last move" / "<name> ist im Ziel. <other> hat
+  noch einen Zug" (`Racetrack.notice` classifies into `RacetrackNotice.Kind` CRASH / LAST_MOVE /
+  WRONG_WAY with the player it is about; the note stays until the next move is played).
+- The road border is `Racetrack.roadEdges`: the centreline offset exactly `ROAD_HALF` each way,
+  with `trimLoops` dropping the ear an offset makes on the inside of a corner tighter than the
+  road (at each crossing the shorter arc goes and the crossing point takes its place). The
+  kidney's plain offset crossed itself on both sides; the trimmed border is a simple loop.
+- The rule card text (EN/DE) is the ending v0.6.0 wording: the car keeps its momentum (last move
+  give or take one dot in each direction), speed up on straights and brake for corners, too fast
+  crashes and restarts from standstill, one lap in the arrow's direction, the other player gets
+  one last move after a finish. Everyone who saw the old card sees this one once
+  (`RacetrackActivity.KEY_RULES_MOMENTUM_DONE` resets `rules_seen_racetrack` once).
+- The phone pad buttons draw the real move each makes as an arrow from a dot (`PadOption`,
+  `Racetrack.padOptions`), same cell scale on all nine (shrunk together when the longest does not
+  fit), middle "same again" thick-framed and empty from standstill, disallowed moves visible in
+  grey and disabled, each with a content description like "3 right, 1 up" / "3 rechts, 1 nach
+  oben". Touching a button previews its line and marked target dot on the track; sliding off
+  cancels, lifting on the button plays.
+- The momentum guide (`Racetrack.momentum`) is a thin grey dashed line from the car whose turn it
+  is to its "same again" dot, distinct from Owl's ink; off the road it stops at the road edge
+  with a small cross, and it is absent from standstill.
+- The rules picture (`RulesView.drawRacetrack`) shows a straight and one corner: the solid car
+  moves 1, 2, 3 dots then shorter steps round the corner; the dashed car moves 1, 2, 3, 4, 5 dots
+  and leaves the road, marked with a cross; the direction arrow stays. The menu drawing
+  (`MenuActivity.racetrackArt`) shows the arrow inside the loop and both cars driving its way.
+
+## Sprouts (v0.6.0)
+
+- 3, 4 or 5 dots on the tablet, 3 or 4 on a phone; default 3, the choice is stored and a restored
+  game keeps its own count. The starter swaps after every game.
+- A turn is one line from a dot to another, or back to the same dot (a loop). It may not cross or
+  touch a line, itself or another dot. Every line gets a new dot on it, near the middle where
+  there is the most room. A dot takes `ENDS_PER_DOT` = 3 line ends; a new dot already has 2, a
+  loop uses 2. Full dots turn solid black. The rules screen tells a real crossing or touch
+  ("The line crosses or touches a line" / "The line crosses itself" / "The line crosses or
+  touches a dot") apart from a mere gap violation ("Too close to another line" / "The line is
+  too close to itself" / "Too close to a dot"): a dot is touched when the route comes within
+  the dot's own circle (`Sprouts.dotTouch`, 1.1 % of the board's short side), a line or the
+  route itself is touched when two of its segments actually meet (`segmentsCrossOrTouch`,
+  ignoring meetings at the route's own dots). The gap rule itself is unchanged. The rules picture (`RulesView.drawSprouts`) and the
+  menu drawing (`MenuActivity.sproutsArt`) follow the same rule: the only black dot is one with
+  three ends (a line plus a loop), every other dot is an open ring.
+- The gap rule (`Sprouts.GAP_FRACTION` = 0.03 of the board's short side) is one shared rule: the
+  stroke check and the free-space search (`SproutsSearch`, a fine raster of 240 cells along the
+  board's longer side, flooded into components) use the same distance, so the game never ends
+  while a line can still be drawn and never goes on when none can. A stroke's ends snap to dots
+  within `SNAP_FRACTION` = 0.045; the line is drawn lightly smoothed but the route never changes
+  (tidy lines show the stored route).
+- The search runs in the background from `stateShown` and never blocks the pen; the game ends
+  over the result through `UndoHistory.settle`, without an undo step, so Undo still takes back
+  the last line. `anyMove` falls back to a doubled raster before it ends a game.
+- "Show a move" in the menu marks two dots that still connect with grey dashed rings; a new
+  position or Undo takes the hint away.
+- Bot: two levels, Easy and Medium. Hard is not offered — three plies against Medium measured
+  57.5% and 47.5% of decided games in two 40-game runs, so it is not clearly better; `BotLevel.HARD`
+  plays Medium's move there. Every move is a real `SproutsSearch.line` that passed the gap rule,
+  read from the same `links` the search uses to decide whether a line is left. Sprouts is parity:
+  n dots with room to spare lasts 3n - 1 moves, so the winner follows from the dot count and the
+  starter. Tournament (200 games, 3/4/5 dots rotating, sides swapped, both starters, 300 ms per
+  turn): Medium 149 - 51 Easy, 74.5% of decided, 0 unfinished, slowest move 287 ms (before the
+  open-space routes: 156 - 44, 78.0%); random full
+  games last at least 2n moves (0% end under 2n on the tested boards).
+- Owl's lines (`SproutsSearch.line(..., wide = true)`, used for every line the bot plays — the
+  quick line, the root's candidates and Easy's lines; the tree's own answer lines keep the cheap
+  shortest path) prefer open space: `FreeGrid.clearance` is a chamfer distance from every free
+  cell to the blocked cells, and `openPath` takes the shortest route through open cells (about
+  two gaps clear of every line and dot) except within `attach + 2 gaps` of its own two dots,
+  falling back to the shortest path where the board has no room. They are drawn as soft curves:
+  `Sprouts.soft` rounds the corners of the simplified route (moving average, radius 3, 3 passes)
+  and the candidates fall back to the lighter smoothing, plain and direct routes if that breaks
+  the gap rule. `SproutsBotTest` pins both: a line keeps ≥ 1.8 gaps from the existing line away
+  from its own dots, and the worst turn between consecutive points stays under 15°. The space
+  test (`wideLine`) keeps its own routes, so its numbers are unchanged.
+- Space test with lines as a real hand draws them (`SproutsWideProofTest`, `SproutsSearch.wideLine`):
+  48 short, direct random games say little about real players, so 300 games per dot count are
+  played with wide detours (the shortest route blocked, the detour taken, up to three routes, the
+  longest accepted one kept) and big loops (the widest exit pair across the dot, then round its
+  own cells): **3 dots 300 games 6..8 moves (mean 7.7), 0 under 6 (0.0%); 4 dots 7..11 (mean 10.2),
+  1 under 8 (0.3%); 5 dots 10..14 (mean 12.5), 0 under 10 (0.0%)** — far under the 5% limit, no
+  gap or board change. Nothing goes past 3n - 1 and no game stops with a line still left. The
+  300-game run takes about four minutes, so the class runs in `:app:bridgeProofs` (CI runs it when
+  the Sprouts sources or the proof test change), not in the normal unit tests.

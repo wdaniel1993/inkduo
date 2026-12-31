@@ -150,6 +150,80 @@ class BridgeFlowTest {
     }
 
     @Test
+    fun aPassedBonusTestWithTooLittleInkDoesNotAwardTheInkStar() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val design = BridgeSearch.winners(0, 4000).first {
+            BridgeRules.test(it, VehicleKind.BICYCLE) is TestResult.Passed &&
+                BridgeRules.test(it, VehicleKind.CART) is TestResult.Passed &&
+                !BridgeRules.inkStar(it)
+        }
+        for (beam in design.beams) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        runTest(a)
+        val before = a.starsForTest(0)
+        assertEquals("main pass without enough ink is one star", 1, before)
+        clickText(a, a.bonusOfferForTest(0))
+        frame(a)
+        skipDrive(a)
+        assertEquals("bonus pass keeps the ink star off", 5, a.starsForTest(0))
+        assertTrue("no ink star was added", a.starsForTest(0) and 2 == 0)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun afterMakingTheBridgeCheaperOnlyTheBonusTestAwardsAllThreeStars() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        val design = BridgeSearch.winners(0, 4000).first {
+            BridgeRules.test(it, VehicleKind.BICYCLE) is TestResult.Passed &&
+                BridgeRules.test(it, VehicleKind.CART) is TestResult.Passed &&
+                !BridgeRules.inkStar(it)
+        }
+        for (beam in design.beams) { draw(a, board, beam.a, beam.b, beam.material); frame(a) }
+        val initial = a.beamsForTest.size
+        runTest(a)
+        assertEquals("the first pass leaves too little ink, so one star", 1, a.starsForTest(0))
+        clickText(a, a.getString(R.string.button_eraser))
+        frame(a)
+        val geo = BridgeGeometry(BridgeLevels.level(0), board.width.toFloat(), board.height.toFloat())
+        // Derive the two beams to erase from the built design: a retune of the seeded search must
+        // not silently point the eraser at empty track. Removing both must keep the road closed
+        // and leave enough ink for the ink star.
+        val built = a.beamsForTest
+        val drop = built.indices.firstNotNullOfOrNull { i ->
+            built.indices.drop(i + 1).firstOrNull { j ->
+                val rest = built.filterIndexed { k, _ -> k != i && k != j }
+                val st = BridgeState(0, beams = rest)
+                BridgeRules.roadComplete(st) && BridgeRules.inkStar(st)
+            }?.let { j -> listOf(built[i], built[j]) }
+        }
+        assertNotNull("two beams can go and the road still closes with the ink star", drop)
+        val pic = a.pictureForTest
+        for (beam in drop!!) {
+            val pa = BridgeRules.drawnPoint(pic, beam.a)
+            val pb = BridgeRules.drawnPoint(pic, beam.b)
+            val mx = (pa.x + pb.x) / 2f; val my = (pa.y + pb.y) / 2f
+            val dx = pb.x - pa.x; val dy = pb.y - pa.y
+            val len = kotlin.math.hypot(dx, dy).coerceAtLeast(1e-3f)
+            val nx = -dy / len * 8f; val ny = dx / len * 8f
+            val e0 = geo.toView(Pt(mx - nx, my - ny)); val e1 = geo.toView(Pt(mx + nx, my + ny))
+            strokeView(board, e0.x, e0.y, e1.x, e1.y)
+            frame(a)
+        }
+        assertEquals("two braces removed make the bridge cheaper", initial - 2, a.beamsForTest.size)
+        val cheaper = BridgeState(0, beams = a.beamsForTest)
+        assertTrue("the road is still closed", BridgeRules.roadComplete(cheaper))
+        assertTrue("now enough ink is left for the ink star", BridgeRules.inkStar(cheaper))
+        clickText(a, a.bonusOfferForTest(0))
+        frame(a)
+        skipDrive(a)
+        assertEquals("bonus pass awards the ink star too: all three stars", 7, a.starsForTest(0))
+        c.pause().stop().destroy()
+    }
+
+    @Test
     fun ropesNeedHoldInTheUiAndErasingWoodTakesTheRopeInTheSameUndoStep() {
         val c = open()
         val a = c.get()

@@ -241,8 +241,15 @@ object Design {
         setOnClickListener { onClick() }
     }
 
-    /** The game menu in the header: Restart, Rules, Back to games; the pen is off while it is open. */
-    fun gameMenu(context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?, onResetScore: (() -> Unit)? = null, onMode: (() -> Unit)? = null) {
+    /**
+     * The game menu in the header: Restart, Rules, Back to games; the pen is off while it is open.
+     * [extra] are the game's own items (label and action), listed right below Rules.
+     */
+    fun gameMenu(
+        context: Context, pen: PenSession?, onRestart: (() -> Unit)?, onRules: (() -> Unit)?, onBack: (() -> Unit)?,
+        onResetScore: (() -> Unit)? = null, onMode: (() -> Unit)? = null,
+        extra: List<Pair<String, () -> Unit>> = emptyList(),
+    ) {
         val items = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
         if (onRestart != null) {
@@ -252,6 +259,10 @@ object Design {
         if (onRules != null) {
             items.add(context.getString(R.string.menu_rules))
             actions.add(onRules)
+        }
+        for ((label, action) in extra) {
+            items.add(label)
+            actions.add(action)
         }
         if (onMode != null) {
             items.add(context.getString(R.string.menu_change_opponent))
@@ -477,7 +488,7 @@ object RuleCard {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY + gameId, false)
 
     fun markSeen(context: Context, gameId: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY + gameId, true).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY + gameId, true).commit()
     }
 
     /** Opens the rule card for [gameId] when it has never been seen; returns true when it opened. */

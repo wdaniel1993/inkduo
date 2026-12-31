@@ -131,7 +131,147 @@ class RulesView : View {
             "oneLineEach" -> drawOneLineEach(canvas, w, h)
             "whatIsIt" -> drawWhatIsIt(canvas, w, h)
             "bridgeBuilders2" -> drawBridge(canvas, w, h)
+            "racetrack" -> drawRacetrack(canvas, w, h)
+            "sprouts" -> drawSprouts(canvas, w, h)
         }
+    }
+
+    /** Sprouts: Fox's solid line with its new dot, Owl's dashed line and loop — only the dot with three ends is black. */
+    private fun drawSprouts(canvas: Canvas, w: Float, h: Float) {
+        val r = minOf(w, h) * 0.05f
+        val a = android.graphics.PointF(w * 0.30f, h * 0.68f)
+        val b = android.graphics.PointF(w * 0.74f, h * 0.62f)
+        val c = android.graphics.PointF(w * 0.52f, h * 0.24f)
+        val mid = android.graphics.PointF(w * 0.51f, h * 0.80f)
+        // A line from the left dot to the right one, a new dot on it.
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(a.x, a.y)
+                cubicTo(w * 0.40f, h * 0.86f, w * 0.62f, h * 0.86f, b.x, b.y)
+            },
+            line,
+        )
+        // Owl's dashed line back to the top dot, then a loop at the top dot: three ends, so it is full.
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(c.x, c.y)
+                cubicTo(w * 0.76f, h * 0.30f, w * 0.74f, h * 0.44f, b.x, b.y)
+            },
+            dash,
+        )
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(c.x, c.y)
+                cubicTo(w * 0.38f, h * 0.10f, w * 0.60f, h * 0.06f, c.x, c.y)
+            },
+            dash,
+        )
+        // One end and two ends: open rings. Three ends: filled black.
+        for (p in listOf(a, b, mid)) {
+            canvas.drawCircle(p.x, p.y, r, paperFill)
+            canvas.drawCircle(p.x, p.y, r, line)
+        }
+        canvas.drawCircle(c.x, c.y, r, fill)
+    }
+
+    private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+
+    /**
+     * Racetrack: a straight and one corner with the move dots of both cars. The solid car moves
+     * 1, 2, 3 dots along the straight and then shorter steps (2+1, 1+2, 1) round the corner; the
+     * dashed car moves 1, 2, 3, 4, 5 dots and leaves the road, marked with a cross. Every move
+     * changes the last one by at most one dot in each direction.
+     */
+    private fun drawRacetrack(canvas: Canvas, w: Float, h: Float) {
+        val band = minOf(w * 0.14f, h * 0.20f)
+        val left = w * 0.10f
+        val right = w * 0.86f
+        val top = h * 0.18f
+        val bottom = h * 0.84f
+        val innerX = right - band
+        val innerY = top + band
+        val road = android.graphics.Path().apply {
+            moveTo(left, top)
+            lineTo(right, top)
+            lineTo(right, bottom)
+            lineTo(innerX, bottom)
+            lineTo(innerX, innerY)
+            lineTo(left, innerY)
+            close()
+        }
+        canvas.drawPath(road, heavy)
+        // The start line across the straight.
+        val startX = left + (right - left) * 0.10f
+        canvas.drawLine(startX, top, startX, innerY, heavy)
+        // The direction arrow on the straight, pointing the way the lap runs.
+        directionArrow(canvas, left + (right - left) * 0.20f, top + band * 0.50f, band * 1.07f, band * 0.36f)
+
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; style = Paint.Style.FILL }
+        fun mark(x: Float, y: Float, r: Float) { canvas.drawCircle(x, y, r, dot) }
+
+        // Solid car: speeds (1,0), (2,0), (3,0), (2,1), (1,2), (0,1) -> 1,2,3 then shorter round.
+        val solidVectors = listOf(1 to 0, 2 to 0, 3 to 0, 2 to 1, 1 to 2, 0 to 1)
+        val verticalX = right - band * 0.50f
+        val maxU = (verticalX - (left + (right - left) * 0.16f)) / 9f
+        val u = minOf(maxU, band * 0.30f)
+        var sx = verticalX - 9f * u
+        var sy = top + band * 0.68f
+        canvas.drawCircle(sx, sy, band * 0.13f, fill)
+        for ((vx, vy) in solidVectors) {
+            val nx = sx + vx * u
+            val ny = sy + vy * u
+            canvas.drawLine(sx, sy, nx, ny, heavy)
+            mark(nx, ny, band * 0.085f)
+            sx = nx
+            sy = ny
+        }
+
+        // Dashed car: speeds (1,0), (2,0), (3,0), (4,0), (5,0); the last two steps are past the
+        // road edge. The cross marks where it left the road.
+        val dStart = w * 0.50f
+        val du = (w * 0.95f - dStart) / 15f
+        val dy = top + band * 0.30f
+        var dx = dStart
+        val dashedPen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f * density
+            strokeCap = Paint.Cap.ROUND
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * density, 7f * density), 0f)
+        }
+        canvas.drawCircle(dx, dy, band * 0.13f, dashedPen)
+        for (v in listOf(1, 2, 3, 4, 5)) {
+            val nx = dx + v * du
+            canvas.drawLine(dx, dy, nx, dy, dashedPen)
+            mark(nx, dy, band * 0.085f)
+            dx = nx
+        }
+        val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 3.0f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        val cr = band * 0.13f
+        canvas.drawLine(dx - cr, dy - cr, dx + cr, dy + cr, cross)
+        canvas.drawLine(dx - cr, dy + cr, dx + cr, dy - cr, cross)
+    }
+
+    /** A solid arrow pointing right: a shaft and a filled head. */
+    private fun directionArrow(canvas: Canvas, cx: Float, cy: Float, length: Float, head: Float) {
+        val tip = cx + length / 2f
+        val base = tip - head
+        canvas.drawLine(cx - length / 2f, cy, base, cy, heavy)
+        val half = head * 0.62f
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(tip, cy)
+                lineTo(base, cy - half)
+                lineTo(base, cy + half)
+                close()
+            },
+            fill,
+        )
     }
 
     /** Bridge Builders: two solid cliffs, grid dots and anchors, a braced road across the gap. */

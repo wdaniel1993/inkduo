@@ -227,6 +227,15 @@ class MenuActivity : InkActivity() {
                     val s = io.github.wdaniel1993.inkduo.games.sim.SimCodec.decode(state)
                     (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && s.loser == null
                 }
+                "racetrack" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) &&
+                        io.github.wdaniel1993.inkduo.games.racetrack.Racetrack.outcome(s) == null
+                }
+                "sprouts" -> {
+                    val s = io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec.decode(state)
+                    (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && !s.over
+                }
                 "squiggle" -> {
                     val s = io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(state)
                     // Between the first and the second picture the game is not finished.
@@ -278,6 +287,12 @@ class MenuActivity : InkActivity() {
                     if (io.github.wdaniel1993.inkduo.games.papersoccer.PaperSoccer.legalMoves(it).isEmpty()) null else it.turn
                 }
                 "sim" -> io.github.wdaniel1993.inkduo.games.sim.SimCodec.decode(session.state).let { if (it.loser == null) it.turn else null }
+                "racetrack" -> io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec.decode(session.state).let {
+                    if (io.github.wdaniel1993.inkduo.games.racetrack.Racetrack.outcome(it) == null) it.turn else null
+                }
+                "sprouts" -> io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec.decode(session.state).let {
+                    if (it.over) null else it.turn
+                }
                 "squiggle" -> io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(session.state).let { st ->
                     when (st.phase) {
                         io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase.SQUIGGLE -> st.squigglePlayer
@@ -339,6 +354,8 @@ class MenuActivity : InkActivity() {
     }
 
     private var threeColumnTab = false
+    /** Four rows of cards in the two-column grid: cards go compact so their titles still fit. */
+    private var tightGrid = false
 
     /** Duel: six cards in three rows of two. Together from 750 dp: rows of three, Gallery fills the last two columns. */
     private fun fillGrid(g: Group) {
@@ -387,6 +404,9 @@ class MenuActivity : InkActivity() {
             return
         }
         grid.columnCount = 2
+        // Four rows of duel cards (six games and the Gallery) squeeze the cards: they take the
+        // compact shape the phone uses — title only, tighter padding — so every title still fits.
+        tightGrid = !threeColumnTab && (gamesIn(g).size + 1 + 1) / 2 > 3
         val cards = gamesIn(g).map { gameCard(it) } + galleryCard(showTag = g == Group.DUEL)
         grid.rowCount = (cards.size + 1) / 2
         cards.forEachIndexed { index, card ->
@@ -424,7 +444,7 @@ class MenuActivity : InkActivity() {
     private fun tagOf(group: Group): Int = if (group == Group.DUEL) R.string.tag_duel else R.string.tag_together
 
     private fun card(title: String, tag: String, artTag: Int, dashed: Boolean = false, onClick: () -> Unit): View {
-        val compact = narrow || threeColumnTab
+        val compact = narrow || threeColumnTab || tightGrid
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Design.rounded(this@MenuActivity, dashed = dashed)
@@ -457,10 +477,12 @@ class MenuActivity : InkActivity() {
         val intent = Intent(this, game.activity)
         if (game.activity == TicTacToeActivity::class.java || game.activity == UltimateActivity::class.java ||
             game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
-            game.activity == SimActivity::class.java
+            game.activity == SimActivity::class.java || game.activity == RacetrackActivity::class.java ||
+            game.activity == SproutsActivity::class.java
         ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
         if (key != null && game.activity in listOf(TicTacToeActivity::class.java, UltimateActivity::class.java,
-                DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java)) {
+                DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java,
+                RacetrackActivity::class.java, SproutsActivity::class.java)) {
             intent.putExtra(BoardGameActivity.EXTRA_FORCE_MODE, if (key.endsWith("-owl")) "owl" else "two")
             // The Keep-playing banner goes straight into the game; tapping a game card always
             // opens "Who is playing?" instead.
@@ -483,7 +505,7 @@ class MenuActivity : InkActivity() {
         const val BUILD_STAMP_TAG = "menuBuildStamp"
 
         /** Games with a separate "Against Owl" save per board (`<key>-owl`). */
-        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim")
+        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim", "racetrack", "sprouts")
 
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
@@ -491,6 +513,8 @@ class MenuActivity : InkActivity() {
             GameInfo("dotsAndBoxes", R.string.title_dotsandboxes, R.string.rules_dotsandboxes, DotsAndBoxesActivity::class.java, Group.DUEL),
             GameInfo("paperSoccer", R.string.title_papersoccer, R.string.rules_papersoccer, PaperSoccerActivity::class.java, Group.DUEL),
             GameInfo("sim", R.string.title_sim, R.string.rules_sim, SimActivity::class.java, Group.DUEL),
+            GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
+            GameInfo("sprouts", R.string.title_sprouts, R.string.rules_sprouts, SproutsActivity::class.java, Group.DUEL),
             GameInfo("squiggle", R.string.title_squiggle, R.string.rules_squiggle, SquiggleActivity::class.java, Group.TOGETHER),
             GameInfo("foldedMonster", R.string.title_monster, R.string.rules_monster, MonsterActivity::class.java, Group.TOGETHER),
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
@@ -535,6 +559,8 @@ class MenuArtView(context: Context) : View(context) {
     private val thick = Paint(dLine).apply { strokeWidth = 9f * density }
     private val thin = Paint(dLine).apply { strokeWidth = 4f * density }
     private val dash = Paint(line).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density, 5f * density), 0f) }
+    // Finer dashes for a short curved loop, so the loop still reads as one closed shape.
+    private val dashLoop = Paint(line).apply { pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * density, 4f * density), 0f) }
     private val fill = Paint(dFill)
 
     override fun onDraw(canvas: Canvas) {
@@ -568,13 +594,22 @@ class MenuArtView(context: Context) : View(context) {
         line.strokeWidth = 5f * k
         thick.strokeWidth = 7f * k
         thin.strokeWidth = 2.5f * k
-        dash.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * k, 5f * k), 0f)
+        // The dashed paint follows the same weight as the line, with square ends and a gap wider than the
+        // stroke: round ends burned half a stroke at each dash and closed the gaps into a solid line.
+        dash.strokeWidth = 5f * k
+        dash.strokeCap = Paint.Cap.BUTT
+        dash.pathEffect = android.graphics.DashPathEffect(floatArrayOf(7f * k, 6f * k), 0f)
+        dashLoop.strokeWidth = 4f * k
+        dashLoop.strokeCap = Paint.Cap.BUTT
+        dashLoop.pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * k, 4f * k), 0f)
         val cx = w / 2f
         val cy = h / 2f
         val s = minOf(w, h)
         when (tag) {
             R.string.title_ultimate -> ultimate(canvas, cx, cy, s)
             R.string.title_sim -> sim(canvas, cx, cy, s)
+            R.string.title_racetrack -> racetrackArt(canvas, cx, cy, s)
+            R.string.title_sprouts -> sproutsArt(canvas, cx, cy, s)
             R.string.title_twohalves -> twoHalves(canvas, cx, cy, s)
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
@@ -606,6 +641,84 @@ class MenuArtView(context: Context) : View(context) {
             canvas.drawCircle(x, road, s * 0.022f, fill)
             canvas.drawCircle(x, road + s * 0.22f, s * 0.022f, fill)
         }
+    }
+
+    /** Racetrack: an oval road with a start line, the arrow inside the loop, both cars driving its way. */
+    private fun racetrackArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.playerWash(0, 1), cx - s * 0.44f, cy - s * 0.34f, cx + s * 0.40f, cy + s * 0.26f)
+        val rx = s * 0.40f
+        val ry = s * 0.30f
+        canvas.drawOval(RectF(cx - rx, cy - ry, cx + rx, cy + ry), line)
+        val inset = s * 0.14f
+        canvas.drawOval(RectF(cx - rx + inset, cy - ry + inset, cx + rx - inset, cy + ry - inset), line)
+        canvas.drawLine(cx, cy - ry, cx, cy - ry + inset, thick)
+        // Both cars start on the line and drive the way the arrow points: Fox outer lane, Owl inner.
+        val foxStart = cx to cy - s * 0.272f
+        val owlStart = cx to cy - s * 0.182f
+        canvas.drawCircle(foxStart.first, foxStart.second, s * 0.020f, fill)
+        canvas.drawCircle(owlStart.first, owlStart.second, s * 0.020f, fill)
+        val fox2 = cx + s * 0.210f to cy - s * 0.228f
+        val owl = cx + s * 0.150f to cy - s * 0.192f
+        canvas.drawLine(foxStart.first, foxStart.second, fox2.first, fox2.second, thick)
+        canvas.drawLine(owlStart.first, owlStart.second, owl.first, owl.second, dash)
+        canvas.drawCircle(fox2.first, fox2.second, s * 0.026f, fill)
+        canvas.drawCircle(owl.first, owl.second, s * 0.026f, fill)
+        racetrackArrow(canvas, cx, cy - s * 0.095f, s * 0.18f, s * 0.075f)
+    }
+
+    /** A solid arrow pointing right: a shaft and a filled head. */
+    private fun racetrackArrow(canvas: Canvas, cx: Float, cy: Float, length: Float, head: Float) {
+        val tip = cx + length / 2f
+        val base = tip - head
+        canvas.drawLine(cx - length / 2f, cy, base, cy, thick)
+        val half = head * 0.62f
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(tip, cy)
+                lineTo(base, cy - half)
+                lineTo(base, cy + half)
+                close()
+            },
+            fill,
+        )
+    }
+
+    /** Sprouts: Fox's solid line with its new dot, Owl's dashed line and loop — only the dot with three ends is black. */
+    private fun sproutsArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.playerWash(0, 1), cx - s * 0.30f, cy - s * 0.30f, cx + s * 0.26f, cy + s * 0.30f)
+        val r = s * 0.28f
+        // The triangle sits a little above the middle so the loop under dot 2 stays inside the card.
+        val ay = cy - s * 0.06f
+        val pts = (0 until 3).map { i ->
+            val a = Math.toRadians(-90.0 + i * 120.0)
+            Pair(cx + r * kotlin.math.cos(a).toFloat(), ay + r * kotlin.math.sin(a).toFloat())
+        }
+        // Fox joins dot 0 and dot 1 (solid) with a new dot on the line; Owl's dashed line goes to dot 2,
+        // then a dashed loop at dot 2: three ends there, so dot 2 is full and the others are open rings.
+        val mid = Pair((pts[0].first + pts[1].first) / 2f, (pts[0].second + pts[1].second) / 2f)
+        canvas.drawLine(pts[0].first, pts[0].second, mid.first, mid.second, thick)
+        canvas.drawLine(mid.first, mid.second, pts[1].first, pts[1].second, thick)
+        canvas.drawLine(pts[1].first, pts[1].second, pts[2].first, pts[2].second, dash)
+        // A round teardrop loop below-left of the dot, wide enough that the dashes leave a clear hole in it.
+        canvas.drawPath(
+            android.graphics.Path().apply {
+                moveTo(pts[2].first, pts[2].second)
+                cubicTo(
+                    pts[2].first - s * 0.24f, pts[2].second + s * 0.06f,
+                    pts[2].first - s * 0.10f, pts[2].second + s * 0.34f,
+                    pts[2].first, pts[2].second,
+                )
+            },
+            dashLoop,
+        )
+        val dot = s * 0.032f
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+        for (p in listOf(pts[0], pts[1], mid)) {
+            canvas.drawCircle(p.first, p.second, dot, white)
+            canvas.drawCircle(p.first, p.second, dot, line)
+        }
+        // A full dot (three ends) turns solid black.
+        canvas.drawCircle(pts[2].first, pts[2].second, dot * 1.1f, fill)
     }
 
     /** What Is It?: a small drawing with a big question mark. */
