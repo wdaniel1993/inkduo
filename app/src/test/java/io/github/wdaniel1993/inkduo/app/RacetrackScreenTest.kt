@@ -51,7 +51,33 @@ class RacetrackScreenTest {
     @Before
     fun setUp() {
         Store(app).clearSession("racetrack")
-        app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().remove("racetrackTrack").remove("racetrackDrawn").commit()
+        app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit()
+            .remove("racetrackTrack").remove("racetrackDrawn")
+            .putBoolean("rules_seen_racetrack", true)
+            .putBoolean(RacetrackActivity.KEY_RULES_MOMENTUM_DONE, true).commit()
+    }
+
+    @Test
+    fun oldRuleReadersGetTheNewMomentumRulesOnce() {
+        val prefs = app.getSharedPreferences("inkduo", Context.MODE_PRIVATE)
+        prefs.edit().clear().putBoolean("rules_seen_racetrack", true).remove(RacetrackActivity.KEY_RULES_MOMENTUM_DONE).commit()
+        val first = open(RacetrackActivity::class.java)
+        var started: android.content.Intent? = null
+        try {
+            started = shadowOf(first.get()).nextStartedActivity
+        } finally {
+            close(first)
+        }
+        assertEquals("the old rule card is shown again", RulesActivity::class.java.name, started?.component?.className)
+        assertEquals("it is Racetrack's rules", "racetrack", started?.getStringExtra(RulesActivity.EXTRA_GAME))
+        assertTrue("the new rules count as seen", prefs.getBoolean("rules_seen_racetrack", false))
+        assertTrue("the migration marker is set", prefs.getBoolean(RacetrackActivity.KEY_RULES_MOMENTUM_DONE, false))
+        val second = open(RacetrackActivity::class.java)
+        try {
+            assertNull("only once", shadowOf(second.get()).nextStartedActivity)
+        } finally {
+            close(second)
+        }
     }
 
     @Test
@@ -230,7 +256,12 @@ class RacetrackScreenTest {
         }
         val (before, move) = found ?: error("no crash reachable on the oval in $nodes positions")
         val crash = Racetrack.notice(before, Racetrack.play(before, move)!!)!!
-        val expected = "Crash! ${if (crash.player == 0) "Fox" else "Owl"} stops and misses a turn"
+        val who = if (crash.player == 0) "Fox" else "Owl"
+        val expected = if (Racetrack.crashTooFast(before, crash.player)) {
+            "Too fast! $who crashes and misses a turn"
+        } else {
+            "Crash! $who stops and misses a turn"
+        }
         Store(app).saveSession(Session("racetrack", RacetrackCodec.encode(before)))
 
         val controller = open(RacetrackActivity::class.java)
@@ -366,7 +397,7 @@ class RacetrackPhoneTest {
     fun setUp() {
         Store(app).clearSession("racetrack")
         app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().remove("racetrackTrack").remove("racetrackDrawn").commit()
-        app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().putBoolean("rules_seen_racetrack", true).commit()
+        app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().putBoolean("rules_seen_racetrack", true).putBoolean(RacetrackActivity.KEY_RULES_MOMENTUM_DONE, true).commit()
     }
 
     @Test
@@ -410,6 +441,125 @@ class RacetrackPhoneTest {
             settle(activity)
             val issues = LayoutAudit.check("racetrack-phone", activity.window.decorView, 360f)
             assertTrue("racetrack on a phone:\n" + issues.joinToString("\n"), issues.isEmpty())
+        } finally {
+            close(controller)
+        }
+    }
+
+    @Test
+    fun padButtonsShowTheRealMoveArrowsWithTheSameScaleAndSayTheMove() {
+        val controller = open()
+        try {
+            val activity = controller.get()
+            card(activity, "racetrack.card.oval")!!.performClick()
+            settle(activity)
+            val pad = activity.padButtonsForTest
+            val state = activity.stateForTest()!!
+            val opts = io.github.wdaniel1993.inkduo.games.racetrack.Racetrack.padOptions(state, state.turn)
+            assertEquals("nine options", 9, opts.size)
+            val scale = pad[0].cellScale
+            assertTrue("a positive arrow scale", scale > 0f)
+            pad.forEachIndexed { i, b ->
+                assertEquals("option $i", opts[i], b.option)
+                assertEquals("same scale on all nine", scale, b.cellScale, 0.0001f)
+                assertEquals("only the middle has the thick frame", i == 4, b.thickFrame)
+                assertEquals("enabled exactly when allowed", opts[i].move != null && state.turn == 0, b.isEnabled)
+            }
+            assertEquals("top-left: 1 left, 1 up", "1 left, 1 up", pad[0].contentDescription.toString())
+            assertEquals("top-middle: 1 up", "1 up", pad[1].contentDescription.toString())
+            assertEquals("middle: same again, empty from standstill", "Same again", pad[4].contentDescription.toString())
+            assertEquals("bottom-middle: 1 down", "1 down", pad[7].contentDescription.toString())
+            assertEquals("middle from standstill is an empty vector", 0, pad[4].option!!.vx + pad[4].option!!.vy)
+            assertFalse("middle from standstill is disabled", pad[4].isEnabled)
+        } finally {
+            close(controller)
+        }
+    }
+
+    @Test
+    fun aHighSpeedPadArrowIsExactlyTheMoveItPlaysAndSaysIt() {
+        val first = open()
+        val area = try {
+            val a = first.get()
+            card(a, "racetrack.card.oval")!!.performClick()
+            settle(a)
+            a.stateForTest()!!.area
+        } finally {
+            close(first)
+        }
+        val areaGame = RacetrackState(area, RacetrackTracks.oval, fox = Car(0, 0), owl = Car(0, 0))
+        var chosen: RacetrackState? = null
+        for (y in 0..26) for (x in 0..20) {
+            if (!Racetrack.onTrack(RacetrackTracks.oval, io.github.wdaniel1993.inkduo.core.game.Pt(x.toFloat(), y.toFloat()))) continue
+            val owlDot = RacetrackTracks.oval.startLine.owlDot
+            val st = RacetrackState(area, RacetrackTracks.oval, fox = Car(x, y, dx = 3, dy = 0), owl = Car(owlDot.first, owlDot.second), turn = 0)
+            val opts = Racetrack.padOptions(st, 0)
+            if (opts.all { it.move != null } && !(x == owlDot.first && y == owlDot.second)) { chosen = st; break }
+        }
+        val high = chosen ?: error("no straight dot on the oval allowing all nine moves at (3,0)")
+        Store(app).saveSession(Session("racetrack", RacetrackCodec.encode(high)))
+        val controller = open()
+        try {
+            val activity = controller.get()
+            val pad = activity.padButtonsForTest
+            val before = activity.stateForTest()!!
+            assertEquals("high speed came back", 3, before.fox.dx)
+            val topMiddle = pad[1]
+            assertEquals("top middle says 3 right, 1 up", "3 right, 1 up", topMiddle.contentDescription.toString())
+            assertEquals("its option is the (3, -1) vector", 3 to -1, topMiddle.option!!.vx to topMiddle.option!!.vy)
+            assertTrue("the high-speed arrow is enabled", topMiddle.isEnabled)
+            topMiddle.performClick()
+            settle(activity)
+            val after = activity.stateForTest()!!
+            assertEquals("the arrow vector equals the move played", before.fox.x + 3 to before.fox.y - 1, after.fox.x to after.fox.y)
+            assertEquals("the move became the new speed", 3 to -1, after.fox.dx to after.fox.dy)
+            assertEquals("the turn passed", 1, after.turn)
+        } finally {
+            close(controller)
+            Store(app).clearSession("racetrack")
+        }
+    }
+
+    @Test
+    fun touchingAPadButtonPreviewsItsLineAndSlidingOffCancelsWhileLiftPlays() {
+        val controller = open()
+        try {
+            val activity = controller.get()
+            card(activity, "racetrack.card.oval")!!.performClick()
+            settle(activity)
+            val pad = activity.padButtonsForTest
+            val index = pad.indexOfFirst { it.isEnabled }
+            assertTrue("one enabled pad button", index >= 0)
+            val button = pad[index]
+            val before = activity.stateForTest()!!
+            val option = button.option!!
+            val move = option.move!!
+            val cx = button.width / 2f
+            val cy = button.height / 2f
+            fun touch(action: Int, x: Float, y: Float) {
+                val ev = MotionEvent.obtain(1000L, 1000L, action, x, y, 0)
+                button.dispatchTouchEvent(ev)
+                ev.recycle()
+            }
+            touch(MotionEvent.ACTION_DOWN, cx, cy)
+            assertEquals("touching shows the move's line on the track", move, activity.padPreviewForTest)
+            touch(MotionEvent.ACTION_MOVE, -40f, -40f)
+            assertNull("sliding off takes the preview away", activity.padPreviewForTest)
+            touch(MotionEvent.ACTION_UP, -40f, -40f)
+            settle(activity)
+            val still = activity.stateForTest()!!
+            assertEquals("a cancelled touch plays nothing", before.fox.x to before.fox.y, still.fox.x to still.fox.y)
+            assertEquals("the turn stays", 0, still.turn)
+
+            touch(MotionEvent.ACTION_DOWN, cx, cy)
+            assertEquals("touch again shows the preview", move, activity.padPreviewForTest)
+            touch(MotionEvent.ACTION_UP, cx, cy)
+            settle(activity)
+            assertNull("the preview is gone after the lift", activity.padPreviewForTest)
+            val after = activity.stateForTest()!!
+            assertEquals("lifting on the button plays the previewed move", before.fox.x + option.vx to before.fox.y + option.vy, after.fox.x to after.fox.y)
+            assertEquals("the turn passed", 1, after.turn)
+            assertEquals("one line of ink", 1, findBoard(activity.window.decorView)!!.strokeCount)
         } finally {
             close(controller)
         }

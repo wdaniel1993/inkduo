@@ -16,9 +16,13 @@ import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import io.github.wdaniel1993.inkduo.core.game.Pt
+import io.github.wdaniel1993.inkduo.games.racetrack.Car
 import io.github.wdaniel1993.inkduo.games.racetrack.Racetrack
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackMove
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackState
+import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
 import io.github.wdaniel1993.inkduo.games.squiggle.Squiggle
 import io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec
 import org.junit.Assert.assertEquals
@@ -62,7 +66,7 @@ open class RacetrackScreensTest {
         val prefs = app.getSharedPreferences("inkduo", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
         // The rule card has its own shot below: no first-open card in the way.
-        prefs.edit().putBoolean("rules_seen_racetrack", true).commit()
+        prefs.edit().putBoolean("rules_seen_racetrack", true).putBoolean(RacetrackActivity.KEY_RULES_MOMENTUM_DONE, true).commit()
         Store(app).clearSession("racetrack")
         Store(app).clearSession("racetrack-owl")
         Store(app).clearSession("squiggle")
@@ -70,9 +74,25 @@ open class RacetrackScreensTest {
     }
 
     @Test
+    fun racetrackRulesTextAndTooFastCrashAreTheNewWording() {
+        val german = app.resources.configuration.locales[0].language.startsWith("de")
+        val rules = app.getString(R.string.rules_racetrack)
+        val expectedRules = if (german) {
+            "Dein Auto behält seinen Schwung: Jeder Zug ist wie dein letzter, plus oder minus ein Punkt in jede Richtung. Gib auf den Geraden Gas und brems rechtzeitig vor den Kurven. Bist du zu schnell, hast du einen Unfall und startest wieder aus dem Stand. Fahrt eine Runde in Pfeilrichtung. Wer zuerst im Ziel ist, lässt dem anderen noch einen letzten Zug."
+        } else {
+            "Your car keeps its momentum: each move is like your last one, give or take one dot in each direction. Speed up on the straights and brake in time for the corners. If you are too fast, you crash and start again from standstill. Race one lap in the direction of the arrow. If you cross the line first, the other player gets one last move."
+        }
+        assertEquals("the momentum rules text", expectedRules, rules)
+        val fast = app.getString(R.string.racetrack_crash_fast, "Fox")
+        assertEquals(if (german) "Zu schnell! Fox hat einen Unfall und setzt aus" else "Too fast! Fox crashes and misses a turn", fast)
+        assertTrue(app.getString(R.string.racetrack_crash, "Fox").startsWith(if (german) "Unfall!" else "Crash!"))
+    }
+
+    @Test
     fun racetrackScreensFit() {
         menuScreens()
         raceScreens()
+        padScreens()
         drawPage()
         ruleCard()
     }
@@ -125,6 +145,7 @@ open class RacetrackScreensTest {
             clickTag(a, RacetrackActivity.CARD_TAG + ".oval")
             settle(a)
             shot("${prefix}start", a)
+            shot("${prefix}pad-standstill", a)
 
             // Fox's first move by pen, then Owl's, so the shot shows both lines and the marked dots.
             // The pair is picked so the position is still live: Fox has a dot to draw to next turn.
@@ -173,6 +194,61 @@ open class RacetrackScreensTest {
             Store(app).clearSession("racetrack-owl")
             app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().remove("racetrackTrack").commit()
         }
+    }
+
+    /** The pad at speed (a 3-right last move) and before a corner where the momentum line leaves the road. */
+    private fun padScreens() {
+        val intent0 = Intent().setClass(app, RacetrackActivity::class.java)
+        val first = Robolectric.buildActivity(RacetrackActivity::class.java, intent0).setup()
+        val area = try {
+            val a = first.get()
+            settle(a)
+            clickTag(a, RacetrackActivity.CARD_TAG + ".oval")
+            settle(a)
+            a.stateForTest()!!.area
+        } finally {
+            first.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+            Store(app).clearSession("racetrack")
+        }
+        for ((name, corner) in listOf("pad-speed" to false, "pad-corner" to true)) {
+            val speeds = if (corner) listOf(3 to 0, 3 to 1, 2 to 1, 4 to 0, 2 to 0, 3 to -1) else listOf(3 to 0)
+            var state: RacetrackState? = null
+            for (sp in speeds) { state = seededState(area, speed = sp, corner = corner); if (state != null) break }
+            val picked = state ?: error("no $name state on the oval")
+            Store(app).saveSession(Session("racetrack", RacetrackCodec.encode(picked)))
+            val c = Robolectric.buildActivity(RacetrackActivity::class.java, Intent().setClass(app, RacetrackActivity::class.java)).setup()
+            try {
+                shadowOf(Looper.getMainLooper()).idle()
+                settle(c.get())
+                shot("${prefix}$name", c.get())
+            } finally {
+                c.pause().stop().destroy()
+                shadowOf(Looper.getMainLooper()).idle()
+                Store(app).clearSession("racetrack")
+            }
+        }
+    }
+
+    private fun seededState(area: Area, speed: Pair<Int, Int>, corner: Boolean): RacetrackState? {
+        val track = RacetrackTracks.oval
+        val owl = track.startLine.owlDot
+        for (y in 0..Racetrack.ROWS) for (x in 0..Racetrack.COLS) {
+            if (!Racetrack.onTrack(track, Pt(x.toFloat(), y.toFloat()))) continue
+            if (x == owl.first && y == owl.second) continue
+            val st = RacetrackState(area, track, fox = Car(x, y, dx = speed.first, dy = speed.second), owl = Car(owl.first, owl.second), turn = 0)
+            val opts = Racetrack.padOptions(st, 0)
+            if (opts.count { it.move != null } < (if (corner) 2 else 5)) continue
+            val guide = Racetrack.momentum(st, 0) ?: continue
+            if (corner) {
+                if (!guide.offRoad) continue
+                val len = kotlin.math.hypot((guide.to.x - guide.from.x).toDouble(), (guide.to.y - guide.from.y).toDouble())
+                if (len < 2.0) continue
+            }
+            if (!corner && (guide.offRoad || opts[1].move == null || opts[3].move == null || opts[5].move == null)) continue
+            return st
+        }
+        return null
     }
 
     private fun drawPage() {

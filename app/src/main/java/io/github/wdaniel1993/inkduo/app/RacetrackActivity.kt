@@ -5,9 +5,11 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -34,9 +36,16 @@ import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackCodec
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackGame
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackMove
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackNotice
+import io.github.wdaniel1993.inkduo.games.racetrack.PadOption
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackState
 import io.github.wdaniel1993.inkduo.games.racetrack.RacetrackTracks
 import io.github.wdaniel1993.inkduo.games.racetrack.Track
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.sin
 import io.github.wdaniel1993.inkduo.games.racetrack.decodeTrack
 import io.github.wdaniel1993.inkduo.games.racetrack.encodeTrack
 
@@ -70,10 +79,18 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
     override val showDuelHeader: Boolean get() = !narrow
 
     private var trackPage: View? = null
-    private val padButtons = ArrayList<Button>()
-    internal val padButtonsForTest: List<Button> get() = padButtons
+    private val padButtons = ArrayList<PadMoveButton>()
+    internal val padButtonsForTest: List<PadMoveButton> get() = padButtons
+    private var padPreview: RacetrackMove? = null
+    internal val padPreviewForTest: RacetrackMove? get() = padPreview
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The momentum wording replaces the old rule card: everyone who already saw the old card
+        // gets the new one once, the first time Racetrack is opened after this update.
+        val p = getSharedPreferences("inkduo", Context.MODE_PRIVATE)
+        if (!p.getBoolean(KEY_RULES_MOMENTUM_DONE, false)) {
+            p.edit().putBoolean(KEY_RULES_MOMENTUM_DONE, true).putBoolean("rules_seen_racetrack", false).apply()
+        }
         chosen = prefs.getString(KEY_TRACK, null)
         super.onCreate(savedInstanceState)
         buildTrackPage()
@@ -239,7 +256,9 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
     override fun effectText(before: RacetrackState, after: RacetrackState, move: RacetrackMove): String? {
         val n = Racetrack.notice(before, after) ?: return null
         return when (n.kind) {
-            RacetrackNotice.Kind.CRASH -> getString(R.string.racetrack_crash, nameOf(n.player))
+            RacetrackNotice.Kind.CRASH ->
+                if (Racetrack.crashTooFast(before, n.player)) getString(R.string.racetrack_crash_fast, nameOf(n.player))
+                else getString(R.string.racetrack_crash, nameOf(n.player))
             RacetrackNotice.Kind.LAST_MOVE -> getString(R.string.racetrack_last_move, nameOf(n.player), nameOf(1 - n.player))
             RacetrackNotice.Kind.WRONG_WAY -> getString(R.string.racetrack_wrong_way)
         }
@@ -276,13 +295,48 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             for (col in 0..2) {
-                val label = PAD_LABELS[row * 3 + col]
-                val same = row == 1 && col == 1
-                val b = Ui.button(this, label, if (same) getString(R.string.racetrack_pad_same) else label) { tapPad(col - 1, row - 1) }
-                // The pad's own sizes: three across a phone, 88 dp high (the audit's floor).
-                b.minWidth = 0
-                b.minHeight = 0
-                b.tag = "$PAD_TAG.$row.$col"
+                val side = col - 1
+                val up = row - 1
+                val b = PadMoveButton(this).apply {
+                    tag = "$PAD_TAG.$row.$col"
+                    contentDescription = getString(R.string.racetrack_pad_same)
+                }
+                b.setOnClickListener { tapPad(side, up) }
+                b.setOnTouchListener { v, ev ->
+                    val button = v as PadMoveButton
+                    val inside = ev.x >= 0f && ev.y >= 0f && ev.x <= v.width && ev.y <= v.height
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            val move = button.option?.move
+                            if (button.isEnabled && move != null) {
+                                button.isPressed = true
+                                showPadPreview(move)
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (!inside) {
+                                button.isPressed = false
+                                cancelPadPreview()
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            val click = inside && button.isEnabled
+                            button.isPressed = false
+                            cancelPadPreview()
+                            if (click) button.performClick()
+                            true
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            button.isPressed = false
+                            cancelPadPreview()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                b.alpha = 1f
                 val lp = LinearLayout.LayoutParams(0, Design.dp(this, PAD_BUTTON_DP), 1f)
                 if (col > 0) lp.marginStart = Design.dp(this, 8)
                 line.addView(b, lp)
@@ -299,17 +353,61 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         // The moves-left table Hard plays off: built on a background thread as soon as a race is
         // on the screen, never on the pen path.
         RacetrackDistances.preload(state.track)
+        padPreview = null
         if (padButtons.isEmpty()) return
         val live = resultText(state) == null && !(owlMode && state.turn == 1)
-        val moves = if (live) Racetrack.moves(state, state.turn) else emptyList()
-        val car = state.car(state.turn)
+        val options = Racetrack.padOptions(state, state.turn)
+        val maxLen = options.maxOfOrNull { hypot(it.vx.toFloat(), it.vy.toFloat()) } ?: 0f
+        val side = padButtons.firstOrNull()?.width?.takeIf { it > 0 } ?: 0
+        val tall = padButtons.firstOrNull()?.height?.takeIf { it > 0 } ?: 0
+        val size = (if (side > 0 && tall > 0) minOf(side, tall) else Design.dp(this, PAD_BUTTON_DP)).toFloat()
+        val maxRadius = size / 2f - Design.dp(this, 8).toFloat()
+        val baseScale = Design.dp(this, 12).toFloat()
+        val scale = if (maxLen <= 0f) baseScale else minOf(baseScale, maxRadius / maxLen)
         padButtons.forEachIndexed { i, b ->
-            val tx = car.x + car.dx + (i % 3 - 1)
-            val ty = car.y + car.dy + (i / 3 - 1)
-            val ok = moves.any { it.x == tx && it.y == ty }
-            b.isEnabled = ok
-            b.alpha = if (ok) 1f else 0.35f
+            val opt = options[i]
+            b.option = opt
+            b.cellScale = scale
+            b.thickFrame = opt.sameAgain
+            b.isEnabled = live && opt.move != null
+            b.alpha = 1f
+            b.contentDescription = padDescription(opt)
+            b.invalidate()
         }
+    }
+
+    /** A move's words for a screen reader, e.g. "3 right, 1 up" / "3 rechts, 1 nach oben". */
+    private fun padDescription(opt: PadOption): String {
+        val parts = ArrayList<String>(2)
+        if (opt.vx != 0) {
+            parts.add(getString(
+                R.string.racetrack_pad_count, abs(opt.vx),
+                getString(if (opt.vx > 0) R.string.racetrack_pad_right else R.string.racetrack_pad_left),
+            ))
+        }
+        if (opt.vy != 0) {
+            parts.add(getString(
+                R.string.racetrack_pad_count, abs(opt.vy),
+                getString(if (opt.vy > 0) R.string.racetrack_pad_down else R.string.racetrack_pad_up),
+            ))
+        }
+        return if (parts.isEmpty()) getString(R.string.racetrack_pad_same) else parts.joinToString(", ")
+    }
+
+    private fun showPadPreview(move: RacetrackMove) {
+        padPreview = move
+        board.invalidate()
+    }
+
+    private fun cancelPadPreview() {
+        if (padPreview != null) {
+            padPreview = null
+            board.invalidate()
+        }
+    }
+
+    override fun extraOverlay(canvas: Canvas, state: RacetrackState, paints: BoardPaints) {
+        padPreview?.let { move -> RacetrackPainter.previewMove(canvas, state, move, paints) }
     }
 
     /** A pad button: the same move as drawing from the car to that dot. */
@@ -339,6 +437,7 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         const val REQUEST_DRAW = 41
 
         private const val KEY_TRACK = "racetrackTrack"
+        const val KEY_RULES_MOMENTUM_DONE = "racetrackRulesMomentum"
         private const val KEY_DRAWN = "racetrackDrawn"
 
         /** The nine pad buttons, row by row: the change of the last move (sideways, up or down). */
@@ -346,6 +445,65 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
 
         /** A card's key for "draw your own": no track, opens the pen page. */
         const val DRAW_KEY = ""
+    }
+}
+
+/**
+ * One phone-pad button: the real move it makes drawn as an arrow from a small dot, with the
+ * same cell scale on all nine so lengths compare. The middle "same again" button has the
+ * thicker frame; an empty vector is drawn blank.
+ */
+class PadMoveButton(context: Context) : View(context) {
+
+    var option: PadOption? = null
+    var cellScale: Float = 10f
+    var thickFrame: Boolean = false
+
+    private val d get() = resources.displayMetrics.density
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val ink = if (isEnabled) Color.BLACK else Color.rgb(0x66, 0x66, 0x66)
+        val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink
+            style = Paint.Style.STROKE
+            strokeWidth = (if (thickFrame) 5.5f else 2.2f) * d
+        }
+        val inset = frame.strokeWidth / 2f + d
+        canvas.drawRoundRect(RectF(inset, inset, w - inset, h - inset), 24f * d, 24f * d, frame)
+        val opt = option ?: return
+        if (opt.vx == 0 && opt.vy == 0) return
+        val cx = w / 2f
+        val cy = h / 2f
+        val vx = opt.vx * cellScale
+        val vy = opt.vy * cellScale
+        val len = hypot(vx, vy)
+        if (len < 0.5f * d) return
+        val angle = atan2(vy, vx)
+        val tipX = cx + vx
+        val tipY = cy + vy
+        val head = min(7f * d, len * 0.45f)
+        val baseX = tipX - cos(angle) * head
+        val baseY = tipY - sin(angle) * head
+        val shaft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink
+            strokeWidth = 3f * d
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(cx, cy, baseX, baseY, shaft)
+        val half = head * 0.55f
+        val px = -sin(angle) * half
+        val py = cos(angle) * half
+        val path = Path().apply {
+            moveTo(tipX, tipY)
+            lineTo(baseX + px, baseY + py)
+            lineTo(baseX - px, baseY - py)
+            close()
+        }
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.FILL })
+        canvas.drawCircle(cx, cy, 2.2f * d, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; style = Paint.Style.FILL })
     }
 }
 

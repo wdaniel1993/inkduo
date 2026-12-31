@@ -342,7 +342,7 @@
     <string name="msg_monster_no_part">Es wird gerade kein Teil gezeichnet</string>
     <string name="msg_monster_stay_zone">Bleib in deinem Teil der Seite</string>
     <string name="title_racetrack">Rennstrecke</string>
-    <string name="rules_racetrack">Fahrt eine Runde in Pfeilrichtung. Jeder Zug wiederholt den letzten, du darfst ihn aber um einen Punkt seitlich und einen nach oben oder unten ändern. Bleib auf der Strecke: Ist kein Punkt mehr frei, hast du einen Unfall und startest wieder aus dem Stand. Wer zuerst im Ziel ist, lässt dem anderen noch einen letzten Zug.</string>
+    <string name="rules_racetrack">Dein Auto behält seinen Schwung: Jeder Zug ist wie dein letzter, plus oder minus ein Punkt in jede Richtung. Gib auf den Geraden Gas und brems rechtzeitig vor den Kurven. Bist du zu schnell, hast du einen Unfall und startest wieder aus dem Stand. Fahrt eine Runde in Pfeilrichtung. Wer zuerst im Ziel ist, lässt dem anderen noch einen letzten Zug.</string>
     <string name="how_racetrack">Ziehe zum markierten Punkt</string>
     <string name="racetrack_choose_track">Wähle eine Strecke</string>
     <string name="racetrack_track_oval">Oval</string>
@@ -352,10 +352,16 @@
     <string name="racetrack_track_mine">Deine Strecke</string>
     <string name="racetrack_turn">%1$s: ziehe vom Auto zu einem markierten Punkt</string>
     <string name="racetrack_pad_same">Nochmal</string>
+    <string name="racetrack_pad_count">%1$d %2$s</string>
+    <string name="racetrack_pad_right">rechts</string>
+    <string name="racetrack_pad_left">links</string>
+    <string name="racetrack_pad_up">nach oben</string>
+    <string name="racetrack_pad_down">nach unten</string>
     <string name="racetrack_draw_title">Eigene Strecke</string>
     <string name="racetrack_draw_how">Zeichne in einem Zug eine geschlossene Runde; die Fahrt läuft so, wie du zeichnest</string>
     <string name="racetrack_wrong_way">Falsche Richtung</string>
     <string name="racetrack_crash">Unfall! %1$s bleibt stehen und setzt aus</string>
+    <string name="racetrack_crash_fast">Zu schnell! %1$s hat einen Unfall und setzt aus</string>
     <string name="racetrack_last_move">%1$s ist im Ziel. %2$s hat noch einen Zug</string>
     <string name="title_sprouts">Sprossen</string>
     <string name="rules_sprouts">Ziehe eine Linie von einem Punkt zu einem anderen oder zurück zum selben Punkt. Eine Linie darf keine andere Linie, sich selbst oder einen anderen Punkt kreuzen oder berühren. Auf jeder Linie wächst nahe der Mitte ein neuer Punkt; ein Punkt nimmt drei Linienenden auf, und ein Punkt mit allen drei wird ganz schwarz. Wer die letzte mögliche Linie zieht, gewinnt. %1$s und %2$s sind abwechselnd dran, und nach jeder Partie beginnt der andere.</string>

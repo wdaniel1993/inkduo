@@ -343,7 +343,7 @@
     <string name="msg_monster_no_part">No part is being drawn</string>
     <string name="msg_monster_stay_zone">Stay inside your part of the page</string>
     <string name="title_racetrack">Racetrack</string>
-    <string name="rules_racetrack">Race one lap in the direction of the arrow. Each move repeats your last one, but you may change it by one dot sideways and one up or down. Stay on the track: if no dot is left, you crash and start again from standstill. If you cross the line first, the other player gets one last move.</string>
+    <string name="rules_racetrack">Your car keeps its momentum: each move is like your last one, give or take one dot in each direction. Speed up on the straights and brake in time for the corners. If you are too fast, you crash and start again from standstill. Race one lap in the direction of the arrow. If you cross the line first, the other player gets one last move.</string>
     <string name="how_racetrack">Draw to a marked dot</string>
     <string name="racetrack_choose_track">Choose a track</string>
     <string name="racetrack_track_oval">Oval</string>
@@ -353,10 +353,16 @@
     <string name="racetrack_track_mine">Your track</string>
     <string name="racetrack_turn">%1$s: draw from the car to a marked dot</string>
     <string name="racetrack_pad_same">Same again</string>
+    <string name="racetrack_pad_count">%1$d %2$s</string>
+    <string name="racetrack_pad_right">right</string>
+    <string name="racetrack_pad_left">left</string>
+    <string name="racetrack_pad_up">up</string>
+    <string name="racetrack_pad_down">down</string>
     <string name="racetrack_draw_title">Your own track</string>
     <string name="racetrack_draw_how">Draw one closed loop in one stroke; the race runs the way you draw</string>
     <string name="racetrack_wrong_way">Wrong way</string>
     <string name="racetrack_crash">Crash! %1$s stops and misses a turn</string>
+    <string name="racetrack_crash_fast">Too fast! %1$s crashes and misses a turn</string>
     <string name="racetrack_last_move">%1$s is across. %2$s has one last move</string>
     <string name="title_sprouts">Sprouts</string>
     <string name="rules_sprouts">Draw a line from one dot to another, or back to the same dot. A line may not cross or touch another line, itself or another dot. A new dot grows on every line near its middle; a dot takes three line ends, and a dot that has all three turns solid black. Whoever draws the last possible line wins. %1$s and %2$s take turns, and the starter swaps after every game.</string>

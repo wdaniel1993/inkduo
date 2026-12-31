@@ -348,21 +348,35 @@ change them deliberately.
   cells past the dot) or a marked dot; where the infield has no room for it, it goes on the road
   just behind the line, from 5.2 to 2.4 cells before the start, following the centreline
   (`Racetrack.pointAlong`). A move backwards over the line says
-  "Wrong way" / "Falsche Richtung", a crash says "Crash! <name> stops and misses a turn" /
-  "Unfall! <name> bleibt stehen und setzt aus", and the lap that gives the other player one last
-  move says "<name> is across. <other> has one last move" / "<name> ist im Ziel. <other> hat noch
-  einen Zug" (`Racetrack.notice` classifies into `RacetrackNotice.Kind` CRASH / LAST_MOVE /
+  "Wrong way" / "Falsche Richtung", a too-fast crash says "Too fast! <name> crashes and misses a
+  turn" / "Zu schnell! <name> hat einen Unfall und setzt aus", a crash caused only by the other
+  car blocking the way keeps "Crash! <name> stops and misses a turn" / "Unfall! <name> bleibt
+  stehen und setzt aus" (`Racetrack.crashTooFast`), and the lap that gives the other player one
+  last move says "<name> is across. <other> has one last move" / "<name> ist im Ziel. <other> hat
+  noch einen Zug" (`Racetrack.notice` classifies into `RacetrackNotice.Kind` CRASH / LAST_MOVE /
   WRONG_WAY with the player it is about; the note stays until the next move is played).
 - The road border is `Racetrack.roadEdges`: the centreline offset exactly `ROAD_HALF` each way,
   with `trimLoops` dropping the ear an offset makes on the inside of a corner tighter than the
   road (at each crossing the shorter arc goes and the crossing point takes its place). The
   kidney's plain offset crossed itself on both sides; the trimmed border is a simple loop.
-- The rule card text (EN/DE) is the wording Daniel set for v0.6.0: one lap in the arrow's
-  direction, the move repeated and changed by one dot each way, stay on the track or crash and
-  restart from standstill, the other player gets one last move after a finish.
-- The rules picture (`RulesView.drawRacetrack`) and the menu drawing (`MenuActivity.racetrackArt`)
-  show the arrow inside the loop and both cars driving its way: Fox along the outer lane, Owl
-  along the inner one, both moves starting on the start line and staying on the road band.
+- The rule card text (EN/DE) is the ending v0.6.0 wording: the car keeps its momentum (last move
+  give or take one dot in each direction), speed up on straights and brake for corners, too fast
+  crashes and restarts from standstill, one lap in the arrow's direction, the other player gets
+  one last move after a finish. Everyone who saw the old card sees this one once
+  (`RacetrackActivity.KEY_RULES_MOMENTUM_DONE` resets `rules_seen_racetrack` once).
+- The phone pad buttons draw the real move each makes as an arrow from a dot (`PadOption`,
+  `Racetrack.padOptions`), same cell scale on all nine (shrunk together when the longest does not
+  fit), middle "same again" thick-framed and empty from standstill, disallowed moves visible in
+  grey and disabled, each with a content description like "3 right, 1 up" / "3 rechts, 1 nach
+  oben". Touching a button previews its line and marked target dot on the track; sliding off
+  cancels, lifting on the button plays.
+- The momentum guide (`Racetrack.momentum`) is a thin grey dashed line from the car whose turn it
+  is to its "same again" dot, distinct from Owl's ink; off the road it stops at the road edge
+  with a small cross, and it is absent from standstill.
+- The rules picture (`RulesView.drawRacetrack`) shows a straight and one corner: the solid car
+  moves 1, 2, 3 dots then shorter steps round the corner; the dashed car moves 1, 2, 3, 4, 5 dots
+  and leaves the road, marked with a cross; the direction arrow stays. The menu drawing
+  (`MenuActivity.racetrackArt`) shows the arrow inside the loop and both cars driving its way.
 
 ## Sprouts (v0.6.0)
 

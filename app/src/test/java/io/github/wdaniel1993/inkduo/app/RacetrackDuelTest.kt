@@ -53,6 +53,7 @@ class RacetrackDuelTest {
         app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit().clear().commit()
         app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit()
             .putBoolean("rules_seen_racetrack", true)
+            .putBoolean(RacetrackActivity.KEY_RULES_MOMENTUM_DONE, true)
             .commit()
         Store(app).clearSession("racetrack")
         Store(app).clearSession("racetrack-owl")

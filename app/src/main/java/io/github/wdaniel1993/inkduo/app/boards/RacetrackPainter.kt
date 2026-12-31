@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.app.boards
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -170,6 +171,7 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
         val d = paints.density
         val cell = Racetrack.cell(area)
         if (Racetrack.outcome(state) == null) {
+            drawMomentum(canvas, state, paints)
             val ring = Paint(paints.ring).apply { strokeWidth = 2.2f * d }
             val r = max(cell * 0.30f, 2.6f * d)
             for (m in Racetrack.moves(state, state.turn)) {
@@ -180,6 +182,55 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
         }
         drawCar(canvas, area, state.fox, solid = true, paints = paints, cell = cell)
         drawCar(canvas, area, state.owl, solid = false, paints = paints, cell = cell)
+    }
+
+    /**
+     * The momentum line of the car whose turn it is: a thin grey dashed line towards its "same
+     * again" dot; when that straight leaves the road it stops at the edge with a small cross.
+     * Never drawn from standstill. The grey and thin dashes keep it apart from Owl's ink line.
+     */
+    private fun drawMomentum(canvas: Canvas, state: RacetrackState, paints: BoardPaints) {
+        val guide = Racetrack.momentum(state, state.turn) ?: return
+        val area = state.area
+        val d = paints.density
+        val a = board(area, guide.from)
+        val b = board(area, guide.to)
+        val pen = Paint(paints.line).apply {
+            color = Color.rgb(0x66, 0x66, 0x66)
+            strokeWidth = 1.8f * d
+            strokeCap = Paint.Cap.ROUND
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
+        }
+        canvas.drawLine(a.x, a.y, b.x, b.y, pen)
+        if (guide.offRoad) {
+            val cross = Paint(paints.line).apply {
+                color = Color.rgb(0x66, 0x66, 0x66)
+                strokeWidth = 2.4f * d
+                strokeCap = Paint.Cap.ROUND
+            }
+            val r = 4f * d
+            canvas.drawLine(b.x - r, b.y - r, b.x + r, b.y + r, cross)
+            canvas.drawLine(b.x - r, b.y + r, b.x + r, b.y - r, cross)
+        }
+    }
+
+    /** The phone-pad preview: the move's line from the car and the target dot marked on the track. */
+    fun previewMove(canvas: Canvas, state: RacetrackState, move: RacetrackMove, paints: BoardPaints) {
+        val area = state.area
+        val d = paints.density
+        val cell = Racetrack.cell(area)
+        val car = state.car(state.turn)
+        val a = board(area, Pt(car.x.toFloat(), car.y.toFloat()))
+        val b = board(area, Pt(move.x.toFloat(), move.y.toFloat()))
+        val pen = Paint(paints.line).apply {
+            color = Color.DKGRAY
+            strokeWidth = 2.8f * d
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(a.x, a.y, b.x, b.y, pen)
+        val ring = Paint(paints.ring).apply { strokeWidth = 2.2f * d }
+        canvas.drawCircle(b.x, b.y, max(cell * 0.38f, 3.4f * d), ring)
+        canvas.drawCircle(b.x, b.y, max(cell * 0.16f, 2.2f * d), paints.fill)
     }
 
     /** Fox solid, Owl dashed, as in every duel; the ring sits on the car's dot. */
@@ -214,6 +265,9 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
                 add(board(area, Pt(car.x.toFloat(), car.y.toFloat())), cell * 0.75f)
             }
             if (Racetrack.outcome(s) == null) {
+                Racetrack.momentum(s, s.turn)?.let { g ->
+                    add(board(area, Pt(g.to.x, g.to.y)), cell * 0.25f)
+                }
                 for (m in Racetrack.moves(s, s.turn)) {
                     add(board(area, Pt(m.x.toFloat(), m.y.toFloat())), cell * 0.40f)
                 }

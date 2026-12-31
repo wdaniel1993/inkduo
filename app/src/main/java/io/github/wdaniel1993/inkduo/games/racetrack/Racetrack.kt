@@ -26,6 +26,23 @@ data class Car(val x: Int, val y: Int, val dx: Int = 0, val dy: Int = 0)
 data class RacetrackMove(val x: Int, val y: Int, val sameAgain: Boolean)
 
 /**
+ * One button of the phone pad: the change of the last move ([side], [up], each -1..1) and the
+ * real move vector it makes, [vx] = dx + side and [vy] = dy + up, in cells. [move] is the offered
+ * move when that vector is allowed, else null. The middle button (side 0, up 0) is "same again";
+ * from standstill its vector is (0, 0) and no move exists.
+ */
+data class PadOption(val side: Int, val up: Int, val vx: Int, val vy: Int, val move: RacetrackMove?) {
+    val sameAgain: Boolean get() = side == 0 && up == 0
+}
+
+/**
+ * The momentum guide of [player]'s car: from its dot towards the "same again" dot. Null from
+ * standstill. When that straight line leaves the road, [to] is the point on the edge where it
+ * leaves (in grid cells) and [offRoad] is true; otherwise [to] is the same-again dot.
+ */
+data class MomentumGuide(val from: Pt, val to: Pt, val offRoad: Boolean)
+
+/**
  * The start line across the road: the two dots the cars start on, side by side, and [normal], the
  * unit direction the lap runs across it. A car's [side] is its signed distance past the line in
  * cells: 0 on the line, positive past it, negative behind it.
@@ -170,6 +187,68 @@ object Racetrack {
             }
         }
         return out.sortedWith(compareBy({ it.y }, { it.x }))
+    }
+
+    /**
+     * The nine phone-pad buttons, row by row top-left to bottom-right, for [player]'s car: each
+     * real move vector is the last move changed by at most one dot sideways and one up or down.
+     * [PadOption.move] is null when that vector is not offered (or is zero from standstill).
+     */
+    fun padOptions(state: RacetrackState, player: Int): List<PadOption> {
+        val car = state.car(player)
+        val offered = moves(state, player).associateBy { it.x to it.y }
+        return (0..8).map { i ->
+            val side = i % 3 - 1
+            val up = i / 3 - 1
+            val vx = car.dx + side
+            val vy = car.dy + up
+            PadOption(side, up, vx, vy, offered[car.x + vx to car.y + vy])
+        }
+    }
+
+    /**
+     * The momentum guide of [player]'s car: a straight line towards the dot repeating its last
+     * move. Null from standstill. If that straight leaves the road, the guide ends on the road
+     * edge ([MomentumGuide.offRoad]); every returned point is on the road.
+     */
+    fun momentum(state: RacetrackState, player: Int): MomentumGuide? {
+        val car = state.car(player)
+        if (car.dx == 0 && car.dy == 0) return null
+        val from = Pt(car.x.toFloat(), car.y.toFloat())
+        val target = Pt((car.x + car.dx).toFloat(), (car.y + car.dy).toFloat())
+        if (lineOnTrack(state.track, from, target)) return MomentumGuide(from, target, offRoad = false)
+        var last = 0f
+        var t = 0.002f
+        while (t <= 1f) {
+            val p = Pt(from.x + (target.x - from.x) * t, from.y + (target.y - from.y) * t)
+            if (!onTrack(state.track, p)) break
+            last = t
+            t += 0.002f
+        }
+        val end = Pt(from.x + (target.x - from.x) * last, from.y + (target.y - from.y) * last)
+        return MomentumGuide(from, end, offRoad = true)
+    }
+
+    /**
+     * True when [player]'s crash was caused by speed alone (no possible move even if the other
+     * car were not there); false when the other car alone blocks the last allowed move.
+     */
+    fun crashTooFast(state: RacetrackState, player: Int): Boolean {
+        val car = state.car(player)
+        val from = Pt(car.x.toFloat(), car.y.toFloat())
+        for (side in -1..1) {
+            for (up in -1..1) {
+                val speedX = car.dx + side
+                val speedY = car.dy + up
+                if (speedX == 0 && speedY == 0) continue
+                val x = car.x + speedX
+                val y = car.y + speedY
+                if (!onGrid(x, y)) continue
+                if (!lineOnTrack(state.track, from, Pt(x.toFloat(), y.toFloat()))) continue
+                return false
+            }
+        }
+        return true
     }
 
     /**

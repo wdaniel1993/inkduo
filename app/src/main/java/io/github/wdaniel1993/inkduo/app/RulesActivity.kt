@@ -176,29 +176,85 @@ class RulesView : View {
 
     private val paperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
 
-    /** Racetrack: an oval road with a start line, the direction arrow inside the loop, both cars driving its way. */
+    /**
+     * Racetrack: a straight and one corner with the move dots of both cars. The solid car moves
+     * 1, 2, 3 dots along the straight and then shorter steps (2+1, 1+2, 1) round the corner; the
+     * dashed car moves 1, 2, 3, 4, 5 dots and leaves the road, marked with a cross. Every move
+     * changes the last one by at most one dot in each direction.
+     */
     private fun drawRacetrack(canvas: Canvas, w: Float, h: Float) {
-        val cx = w * 0.5f
-        val cy = h * 0.5f
-        val rx = w * 0.36f
-        val ry = h * 0.30f
-        canvas.drawOval(android.graphics.RectF(cx - rx, cy - ry, cx + rx, cy + ry), heavy)
-        canvas.drawOval(android.graphics.RectF(cx - rx + w * 0.12f, cy - ry + h * 0.12f, cx + rx - w * 0.12f, cy + ry - h * 0.12f), line)
-        canvas.drawLine(cx, cy - ry, cx, cy - ry + h * 0.12f, heavy)
-        // The two cars start side by side on the start line and both drive the way the arrow points:
-        // Fox along the outer lane, Owl along the inner one, each staying on the road.
-        val foxStart = android.graphics.PointF(cx, cy - h * 0.270f)
-        val owlStart = android.graphics.PointF(cx, cy - h * 0.198f)
-        canvas.drawCircle(foxStart.x, foxStart.y, w * 0.013f, fill)
-        canvas.drawCircle(owlStart.x, owlStart.y, w * 0.013f, fill)
-        val foxEnd = android.graphics.PointF(cx + w * 0.168f, cy - h * 0.239f)
-        val owlEnd = android.graphics.PointF(cx + w * 0.094f, cy - h * 0.203f)
-        canvas.drawLine(foxStart.x, foxStart.y, foxEnd.x, foxEnd.y, heavy)
-        canvas.drawCircle(foxEnd.x, foxEnd.y, w * 0.017f, fill)
-        canvas.drawLine(owlStart.x, owlStart.y, owlEnd.x, owlEnd.y, dash)
-        canvas.drawCircle(owlEnd.x, owlEnd.y, w * 0.017f, fill)
-        // The direction arrow inside the loop, next to the start line, pointing the way round.
-        directionArrow(canvas, cx, cy - h * 0.10f, w * 0.16f, w * 0.055f)
+        val band = minOf(w * 0.14f, h * 0.20f)
+        val left = w * 0.10f
+        val right = w * 0.86f
+        val top = h * 0.18f
+        val bottom = h * 0.84f
+        val innerX = right - band
+        val innerY = top + band
+        val road = android.graphics.Path().apply {
+            moveTo(left, top)
+            lineTo(right, top)
+            lineTo(right, bottom)
+            lineTo(innerX, bottom)
+            lineTo(innerX, innerY)
+            lineTo(left, innerY)
+            close()
+        }
+        canvas.drawPath(road, heavy)
+        // The start line across the straight.
+        val startX = left + (right - left) * 0.10f
+        canvas.drawLine(startX, top, startX, innerY, heavy)
+        // The direction arrow on the straight, pointing the way the lap runs.
+        directionArrow(canvas, left + (right - left) * 0.20f, top + band * 0.50f, w * 0.15f, w * 0.050f)
+
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; style = Paint.Style.FILL }
+        fun mark(x: Float, y: Float, r: Float) { canvas.drawCircle(x, y, r, dot) }
+
+        // Solid car: speeds (1,0), (2,0), (3,0), (2,1), (1,2), (0,1) -> 1,2,3 then shorter round.
+        val solidVectors = listOf(1 to 0, 2 to 0, 3 to 0, 2 to 1, 1 to 2, 0 to 1)
+        val verticalX = right - band * 0.50f
+        val maxU = (verticalX - (left + (right - left) * 0.16f)) / 9f
+        val u = minOf(maxU, band * 0.35f)
+        var sx = verticalX - 9f * u
+        var sy = top + band * 0.68f
+        canvas.drawCircle(sx, sy, w * 0.018f, fill)
+        for ((vx, vy) in solidVectors) {
+            val nx = sx + vx * u
+            val ny = sy + vy * u
+            canvas.drawLine(sx, sy, nx, ny, heavy)
+            mark(nx, ny, w * 0.010f)
+            sx = nx
+            sy = ny
+        }
+
+        // Dashed car: speeds (1,0), (2,0), (3,0), (4,0), (5,0); the last two steps are past the
+        // road edge. The cross marks where it left the road.
+        val dStart = w * 0.60f
+        val du = (w * 0.95f - dStart) / 15f
+        val dy = top + band * 0.30f
+        var dx = dStart
+        val dashedPen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f * density
+            strokeCap = Paint.Cap.ROUND
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * density, 7f * density), 0f)
+        }
+        canvas.drawCircle(dx, dy, w * 0.018f, dashedPen)
+        for (v in listOf(1, 2, 3, 4, 5)) {
+            val nx = dx + v * du
+            canvas.drawLine(dx, dy, nx, dy, dashedPen)
+            mark(nx, dy, w * 0.010f)
+            dx = nx
+        }
+        val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 3.0f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        val cr = w * 0.018f
+        canvas.drawLine(dx - cr, dy - cr, dx + cr, dy + cr, cross)
+        canvas.drawLine(dx - cr, dy + cr, dx + cr, dy - cr, cross)
     }
 
     /** A solid arrow pointing right: a shaft and a filled head. */

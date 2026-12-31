@@ -245,6 +245,71 @@ class RacetrackTest {
         assertNull("an ordinary move says nothing", Racetrack.notice(ordinary, next))
     }
 
+    @Test
+    fun padOptionsAreTheRealMovesInAllEightDirectionsAndAtHighSpeed() {
+        val standing = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(12, 12), turn = 0)
+        val eight = Racetrack.padOptions(standing, 0)
+        assertEquals("nine pad buttons", 9, eight.size)
+        val middle = eight[4]
+        assertEquals("middle from standstill is empty", 0, middle.vx)
+        assertEquals("middle from standstill is empty", 0, middle.vy)
+        assertNull("no same-again dot from standstill", middle.move)
+        for ((i, opt) in eight.withIndex()) {
+            val side = i % 3 - 1
+            val up = i / 3 - 1
+            assertEquals("side $i", side, opt.side)
+            assertEquals("up $i", up, opt.up)
+            assertEquals("vx $i", side, opt.vx)
+            assertEquals("vy $i", up, opt.vy)
+            if (i == 4) continue
+            assertNotNull("one dot ${opt.vx},${opt.vy} is allowed", opt.move)
+            assertEquals("the target dot is car + vector", 5 + opt.vx to 4 + opt.vy, opt.move!!.x to opt.move.y)
+            assertFalse("only the middle is same again", opt.sameAgain)
+        }
+        assertTrue("the middle is same again", middle.sameAgain)
+
+        // At speed (3, 0): left column 2 right, middle 3 right, right column 4 right; top row
+        // one dot up, bottom row one dot down; every arrow is the real vector it plays.
+        val fast = RacetrackState(tablet, ring, fox = Car(8, 4, dx = 3, dy = 0), owl = Car(15, 20), turn = 0)
+        val nine = Racetrack.padOptions(fast, 0)
+        assertEquals("left middle: 2 right", 2 to 0, nine[3].vx to nine[3].vy)
+        assertEquals("middle: 3 right", 3 to 0, nine[4].vx to nine[4].vy)
+        assertEquals("right middle: 4 right", 4 to 0, nine[5].vx to nine[5].vy)
+        assertEquals("top middle: 3 right, 1 up", 3 to -1, nine[1].vx to nine[1].vy)
+        assertEquals("bottom middle: 3 right, 1 down", 3 to 1, nine[7].vx to nine[7].vy)
+        for (opt in nine) {
+            assertNotNull("high-speed move ${opt.vx},${opt.vy} is allowed on the straight", opt.move)
+            assertEquals("played dot equals car + arrow", 8 + opt.vx to 4 + opt.vy, opt.move!!.x to opt.move.y)
+        }
+    }
+
+    @Test
+    fun momentumGuideIsOnRoadWhenTheSameAgainMoveFitsAndStopsAtTheEdgeWithACross() {
+        val standing = RacetrackState(tablet, ring, fox = Car(5, 4), owl = Car(12, 12), turn = 0)
+        assertNull("no momentum guide from standstill", Racetrack.momentum(standing, 0))
+        val onRoad = RacetrackState(tablet, ring, fox = Car(5, 4, dx = 2, dy = 0), owl = Car(12, 12), turn = 0)
+        val on = Racetrack.momentum(onRoad, 0)!!
+        assertFalse("same-again on the road", on.offRoad)
+        assertEquals("to the same-again dot", Pt(7f, 4f), on.to)
+        val offRoad = RacetrackState(tablet, ring, fox = Car(10, 4, dx = 0, dy = 5), owl = Car(12, 12), turn = 0)
+        val off = Racetrack.momentum(offRoad, 0)!!
+        assertTrue("the straight leaves the road", off.offRoad)
+        assertEquals("it stops at the road edge, not the off-road dot", 6f, off.to.y, 0.01f)
+        assertEquals("on the same line", 10f, off.to.x, 0.01f)
+        assertTrue("the end lies on the road", Racetrack.onTrack(ring, off.to))
+    }
+
+    @Test
+    fun aTooFastCrashIsToldApartFromACrashBlockedOnlyByTheOtherCar() {
+        val tooFast = RacetrackState(tablet, ring, fox = Car(19, 3, dx = 3, dy = -1), owl = Car(10, 22), turn = 1)
+        assertEquals("Fox has no dot", 0, Racetrack.moves(tooFast, 0).size)
+        assertTrue("nothing on the road at that speed", Racetrack.crashTooFast(tooFast, 0))
+        // One allowed target exists ignoring the other car, and Owl stands on it.
+        val blocked = RacetrackState(tablet, ring, fox = Car(2, 2, dx = -3, dy = 1), owl = Car(0, 4), turn = 0)
+        assertEquals("Owl blocks the only dot", 0, Racetrack.moves(blocked, 0).size)
+        assertFalse("the other car alone blocks the way", Racetrack.crashTooFast(blocked, 0))
+    }
+
     // --- the ink of a move: draw from your car to a marked dot, lift to play ---
 
     private fun strokeTo(state: RacetrackState, player: Int, toX: Int, toY: Int): MoveResult<RacetrackMove> {
