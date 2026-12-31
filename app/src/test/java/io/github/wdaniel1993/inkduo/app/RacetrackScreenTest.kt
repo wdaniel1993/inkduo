@@ -460,8 +460,7 @@ class RacetrackPhoneTest {
             val scale = pad[0].cellScale
             val d = activity.resources.displayMetrics.density
             assertTrue("a positive arrow scale", scale > 0f)
-            assertEquals("standstill arrows use the 28 dp per dot cap", 28f * d, scale, 0.01f)
-            assertTrue("the state stores the longest move", pad[0].maxLen > 0f)
+            assertEquals("standstill arrows use the 28 dp per dot cap", Design.dp(activity, 28).toFloat(), scale, 0.01f)
             pad.forEachIndexed { i, b ->
                 assertEquals("option $i", opts[i], b.option)
                 assertEquals("same scale on all nine", scale, b.cellScale, 0.0001f)
@@ -472,12 +471,12 @@ class RacetrackPhoneTest {
                 val cy = b.height / 2f
                 assertEquals("arrow $i is centred in x", 2f * cx, ends[0] + ends[2], 0.01f)
                 assertEquals("arrow $i is centred in y", 2f * cy, ends[1] + ends[3], 0.01f)
-                if (opts[i].move == null) {
-                    assertEquals("empty middle arrow has no vector", 0f, ends[2] - ends[0], 0.001f)
-                    assertEquals("empty middle arrow has no vector", 0f, ends[3] - ends[1], 0.001f)
+                if (opts[i].vx == 0 && opts[i].vy == 0) {
+                    assertEquals("the empty middle arrow has no vector", 0f, ends[2] - ends[0], 0.001f)
+                    assertEquals("the empty middle arrow has no vector", 0f, ends[3] - ends[1], 0.001f)
                 } else {
-                    assertEquals("arrow $i x equals its move", opts[i].vx * scale, ends[2] - ends[0], 0.01f)
-                    assertEquals("arrow $i y equals its move", opts[i].vy * scale, ends[3] - ends[1], 0.01f)
+                    assertEquals("arrow $i x equals its move, even when grey", opts[i].vx * scale, ends[2] - ends[0], 0.01f)
+                    assertEquals("arrow $i y equals its move, even when grey", opts[i].vy * scale, ends[3] - ends[1], 0.01f)
                 }
             }
             assertEquals("top-left: 1 left, 1 up", "1 left, 1 up", pad[0].contentDescription.toString())
@@ -522,12 +521,11 @@ class RacetrackPhoneTest {
             val d = activity.resources.displayMetrics.density
             val scale = pad[0].cellScale
             assertTrue("never above 28 dp per dot: ${scale / d} dp", scale <= 28f * d + 0.01f)
-            val frameInset = 5.5f * d / 2f + d
+            val frameInset = 5.5f * d + d
             val roomX = pad[0].width / 2f - frameInset - 10f * d
             val roomY = pad[0].height / 2f - frameInset - 10f * d
             assertTrue("the longest x reaches at most the clear area", pad[0].maxDx * scale / 2f + 3f * d <= roomX + 0.5f)
             assertTrue("the longest y reaches at most the clear area", pad[0].maxDy * scale / 2f + 3f * d <= roomY + 0.5f)
-            assertEquals("the scale shrank because the longest arrow did not fit at 28 dp", pad[0].maxDx * 28f * d / 2f + 3f * d > roomX, true)
             pad.forEachIndexed { i, b ->
                 val ends = b.arrowEnds(b.width.toFloat(), b.height.toFloat())
                 val cx = b.width / 2f

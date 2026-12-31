@@ -361,7 +361,6 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         if (padButtons.isEmpty()) return
         val live = resultText(state) == null && !(owlMode && state.turn == 1)
         val options = Racetrack.padOptions(state, state.turn)
-        val maxLen = options.maxOfOrNull { hypot(it.vx.toFloat(), it.vy.toFloat()) } ?: 0f
         val maxDx = options.maxOfOrNull { abs(it.vx).toFloat() } ?: 0f
         val maxDy = options.maxOfOrNull { abs(it.vy).toFloat() } ?: 0f
         val first = padButtons.firstOrNull()
@@ -373,7 +372,6 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
             val opt = options[i]
             b.option = opt
             b.cellScale = scale
-            b.maxLen = maxLen
             b.maxDx = maxDx
             b.maxDy = maxDy
             b.thickFrame = opt.sameAgain
@@ -465,7 +463,6 @@ class PadMoveButton(context: Context) : View(context) {
 
     var option: PadOption? = null
     var cellScale: Float = 10f
-    var maxLen: Float = 1f
     var maxDx: Float = 1f
     var maxDy: Float = 1f
     var thickFrame: Boolean = false
@@ -494,7 +491,7 @@ class PadMoveButton(context: Context) : View(context) {
          * shrunk together when the longest arrow would come nearer than 10 dp to the frame.
          */
         internal fun arrowScale(w: Float, h: Float, d: Float, maxDx: Float, maxDy: Float, base: Float): Float {
-            val frameInset = 5.5f * d / 2f + d
+            val frameInset = 5.5f * d + d
             val inkR = 3f * d
             val safeX = w / 2f - frameInset - CLEAR_DP * d - inkR
             val safeY = h / 2f - frameInset - CLEAR_DP * d - inkR
@@ -519,19 +516,18 @@ class PadMoveButton(context: Context) : View(context) {
         canvas.drawRoundRect(RectF(inset, inset, w - inset, h - inset), 24f * d, 24f * d, frame)
         val opt = option ?: return
         if (opt.vx == 0 && opt.vy == 0) return
-        val cx = w / 2f
-        val cy = h / 2f
-        val use = arrowScale(w, h, d, maxDx, maxDy, cellScale)
+        val ends = arrowEnds(w, h)
+        val use = ends[4]
         if (use <= 0f) return
-        val vx = opt.vx * use
-        val vy = opt.vy * use
+        val vx = ends[2] - ends[0]
+        val vy = ends[3] - ends[1]
         val len = hypot(vx, vy)
         if (len < 0.5f * d) return
         val angle = atan2(vy, vx)
-        val tailX = cx - vx / 2f
-        val tailY = cy - vy / 2f
-        val tipX = cx + vx / 2f
-        val tipY = cy + vy / 2f
+        val tailX = ends[0]
+        val tailY = ends[1]
+        val tipX = ends[2]
+        val tipY = ends[3]
         val head = min(10f * d, len * 0.42f)
         val baseX = tipX - cos(angle) * head
         val baseY = tipY - sin(angle) * head
