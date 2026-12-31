@@ -171,7 +171,7 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
         val d = paints.density
         val cell = Racetrack.cell(area)
         if (Racetrack.outcome(state) == null) {
-            drawMomentum(canvas, state, paints)
+            drawMomentum(canvas, state, paints, cross = false)
             val ring = Paint(paints.ring).apply { strokeWidth = 2.2f * d }
             val r = max(cell * 0.30f, 2.6f * d)
             for (m in Racetrack.moves(state, state.turn)) {
@@ -182,6 +182,7 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
         }
         drawCar(canvas, area, state.fox, solid = true, paints = paints, cell = cell)
         drawCar(canvas, area, state.owl, solid = false, paints = paints, cell = cell)
+        if (Racetrack.outcome(state) == null) drawMomentum(canvas, state, paints, cross = true)
     }
 
     /**
@@ -189,28 +190,31 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
      * again" dot; when that straight leaves the road it stops at the edge with a small cross.
      * Never drawn from standstill. The grey and thin dashes keep it apart from Owl's ink line.
      */
-    private fun drawMomentum(canvas: Canvas, state: RacetrackState, paints: BoardPaints) {
+    private fun drawMomentum(canvas: Canvas, state: RacetrackState, paints: BoardPaints, cross: Boolean) {
         val guide = Racetrack.momentum(state, state.turn) ?: return
         val area = state.area
         val d = paints.density
         val a = board(area, guide.from)
         val b = board(area, guide.to)
-        val pen = Paint(paints.line).apply {
-            color = Color.rgb(0x66, 0x66, 0x66)
-            strokeWidth = 1.8f * d
-            strokeCap = Paint.Cap.ROUND
-            pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
+        if (!cross) {
+            val pen = Paint(paints.line).apply {
+                color = Color.rgb(0x66, 0x66, 0x66)
+                strokeWidth = 1.8f * d
+                strokeCap = Paint.Cap.ROUND
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f * d, 4f * d), 0f)
+            }
+            canvas.drawLine(a.x, a.y, b.x, b.y, pen)
+            return
         }
-        canvas.drawLine(a.x, a.y, b.x, b.y, pen)
         if (guide.offRoad) {
-            val cross = Paint(paints.line).apply {
+            val pen = Paint(paints.line).apply {
                 color = Color.rgb(0x66, 0x66, 0x66)
                 strokeWidth = 2.4f * d
                 strokeCap = Paint.Cap.ROUND
             }
-            val r = 4f * d
-            canvas.drawLine(b.x - r, b.y - r, b.x + r, b.y + r, cross)
-            canvas.drawLine(b.x - r, b.y + r, b.x + r, b.y - r, cross)
+            val r = max(Racetrack.cell(area) * 0.20f, 4f * d)
+            canvas.drawLine(b.x - r, b.y - r, b.x + r, b.y + r, pen)
+            canvas.drawLine(b.x - r, b.y + r, b.x + r, b.y - r, pen)
         }
     }
 
@@ -266,7 +270,7 @@ object RacetrackPainter : BoardPainter<RacetrackState, RacetrackMove> {
             }
             if (Racetrack.outcome(s) == null) {
                 Racetrack.momentum(s, s.turn)?.let { g ->
-                    add(board(area, Pt(g.to.x, g.to.y)), cell * 0.25f)
+                    add(board(area, Pt(g.to.x, g.to.y)), cell * 0.35f)
                 }
                 for (m in Racetrack.moves(s, s.turn)) {
                     add(board(area, Pt(m.x.toFloat(), m.y.toFloat())), cell * 0.40f)

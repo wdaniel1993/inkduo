@@ -353,6 +353,7 @@
     <string name="racetrack_track_mine">Your track</string>
     <string name="racetrack_turn">%1$s: draw from the car to a marked dot</string>
     <string name="racetrack_pad_same">Same again</string>
+    <string name="racetrack_pad_none">No move</string>
     <string name="racetrack_pad_count">%1$d %2$s</string>
     <string name="racetrack_pad_right">right</string>
     <string name="racetrack_pad_left">left</string>

@@ -352,6 +352,7 @@
     <string name="racetrack_track_mine">Deine Strecke</string>
     <string name="racetrack_turn">%1$s: ziehe vom Auto zu einem markierten Punkt</string>
     <string name="racetrack_pad_same">Nochmal</string>
+    <string name="racetrack_pad_none">Kein Zug</string>
     <string name="racetrack_pad_count">%1$d %2$s</string>
     <string name="racetrack_pad_right">rechts</string>
     <string name="racetrack_pad_left">links</string>

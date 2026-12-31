@@ -204,7 +204,7 @@ class RulesView : View {
         val startX = left + (right - left) * 0.10f
         canvas.drawLine(startX, top, startX, innerY, heavy)
         // The direction arrow on the straight, pointing the way the lap runs.
-        directionArrow(canvas, left + (right - left) * 0.20f, top + band * 0.50f, w * 0.15f, w * 0.050f)
+        directionArrow(canvas, left + (right - left) * 0.20f, top + band * 0.50f, band * 1.07f, band * 0.36f)
 
         val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; style = Paint.Style.FILL }
         fun mark(x: Float, y: Float, r: Float) { canvas.drawCircle(x, y, r, dot) }
@@ -213,22 +213,22 @@ class RulesView : View {
         val solidVectors = listOf(1 to 0, 2 to 0, 3 to 0, 2 to 1, 1 to 2, 0 to 1)
         val verticalX = right - band * 0.50f
         val maxU = (verticalX - (left + (right - left) * 0.16f)) / 9f
-        val u = minOf(maxU, band * 0.35f)
+        val u = minOf(maxU, band * 0.30f)
         var sx = verticalX - 9f * u
         var sy = top + band * 0.68f
-        canvas.drawCircle(sx, sy, w * 0.018f, fill)
+        canvas.drawCircle(sx, sy, band * 0.13f, fill)
         for ((vx, vy) in solidVectors) {
             val nx = sx + vx * u
             val ny = sy + vy * u
             canvas.drawLine(sx, sy, nx, ny, heavy)
-            mark(nx, ny, w * 0.010f)
+            mark(nx, ny, band * 0.085f)
             sx = nx
             sy = ny
         }
 
         // Dashed car: speeds (1,0), (2,0), (3,0), (4,0), (5,0); the last two steps are past the
         // road edge. The cross marks where it left the road.
-        val dStart = w * 0.60f
+        val dStart = w * 0.50f
         val du = (w * 0.95f - dStart) / 15f
         val dy = top + band * 0.30f
         var dx = dStart
@@ -239,11 +239,11 @@ class RulesView : View {
             strokeCap = Paint.Cap.ROUND
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f * density, 7f * density), 0f)
         }
-        canvas.drawCircle(dx, dy, w * 0.018f, dashedPen)
+        canvas.drawCircle(dx, dy, band * 0.13f, dashedPen)
         for (v in listOf(1, 2, 3, 4, 5)) {
             val nx = dx + v * du
             canvas.drawLine(dx, dy, nx, dy, dashedPen)
-            mark(nx, dy, w * 0.010f)
+            mark(nx, dy, band * 0.085f)
             dx = nx
         }
         val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -252,7 +252,7 @@ class RulesView : View {
             strokeWidth = 3.0f * density
             strokeCap = Paint.Cap.ROUND
         }
-        val cr = w * 0.018f
+        val cr = band * 0.13f
         canvas.drawLine(dx - cr, dy - cr, dx + cr, dy + cr, cross)
         canvas.drawLine(dx - cr, dy + cr, dx + cr, dy - cr, cross)
     }

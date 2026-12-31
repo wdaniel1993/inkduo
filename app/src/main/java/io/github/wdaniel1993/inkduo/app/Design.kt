@@ -488,7 +488,7 @@ object RuleCard {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY + gameId, false)
 
     fun markSeen(context: Context, gameId: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY + gameId, true).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY + gameId, true).commit()
     }
 
     /** Opens the rule card for [gameId] when it has never been seen; returns true when it opened. */

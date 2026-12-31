@@ -459,6 +459,7 @@ class RacetrackPhoneTest {
             assertEquals("nine options", 9, opts.size)
             val scale = pad[0].cellScale
             assertTrue("a positive arrow scale", scale > 0f)
+            assertTrue("the state stores the longest move", pad[0].maxLen > 0f)
             pad.forEachIndexed { i, b ->
                 assertEquals("option $i", opts[i], b.option)
                 assertEquals("same scale on all nine", scale, b.cellScale, 0.0001f)
@@ -467,7 +468,7 @@ class RacetrackPhoneTest {
             }
             assertEquals("top-left: 1 left, 1 up", "1 left, 1 up", pad[0].contentDescription.toString())
             assertEquals("top-middle: 1 up", "1 up", pad[1].contentDescription.toString())
-            assertEquals("middle: same again, empty from standstill", "Same again", pad[4].contentDescription.toString())
+            assertEquals("middle: no move from standstill", "No move", pad[4].contentDescription.toString())
             assertEquals("bottom-middle: 1 down", "1 down", pad[7].contentDescription.toString())
             assertEquals("middle from standstill is an empty vector", 0, pad[4].option!!.vx + pad[4].option!!.vy)
             assertFalse("middle from standstill is disabled", pad[4].isEnabled)
@@ -504,6 +505,10 @@ class RacetrackPhoneTest {
             val pad = activity.padButtonsForTest
             val before = activity.stateForTest()!!
             assertEquals("high speed came back", 3, before.fox.dx)
+            val d = activity.resources.displayMetrics.density
+            val fit = pad[0].cellScale * pad[0].maxLen
+            val room = minOf(pad[0].width, pad[0].height) / 2f - 8f * d
+            assertTrue("the longest arrow fits: $fit vs $room", fit <= room + 0.5f)
             val topMiddle = pad[1]
             assertEquals("top middle says 3 right, 1 up", "3 right, 1 up", topMiddle.contentDescription.toString())
             assertEquals("its option is the (3, -1) vector", 3 to -1, topMiddle.option!!.vx to topMiddle.option!!.vy)
@@ -545,6 +550,10 @@ class RacetrackPhoneTest {
             assertEquals("touching shows the move's line on the track", move, activity.padPreviewForTest)
             touch(MotionEvent.ACTION_MOVE, -40f, -40f)
             assertNull("sliding off takes the preview away", activity.padPreviewForTest)
+            touch(MotionEvent.ACTION_MOVE, cx, cy)
+            assertEquals("sliding back on restores the preview", move, activity.padPreviewForTest)
+            touch(MotionEvent.ACTION_MOVE, -40f, -40f)
+            assertNull("off again", activity.padPreviewForTest)
             touch(MotionEvent.ACTION_UP, -40f, -40f)
             settle(activity)
             val still = activity.stateForTest()!!
@@ -553,6 +562,9 @@ class RacetrackPhoneTest {
 
             touch(MotionEvent.ACTION_DOWN, cx, cy)
             assertEquals("touch again shows the preview", move, activity.padPreviewForTest)
+            touch(MotionEvent.ACTION_CANCEL, cx, cy)
+            assertNull("a system cancel clears the preview", activity.padPreviewForTest)
+            touch(MotionEvent.ACTION_DOWN, cx, cy)
             touch(MotionEvent.ACTION_UP, cx, cy)
             settle(activity)
             assertNull("the preview is gone after the lift", activity.padPreviewForTest)

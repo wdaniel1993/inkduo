@@ -89,7 +89,7 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         // gets the new one once, the first time Racetrack is opened after this update.
         val p = getSharedPreferences("inkduo", Context.MODE_PRIVATE)
         if (!p.getBoolean(KEY_RULES_MOMENTUM_DONE, false)) {
-            p.edit().putBoolean(KEY_RULES_MOMENTUM_DONE, true).putBoolean("rules_seen_racetrack", false).apply()
+            p.edit().putBoolean(KEY_RULES_MOMENTUM_DONE, true).putBoolean("rules_seen_racetrack", false).commit()
         }
         chosen = prefs.getString(KEY_TRACK, null)
         super.onCreate(savedInstanceState)
@@ -315,9 +315,13 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
                             true
                         }
                         MotionEvent.ACTION_MOVE -> {
+                            val move = button.option?.move
                             if (!inside) {
                                 button.isPressed = false
                                 cancelPadPreview()
+                            } else if (button.isEnabled && move != null) {
+                                button.isPressed = true
+                                if (padPreview != move) showPadPreview(move)
                             }
                             true
                         }
@@ -368,6 +372,7 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
             val opt = options[i]
             b.option = opt
             b.cellScale = scale
+            b.maxLen = maxLen
             b.thickFrame = opt.sameAgain
             b.isEnabled = live && opt.move != null
             b.alpha = 1f
@@ -391,7 +396,7 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
                 getString(if (opt.vy > 0) R.string.racetrack_pad_down else R.string.racetrack_pad_up),
             ))
         }
-        return if (parts.isEmpty()) getString(R.string.racetrack_pad_same) else parts.joinToString(", ")
+        return if (parts.isEmpty()) getString(R.string.racetrack_pad_none) else parts.joinToString(", ")
     }
 
     private fun showPadPreview(move: RacetrackMove) {
@@ -457,6 +462,7 @@ class PadMoveButton(context: Context) : View(context) {
 
     var option: PadOption? = null
     var cellScale: Float = 10f
+    var maxLen: Float = 1f
     var thickFrame: Boolean = false
 
     private val d get() = resources.displayMetrics.density
@@ -477,8 +483,10 @@ class PadMoveButton(context: Context) : View(context) {
         if (opt.vx == 0 && opt.vy == 0) return
         val cx = w / 2f
         val cy = h / 2f
-        val vx = opt.vx * cellScale
-        val vy = opt.vy * cellScale
+        val fit = if (maxLen > 0f) (minOf(w, h) / 2f - 8f * d) / maxLen else cellScale
+        val use = if (fit > 0f) minOf(cellScale, fit) else cellScale
+        val vx = opt.vx * use
+        val vy = opt.vy * use
         val len = hypot(vx, vy)
         if (len < 0.5f * d) return
         val angle = atan2(vy, vx)

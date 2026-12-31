@@ -300,6 +300,15 @@ class RacetrackTest {
     }
 
     @Test
+    fun momentumFromTheRoadEdgePointsOutOutwardAndIsStillOffRoad() {
+        val edge = RacetrackState(tablet, ring, fox = Car(10, 2, dx = 0, dy = -1), owl = Car(12, 12), turn = 0)
+        val g = Racetrack.momentum(edge, 0)!!
+        assertTrue("leaves the road at once", g.offRoad)
+        assertEquals("starts on the car", Pt(10f, 2f), g.from)
+        assertEquals("the edge point is the car itself", Pt(10f, 2f), g.to)
+    }
+
+    @Test
     fun aTooFastCrashIsToldApartFromACrashBlockedOnlyByTheOtherCar() {
         val tooFast = RacetrackState(tablet, ring, fox = Car(19, 3, dx = 3, dy = -1), owl = Car(10, 22), turn = 1)
         assertEquals("Fox has no dot", 0, Racetrack.moves(tooFast, 0).size)
