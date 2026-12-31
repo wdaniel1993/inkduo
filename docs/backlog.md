@@ -49,6 +49,15 @@ and in which order.
 - [x] Bridge Builders: a passed bonus test also awards the ink star
       if enough ink is left.
 
+## v0.6.1
+
+- [ ] Racetrack pad: when a saved race opens at speed, the arrows
+      are too small until the next move. stateShown runs before
+      the buttons have a size and uses 88 x 88 dp. Work out the
+      scale when drawing or after layout. Test: reopen a race at
+      3 right, the arrows must be as large as after a move. Also
+      retake the pad screenshots, they show the small arrows.
+
 ## Later
 
 - [ ] Two devices on the local network, as an experiment. One
