@@ -382,6 +382,9 @@ class GrowingMapFlowTest {
         assertEquals("twelve places", 12, grown.map!!.places.size)
         assertTrue("a grown round asks for no name", a.currentPicture != null)
         assertEquals("all twelve places have rumours", 12, grown.map!!.places.count { it.rumour.isNotEmpty() })
+        assertEquals("the grown map keeps the date it had", 1_766_700_000_000L, grown.createdAt)
+        assertTrue("replacing a picture that is there reports it", Store(app).replacePicture(grown))
+        assertFalse("a picture deleted meanwhile reports it is gone", Store(app).replacePicture(grown.copy(id = 999_999L)))
         c.pause().stop().destroy()
 
         // At sixteen places the picture has no room to grow.

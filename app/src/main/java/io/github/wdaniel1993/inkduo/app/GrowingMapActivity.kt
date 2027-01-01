@@ -23,6 +23,7 @@ import io.github.wdaniel1993.inkduo.core.data.GrowingMapPrompts
 import io.github.wdaniel1993.inkduo.core.data.GrowingMapRules
 import io.github.wdaniel1993.inkduo.core.data.GrowingMapSnapshot
 import io.github.wdaniel1993.inkduo.core.data.MapStep
+import io.github.wdaniel1993.inkduo.core.data.NumberSpot
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
@@ -59,6 +60,8 @@ class GrowingMapActivity : TogetherActivity() {
     private var timing: TextView? = null
 
     private var state = GrowingMapSnapshot()
+    /** The numbers of the finished places, recomputed when the map changes, never per frame. */
+    private var numberSpots: List<NumberSpot> = emptyList()
     private var tools = LineTools()
     private var erasing = false
     private var finished = false
@@ -257,6 +260,7 @@ class GrowingMapActivity : TogetherActivity() {
     private fun rebuildBoard() {
         board.clearStrokes()
         val live = liveState()
+        numberSpots = GrowingMapNumbers.spots(live)
         for (s in live.coast) board.add(DrawnStroke(InkStyle.SOLID, s))
         for (place in live.places) for (s in place.strokes) board.add(DrawnStroke(InkStyle.SOLID, s))
         // Only the rumour being written sits in the strip; finished ones live in the banner and the gallery.
@@ -283,18 +287,17 @@ class GrowingMapActivity : TogetherActivity() {
         canvas.drawLine(w * 0.04f, h * 0.94f, w * 0.96f, h * 0.94f, guide)
     }
 
-    /** The small number next to every finished place, never on ink. */
+    /** The small number next to every finished place, never on ink. Uses the spots of the last rebuild. */
     private fun drawNumbers(canvas: Canvas) {
         val w = board.width.toFloat()
         val h = board.height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val live = liveState()
+        if (w <= 0f || h <= 0f || numberSpots.isEmpty()) return
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = GrowingMapNumbers.sizeFor(w, h)
             typeface = Design.typeface(this@GrowingMapActivity, 600)
         }
-        for (spot in GrowingMapNumbers.spots(live)) {
+        for (spot in numberSpots) {
             canvas.drawText((spot.place + 1).toString(), spot.x, spot.y + spot.size * 0.78f, paint)
         }
     }
@@ -490,11 +493,13 @@ class GrowingMapActivity : TogetherActivity() {
         val w = PICTURE_W
         val h = PICTURE_H
         val composed = GrowingMapCompose.compose(state, w, h, heading = getString(R.string.map_rumours))
+        val growing = growPictureId?.let { id -> store.loadGallery().firstOrNull { it.id == id } }
         val saved = GalleryPicture(
             id = growPictureId ?: store.nextPictureId(),
             game = GAME_ID,
             title = title,
-            createdAt = System.currentTimeMillis(),
+            // A grown map keeps its place and date in the gallery.
+            createdAt = growing?.createdAt ?: System.currentTimeMillis(),
             width = w,
             height = h,
             layers = composed.layers,
@@ -502,7 +507,7 @@ class GrowingMapActivity : TogetherActivity() {
             map = state,
         )
         picture = saved
-        if (growPictureId != null) saver.post { store.replacePicture(saved) } else saver.post { store.addPicture(saved) }
+        if (growPictureId != null) saver.post { if (!store.replacePicture(saved)) store.addPicture(saved) } else saver.post { store.addPicture(saved) }
         saver.post { store.clearSession(GAME_ID) }
         revealBox.removeAllViews()
         revealBox.addView(RevealView(this, saved, "") { restart() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
