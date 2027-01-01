@@ -31,7 +31,20 @@ object PictureRenderer {
         if (picture.labels.isNotEmpty()) drawCaptions(canvas, picture, typeface)
         val palette = InkPalette(density)
         for (layer in picture.layers) palette.draw(canvas, layer)
+        if (picture.notes.isNotEmpty()) drawNotes(canvas, picture, typeface)
         canvas.restore()
+    }
+
+    /** The small texts set onto the picture (the Growing Map numbers) in the app font. */
+    private fun drawNotes(canvas: Canvas, picture: GalleryPicture, typeface: android.graphics.Typeface? = null) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            this.typeface = typeface ?: android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        }
+        for (note in picture.notes) {
+            paint.textSize = (note.size * picture.height).coerceAtLeast(1f)
+            canvas.drawText(note.text, note.x, note.y, paint)
+        }
     }
 
     /** Thin lines between the bands and a small caption who made each one. */

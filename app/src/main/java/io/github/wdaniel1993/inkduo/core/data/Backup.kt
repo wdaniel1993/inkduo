@@ -85,6 +85,21 @@ object Backup {
             }
             sb.append("]")
         }
+        if (p.notes.isNotEmpty()) {
+            sb.append(",\"notes\":[")
+            p.notes.forEachIndexed { i, note ->
+                if (i > 0) sb.append(',')
+                sb.append("{\"x\":").append(decimal(note.x))
+                sb.append(",\"y\":").append(decimal(note.y))
+                sb.append(",\"text\":").append(Json.Str(note.text).stringify())
+                sb.append(",\"size\":").append(decimal(note.size)).append('}')
+            }
+            sb.append("]")
+        }
+        p.map?.let { map ->
+            sb.append(",\"map\":")
+            mapJson(map, sb)
+        }
         sb.append(",\"layers\":[")
         p.layers.forEachIndexed { li, layer ->
             if (li > 0) sb.append(',')
@@ -99,12 +114,54 @@ object Backup {
         return sb.toString()
     }
 
+    /** The shared map of a Growing Map picture with rounded coordinates, as compact JSON text. */
+    private fun mapJson(map: GrowingMapSnapshot, sb: java.lang.StringBuilder) {
+        sb.append("{\"step\":").append(Json.Str(map.step.name).stringify())
+        sb.append(",\"target\":").append(map.target)
+        sb.append(",\"width\":").append(decimal(map.width))
+        sb.append(",\"height\":").append(decimal(map.height))
+        sb.append(",\"coast\":[")
+        plainStrokes(map.coast, sb)
+        sb.append("],\"places\":[")
+        map.places.forEachIndexed { i, place ->
+            if (i > 0) sb.append(',')
+            sb.append("{\"prompt\":").append(Json.Str(place.prompt).stringify()).append(",\"strokes\":[")
+            plainStrokes(place.strokes, sb)
+            sb.append("],\"rumour\":[")
+            plainStrokes(place.rumour, sb)
+            sb.append("]}")
+        }
+        sb.append("]}")
+    }
+
+    private fun plainStrokes(strokes: List<Stroke>, sb: java.lang.StringBuilder) {
+        strokes.forEachIndexed { i, stroke ->
+            if (i > 0) sb.append(',')
+            sb.append('[')
+            stroke.points.forEachIndexed { pi, pt ->
+                if (pi > 0) sb.append(',')
+                sb.append('[').append(decimal(pt.x)).append(',').append(decimal(pt.y)).append(',').append(decimal(pt.pressure)).append(']')
+            }
+            sb.append(']')
+        }
+    }
+
     /** The picture as it is exported: points (and the canvas size) rounded to 2 decimals. */
     fun rounded(p: GalleryPicture): GalleryPicture = p.copy(
         width = r2(p.width),
         height = r2(p.height),
         layers = p.layers.map { ds ->
             DrawnStroke(ds.style, Stroke(ds.stroke.points.map { InkPoint(r2(it.x), r2(it.y), r2(it.pressure)) }))
+        },
+        notes = p.notes.map { n -> n.copy(x = r2(n.x), y = r2(n.y)) },
+        map = p.map?.let { map ->
+            fun round(stroke: Stroke) = Stroke(stroke.points.map { InkPoint(r2(it.x), r2(it.y), r2(it.pressure)) })
+            map.copy(
+                coast = map.coast.map { round(it) },
+                places = map.places.map { place ->
+                    place.copy(strokes = place.strokes.map { round(it) }, rumour = place.rumour.map { round(it) })
+                },
+            )
         },
     )
 

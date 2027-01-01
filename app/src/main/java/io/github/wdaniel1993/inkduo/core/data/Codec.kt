@@ -72,7 +72,7 @@ data class Session(
 )
 
 /** The drawing games: their ink is always solid (dashed lines belong to the duels only). */
-val DRAWING_GAMES = setOf("squiggle", "foldedMonster", "twoHalves", "blindPortrait", "oneLineEach")
+val DRAWING_GAMES = setOf("squiggle", "foldedMonster", "twoHalves", "blindPortrait", "oneLineEach", "growingMap")
 
 /** Keeps the dashes of the duels, but shows an old dashed line of a drawing game as solid. */
 fun solidInDrawingGames(game: String, layers: List<DrawnStroke>): List<DrawnStroke> =
@@ -107,6 +107,13 @@ fun Json.toSession(): Session {
 }
 
 /**
+ * A small text set onto a gallery picture (the place numbers and rumour numbers of a Growing
+ * Map): [x], [y] is the start of the text's baseline in picture pixels, [size] its height as a
+ * fraction of the picture height.
+ */
+data class PictureNote(val x: Float, val y: Float, val text: String, val size: Float = 0.03f)
+
+/**
  * A finished picture in the gallery. [width] and [height] are the board size it was drawn on,
  * so the same strokes can be rendered on a page, in the gallery or into a PNG.
  */
@@ -120,6 +127,10 @@ data class GalleryPicture(
     val layers: List<DrawnStroke>,
     /** Optional small captions per band (What Is It?: who drew, who guessed). */
     val labels: List<String> = emptyList(),
+    /** Small texts set onto the picture (the numbers of a Growing Map). */
+    val notes: List<PictureNote> = emptyList(),
+    /** The map behind a Growing Map picture, kept so the map can keep growing from the gallery. */
+    val map: GrowingMapSnapshot? = null,
 )
 
 fun GalleryPicture.toJson(): Json = obj(
@@ -131,11 +142,25 @@ fun GalleryPicture.toJson(): Json = obj(
     "height" to Json.Num(height.toDouble()),
     "layers" to layers.toJson(),
     "labels" to arr(labels.map { Json.Str(it) }),
+    "notes" to arr(notes.map { note ->
+        obj(
+            "x" to Json.Num(note.x.toDouble()),
+            "y" to Json.Num(note.y.toDouble()),
+            "text" to Json.Str(note.text),
+            "size" to Json.Num(note.size.toDouble()),
+        )
+    }),
+    "map" to (map?.let { GrowingMapCodec.encode(it) } ?: Json.Null),
 )
 
 fun Json.toGalleryPicture(): GalleryPicture {
     val o = this as Json.Obj
     val labels = ((o.fields["labels"] as? Json.Arr)?.items ?: emptyList()).mapNotNull { (it as? Json.Str)?.value }
+    val notes = ((o.fields["notes"] as? Json.Arr)?.items ?: emptyList()).map { item ->
+        val n = item as Json.Obj
+        PictureNote(n.float("x"), n.float("y"), n.str("text"), n.float("size"))
+    }
+    val map = (o.fields["map"] as? Json.Obj)?.let { GrowingMapCodec.decode(it) }
     val picture = GalleryPicture(
         id = o.long("id"),
         game = o.str("game"),
@@ -145,6 +170,8 @@ fun Json.toGalleryPicture(): GalleryPicture {
         height = o.float("height"),
         layers = o.arr("layers").toDrawnStrokes(),
         labels = labels,
+        notes = notes,
+        map = map,
     ).let { picture -> picture.copy(layers = solidInDrawingGames(picture.game, picture.layers)) }
     require(picture.width > 0f && picture.height > 0f && picture.width.isFinite() && picture.height.isFinite()) {
         "a picture needs a positive canvas size"
