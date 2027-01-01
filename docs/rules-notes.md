@@ -503,9 +503,11 @@ change them deliberately.
   committed map only (never per frame, never per stroke lift — a place still being drawn adds
   no ink, so the numbers never jump while the pen is down) and `pick` walks rings of growing
   gaps, eight positions per ring, taking the first spot that is inside the board and touches no
-  ink (the box is 0.62 x the number size wide per digit, so 10..16 get a wider box; a box
-  outside the board costs a million, every stroke it touches one). The search runs over flat
-  segment arrays with bounding boxes (`InkIndex`), allocation-free. The number is drawn in
+  ink (a box outside the board costs a million, every stroke it touches one). The ink test pads
+  the square spot by 0.3 x size on every side, which also covers the wider glyph of a two-digit
+  number (about 0.56 x size per digit; a test pins that a walled-in place takes a wider ring and
+  that the nearest-ring spot really is on the wall). The search runs over flat segment arrays
+  with bounding boxes (`InkIndex`), allocation-free. The number is drawn in
   `InkBoardView.overlay` with a cached `Paint` and never touches a stroke; a pixel test asserts
   the number is inked while the next place is being drawn.
 - Eight places per map (`FIRST_ROUND`), then the map is named (dialog, pre-filled "Our map") and
@@ -520,9 +522,12 @@ change them deliberately.
   so a round left and reopened from Keep playing (no grow intent) still replaces its picture;
   a recreate with the grow intent keeps the in-progress session instead of regrowing. At finish
   the title is re-read from the gallery (a rename while the round was open wins); a picture
-  deleted meanwhile stays deleted and the finished round becomes a new picture (new id, new
-  date). A restore whose board size differs from the saved one (a flip or resize) drops the
-  session and starts a fresh map — old pixel coordinates are never reused in another board.
+  deleted meanwhile stays deleted and the finished round becomes a new picture (new date). A
+  restore or a grow in a board of another size is scaled into that board
+  (`GrowingMapRules.rescale`, centred, uniform; the lines of the step being played come back as
+  that step's strokes via `stepLines`) — an old pixel coordinate is never reused in another
+  board, and a gallery map from another device still grows. A layout listener on the board runs
+  the size check on every layout, not only the first start.
 - A session saved during the last place of a round (places.size == target, step PLACE or
   RUMOUR) is valid. The codec requires one coast line before any place (`coast.size == 1` past
   COAST, at most 1), every place before the one being drawn complete (lines and rumour), a

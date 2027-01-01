@@ -173,6 +173,9 @@ class GrowingMapActivity : TogetherActivity() {
         setContentView(root)
         insetScreen(root)
         pen.setPaused(true)
+        // The board gets its size and every later size only after layout: a cold restore and a
+        // live resize both reach applyBoardSize here, not just the first start.
+        board.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyBoardSize() }
 
         val growId = intent.getLongExtra(EXTRA_GROW_ID, -1L)
         if (growId >= 0) {
@@ -200,22 +203,28 @@ class GrowingMapActivity : TogetherActivity() {
 
     /**
      * The board gets its size only after the first layout; the map's coordinates are board pixels.
-     * A board of a different size (a flip, a resize, another window) makes a restored map's pixels
-     * meaningless: the session is dropped and a fresh map starts.
+     * A board of another size (a flip, a resize, another window, a gallery map from another
+     * device) scales the map into the new board instead: no old pixel coordinate is ever reused
+     * in a board of another size. The lines of the step being played come back as that step's own
+     * strokes, scaled with the rest.
      */
     private fun applyBoardSize() {
+        if (finished || asking) return
         val bw = board.width.toFloat()
         val bh = board.height.toFloat()
         if (bw <= 0f || bh <= 0f) return
         if (state.width > 0f && state.height > 0f) {
             if (kotlin.math.abs(state.width - bw) < 1f && kotlin.math.abs(state.height - bh) < 1f) return
-            // A different board size: the map's pixel coordinates no longer fit. The session is
-            // dropped (never reopened with old coordinates in a new board) and a fresh map starts.
-            saver.post { store.clearSession(GAME_ID) }
-            newGame()
-            state = state.copy(width = bw, height = bh)
-            rebuildBoard()
-            pen.requestRedraw(full = true, region = null)
+            val scaled = GrowingMapRules.rescale(liveState(), bw, bh)
+            state = scaled
+            if (state.step == MapStep.NAMING) {
+                rebuildBoard()
+                updateChrome()
+                save()
+                pen.requestRedraw(full = true, region = null)
+                return
+            }
+            startStep(GrowingMapRules.stepLines(scaled))
             return
         }
         state = state.copy(width = bw, height = bh)
@@ -552,7 +561,10 @@ class GrowingMapActivity : TogetherActivity() {
         )
         picture = saved
         if (existing != null) {
-            saver.post { if (!store.replacePicture(saved)) store.addPicture(saved.copy(id = store.nextPictureId())) }
+            // The picture was there when the round ended: replace it in place. If it is deleted in
+            // the instant before, nothing is put back — deletion wins (the reveal page still
+            // shows the finished map).
+            saver.post { store.replacePicture(saved) }
         } else {
             saver.post { store.addPicture(saved) }
         }
@@ -605,17 +617,11 @@ class GrowingMapActivity : TogetherActivity() {
     /** Restores a half-drawn map; false when there is nothing to continue. */
     private fun restore(): Boolean {
         val snapshot = savedSnapshot() ?: return false
-        val initial: List<Stroke> = when (snapshot.step) {
-            MapStep.COAST -> snapshot.coast
-            MapStep.PLACE -> snapshot.places.last().strokes
-            MapStep.RUMOUR -> snapshot.places.last().rumour
-            MapStep.NAMING -> emptyList()
-        }
         state = snapshot
         // The picture being grown travels with the session, so a resumed round still replaces it.
         growPictureId = if (snapshot.growId >= 0L) snapshot.growId else null
         growTitle = snapshot.growTitle.takeIf { it.isNotBlank() }
-        startStep(initial)
+        startStep(GrowingMapRules.stepLines(snapshot))
         return true
     }
 

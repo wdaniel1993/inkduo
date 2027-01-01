@@ -595,6 +595,128 @@ class GrowingMapFlowTest {
         c.pause().stop().destroy()
     }
 
+    @Test
+    fun aRecreateWithTheGrowIntentKeepsTheRoundInProgress() {
+        val map = eightPlaceMap()
+        val composed = GrowingMapCompose.compose(map, 1200f, 1800f, heading = "Rumours")
+        val picture = GalleryPicture(
+            id = Store(app).nextPictureId(), game = GrowingMapActivity.GAME_ID, title = "Old Map",
+            createdAt = 1_766_700_000_000L, width = 1200f, height = 1800f,
+            layers = composed.layers, notes = composed.notes, map = map,
+        )
+        Store(app).addPicture(picture)
+        val intent = Intent(app, GrowingMapActivity::class.java).putExtra(GrowingMapActivity.EXTRA_GROW_ID, picture.id)
+        var c = Robolectric.buildActivity(GrowingMapActivity::class.java, intent).setup()
+        var a = c.get()
+        frame(a)
+        stroke(findBoard(a), 0.3f, 0.5f, 0.45f, 0.55f)
+        frame(a)
+        assertEquals("a line in the ninth place", 1, a.currentState.places.last().strokes.size)
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        // The same grow intent again (a recreate): the round in progress continues, it is not
+        // regrown from the gallery picture.
+        c = Robolectric.buildActivity(GrowingMapActivity::class.java, intent).setup()
+        a = c.get()
+        frame(a)
+        assertEquals("still the growing round", 12, a.currentState.target)
+        assertEquals("with the ninth place", 9, a.currentState.places.size)
+        assertEquals("and its line kept", 1, a.currentState.places.last().strokes.size)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun aRenameWhileGrowingIsKeptAndADeletedPictureIsNotBroughtBack() {
+        val map = eightPlaceMap()
+        val composed = GrowingMapCompose.compose(map, 1200f, 1800f, heading = "Rumours")
+        fun picture(id: Long, title: String) = GalleryPicture(
+            id = id, game = GrowingMapActivity.GAME_ID, title = title,
+            createdAt = 1_766_700_000_000L, width = 1200f, height = 1800f,
+            layers = composed.layers, notes = composed.notes, map = map,
+        )
+        val first = picture(Store(app).nextPictureId(), "Old Map")
+        Store(app).addPicture(first)
+
+        // Renamed while the round is open: the finished map keeps the new name.
+        var c = Robolectric.buildActivity(
+            GrowingMapActivity::class.java,
+            Intent(app, GrowingMapActivity::class.java).putExtra(GrowingMapActivity.EXTRA_GROW_ID, first.id),
+        ).setup()
+        var a = c.get()
+        frame(a)
+        Store(app).renamePicture(first.id, "Renamed Map")
+        finishTheGrowingRound(a)
+        var grown = awaitGalleryWhere { g -> g.singleOrNull()?.map?.places?.size == 12 }.single()
+        assertEquals("the new name wins over the name the round started with", "Renamed Map", grown.title)
+        assertEquals("still the same picture", first.id, grown.id)
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Deleted while the round is open: the old picture stays deleted, the finished round is
+        // saved as a new picture.
+        val second = picture(Store(app).nextPictureId(), "Second Map")
+        Store(app).addPicture(second)
+        c = Robolectric.buildActivity(
+            GrowingMapActivity::class.java,
+            Intent(app, GrowingMapActivity::class.java).putExtra(GrowingMapActivity.EXTRA_GROW_ID, second.id),
+        ).setup()
+        a = c.get()
+        frame(a)
+        Store(app).deletePicture(second.id)
+        finishTheGrowingRound(a)
+        val gallery = awaitGalleryWhere { g -> g.any { it.map?.places?.size == 12 && it.title == "Second Map" } }
+        assertEquals("two pictures: the renamed map and the new one", 2, gallery.size)
+        val fresh = gallery.single { it.title == "Second Map" }
+        assertTrue("the deleted picture is not brought back: the new one has a new date", fresh.createdAt > 1_766_700_000_000L)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun aRestoredMapOfAnotherBoardSizeIsScaledIntoThisBoard() {
+        val line = listOf(Stroke(listOf(InkPoint(120f, 220f, 1f), InkPoint(420f, 240f, 1f))))
+        val coast = listOf(
+            Stroke(listOf(InkPoint(60f, 60f, 1f), InkPoint(840f, 60f, 1f), InkPoint(840f, 600f, 1f), InkPoint(60f, 600f, 1f), InkPoint(60f, 60f, 1f))),
+        )
+        val stale = GrowingMapSnapshot(
+            coast = coast,
+            places = listOf(MapPlace(strokes = line, rumour = line), MapPlace()),
+            step = MapStep.PLACE,
+            width = 900f,
+            height = 1100f,
+        )
+        Store(app).saveSession(io.github.wdaniel1993.inkduo.core.data.Session(GrowingMapActivity.GAME_ID, io.github.wdaniel1993.inkduo.core.data.GrowingMapCodec.encode(stale)))
+        val c = open()
+        val a = c.get()
+        assertEquals("the map is kept", MapStep.PLACE, a.currentStep)
+        assertEquals("with both places", 2, a.currentState.places.size)
+        val board = findBoard(a)
+        assertEquals("now in this board's width", board.width.toFloat(), a.currentState.width, 1f)
+        assertEquals("and height", board.height.toFloat(), a.currentState.height, 1f)
+        val points = (a.currentState.coast + a.currentState.places.flatMap { it.strokes + it.rumour }).flatMap { it.points }
+        assertTrue(
+            "every point is scaled into this board",
+            points.all { it.x >= 0f && it.x <= board.width.toFloat() && it.y >= 0f && it.y <= board.height.toFloat() },
+        )
+        assertTrue("the lines of the step come back scaled", a.currentState.places.first().strokes.single().points.size == 2)
+        c.pause().stop().destroy()
+    }
+
+    /** Draws and rumours the four places of a growing round (from a fresh grow start). */
+    private fun finishTheGrowingRound(a: GrowingMapActivity) {
+        val board = findBoard(a)
+        for (i in 0 until 4) {
+            assertEquals("place ${9 + i} waits", MapStep.PLACE, a.currentStep)
+            stroke(board, 0.25f + 0.05f * i, 0.62f, 0.4f + 0.05f * i, 0.66f)
+            frame(a)
+            clickText(a, a.getString(R.string.button_done))
+            frame(a)
+            stroke(board, 0.15f, 0.86f, 0.4f + 0.05f * i, 0.86f)
+            frame(a)
+            clickText(a, a.getString(R.string.button_done))
+            frame(a)
+        }
+    }
+
     // ---------- fixtures and helpers ----------
 
     /** A pen stroke that comes back to where it started: the coast. */

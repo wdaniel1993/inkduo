@@ -97,6 +97,30 @@ object GrowingMapRules {
     fun validTarget(target: Int): Boolean =
         target in FIRST_ROUND..MAX_PLACES && (target - FIRST_ROUND) % MORE == 0
 
+    /**
+     * The same map scaled from its own board to a board of [width] x [height], centred: a map
+     * drawn in another board (a resize, another window, a gallery map from a backup) keeps its
+     * shape and its places, and no old pixel coordinate is ever reused in the new board.
+     */
+    fun rescale(state: GrowingMapSnapshot, width: Float, height: Float): GrowingMapSnapshot {
+        if (state.width <= 0f || state.height <= 0f || width <= 0f || height <= 0f) return state.copy(width = width, height = height)
+        if (state.width == width && state.height == height) return state
+        val scale = minOf(width / state.width, height / state.height)
+        val offX = (width - state.width * scale) / 2f
+        val offY = (height - state.height * scale) / 2f
+        fun s(stroke: Stroke) = Stroke(stroke.points.map { InkPoint(offX + it.x * scale, offY + it.y * scale, it.pressure) })
+        fun p(place: MapPlace) = place.copy(strokes = place.strokes.map { s(it) }, rumour = place.rumour.map { s(it) })
+        return state.copy(coast = state.coast.map { s(it) }, places = state.places.map { p(it) }, width = width, height = height)
+    }
+
+    /** The lines of the step being played in [state], from its committed map. */
+    fun stepLines(state: GrowingMapSnapshot): List<Stroke> = when (state.step) {
+        MapStep.COAST -> state.coast
+        MapStep.PLACE -> state.places.lastOrNull()?.strokes ?: emptyList()
+        MapStep.RUMOUR -> state.places.lastOrNull()?.rumour ?: emptyList()
+        MapStep.NAMING -> emptyList()
+    }
+
     /** How far apart the two ends of the coast may be, as a share of the shorter board side. */
     const val COAST_CLOSE_SHARE = 0.04f
 
@@ -154,18 +178,37 @@ object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
                 rumour = p.arr("rumour").items.map { it.toStroke() },
             )
         }
-        val growId = (o.fields["growId"] as? Json.Num)?.value?.toLong() ?: -1L
-        val growTitle = (o.fields["growTitle"] as? Json.Str)?.value ?: ""
+        val growId = when (val g = o.fields["growId"]) {
+            null -> -1L
+            is Json.Num -> {
+                require(g.value == Math.floor(g.value)) { "growing picture id is not a whole number" }
+                g.value.toLong()
+            }
+            else -> throw IllegalArgumentException("growing picture id is not a number")
+        }
+        val growTitle = when (val g = o.fields["growTitle"]) {
+            null -> ""
+            is Json.Str -> g.value
+            else -> throw IllegalArgumentException("growing picture title is not text")
+        }
+        require(growId >= -1L) { "bad growing picture id" }
         require(GrowingMapRules.validTarget(target)) { "growing map target out of range: $target" }
         require(places.size <= target) { "more places than the round's target" }
         require(width >= 0f && height >= 0f && width.isFinite() && height.isFinite()) { "bad map size" }
-        require(growId >= -1L) { "bad growing picture id" }
+        require(step == MapStep.COAST || (width > 0f && height > 0f)) { "a place needs a board size" }
+        val strokes = coast + places.flatMap { it.strokes + it.rumour }
+        require(strokes.all { s -> s.points.all { it.x.isFinite() && it.y.isFinite() && it.pressure.isFinite() } }) {
+            "a stroke point is not a number"
+        }
         // The coast is one line and comes before any place.
         require(coast.size <= GrowingMapRules.COAST_LINES) { "the coast is one line" }
         require(step == MapStep.COAST || places.isNotEmpty()) { "a place step needs a place" }
         require(step != MapStep.COAST || places.isEmpty()) { "the coast comes before any place" }
         require(step == MapStep.COAST || coast.size == 1) { "a place needs the coast" }
         require(step != MapStep.NAMING || places.size >= target) { "naming needs every place" }
+        require(step != MapStep.NAMING || GrowingMapRules.coastClosed(coast, width, height)) {
+            "a finished map has a closed coast"
+        }
         // The last place of the round is drawn and rumoured while places.size already equals target.
         // Every place before the one being drawn has its lines and its rumour; in the rumour step
         // the place has its lines, and at naming every place has both.
@@ -190,9 +233,6 @@ object GrowingMapNumbers {
 
     fun sizeFor(width: Float, height: Float): Float = minOf(width, height) * 0.06f
 
-    /** How many digits a place's number has: 10 and up are wider than the square spot. */
-    fun digitsFor(place: Int): Int = if (place + 1 >= 10) 2 else 1
-
     /** The numbered places with their spots, in board coordinates. */
     fun spots(state: GrowingMapSnapshot): List<NumberSpot> {
         val size = sizeFor(state.width, state.height)
@@ -208,8 +248,7 @@ object GrowingMapNumbers {
                 minX = minOf(minX, p.x); minY = minOf(minY, p.y)
                 maxX = maxOf(maxX, p.x); maxY = maxOf(maxY, p.y)
             }
-            val boxW = size * maxOf(1f, 0.62f * digitsFor(index))
-            val (x, y) = pick(minX, minY, maxX, maxY, size, boxW, state.width, state.height, ink)
+            val (x, y) = pick(minX, minY, maxX, maxY, size, state.width, state.height, ink)
             NumberSpot(index, x, y, size)
         }
     }
@@ -217,11 +256,13 @@ object GrowingMapNumbers {
     /**
      * The best spot around the box: rings of growing gaps, each with the eight positions right,
      * left, above, below and the four corners. The first ring with a spot that is inside the board
-     * and touches no ink ends the search; without one the spot with the least ink wins.
+     * and touches no ink ends the search; without one the spot with the least ink wins. The box is
+     * a square of [size] padded by 0.3 x size on every side for the ink test — that padding also
+     * covers the wider glyph of a two-digit number (about 0.56 x size per digit).
      */
     fun pick(
         minX: Float, minY: Float, maxX: Float, maxY: Float,
-        size: Float, boxW: Float, boardW: Float, boardH: Float, ink: InkIndex,
+        size: Float, boardW: Float, boardH: Float, ink: InkIndex,
     ): Pair<Float, Float> {
         val cx = (minX + maxX) / 2f
         val cy = (minY + maxY) / 2f
@@ -230,18 +271,18 @@ object GrowingMapNumbers {
         var bestCost = Float.MAX_VALUE
         for (ring in RINGS) {
             val gap = size * ring
-            val leftX = minX - gap - boxW
+            val leftX = minX - gap - size
             val rightX = maxX + gap
             val aboveY = minY - gap - size
             val belowY = maxY + gap
             val midY = cy - size / 2f
             val upperY = minY - size * 0.5f
             val lowerY = maxY + size * 0.5f - size
-            val midX = cx - boxW / 2f
+            val midX = cx - size / 2f
             for (i in 0 until 8) {
                 val x = when (i) { 0, 4, 6 -> rightX; 1, 5, 7 -> leftX; else -> midX }
                 val y = when (i) { 0, 1 -> midY; 2 -> aboveY; 3 -> belowY; 4, 5 -> upperY; else -> lowerY }
-                val cost = costAt(x, y, size, boxW, boardW, boardH, ink)
+                val cost = costAt(x, y, size, boardW, boardH, ink)
                 if (cost < bestCost) {
                     bestCost = cost
                     bestX = x
@@ -256,13 +297,13 @@ object GrowingMapNumbers {
     private val RINGS = floatArrayOf(0.35f, 0.9f, 1.7f, 2.8f, 4.2f)
 
     /** Outside the board costs a million, every stroke the box touches costs one. */
-    private fun costAt(x: Float, y: Float, size: Float, boxW: Float, boardW: Float, boardH: Float, ink: InkIndex): Float {
+    private fun costAt(x: Float, y: Float, size: Float, boardW: Float, boardH: Float, ink: InkIndex): Float {
         var cost = 0f
-        val outX = maxOf(0f, -x) + maxOf(0f, x + boxW - boardW)
+        val outX = maxOf(0f, -x) + maxOf(0f, x + size - boardW)
         val outY = maxOf(0f, -y) + maxOf(0f, y + size - boardH)
         if (boardW > 0f && boardH > 0f && (outX > 0f || outY > 0f)) cost += 1_000_000f + outX + outY
         val m = size * 0.3f
-        val left = x - m; val top = y - m; val right = x + boxW + m; val bottom = y + size + m
+        val left = x - m; val top = y - m; val right = x + size + m; val bottom = y + size + m
         cost += ink.strokesCrossing(left, top, right, bottom).toFloat()
         return cost
     }

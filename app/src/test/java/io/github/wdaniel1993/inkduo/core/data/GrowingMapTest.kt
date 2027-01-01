@@ -259,6 +259,19 @@ class GrowingMapTest {
             val bare = replace(replace(encodedPlaces.last() as Json.Obj, "strokes", arr(emptyList())), "rumour", arr(emptyList()))
             replace(replace(o, "step", Json.Str("RUMOUR")), "places", arr(encodedPlaces.dropLast(1) + bare))
         })
+        assertTrue("a finished map with an open coast", refused { o ->
+            replace(o, "coast", arr(line(40f, 40f, 900f, 1340f).map { it.toJson() }))
+        })
+        assertTrue("places in a board without a size", refused { o -> replace(o, "width", Json.Num(0.0)) })
+        val nanStroke = arr(
+            listOf(
+                arr(listOf(Json.Num(Double.NaN), Json.Num(1.0), Json.Num(0.5))),
+                arr(listOf(Json.Num(1.0), Json.Num(1.0), Json.Num(0.5))),
+            ),
+        )
+        assertTrue("a point that is not a number", refused { o -> replace(o, "coast", arr(listOf(nanStroke))) })
+        assertTrue("a grow id that is not a number", refused { o -> replace(o, "growId", Json.Str("7")) })
+        assertTrue("a fractional grow id", refused { o -> replace(o, "growId", Json.Num(7.5)) })
         assertFalse("the untouched snapshot is fine", refused { o -> o })
     }
 
@@ -307,37 +320,31 @@ class GrowingMapTest {
 
     @Test
     fun aCrowdedPlaceStillGetsANumberOffTheInk() {
-        // A little place boxed in by the coast: the first ring around it crosses the wall, a
-        // wider ring has a free spot — and the number takes it.
+        // A little place walled in by a box of ink: every spot of the nearest ring touches the
+        // wall (by segment, not only by point), a wider ring has a free spot — and the number
+        // takes it.
         val tight = box(700f, 700f, 760f, 760f)
         val wall = listOf(
-            Stroke(listOf(InkPoint(680f, 680f, 0.5f), InkPoint(780f, 680f, 0.5f), InkPoint(780f, 780f, 0.5f), InkPoint(680f, 780f, 0.5f), InkPoint(680f, 680f, 0.5f))),
+            Stroke(
+                listOf(
+                    InkPoint(680f, 680f, 0.5f), InkPoint(820f, 680f, 0.5f), InkPoint(820f, 820f, 0.5f),
+                    InkPoint(680f, 820f, 0.5f), InkPoint(680f, 680f, 0.5f),
+                ),
+            ),
         )
         val state = snapshot(place(tight, rumour = line(10f, 10f, 40f, 10f))).copy(coast = wall)
         val spot = GrowingMapNumbers.spots(state).single()
-        val all = (state.coast + tight).flatMap { it.points }
-        val covered = all.count { it.x >= spot.x && it.x <= spot.x + spot.size && it.y >= spot.y && it.y <= spot.y + spot.size }
-        assertEquals("the number still finds a free spot", 0, covered)
+        val ink = GrowingMapNumbers.InkIndex(state)
+        assertEquals(
+            "the number touches no stroke of the map, the wall included",
+            0, ink.strokesCrossing(spot.x, spot.y, spot.x + spot.size, spot.y + spot.size),
+        )
         assertTrue("and stays inside the board", spot.x >= 0f && spot.y >= 0f && spot.x + spot.size <= state.width && spot.y + spot.size <= state.height)
-    }
-
-    @Test
-    fun aTwoDigitNumberIsPlacedForItsWiderBox() {
-        assertEquals(1, GrowingMapNumbers.digitsFor(8))
-        assertEquals(2, GrowingMapNumbers.digitsFor(9))
-        assertEquals(2, GrowingMapNumbers.digitsFor(15))
-        val places = (0 until 12).map { i ->
-            place(box(100f + (i % 4) * 200f, 200f + (i / 4) * 300f, 180f + (i % 4) * 200f, 280f + (i / 4) * 300f), rumour = line(10f, 10f, 40f, 10f))
-        }
-        val state = snapshot(*places.toTypedArray(), target = 12)
-        val spots = GrowingMapNumbers.spots(state)
-        assertEquals(12, spots.size)
-        val all = (state.coast + places.flatMap { it.strokes }).flatMap { it.points }
-        for (spot in spots) {
-            val wide = spot.size * maxOf(1f, 0.62f * GrowingMapNumbers.digitsFor(spot.place))
-            val covered = all.count { it.x >= spot.x && it.x <= spot.x + wide && it.y >= spot.y && it.y <= spot.y + spot.size }
-            assertEquals("number ${spot.place + 1} covers no ink at its own width", 0, covered)
-        }
+        // The nearest ring right of the place is on the wall: a single-ring search would have put it there.
+        assertTrue(
+            "the free spot is not the nearest one: ${spot.x}, ${spot.y}",
+            ink.strokesCrossing(760f + spot.size * 0.35f, 700f, 760f + spot.size * 0.35f + spot.size, 700f + spot.size) > 0,
+        )
     }
 
     // ---------- composition ----------
