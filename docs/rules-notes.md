@@ -539,3 +539,60 @@ change them deliberately.
 - The reveal page hides the playing column (`INVISIBLE`), so no game chrome stays behind it;
   the lines are solid (the map is in `DRAWING_GAMES`) and the board stays white while drawing
   (no watercolour under the map).
+
+## Sink the Fleet / "Schiffe versenken" (v0.7.0)
+
+- 8 x 8 sea per player (`SinkFleetGeometry.GRID = 8`), ships of 4, 3, 3 and 2 cells
+  (`SHIP_SIZES`). A ship is placed by one straight line through its cells (a lift is the
+  placement, no Done): a line that leaves its row or column by more than 0.8 cells is refused as
+  not straight, a ship that touches another one (corners included, `touchesAny`) is refused, and
+  only a length still missing from the placer's fleet is accepted. "Place them for me"
+  (`SinkFleet.autoPlace`) fills the remaining ships at random and keeps the ships already laid;
+  ships can be moved (Undo) until Ready. Ready needs the whole fleet (`fleetComplete`). The
+  first placer is Fox; the second player places at once after Ready; the starter shoots first and
+  the starter swaps on every rematch (`SinkFleet.rematch`).
+- A turn is three shots (`SHOTS_PER_TURN = 3`): a cross drawn in one cell (every point of the
+  stroke must land in the same cell — otherwise "Draw a cross in one cell") or, with fewer than
+  three cells left on the target sea, as many as are left (`shotsThisTurn`). Nothing is shown
+  while the shots are pending: after the third all three results appear together — a miss cross,
+  a hit cross with a black dot, a sunk ship outlined round its cells (`SinkFleetPainter` draws
+  both seas from the state alone, the board carries no ink: `showsInk = false`). The results stay
+  until Done; the pen is off and Undo is gone while they show.
+- The big sea on top is the other player's sea with your shots; your own small sea is below
+  (0.42 of the big one's side, 0.05 gap) with your fleet and their shots. The seas keep
+  `EDGE_PAD` = 2 % of the board height free at the top and bottom, so they never rest on the
+  board edge where the Undo row sits (they did at 600 x 800 dp: the small sea touched the Undo
+  button). Cell side in real dp (seas 8 cells wide): 360 dp 42.7, 376 dp 44.5, 600 dp 44.3,
+  750 dp 53.3, 992 dp 63.5 — at least 40 dp everywhere, both seas on the page without
+  scrolling, so the "own sea on tap" fallback is not needed. At narrow widths the player cards
+  and the score line are dropped (`showDuelHeader = false`, margin 16 dp) and the turn lives in
+  the status line.
+- Both players get the same number of turns: when the starter sinks the other fleet first, the
+  other player still gets one last turn; if that last turn sinks the starter's fleet too the
+  game is a draw (`SinkFleet.done`); when the second player sinks first the game ends at once.
+- Two players on one device: a handover page before each placement and before each turn, with
+  the players' own names; the page covers the board (nothing of either sea is visible behind it),
+  leaving the app (`onPause`) puts the page up too, and the window carries `FLAG_SECURE` so no
+  system screenshot or app-switcher picture shows a fleet. Undo ends at every turn boundary
+  (results shown, start of a shooting turn, handover, game over): `dropUndoAtBoundary` resets the
+  undo history then, never across a handover. The Keep playing banner names the game and whose
+  turn it is, nothing of the fleets (`MenuGalleryTest`). Reopening a saved game asks "Who is
+  playing?" and then shows the handover page before the seas.
+- Against Owl there is no handover page; Owl places its fleet unseen (random) at Fox's Ready and
+  shoots without a page. The bot is only ever given a `SinkFleetPlayerView` (own fleet, shots
+  received, shots fired, pending, hits, sunk ships) — never the hidden fleet: two games that
+  differ only in the hidden ships give the same shots (`SinkFleetBotTest`). Hard shoots where the
+  most possible ships still fit, Medium follows up hits, Easy follows up only about a quarter of
+  the time. Tournament (200 games per pair, sides swapped, 300 ms per turn): Hard 137-37-26 vs
+  Medium and 182-10-8 vs Easy, Medium 125-52-23 vs Easy; every game ends within 64 shots (at
+  most 63 shots by one side).
+- Screens: `SinkFleetScreensTest` and its size/language subclasses shoot "Who is playing?" (two
+  players and Owl), the handover page, placing, shooting with pending crosses, the results of a
+  turn (a sunk two-cell ship, hit dots, a miss) and the rule card at 992/750/600/376/360 dp in
+  EN and DE; it audits every shot with `LayoutAudit`, asserts the cell is at least 40 dp in real
+  dp at 360 dp and the seas stay inside the board with the edge pad, and checks the rule picture
+  has room and is inked (the German rule text was shortened so the picture still shows at 600 x
+  800 dp). The rules picture (`RulesView.drawSinkFleet`) shows the big other sea with a sunk
+  two-cell Owl ship (dashed outline, Fox's solid crosses and hit dots, one miss) above the small
+  own sea with Fox's ships and Owl's dashed crosses. Storage key `sinkFleet` (two players) and
+  `sinkFleet-owl`, own score keys, same as the other duels.

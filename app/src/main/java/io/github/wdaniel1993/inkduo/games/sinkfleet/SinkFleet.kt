@@ -27,12 +27,19 @@ object SinkFleetGeometry {
     /** The gap between the two seas, relative to the big sea's side. */
     const val GAP_SCALE = 0.05f
 
+    /**
+     * Room kept free at the top and bottom of the board (a share of its height), so the seas
+     * never rest on the board's edge — on a short page the buttons sit right below it.
+     */
+    const val EDGE_PAD = 0.02f
+
     /** The two seas of the board: [big] on top and [small] below it, both square. */
     data class Seas(val big: Area, val small: Area)
 
     fun seas(area: Area): Seas {
         val total = 1f + GAP_SCALE + SMALL_SCALE
-        val side = minOf(area.width, area.height / total).coerceAtLeast(0f)
+        val room = (area.height * (1f - 2f * EDGE_PAD)).coerceAtLeast(0f)
+        val side = minOf(area.width, room / total).coerceAtLeast(0f)
         val small = side * SMALL_SCALE
         val gap = side * GAP_SCALE
         val used = side + gap + small

@@ -17,6 +17,7 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry
+import io.github.wdaniel1993.inkduo.games.sinkfleet.SinkFleetGeometry
 
 /**
  * One-screen rules (design rule 6): a title, one picture and at most three sentences, then Start.
@@ -160,6 +161,70 @@ class RulesView : View {
             "racetrack" -> drawRacetrack(canvas, w, h)
             "sprouts" -> drawSprouts(canvas, w, h)
             "growingMap" -> drawGrowingMap(canvas, w, h)
+            "sinkFleet" -> drawSinkFleet(canvas, w, h)
+        }
+    }
+
+    /**
+     * Sink the Fleet: the big other sea above your small own sea, exactly as the game lays them
+     * out. On the big sea a sunk Owl ship (dashed outline) with Fox's solid crosses and hit dots
+     * and one miss; on the small own sea Fox's ships (solid) with Owl's dashed crosses.
+     */
+    private fun drawSinkFleet(canvas: Canvas, w: Float, h: Float) {
+        val seas = SinkFleetGeometry.seas(io.github.wdaniel1993.inkduo.core.game.Area(0f, 0f, w, h))
+        if (seas.big.width <= 0f) return
+        val big = seas.big
+        val bs = SinkFleetGeometry.cellSize(big)
+        val pen = Paint(line).apply { strokeCap = Paint.Cap.ROUND }
+        val foxPen = Paint(pen).apply { strokeWidth = (bs * 0.07f).coerceAtLeast(1.6f * density) }
+        val owlPen = Paint(foxPen).apply {
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(bs * 0.26f, bs * 0.20f), 0f)
+        }
+        fun sea(area: io.github.wdaniel1993.inkduo.core.game.Area, bold: Boolean) {
+            val size = SinkFleetGeometry.cellSize(area)
+            val grid = Paint(line).apply { strokeWidth = (if (bold) 1.2f else 0.9f) * density }
+            val frame = Paint(line).apply { strokeWidth = (if (bold) 3f else 2f) * density }
+            for (i in 1 until SinkFleetGeometry.GRID) {
+                canvas.drawLine(area.left + i * size, area.top, area.left + i * size, area.bottom, grid)
+                canvas.drawLine(area.left, area.top + i * size, area.right, area.top + i * size, grid)
+            }
+            canvas.drawRect(area.left, area.top, area.right, area.bottom, frame)
+        }
+        fun cross(area: io.github.wdaniel1993.inkduo.core.game.Area, cell: Int, p: Paint, hit: Boolean) {
+            val size = SinkFleetGeometry.cellSize(area)
+            val r = SinkFleetGeometry.cellRect(area, cell)
+            val inset = size * 0.26f
+            canvas.drawLine(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset, p)
+            canvas.drawLine(r.right - inset, r.top + inset, r.left + inset, r.bottom - inset, p)
+            if (hit) canvas.drawCircle((r.left + r.right) / 2f, (r.top + r.bottom) / 2f, size * 0.15f, fill)
+        }
+        fun ship(area: io.github.wdaniel1993.inkduo.core.game.Area, cells: List<Int>, p: Paint) {
+            val size = SinkFleetGeometry.cellSize(area)
+            val rows = cells.map { it / SinkFleetGeometry.GRID }
+            val cols = cells.map { it % SinkFleetGeometry.GRID }
+            val inset = size * 0.16f
+            val rect = android.graphics.RectF(
+                area.left + cols.min() * size + inset,
+                area.top + rows.min() * size + inset,
+                area.left + (cols.max() + 1) * size - inset,
+                area.top + (rows.max() + 1) * size - inset,
+            )
+            canvas.drawRoundRect(rect, size * 0.24f, size * 0.24f, p)
+        }
+        val small = seas.small
+        sea(big, bold = true)
+        // The other sea: a miss at row 1 col 4, and a sunk two-cell ship at row 4 cols 2..3 (Fox's solid crosses, black hit dots, Owl's dashed outline).
+        val sunk = listOf(4 * SinkFleetGeometry.GRID + 2, 4 * SinkFleetGeometry.GRID + 3)
+        ship(big, sunk, owlPen)
+        for (c in sunk) cross(big, c, foxPen, hit = true)
+        cross(big, 1 * SinkFleetGeometry.GRID + 4, foxPen, hit = false)
+        if (small.width > 0f) {
+            sea(small, bold = false)
+            // Your own sea: two Fox ships (solid) and Owl's dashed shots — one hit, one miss.
+            ship(small, listOf(0, 1, 2, 3), foxPen)
+            ship(small, listOf(6 * SinkFleetGeometry.GRID + 5, 6 * SinkFleetGeometry.GRID + 6), foxPen)
+            cross(small, 1, owlPen, hit = true)
+            cross(small, 3 * SinkFleetGeometry.GRID + 3, owlPen, hit = false)
         }
     }
 

@@ -379,9 +379,9 @@
     <string name="msg_sprouts_close_self">Die Linie kommt sich selbst zu nah</string>
     <string name="msg_sprouts_too_short">Die Linie ist zu kurz</string>
 
-    <!-- Growing Map / Wachsende Karte -->
+    <!-- Sink the Fleet / Schiffe versenken -->
     <string name="title_sinkfleet">Schiffe versenken</string>
-    <string name="rules_sinkfleet">Jede und jeder von euch hat ein 8 x 8 großes Meer. Ziehe eine gerade Linie durch die Felder eines Schiffs, um es zu setzen: Schiffe sind 4, 3, 3 und 2 Felder lang und dürfen sich nicht berühren, auch nicht an den Ecken. %1$s beginnt. Sind beide Flotten bereit, schießt ihr abwechselnd drei Schüsse: Ziehe ein Kreuz in ein Feld. Alle drei Ergebnisse erscheinen zusammen: daneben, Treffer oder versenkt. Beide haben gleich viele Züge: %2$s hat noch einen letzten Zug, wenn %1$s zuerst alles versenkt. Sind beide Flotten versenkt, ist es unentschieden.</string>
+    <string name="rules_sinkfleet">Jeder hat ein 8 x 8 Meer. Ziehe eine gerade Linie durch die Felder eines Schiffs: Schiffe sind 4, 3, 3 und 2 lang, dürfen sich nicht berühren, auch nicht an den Ecken. %1$s beginnt. Je drei Schüsse: ein Kreuz in ein Feld, die Ergebnisse auf einmal: daneben, Treffer, versenkt. %2$s hat noch einen Zug, wenn %1$s alles versenkt; beide versenkt: unentschieden.</string>
     <string name="sinkfleet_place_ship">Schiff zeichnen</string>
     <string name="sinkfleet_shoot">Ein Feld beschießen</string>
     <string name="sinkfleet_shots_left">Noch %1$d von %2$d Schüssen</string>

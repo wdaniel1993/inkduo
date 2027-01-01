@@ -86,6 +86,18 @@ class SinkFleetTest {
     }
 
     @Test
+    fun theSeasKeepARowFreeAboveAndBelowSoTheyNeverRestOnTheBoardEdge() {
+        // A tall, tight board (height-limited, like 600 x 800 dp and every landscape window):
+        // the button row sits right below the board, so the seas keep EDGE_PAD of the height free.
+        val tight = Area(0f, 0f, 400f, 500f)
+        val s = SinkFleetGeometry.seas(tight)
+        val pad = tight.height * SinkFleetGeometry.EDGE_PAD
+        assertTrue("the big sea starts below the top pad: ${s.big.top}", s.big.top >= pad - 0.01f)
+        assertTrue("the small sea ends above the bottom pad: ${s.small.bottom} in ${tight.height}", s.small.bottom <= tight.height - pad + 0.01f)
+        assertTrue("the seas are still as large as the pad allows", s.big.width >= (tight.height - 2 * pad) / (1f + SinkFleetGeometry.GAP_SCALE + SinkFleetGeometry.SMALL_SCALE) - 0.01f)
+    }
+
+    @Test
     fun aHorizontalAndAVerticalLinePlaceShips() {
         var s = placeLine(placing(), listOf(16, 17, 18, 19))
         assertEquals(listOf(Ship(listOf(16, 17, 18, 19))), s.fleets[0])

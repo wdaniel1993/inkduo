@@ -1,6 +1,6 @@
 # inkduo
 
-Fifteen pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
+Sixteen pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
 drawn by hand and accepted the moment the pen leaves the screen. Fully offline: no account, no
 server, no tracking, no permissions.
 
@@ -10,14 +10,14 @@ The design lives in [docs/spec.md](docs/spec.md) and what is still open or unbui
 down in [docs/rules-notes.md](docs/rules-notes.md).
 
 <p>
-  <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with seven games">
+  <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with eight games">
   <img src="docs/design/screens/game-tictactoe-win.png" width="250" alt="Tic Tac Toe duel on the tablet">
   <img src="docs/design/screens/monster-drawing.png" width="250" alt="Folded Monster with Undo, Redo, Eraser and Done">
 </p>
 
 ## The games
 
-The menu has two tabs, **Duel** (seven games) and **Together** (eight games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
+The menu has two tabs, **Duel** (eight games) and **Together** (eight games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
 
 **Duel** — two players compete on one board.
 
@@ -36,6 +36,15 @@ The menu has two tabs, **Duel** (seven games) and **Together** (eight games), ea
 - **Sprouts** — join two dots with a line, or a dot back to itself, without crossing or touching
   any line or dot; the app puts a new dot on every line. A dot takes three line ends and turns
   solid black when it is full; whoever draws the last line wins.
+- **Sink the Fleet** — each player has an 8 × 8 sea: draw a straight line through the cells of a
+  ship to place it. The fleet is 4, 3, 3 and 2 cells, ships may not touch (not even at the
+  corners) and can be moved until **Ready**; "Place them for me" fills the rest at random. Each
+  turn is three shots — draw a cross in a cell — and the results show together: miss, hit, or
+  sunk with the ship outlined. The big sea above is the other player's, your own small sea is
+  below. Both get the same number of turns: when the starter sinks everything first, the other
+  still has one last turn; both fleets sunk is a draw. A handover page hides both seas before
+  every placement and every turn (the window keeps the fleets out of screenshots too), and the
+  bot only ever sees what a player may see.
 
 Every duel opens on a choice page: two players, or Against Owl with a level (Easy, Medium and Hard;
 Sprouts has Easy and Medium). The two-player game and the Owl game keep separate
@@ -207,8 +216,8 @@ One app module, the layers of the spec:
   gallery and PNG export.
 
 Game rules are plain Kotlin with no Android or Onyx imports, so they run as fast JVM unit tests
-(`app/src/test`): snapping, Tic Tac Toe and Ultimate, Dots and Boxes, Paper Soccer, Sim, Racetrack
-and Sprouts, the drawing games' state and tools, the JSON codecs, and screen-level Robolectric tests that reopen
+(`app/src/test`): snapping, Tic Tac Toe and Ultimate, Dots and Boxes, Paper Soccer, Sim, Racetrack,
+Sprouts and Sink the Fleet, the drawing games' state and tools, the JSON codecs, and screen-level Robolectric tests that reopen
 games mid-phase and drive strokes through the pen listener.
 
 ## Test builds

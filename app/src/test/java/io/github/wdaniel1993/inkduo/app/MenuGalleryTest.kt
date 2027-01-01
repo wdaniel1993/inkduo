@@ -43,7 +43,7 @@ class MenuGalleryTest {
     @Before
     fun setUp() {
         Store(app).clearGallery()
-        for (game in listOf("squiggle", "twoHalves", "ticTacToe", "dotsAndBoxes-4", "dotsAndBoxes-6", "dotsAndBoxes")) Store(app).clearSession(game)
+        for (game in listOf("squiggle", "twoHalves", "ticTacToe", "dotsAndBoxes-4", "dotsAndBoxes-6", "dotsAndBoxes", "sinkFleet")) Store(app).clearSession(game)
     }
 
     @Test
@@ -122,6 +122,33 @@ class MenuGalleryTest {
             frame(activity)
             assertTrue("banner shown", hasText(activity, "Keep playing"))
             assertTrue("the map is named with the player to move", hasText(activity, "Growing Map, Owl to move"))
+            c.pause().stop()
+        } finally {
+            runCatching { c.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun keepPlayingOffersSinkTheFleetWithThePlayerToMoveAndNoFleetData() {
+        // The banner names the game and whose turn it is, nothing of the hidden fleets.
+        val state = io.github.wdaniel1993.inkduo.games.sinkfleet.SinkFleetState(
+            area = Area(0f, 0f, 600f, 600f),
+            phase = io.github.wdaniel1993.inkduo.games.sinkfleet.SinkPhase.PLACE,
+            turn = 0,
+            starter = 0,
+            fleets = listOf(listOf(io.github.wdaniel1993.inkduo.games.sinkfleet.Ship(listOf(0, 1, 2, 3))), emptyList()),
+        )
+        Store(app).saveSession(Session("sinkFleet", io.github.wdaniel1993.inkduo.games.sinkfleet.SinkFleetCodec.encode(state)))
+        Store(app).recordPlayed("sinkFleet")
+        val c = Robolectric.buildActivity(MenuActivity::class.java).setup()
+        try {
+            val activity = c.get()
+            frame(activity)
+            assertTrue("banner shown", hasText(activity, "Keep playing"))
+            assertTrue("Sink the Fleet is named with the player to move", hasText(activity, "Sink the Fleet, Fox to move"))
+            val texts = allTexts(activity.window.decorView)
+            assertTrue("nothing of the fleet is written on the menu: $texts", texts.none { it.contains("0, 1, 2") || it.contains("ship") })
             c.pause().stop()
         } finally {
             runCatching { c.destroy() }
@@ -249,5 +276,15 @@ class MenuGalleryTest {
             return false
         }
         return walk(activity.window.decorView)
+    }
+
+    private fun allTexts(root: View): List<String> {
+        val out = ArrayList<String>()
+        fun walk(v: View) {
+            if (v is TextView) out.add(v.text?.toString() ?: "")
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return out
     }
 }

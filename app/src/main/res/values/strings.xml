@@ -380,9 +380,9 @@
     <string name="msg_sprouts_close_self">The line is too close to itself</string>
     <string name="msg_sprouts_too_short">The line is too short</string>
 
-    <!-- Growing Map / Wachsende Karte -->
+    <!-- Sink the Fleet -->
     <string name="title_sinkfleet">Sink the Fleet</string>
-    <string name="rules_sinkfleet">Each of you has an 8 x 8 sea. Draw a straight line through the cells of a ship to place it: ships are 4, 3, 3 and 2 cells long and may not touch, not even at the corners. %1$s starts. When both fleets are ready, take turns firing three shots: draw a cross in a cell. All three results show together: miss, hit, or sunk. Both get the same number of turns: %2$s still has one last turn when %1$s sinks everything first. Both fleets sunk is a draw.</string>
+    <string name="rules_sinkfleet">Each of you has an 8 x 8 sea. Draw a straight line through the cells of a ship: ships are 4, 3, 3 and 2 cells long and may not touch, not even at the corners. %1$s starts. Then take turns firing three shots: a cross in a cell. All three results show together: miss, hit or sunk. %2$s still has one last turn when %1$s sinks everything first; both fleets sunk is a draw.</string>
     <string name="sinkfleet_place_ship">Draw a ship</string>
     <string name="sinkfleet_shoot">Shoot a cell</string>
     <string name="sinkfleet_shots_left">%1$d of %2$d shots left</string>
