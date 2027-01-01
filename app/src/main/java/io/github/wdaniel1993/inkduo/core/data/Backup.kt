@@ -56,6 +56,9 @@ object Backup {
     /** A point coordinate rounded to 2 decimals (the precision the export keeps). */
     private fun r2(v: Float): Float = Math.round(v * 100.0).toFloat() / 100f
 
+    /** Note sizes are fractions of the picture height: 4 decimals keep their rounding exact. */
+    private fun r4(v: Float): Float = Math.round(v * 10000.0).toFloat() / 10000f
+
     /** The rounded value as clean decimal text: 512.34, 12, 0.12 — never 512.3400268554688. */
     internal fun decimal(v: Float): String {
         val hundredths = Math.round(v * 100.0)
@@ -65,6 +68,19 @@ object Backup {
         val whole = abs / 100
         val frac = (abs % 100).toInt()
         return if (frac == 0) "$sign$whole" else "$sign$whole.${if (frac < 10) "0$frac" else "$frac"}"
+    }
+
+    /** A note's size as clean decimal text to 4 places: 0.0175, 0.03, 0.25. */
+    internal fun decimal4(v: Float): String {
+        val units = Math.round(v * 10000.0)
+        if (units == 0L) return "0"
+        val sign = if (units < 0) "-" else ""
+        val abs = Math.abs(units)
+        val whole = abs / 10000
+        val frac = (abs % 10000).toInt()
+        if (frac == 0) return "$sign$whole"
+        val digits = frac.toString().padStart(4, '0').trimEnd('0')
+        return "$sign$whole.$digits"
     }
 
     /** One picture as JSON text, coordinates written as rounded decimals. */
@@ -92,7 +108,7 @@ object Backup {
                 sb.append("{\"x\":").append(decimal(note.x))
                 sb.append(",\"y\":").append(decimal(note.y))
                 sb.append(",\"text\":").append(Json.Str(note.text).stringify())
-                sb.append(",\"size\":").append(decimal(note.size)).append('}')
+                sb.append(",\"size\":").append(decimal4(note.size)).append('}')
             }
             sb.append("]")
         }
@@ -153,10 +169,12 @@ object Backup {
         layers = p.layers.map { ds ->
             DrawnStroke(ds.style, Stroke(ds.stroke.points.map { InkPoint(r2(it.x), r2(it.y), r2(it.pressure)) }))
         },
-        notes = p.notes.map { n -> n.copy(x = r2(n.x), y = r2(n.y)) },
+        notes = p.notes.map { n -> n.copy(x = r2(n.x), y = r2(n.y), size = r4(n.size)) },
         map = p.map?.let { map ->
             fun round(stroke: Stroke) = Stroke(stroke.points.map { InkPoint(r2(it.x), r2(it.y), r2(it.pressure)) })
             map.copy(
+                width = r2(map.width),
+                height = r2(map.height),
                 coast = map.coast.map { round(it) },
                 places = map.places.map { place ->
                     place.copy(strokes = place.strokes.map { round(it) }, rumour = place.rumour.map { round(it) })

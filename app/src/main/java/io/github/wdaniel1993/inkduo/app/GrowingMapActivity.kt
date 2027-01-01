@@ -60,8 +60,11 @@ class GrowingMapActivity : TogetherActivity() {
     private var timing: TextView? = null
 
     private var state = GrowingMapSnapshot()
-    /** The numbers of the finished places, recomputed when the map changes, never per frame. */
+    /** The numbers of the finished places, recomputed when the map commits, never per frame or lift. */
     private var numberSpots: List<NumberSpot> = emptyList()
+    private var spotsState: GrowingMapSnapshot? = null
+    private var numberPaint: Paint? = null
+    private var numberPaintSize = 0f
     private var tools = LineTools()
     private var erasing = false
     private var finished = false
@@ -79,8 +82,12 @@ class GrowingMapActivity : TogetherActivity() {
     internal val currentStep: MapStep get() = state.step
     internal val currentPicture: GalleryPicture? get() = picture
     internal val boardForTest: InkBoardView get() = board
+    /** For tests: the spots of the numbers drawn beside the finished places. */
+    internal val numberSpotsForTest: List<NumberSpot> get() = numberSpots
     /** For tests: the name a growing map keeps from the gallery picture being grown. */
     internal val growTitleForTest: String? get() = growTitle
+    /** For tests: the gallery picture being grown (null for a new map). */
+    internal val growPictureIdForTest: Long? get() = growPictureId
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,7 +176,10 @@ class GrowingMapActivity : TogetherActivity() {
 
         val growId = intent.getLongExtra(EXTRA_GROW_ID, -1L)
         if (growId >= 0) {
-            startGrowing(growId)
+            // A live session of this very grow round wins over regrowing from the gallery: after a
+            // recreate the progress of the round must survive, not be thrown away for the old map.
+            val saved = savedSnapshot()
+            if (saved != null && saved.growId == growId) restore() else startGrowing(growId)
         } else if (!restore()) {
             newGame()
         }
@@ -188,11 +198,27 @@ class GrowingMapActivity : TogetherActivity() {
         if (board.width <= 0 || board.height <= 0) board.post { applyBoardSize() }
     }
 
-    /** The board gets its size only after the first layout; the map's coordinates are board pixels. */
+    /**
+     * The board gets its size only after the first layout; the map's coordinates are board pixels.
+     * A board of a different size (a flip, a resize, another window) makes a restored map's pixels
+     * meaningless: the session is dropped and a fresh map starts.
+     */
     private fun applyBoardSize() {
-        if (board.width <= 0 || board.height <= 0) return
-        if (state.width > 0f && state.height > 0f) return
-        state = state.copy(width = board.width.toFloat(), height = board.height.toFloat())
+        val bw = board.width.toFloat()
+        val bh = board.height.toFloat()
+        if (bw <= 0f || bh <= 0f) return
+        if (state.width > 0f && state.height > 0f) {
+            if (kotlin.math.abs(state.width - bw) < 1f && kotlin.math.abs(state.height - bh) < 1f) return
+            // A different board size: the map's pixel coordinates no longer fit. The session is
+            // dropped (never reopened with old coordinates in a new board) and a fresh map starts.
+            saver.post { store.clearSession(GAME_ID) }
+            newGame()
+            state = state.copy(width = bw, height = bh)
+            rebuildBoard()
+            pen.requestRedraw(full = true, region = null)
+            return
+        }
+        state = state.copy(width = bw, height = bh)
         rebuildBoard()
         pen.requestRedraw(full = true, region = null)
     }
@@ -209,7 +235,10 @@ class GrowingMapActivity : TogetherActivity() {
         growPictureId = found.id
         growTitle = found.title
         picture = null
-        state = GrowingMapRules.grow(map, nextPrompt(map.places.map { it.prompt }.filter { it.isNotBlank() }.toSet()))
+        val prompt = nextPrompt(map.places.map { it.prompt }.filter { it.isNotBlank() }.toSet())
+        // The gallery picture being grown travels in the map itself, so the round survives a
+        // leave and a reopen without the grow intent: the finished round still replaces it.
+        state = GrowingMapRules.grow(map, prompt).copy(growId = found.id, growTitle = found.title)
         startStep(emptyList())
     }
 
@@ -260,7 +289,12 @@ class GrowingMapActivity : TogetherActivity() {
     private fun rebuildBoard() {
         board.clearStrokes()
         val live = liveState()
-        numberSpots = GrowingMapNumbers.spots(live)
+        // The committed map decides the numbers: a place still being drawn adds no ink to them, so
+        // they never jump while the pen is down and are not recomputed on every stroke lift.
+        if (spotsState !== state) {
+            spotsState = state
+            numberSpots = GrowingMapNumbers.spots(state)
+        }
         for (s in live.coast) board.add(DrawnStroke(InkStyle.SOLID, s))
         for (place in live.places) for (s in place.strokes) board.add(DrawnStroke(InkStyle.SOLID, s))
         // Only the rumour being written sits in the strip; finished ones live in the banner and the gallery.
@@ -292,10 +326,14 @@ class GrowingMapActivity : TogetherActivity() {
         val w = board.width.toFloat()
         val h = board.height.toFloat()
         if (w <= 0f || h <= 0f || numberSpots.isEmpty()) return
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val size = GrowingMapNumbers.sizeFor(w, h)
+        val paint = numberPaint?.takeIf { numberPaintSize == size } ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = GrowingMapNumbers.sizeFor(w, h)
+            textSize = size
             typeface = Design.typeface(this@GrowingMapActivity, 600)
+        }.also {
+            numberPaint = it
+            numberPaintSize = size
         }
         for (spot in numberSpots) {
             canvas.drawText((spot.place + 1).toString(), spot.x, spot.y + spot.size * 0.78f, paint)
@@ -408,6 +446,7 @@ class GrowingMapActivity : TogetherActivity() {
             MapStep.COAST -> {
                 val lines = tools.strokes().map { it.stroke }
                 if (lines.isEmpty()) { refuse(R.string.map_need_coast); return }
+                if (!GrowingMapRules.coastClosed(lines, state.width, state.height)) { refuse(R.string.map_coast_closed); return }
                 state = state.copy(coast = lines)
                 state = GrowingMapRules.startPlace(state, nextPrompt(usedPrompts()))
                 startStep(emptyList())
@@ -426,8 +465,10 @@ class GrowingMapActivity : TogetherActivity() {
                 val next = GrowingMapRules.afterRumour(state)
                 state = next
                 if (next.step == MapStep.NAMING && !GrowingMapRules.needsName(next)) {
-                    // A growing map keeps its name: the round ends straight away.
-                    finishMap(growTitle ?: getString(R.string.map_default_title))
+                    // A growing map keeps its name: the one the gallery picture has NOW, so a
+                    // rename made while the round was open wins over the name it started with.
+                    val current = growPictureId?.let { id -> store.loadGallery().firstOrNull { it.id == id }?.title?.takeIf { it.isNotBlank() } }
+                    finishMap(current ?: growTitle ?: getString(R.string.map_default_title))
                 } else {
                     startStep(emptyList())
                 }
@@ -489,17 +530,20 @@ class GrowingMapActivity : TogetherActivity() {
         finished = true
         pen.setPaused(true)
         pen.setSideButtonErase(false)
-        state = state.copy(step = MapStep.NAMING)
+        // A finished map is no growing round any more: the stored map carries no grow fields.
+        state = state.copy(step = MapStep.NAMING, growId = -1L, growTitle = "")
         val w = PICTURE_W
         val h = PICTURE_H
         val composed = GrowingMapCompose.compose(state, w, h, heading = getString(R.string.map_rumours))
-        val growing = growPictureId?.let { id -> store.loadGallery().firstOrNull { it.id == id } }
+        val existing = growPictureId?.let { id -> store.loadGallery().firstOrNull { it.id == id } }
         val saved = GalleryPicture(
-            id = growPictureId ?: store.nextPictureId(),
+            id = existing?.id ?: store.nextPictureId(),
             game = GAME_ID,
             title = title,
-            // A grown map keeps its place and date in the gallery.
-            createdAt = growing?.createdAt ?: System.currentTimeMillis(),
+            // A grown map keeps its place and date in the gallery. A picture deleted while the
+            // round was open stays deleted: the finished round becomes a new picture (new id,
+            // new date), never the old one brought back.
+            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
             width = w,
             height = h,
             layers = composed.layers,
@@ -507,7 +551,11 @@ class GrowingMapActivity : TogetherActivity() {
             map = state,
         )
         picture = saved
-        if (growPictureId != null) saver.post { if (!store.replacePicture(saved)) store.addPicture(saved) } else saver.post { store.addPicture(saved) }
+        if (existing != null) {
+            saver.post { if (!store.replacePicture(saved)) store.addPicture(saved.copy(id = store.nextPictureId())) }
+        } else {
+            saver.post { store.addPicture(saved) }
+        }
         saver.post { store.clearSession(GAME_ID) }
         revealBox.removeAllViews()
         revealBox.addView(RevealView(this, saved, "") { restart() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -556,8 +604,7 @@ class GrowingMapActivity : TogetherActivity() {
 
     /** Restores a half-drawn map; false when there is nothing to continue. */
     private fun restore(): Boolean {
-        val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID } ?: return false
-        val snapshot = runCatching { GrowingMapCodec.decode(session.state) }.getOrNull() ?: return false
+        val snapshot = savedSnapshot() ?: return false
         val initial: List<Stroke> = when (snapshot.step) {
             MapStep.COAST -> snapshot.coast
             MapStep.PLACE -> snapshot.places.last().strokes
@@ -565,8 +612,17 @@ class GrowingMapActivity : TogetherActivity() {
             MapStep.NAMING -> emptyList()
         }
         state = snapshot
+        // The picture being grown travels with the session, so a resumed round still replaces it.
+        growPictureId = if (snapshot.growId >= 0L) snapshot.growId else null
+        growTitle = snapshot.growTitle.takeIf { it.isNotBlank() }
         startStep(initial)
         return true
+    }
+
+    /** The saved session's map, or null when there is none or it does not decode. */
+    private fun savedSnapshot(): GrowingMapSnapshot? {
+        val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID } ?: return null
+        return runCatching { GrowingMapCodec.decode(session.state) }.getOrNull()
     }
 
     private fun showTiming(ms: Long) {

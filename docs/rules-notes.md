@@ -487,8 +487,9 @@ change them deliberately.
 
 - One shared map, nothing secret: no handover page, only the active player card. Fox draws the
   coast with one closed line (a second coast stroke is refused with a message; Undo takes the
-  line back). After the coast the first place comes from a prompt (44 EN / 45 DE prompts in
-  `GrowingMapPrompts`).
+  line back). Done also refuses a coast whose two ends are further apart than 4 % of the shorter
+  board side (`GrowingMapRules.coastClosed`, `COAST_CLOSE_SHARE`). After the coast the first
+  place comes from a prompt (44 EN / 45 DE prompts in `GrowingMapPrompts`).
 - Every turn has two steps (`MapStep.PLACE`, `MapStep.RUMOUR`). The place is drawn anywhere on
   the board with Undo, Redo and Eraser for this step's lines only — every step starts a fresh
   `LineTools` turn, so no Undo or Eraser reaches an earlier step's lines. The rumour is one
@@ -498,10 +499,15 @@ change them deliberately.
   draws a place that answers it; the place has no prompt. "Give me an idea" sets a prompt for
   the place being drawn from the prompts not yet used in this map.
 - A place gets its small number (0.06 x the shorter board side, 600 weight) as soon as it has
-  lines; the place still being drawn has none. `GrowingMapNumbers.pick` tries eight boxes
-  around the place's bounding box and takes the one with the least ink inside (any box inside
-  the board beats one outside); the number is drawn in `InkBoardView.overlay` and never touches
-  a stroke.
+  lines; the place still being drawn has none. `GrowingMapNumbers.spots` is computed from the
+  committed map only (never per frame, never per stroke lift — a place still being drawn adds
+  no ink, so the numbers never jump while the pen is down) and `pick` walks rings of growing
+  gaps, eight positions per ring, taking the first spot that is inside the board and touches no
+  ink (the box is 0.62 x the number size wide per digit, so 10..16 get a wider box; a box
+  outside the board costs a million, every stroke it touches one). The search runs over flat
+  segment arrays with bounding boxes (`InkIndex`), allocation-free. The number is drawn in
+  `InkBoardView.overlay` with a cached `Paint` and never touches a stroke; a pixel test asserts
+  the number is inked while the next place is being drawn.
 - Eight places per map (`FIRST_ROUND`), then the map is named (dialog, pre-filled "Our map") and
   saved in the gallery as one picture: the map in the upper 56 % with its numbers, the rumours
   as a numbered list below, the numbers as `PictureNote`s (drawn in the app font, in the PNG
@@ -510,10 +516,21 @@ change them deliberately.
 - From the gallery a map has "Keep growing": four more places, target 12 then 16
   (`GrowingMapRules.grow`); the picture is replaced (same id) only when the new round's last
   rumour is written, and a growing round keeps the old name (no naming dialog). At sixteen
-  places the button is gone.
+  places the button is gone. The picture being grown travels in the map (`growId`, `growTitle`),
+  so a round left and reopened from Keep playing (no grow intent) still replaces its picture;
+  a recreate with the grow intent keeps the in-progress session instead of regrowing. At finish
+  the title is re-read from the gallery (a rename while the round was open wins); a picture
+  deleted meanwhile stays deleted and the finished round becomes a new picture (new id, new
+  date). A restore whose board size differs from the saved one (a flip or resize) drops the
+  session and starts a fresh map — old pixel coordinates are never reused in another board.
 - A session saved during the last place of a round (places.size == target, step PLACE or
-  RUMOUR) is valid: the codec refuses only naming with too few places and more places than the
-  target. Storage key `growingMap`.
+  RUMOUR) is valid. The codec requires one coast line before any place (`coast.size == 1` past
+  COAST, at most 1), every place before the one being drawn complete (lines and rumour), a
+  drawing in the RUMOUR step, and every place drawn and rumoured at NAMING. Storage key
+  `growingMap`.
+- Backup: note sizes are written `decimal4` and rounded with `r4`, map width/height with `r2`,
+  so `Backup.rounded` equals what export writes and importing a map back into the gallery that
+  holds it adds nothing (`BackupTest`/`GrowingMapFlowTest`).
 - The reveal page hides the playing column (`INVISIBLE`), so no game chrome stays behind it;
   the lines are solid (the map is in `DRAWING_GAMES`) and the board stays white while drawing
   (no watercolour under the map).

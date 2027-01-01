@@ -86,6 +86,20 @@ class GrowingMapTest {
     }
 
     @Test
+    fun theCoastIsOneClosedLine() {
+        val closed = box(40f, 40f, 960f, 1340f)
+        assertTrue("a closed line is a coast", GrowingMapRules.coastClosed(closed, 1000f, 1400f))
+        assertFalse("an open line is not a coast", GrowingMapRules.coastClosed(line(40f, 40f, 900f, 1340f), 1000f, 1400f))
+        assertFalse("two lines are not a coast", GrowingMapRules.coastClosed(closed + line(1f, 1f, 5f, 5f), 1000f, 1400f))
+        assertFalse("no line at all", GrowingMapRules.coastClosed(emptyList(), 1000f, 1400f))
+        // A small gap at the end is fine: within 4 % of the shorter side.
+        val tinyGap = listOf(Stroke(listOf(InkPoint(100f, 100f, 0.5f), InkPoint(500f, 100f, 0.5f), InkPoint(500f, 500f, 0.5f), InkPoint(100f, 130f, 0.5f))))
+        assertTrue("a nearly closed line counts", GrowingMapRules.coastClosed(tinyGap, 1000f, 1400f))
+        val wideGap = listOf(Stroke(listOf(InkPoint(100f, 100f, 0.5f), InkPoint(500f, 100f, 0.5f), InkPoint(500f, 500f, 0.5f), InkPoint(100f, 250f, 0.5f))))
+        assertFalse("a wide gap does not", GrowingMapRules.coastClosed(wideGap, 1000f, 1400f))
+    }
+
+    @Test
     fun playersTakeTurnsOverThePlaces() {
         assertEquals(0, GrowingMapRules.player(0))
         assertEquals(1, GrowingMapRules.player(1))
@@ -186,6 +200,32 @@ class GrowingMapTest {
     }
 
     @Test
+    fun codecRoundTripsGrowingRoundsUpToSixteen() {
+        val twelve = twelvePlaces()
+        assertEquals("a 12-place map", twelve, GrowingMapCodec.decode(GrowingMapCodec.encode(twelve)))
+        // A growing round in the middle: eight finished places and the ninth being drawn.
+        val eight = snapshot(*(0 until 8).map { i -> place(box(100f + i * 10f, 100f, 200f, 200f), rumour = line(10f, 10f, 40f, 10f)) }.toTypedArray())
+        val growing = GrowingMapRules.grow(eight).copy(growId = 7L, growTitle = "Keep me")
+        assertEquals("the round grew", 12, growing.target)
+        assertEquals(9, growing.places.size)
+        assertEquals(
+            "the picture being grown travels in the session",
+            growing, GrowingMapCodec.decode(GrowingMapCodec.encode(growing)),
+        )
+        val sixteen = twelve.copy(
+            step = MapStep.NAMING,
+            target = 16,
+            places = twelve.places + (0 until 4).map { place(box(1f, 1f, 9f, 9f), rumour = line(1f, 1f, 5f, 5f)) },
+        )
+        assertEquals("a 16-place map", sixteen, GrowingMapCodec.decode(GrowingMapCodec.encode(sixteen)))
+        // An old save without the grow fields still decodes (a new map).
+        val named = snapshot(*eightPlaces().toTypedArray())
+        val encoded = GrowingMapCodec.encode(named) as Json.Obj
+        val old = obj(*encoded.fields.filter { it.key != "growId" && it.key != "growTitle" }.map { it.key to it.value }.toTypedArray())
+        assertEquals("a save from before the grow fields", named, GrowingMapCodec.decode(old))
+    }
+
+    @Test
     fun codecRefusesBrokenMaps() {
         val good = snapshot(*eightPlaces().toTypedArray())
         fun refused(mutate: (Json.Obj) -> Json): Boolean = try {
@@ -197,12 +237,28 @@ class GrowingMapTest {
         fun replace(o: Json.Obj, key: String, value: Json): Json.Obj =
             obj(*o.fields.map { (k, v) -> k to if (k == key) value else v }.toTypedArray())
         val firstPlace = (good.let { GrowingMapCodec.encode(it) } as Json.Obj).arr("places").items[0]
+        val encodedPlaces = (GrowingMapCodec.encode(good) as Json.Obj).arr("places").items
         assertTrue("an unknown step", refused { o -> replace(o, "step", Json.Str("DANCE")) })
         assertTrue("a target that is not 8, 12 or 16", refused { o -> replace(o, "target", Json.Num(9.0)) })
         assertTrue("more places than the round's target", refused { o -> replace(o, "places", arr((0 until 9).map { firstPlace })) })
         assertTrue("naming with too few places", refused { o -> replace(o, "places", arr((0 until 7).map { firstPlace })) })
         assertTrue("a place step without a place", refused { o -> replace(o, "step", Json.Str("PLACE")).let { o2 -> replace(o2, "places", arr(emptyList())) } })
         assertTrue("a coast with places already there", refused { o -> replace(o, "step", Json.Str("COAST")) })
+        // A coast is exactly one line, before any place, and every finished place has both its
+        // lines and its rumour: the screen writes nothing else.
+        val coastLine = (GrowingMapCodec.encode(good) as Json.Obj).arr("coast").items[0]
+        assertTrue("a coast of two lines", refused { o -> replace(o, "coast", arr(listOf(coastLine, coastLine))) })
+        assertTrue("places without a coast", refused { o -> replace(o, "coast", arr(emptyList())) })
+        assertTrue("an earlier place without a rumour", refused { o ->
+            replace(o, "places", arr(encodedPlaces.mapIndexed { i, p -> if (i == 0) replace(p as Json.Obj, "rumour", arr(emptyList())) else p }))
+        })
+        assertTrue("naming with the last place undrawn", refused { o ->
+            replace(o, "places", arr(encodedPlaces.dropLast(1) + replace(encodedPlaces.last() as Json.Obj, "strokes", arr(emptyList()))))
+        })
+        assertTrue("a rumour step without a drawing", refused { o ->
+            val bare = replace(replace(encodedPlaces.last() as Json.Obj, "strokes", arr(emptyList())), "rumour", arr(emptyList()))
+            replace(replace(o, "step", Json.Str("RUMOUR")), "places", arr(encodedPlaces.dropLast(1) + bare))
+        })
         assertFalse("the untouched snapshot is fine", refused { o -> o })
     }
 
@@ -246,6 +302,41 @@ class GrowingMapTest {
         for (spot in spots) {
             val covered = all.count { it.x >= spot.x && it.x <= spot.x + spot.size && it.y >= spot.y && it.y <= spot.y + spot.size }
             assertEquals("number ${spot.place + 1} covers no ink", 0, covered)
+        }
+    }
+
+    @Test
+    fun aCrowdedPlaceStillGetsANumberOffTheInk() {
+        // A little place boxed in by the coast: the first ring around it crosses the wall, a
+        // wider ring has a free spot — and the number takes it.
+        val tight = box(700f, 700f, 760f, 760f)
+        val wall = listOf(
+            Stroke(listOf(InkPoint(680f, 680f, 0.5f), InkPoint(780f, 680f, 0.5f), InkPoint(780f, 780f, 0.5f), InkPoint(680f, 780f, 0.5f), InkPoint(680f, 680f, 0.5f))),
+        )
+        val state = snapshot(place(tight, rumour = line(10f, 10f, 40f, 10f))).copy(coast = wall)
+        val spot = GrowingMapNumbers.spots(state).single()
+        val all = (state.coast + tight).flatMap { it.points }
+        val covered = all.count { it.x >= spot.x && it.x <= spot.x + spot.size && it.y >= spot.y && it.y <= spot.y + spot.size }
+        assertEquals("the number still finds a free spot", 0, covered)
+        assertTrue("and stays inside the board", spot.x >= 0f && spot.y >= 0f && spot.x + spot.size <= state.width && spot.y + spot.size <= state.height)
+    }
+
+    @Test
+    fun aTwoDigitNumberIsPlacedForItsWiderBox() {
+        assertEquals(1, GrowingMapNumbers.digitsFor(8))
+        assertEquals(2, GrowingMapNumbers.digitsFor(9))
+        assertEquals(2, GrowingMapNumbers.digitsFor(15))
+        val places = (0 until 12).map { i ->
+            place(box(100f + (i % 4) * 200f, 200f + (i / 4) * 300f, 180f + (i % 4) * 200f, 280f + (i / 4) * 300f), rumour = line(10f, 10f, 40f, 10f))
+        }
+        val state = snapshot(*places.toTypedArray(), target = 12)
+        val spots = GrowingMapNumbers.spots(state)
+        assertEquals(12, spots.size)
+        val all = (state.coast + places.flatMap { it.strokes }).flatMap { it.points }
+        for (spot in spots) {
+            val wide = spot.size * maxOf(1f, 0.62f * GrowingMapNumbers.digitsFor(spot.place))
+            val covered = all.count { it.x >= spot.x && it.x <= spot.x + wide && it.y >= spot.y && it.y <= spot.y + spot.size }
+            assertEquals("number ${spot.place + 1} covers no ink at its own width", 0, covered)
         }
     }
 

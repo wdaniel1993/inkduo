@@ -396,6 +396,7 @@
     <string name="map_need_line">Draw at least one line first.</string>
     <string name="map_need_rumour">Write at least one word first.</string>
     <string name="map_need_coast">Draw the coast first.</string>
+    <string name="map_coast_closed">Close the line: end it where it started. Use Undo.</string>
     <string name="map_idea">Give me an idea</string>
     <string name="map_name_prompt">Name the map</string>
     <string name="map_default_title">Our map</string>

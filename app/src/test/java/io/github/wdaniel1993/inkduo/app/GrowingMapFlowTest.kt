@@ -74,9 +74,19 @@ class GrowingMapFlowTest {
         val foxActive = cards(a).single { it.active }
         assertEquals("Fox draws the coast", 0, foxActive.player)
 
-        // A second coast line is refused: the coast is one closed line.
+        // An open line is refused at Done: the coast is one closed line.
         val board = findBoard(a)
         stroke(board, 0.2f, 0.2f, 0.6f, 0.2f)
+        frame(a)
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        assertEquals("an open coast is refused", MapStep.COAST, a.currentStep)
+        assertTrue("the reason shows", statusText(a).contains(a.getString(R.string.map_coast_closed)))
+        clickText(a, a.getString(R.string.button_undo))
+        frame(a)
+
+        // A second coast line is refused: the coast is one closed line.
+        coastStroke(board)
         frame(a)
         stroke(board, 0.2f, 0.3f, 0.6f, 0.3f)
         frame(a)
@@ -92,7 +102,7 @@ class GrowingMapFlowTest {
         assertTrue("the prompt line shows it", allText(a).contains(a.getString(R.string.prompt_line, firstPrompt)))
         assertEquals("still Fox", 0, cards(a).single { it.active }.player)
         assertFalse(handoverVisible(a))
-        assertTrue("no number for a place still being drawn", a.currentState.places.size == 1 && a.stateNumbered().isEmpty())
+        assertEquals("no number for a place still being drawn", listOf<Int>(), a.numberSpotsForTest.map { it.place })
 
         // "Give me an idea" swaps the prompt for another prompt of the list.
         clickText(a, a.getString(R.string.map_idea))
@@ -206,7 +216,7 @@ class GrowingMapFlowTest {
         val c = open()
         val a = c.get()
         val board = findBoard(a)
-        stroke(board, 0.2f, 0.2f, 0.7f, 0.2f)
+        coastStroke(board)
         frame(a)
         clickText(a, a.getString(R.string.button_done))
         frame(a)
@@ -264,11 +274,11 @@ class GrowingMapFlowTest {
 
     @Test
     fun theMapCanBeLeftAndContinuedAtEveryStep() {
-        // The coast alone, left half drawn: the line comes back.
+        // The coast alone, left after it is drawn: the line comes back.
         var c = open()
         var a = c.get()
         var board = findBoard(a)
-        stroke(board, 0.2f, 0.2f, 0.7f, 0.2f)
+        coastStroke(board)
         frame(a)
         c.pause().stop().destroy()
         shadowOf(Looper.getMainLooper()).idle()
@@ -426,9 +436,11 @@ class GrowingMapFlowTest {
         assertEquals("prompt text", map.places.map { it.prompt }, got.map?.places?.map { it.prompt })
         assertEquals("coast", 1, got.map?.coast?.size)
         assertEquals("rumour ink", map.places.map { it.rumour.size }, got.map?.places?.map { it.rumour.size })
-        // Merging an imported map keeps one picture.
+        // Merging an imported map into a gallery that already holds it keeps one picture.
+        Store(app).addPicture(picture)
         val merged = Backup.merge(Store(app).loadGallery(), back!!)
-        assertEquals(1, merged.first.size)
+        assertEquals("no duplicate of a map already there", 1, merged.first.size)
+        assertEquals("the import adds nothing", 0, merged.second)
 
         // Rendered onto a page the numbers and rumours are visible ink.
         val bitmap = Bitmap.createBitmap(1200, 1800, Bitmap.Config.ARGB_8888)
@@ -447,7 +459,7 @@ class GrowingMapFlowTest {
         val c = open()
         val a = c.get()
         val board = findBoard(a)
-        stroke(board, 0.3f, 0.3f, 0.5f, 0.35f)
+        coastStroke(board)
         frame(a)
         clickText(a, a.getString(R.string.button_done))
         frame(a)
@@ -472,7 +484,136 @@ class GrowingMapFlowTest {
         c.pause().stop().destroy()
     }
 
+    @Test
+    fun aGrowingRoundResumesWithoutTheIntentAndReplacesItsPicture() {
+        val map = eightPlaceMap()
+        val composed = GrowingMapCompose.compose(map, 1200f, 1800f, heading = "Rumours")
+        val picture = GalleryPicture(
+            id = Store(app).nextPictureId(),
+            game = GrowingMapActivity.GAME_ID,
+            title = "Old Map",
+            createdAt = 1_766_700_000_000L,
+            width = 1200f,
+            height = 1800f,
+            layers = composed.layers,
+            notes = composed.notes,
+            map = map,
+        )
+        Store(app).addPicture(picture)
+
+        // Start the round from the gallery picture, draw into the ninth place and leave.
+        var c = Robolectric.buildActivity(
+            GrowingMapActivity::class.java,
+            Intent(app, GrowingMapActivity::class.java).putExtra(GrowingMapActivity.EXTRA_GROW_ID, picture.id),
+        ).setup()
+        var a = c.get()
+        frame(a)
+        assertEquals("growing the gallery picture", picture.id, a.growPictureIdForTest)
+        var board = findBoard(a)
+        stroke(board, 0.3f, 0.5f, 0.45f, 0.55f)
+        frame(a)
+        assertEquals("a line in the ninth place", 1, a.currentState.places.last().strokes.size)
+        c.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Reopened with NO grow intent (Keep playing, the menu card): the round comes back, with
+        // the picture it is growing, so its finish still replaces that picture.
+        c = open()
+        a = c.get()
+        assertEquals("still the growing round", 12, a.currentState.target)
+        assertEquals("with the ninth place waiting", 9, a.currentState.places.size)
+        assertEquals("the half-drawn place is back", 1, a.currentState.places.last().strokes.size)
+        assertEquals("the picture being grown is remembered", picture.id, a.growPictureIdForTest)
+        assertEquals("and its name", "Old Map", a.growTitleForTest)
+        assertEquals(MapStep.PLACE, a.currentStep)
+        board = findBoard(a)
+
+        // Finish the ninth place and its rumour, then three more places.
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        assertEquals("the ninth place's rumour", MapStep.RUMOUR, a.currentStep)
+        stroke(board, 0.15f, 0.87f, 0.45f, 0.87f)
+        frame(a)
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        for (i in 0 until 3) {
+            assertEquals("place ${10 + i} waits", MapStep.PLACE, a.currentStep)
+            stroke(board, 0.25f + 0.05f * i, 0.62f, 0.4f + 0.05f * i, 0.66f)
+            frame(a)
+            clickText(a, a.getString(R.string.button_done))
+            frame(a)
+            stroke(board, 0.15f, 0.86f, 0.4f + 0.05f * i, 0.86f)
+            frame(a)
+            clickText(a, a.getString(R.string.button_done))
+            frame(a)
+        }
+        val gallery = awaitGalleryWhere { g -> g.singleOrNull()?.map?.places?.size == 12 }
+        assertEquals("one picture, no duplicate", 1, Store(app).loadGallery().size)
+        val grown = gallery.single()
+        assertEquals("the old picture is replaced, same id", picture.id, grown.id)
+        assertEquals("keeps its name", "Old Map", grown.title)
+        assertEquals("keeps its date", 1_766_700_000_000L, grown.createdAt)
+        assertEquals("twelve places", 12, grown.map!!.places.size)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theNumbersOfFinishedPlacesAreDrawnWhileTheNextPlaceIsBeingDrawn() {
+        val c = open()
+        val a = c.get()
+        val board = findBoard(a)
+        coastStroke(board)
+        frame(a)
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        // Fox's place and its rumour.
+        stroke(board, 0.3f, 0.3f, 0.5f, 0.35f)
+        frame(a)
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        stroke(board, 0.15f, 0.86f, 0.5f, 0.86f)
+        frame(a)
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        // Owl draws the second place: the first one already shows its number, the second none yet.
+        stroke(board, 0.5f, 0.45f, 0.7f, 0.5f)
+        frame(a)
+        assertEquals("only the finished place carries a number", listOf(0), a.numberSpotsForTest.map { it.place })
+        val spot = a.numberSpotsForTest.single()
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        a.window.decorView.draw(Canvas(bitmap))
+        val loc = IntArray(2)
+        board.getLocationInWindow(loc)
+        var dark = 0
+        val left = loc[0] + spot.x.toInt()
+        val top = loc[1] + spot.y.toInt()
+        for (x in left until left + spot.size.toInt()) for (y in top until top + spot.size.toInt()) {
+            if (x in 0 until w && y in 0 until h && android.graphics.Color.red(bitmap.getPixel(x, y)) < 128) dark++
+        }
+        assertTrue("the number is inked on the board beside the place: $dark", dark > 20)
+        bitmap.recycle()
+        c.pause().stop().destroy()
+    }
+
     // ---------- fixtures and helpers ----------
+
+    /** A pen stroke that comes back to where it started: the coast. */
+    private fun coastStroke(board: InkBoardView) {
+        val bw = board.width.toFloat().coerceAtLeast(100f)
+        val bh = board.height.toFloat().coerceAtLeast(100f)
+        val pts = listOf(
+            0.15f to 0.15f, 0.75f to 0.12f, 0.80f to 0.60f, 0.18f to 0.62f, 0.15f to 0.15f,
+        ).map { (fx, fy) -> bw * fx to bh * fy }
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, pts.first().first, pts.first().second, 0)
+        board.dispatchTouchEvent(down); down.recycle()
+        for (i in 1 until pts.size) {
+            val move = MotionEvent.obtain(1000L, 1000L + 10L * i, MotionEvent.ACTION_MOVE, pts[i].first, pts[i].second, 0)
+            board.dispatchTouchEvent(move); move.recycle()
+        }
+        val up = MotionEvent.obtain(1000L, 1000L + 10L * pts.size, MotionEvent.ACTION_UP, pts.last().first, pts.last().second, 0)
+        board.dispatchTouchEvent(up); up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     /** A finished eight-place map with a coast, one prompt and a rumour for every place. */
     private fun eightPlaceMap(): GrowingMapSnapshot {

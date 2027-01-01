@@ -31,6 +31,9 @@ data class GrowingMapSnapshot(
     val target: Int = GrowingMapRules.FIRST_ROUND,
     val width: Float = 0f,
     val height: Float = 0f,
+    /** The gallery picture a growing round continues (-1 for a new map) and the name it keeps. */
+    val growId: Long = -1L,
+    val growTitle: String = "",
 )
 
 /**
@@ -93,6 +96,26 @@ object GrowingMapRules {
     /** The target sizes a map may have: 8, 12 and 16. */
     fun validTarget(target: Int): Boolean =
         target in FIRST_ROUND..MAX_PLACES && (target - FIRST_ROUND) % MORE == 0
+
+    /** How far apart the two ends of the coast may be, as a share of the shorter board side. */
+    const val COAST_CLOSE_SHARE = 0.04f
+
+    /**
+     * The coast is one line that comes back to where it started: the pen's last point lies within
+     * [COAST_CLOSE_SHARE] of the shorter board side of its first point. Anything else is a line
+     * still open and the coast is refused at Done.
+     */
+    fun coastClosed(strokes: List<Stroke>, width: Float, height: Float): Boolean {
+        val line = strokes.singleOrNull() ?: return false
+        val points = line.points
+        if (points.size < 3) return false
+        val a = points.first()
+        val b = points.last()
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val tolerance = maxOf(minOf(width, height) * COAST_CLOSE_SHARE, 1f)
+        return dx * dx + dy * dy <= tolerance * tolerance
+    }
 }
 
 object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
@@ -103,6 +126,8 @@ object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
         "target" to Json.Num(state.target.toDouble()),
         "width" to Json.Num(state.width.toDouble()),
         "height" to Json.Num(state.height.toDouble()),
+        "growId" to Json.Num(state.growId.toDouble()),
+        "growTitle" to Json.Str(state.growTitle),
         "coast" to arr(state.coast.map { it.toJson() }),
         "places" to arr(state.places.map { place ->
             obj(
@@ -129,18 +154,26 @@ object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
                 rumour = p.arr("rumour").items.map { it.toStroke() },
             )
         }
+        val growId = (o.fields["growId"] as? Json.Num)?.value?.toLong() ?: -1L
+        val growTitle = (o.fields["growTitle"] as? Json.Str)?.value ?: ""
         require(GrowingMapRules.validTarget(target)) { "growing map target out of range: $target" }
         require(places.size <= target) { "more places than the round's target" }
         require(width >= 0f && height >= 0f && width.isFinite() && height.isFinite()) { "bad map size" }
+        require(growId >= -1L) { "bad growing picture id" }
+        // The coast is one line and comes before any place.
+        require(coast.size <= GrowingMapRules.COAST_LINES) { "the coast is one line" }
         require(step == MapStep.COAST || places.isNotEmpty()) { "a place step needs a place" }
         require(step != MapStep.COAST || places.isEmpty()) { "the coast comes before any place" }
+        require(step == MapStep.COAST || coast.size == 1) { "a place needs the coast" }
         require(step != MapStep.NAMING || places.size >= target) { "naming needs every place" }
         // The last place of the round is drawn and rumoured while places.size already equals target.
-        // Every place but the one being drawn has lines.
-        val drawing = step == MapStep.PLACE || step == MapStep.RUMOUR
-        require(places.dropLast(1).all { it.strokes.isNotEmpty() }) { "an earlier place has no lines" }
-        require(!drawing || places.last().strokes.isNotEmpty() || step == MapStep.PLACE) { "the rumour needs a drawing" }
-        return GrowingMapSnapshot(coast, places, step, target, width, height)
+        // Every place before the one being drawn has its lines and its rumour; in the rumour step
+        // the place has its lines, and at naming every place has both.
+        val complete = { place: MapPlace -> place.strokes.isNotEmpty() && place.rumour.isNotEmpty() }
+        require(places.dropLast(1).all { complete(it) }) { "an earlier place has no lines or no rumour" }
+        require(step != MapStep.RUMOUR || places.last().strokes.isNotEmpty()) { "the rumour needs a drawing" }
+        require(step != MapStep.NAMING || places.all { complete(it) }) { "naming needs every place drawn and rumoured" }
+        return GrowingMapSnapshot(coast, places, step, target, width, height, growId, growTitle)
     }
 }
 
@@ -149,17 +182,21 @@ data class NumberSpot(val place: Int, val x: Float, val y: Float, val size: Floa
 
 /**
  * Where the small number of each place sits: next to the place and never on ink. The box of a
- * number is a square of [NumberSpot.size]; the candidates circle the place's own bounding box and
- * the one with the least ink (and inside the board) wins.
+ * number is [NumberSpot.size] high and as wide as its digits need; rings of candidate spots
+ * circle the place's own bounding box and the first spot that lies inside the board and touches
+ * no ink wins, otherwise the one with the least ink.
  */
 object GrowingMapNumbers {
 
     fun sizeFor(width: Float, height: Float): Float = minOf(width, height) * 0.06f
 
+    /** How many digits a place's number has: 10 and up are wider than the square spot. */
+    fun digitsFor(place: Int): Int = if (place + 1 >= 10) 2 else 1
+
     /** The numbered places with their spots, in board coordinates. */
     fun spots(state: GrowingMapSnapshot): List<NumberSpot> {
         val size = sizeFor(state.width, state.height)
-        val ink: List<List<InkPoint>> = (state.coast + state.places.flatMap { it.strokes }).map { it.points }
+        val ink = InkIndex(state)
         return GrowingMapRules.numberedPlaces(state).map { index ->
             val points = state.places[index].strokes.flatMap { it.points }
             if (points.isEmpty()) return@map NumberSpot(index, 0f, 0f, size)
@@ -171,81 +208,159 @@ object GrowingMapNumbers {
                 minX = minOf(minX, p.x); minY = minOf(minY, p.y)
                 maxX = maxOf(maxX, p.x); maxY = maxOf(maxY, p.y)
             }
-            val (x, y) = pick(minX, minY, maxX, maxY, size, state.width, state.height, ink)
+            val boxW = size * maxOf(1f, 0.62f * digitsFor(index))
+            val (x, y) = pick(minX, minY, maxX, maxY, size, boxW, state.width, state.height, ink)
             NumberSpot(index, x, y, size)
         }
     }
 
-    /** The best of eight spots around the box: right, left, above, below, then the four corners. */
+    /**
+     * The best spot around the box: rings of growing gaps, each with the eight positions right,
+     * left, above, below and the four corners. The first ring with a spot that is inside the board
+     * and touches no ink ends the search; without one the spot with the least ink wins.
+     */
     fun pick(
         minX: Float, minY: Float, maxX: Float, maxY: Float,
-        size: Float, boardW: Float, boardH: Float, ink: List<List<InkPoint>>,
+        size: Float, boxW: Float, boardW: Float, boardH: Float, ink: InkIndex,
     ): Pair<Float, Float> {
-        val gap = size * 0.35f
         val cx = (minX + maxX) / 2f
         val cy = (minY + maxY) / 2f
-        val candidates = listOf(
-            (maxX + gap) to (cy - size / 2f),
-            (minX - gap - size) to (cy - size / 2f),
-            (cx - size / 2f) to (minY - gap - size),
-            (cx - size / 2f) to (maxY + gap),
-            (maxX + gap) to (minY - size * 0.5f),
-            (minX - gap - size) to (minY - size * 0.5f),
-            (maxX + gap) to (maxY + size * 0.5f - size),
-            (minX - gap - size) to (maxY + size * 0.5f - size),
-        )
-        var best = candidates.first()
+        var bestX = maxX + size * 0.35f
+        var bestY = cy - size / 2f
         var bestCost = Float.MAX_VALUE
-        for ((x, y) in candidates) {
-            var cost = 0f
-            val outX = maxOf(0f, -x) + maxOf(0f, x + size - boardW)
-            val outY = maxOf(0f, -y) + maxOf(0f, y + size - boardH)
-            if (boardW > 0f && boardH > 0f && (outX > 0f || outY > 0f)) {
-                // Any spot inside the board beats any spot outside it.
-                cost += 1_000_000f + outX + outY
-            }
-            val m = size * 0.3f
-            val left = x - m; val top = y - m; val right = x + size + m; val bottom = y + size + m
-            for (points in ink) {
-                for (i in 1 until points.size) {
-                    if (crossesBox(points[i - 1], points[i], left, top, right, bottom)) { cost += 1f; break }
+        for (ring in RINGS) {
+            val gap = size * ring
+            val leftX = minX - gap - boxW
+            val rightX = maxX + gap
+            val aboveY = minY - gap - size
+            val belowY = maxY + gap
+            val midY = cy - size / 2f
+            val upperY = minY - size * 0.5f
+            val lowerY = maxY + size * 0.5f - size
+            val midX = cx - boxW / 2f
+            for (i in 0 until 8) {
+                val x = when (i) { 0, 4, 6 -> rightX; 1, 5, 7 -> leftX; else -> midX }
+                val y = when (i) { 0, 1 -> midY; 2 -> aboveY; 3 -> belowY; 4, 5 -> upperY; else -> lowerY }
+                val cost = costAt(x, y, size, boxW, boardW, boardH, ink)
+                if (cost < bestCost) {
+                    bestCost = cost
+                    bestX = x
+                    bestY = y
                 }
             }
-            if (cost < bestCost) {
-                bestCost = cost
-                best = x to y
-            }
+            if (bestCost == 0f) break
         }
-        return best
+        return bestX to bestY
     }
 
-    /** Does the segment a-b touch the rectangle (Liang-Barsky clipping)? A single point is a dot. */
-    private fun crossesBox(a: InkPoint, b: InkPoint, left: Float, top: Float, right: Float, bottom: Float): Boolean {
-        if (a.x == b.x && a.y == b.y) return a.x >= left && a.x <= right && a.y >= top && a.y <= bottom
-        var t0 = 0f
-        var t1 = 1f
-        val dx = b.x - a.x
-        val dy = b.y - a.y
-        val p = floatArrayOf(-dx, dx, -dy, dy)
-        val q = floatArrayOf(a.x - left, right - a.x, a.y - top, bottom - a.y)
-        for (i in 0 until 4) {
-            val pi = p[i]
-            val qi = q[i]
-            if (pi == 0f) {
-                if (qi < 0f) return false
-            } else {
-                val u = qi / pi
-                if (pi < 0f) {
-                    if (u > t1) return false
-                    if (u > t0) t0 = u
-                } else {
-                    if (u < t0) return false
-                    if (u < t1) t1 = u
+    private val RINGS = floatArrayOf(0.35f, 0.9f, 1.7f, 2.8f, 4.2f)
+
+    /** Outside the board costs a million, every stroke the box touches costs one. */
+    private fun costAt(x: Float, y: Float, size: Float, boxW: Float, boardW: Float, boardH: Float, ink: InkIndex): Float {
+        var cost = 0f
+        val outX = maxOf(0f, -x) + maxOf(0f, x + boxW - boardW)
+        val outY = maxOf(0f, -y) + maxOf(0f, y + size - boardH)
+        if (boardW > 0f && boardH > 0f && (outX > 0f || outY > 0f)) cost += 1_000_000f + outX + outY
+        val m = size * 0.3f
+        val left = x - m; val top = y - m; val right = x + boxW + m; val bottom = y + size + m
+        cost += ink.strokesCrossing(left, top, right, bottom).toFloat()
+        return cost
+    }
+
+    /**
+     * Every stroke of the map once as flat segment arrays (with each segment's own bounding box),
+     * so the spot search allocates nothing and skips a segment that is nowhere near the box.
+     */
+    class InkIndex(state: GrowingMapSnapshot) {
+        private val x0: FloatArray
+        private val y0: FloatArray
+        private val x1: FloatArray
+        private val y1: FloatArray
+        private val segMinX: FloatArray
+        private val segMinY: FloatArray
+        private val segMaxX: FloatArray
+        private val segMaxY: FloatArray
+        /** Segment range [starts[s], starts[s + 1]) of stroke s. */
+        private val starts: IntArray
+        private val strokes: Int
+
+        init {
+            val all = state.coast + state.places.flatMap { it.strokes }
+            var count = 0
+            for (stroke in all) count += maxOf(1, stroke.points.size - 1)
+            x0 = FloatArray(count); y0 = FloatArray(count); x1 = FloatArray(count); y1 = FloatArray(count)
+            segMinX = FloatArray(count); segMinY = FloatArray(count); segMaxX = FloatArray(count); segMaxY = FloatArray(count)
+            starts = IntArray(all.size + 1)
+            var at = 0
+            all.forEachIndexed { s, stroke ->
+                starts[s] = at
+                val points = stroke.points
+                if (points.isNotEmpty()) {
+                    if (points.size == 1) {
+                        add(at++, points[0], points[0])
+                    } else {
+                        for (i in 1 until points.size) add(at++, points[i - 1], points[i])
+                    }
                 }
             }
-            if (t0 > t1) return false
+            starts[all.size] = at
+            strokes = all.size
         }
-        return true
+
+        private fun add(at: Int, a: InkPoint, b: InkPoint) {
+            x0[at] = a.x; y0[at] = a.y; x1[at] = b.x; y1[at] = b.y
+            segMinX[at] = minOf(a.x, b.x); segMaxX[at] = maxOf(a.x, b.x)
+            segMinY[at] = minOf(a.y, b.y); segMaxY[at] = maxOf(a.y, b.y)
+        }
+
+        /** How many strokes touch the rectangle. */
+        fun strokesCrossing(left: Float, top: Float, right: Float, bottom: Float): Int {
+            var hits = 0
+            for (s in 0 until strokes) {
+                for (i in starts[s] until starts[s + 1]) {
+                    if (segMaxX[i] < left || segMinX[i] > right || segMaxY[i] < top || segMinY[i] > bottom) continue
+                    if (crosses(x0[i], y0[i], x1[i], y1[i], left, top, right, bottom)) { hits++; break }
+                }
+            }
+            return hits
+        }
+
+        /** Does the segment a-b touch the rectangle (Liang-Barsky clipping)? A single point is a dot. */
+        private fun crosses(ax: Float, ay: Float, bx: Float, by: Float, left: Float, top: Float, right: Float, bottom: Float): Boolean {
+            if (ax == bx && ay == by) return ax >= left && ax <= right && ay >= top && ay <= bottom
+            var t0 = 0f
+            var t1 = 1f
+            val dx = bx - ax
+            val dy = by - ay
+            // edge 1: -dx * t <= ax - left
+            var p = -dx; var q = ax - left
+            if (p == 0f) { if (q < 0f) return false } else {
+                val u = q / p
+                if (p < 0f) { if (u > t1) return false; if (u > t0) t0 = u } else { if (u < t0) return false; if (u < t1) t1 = u }
+            }
+            if (t0 > t1) return false
+            // edge 2: dx * t <= right - ax
+            p = dx; q = right - ax
+            if (p == 0f) { if (q < 0f) return false } else {
+                val u = q / p
+                if (p < 0f) { if (u > t1) return false; if (u > t0) t0 = u } else { if (u < t0) return false; if (u < t1) t1 = u }
+            }
+            if (t0 > t1) return false
+            // edge 3: -dy * t <= ay - top
+            p = -dy; q = ay - top
+            if (p == 0f) { if (q < 0f) return false } else {
+                val u = q / p
+                if (p < 0f) { if (u > t1) return false; if (u > t0) t0 = u } else { if (u < t0) return false; if (u < t1) t1 = u }
+            }
+            if (t0 > t1) return false
+            // edge 4: dy * t <= bottom - ay
+            p = dy; q = bottom - ay
+            if (p == 0f) { if (q < 0f) return false } else {
+                val u = q / p
+                if (p < 0f) { if (u > t1) return false; if (u > t0) t0 = u } else { if (u < t0) return false; if (u < t1) t1 = u }
+            }
+            return t0 <= t1
+        }
     }
 }
 

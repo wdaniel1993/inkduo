@@ -395,6 +395,7 @@
     <string name="map_need_line">Zeichne zuerst mindestens eine Linie.</string>
     <string name="map_need_rumour">Schreibe zuerst mindestens ein Wort.</string>
     <string name="map_need_coast">Zeichne zuerst die Küste.</string>
+    <string name="map_coast_closed">Schließe die Linie: Ende dort, wo sie begonnen hat. Nimm Rückgängig.</string>
     <string name="map_idea">Gib mir eine Idee</string>
     <string name="map_name_prompt">Name der Karte</string>
     <string name="map_default_title">Unsere Karte</string>

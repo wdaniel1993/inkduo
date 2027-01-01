@@ -101,6 +101,35 @@ class MenuGalleryTest {
     }
 
     @Test
+    fun keepPlayingOffersAGrowingMapWithThePlayerToMove() {
+        val line = Stroke(listOf(InkPoint(100f, 200f, 1f), InkPoint(300f, 260f, 1f)))
+        val closed = Stroke(listOf(InkPoint(60f, 60f, 1f), InkPoint(400f, 60f, 1f), InkPoint(400f, 400f, 1f), InkPoint(60f, 400f, 1f), InkPoint(60f, 60f, 1f)))
+        val map = io.github.wdaniel1993.inkduo.core.data.GrowingMapSnapshot(
+            coast = listOf(closed),
+            places = listOf(
+                io.github.wdaniel1993.inkduo.core.data.MapPlace(strokes = listOf(line), rumour = listOf(line)),
+                io.github.wdaniel1993.inkduo.core.data.MapPlace(),
+            ),
+            step = io.github.wdaniel1993.inkduo.core.data.MapStep.PLACE,
+            width = 900f,
+            height = 1100f,
+        )
+        Store(app).saveSession(Session("growingMap", io.github.wdaniel1993.inkduo.core.data.GrowingMapCodec.encode(map)))
+        Store(app).recordPlayed("growingMap")
+        val c = Robolectric.buildActivity(MenuActivity::class.java).setup()
+        try {
+            val activity = c.get()
+            frame(activity)
+            assertTrue("banner shown", hasText(activity, "Keep playing"))
+            assertTrue("the map is named with the player to move", hasText(activity, "Growing Map, Owl to move"))
+            c.pause().stop()
+        } finally {
+            runCatching { c.destroy() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
     fun keepPlayingSkipsAFinishedSquiggle() {
         val area = Area(0f, 0f, 600f, 600f)
         val line = Stroke(listOf(InkPoint(100f, 200f, 1f), InkPoint(500f, 220f, 1f)))
