@@ -22,6 +22,8 @@ import io.github.wdaniel1993.inkduo.core.data.WhatIsItCompose
 import io.github.wdaniel1993.inkduo.core.data.WhatIsItPrompts
 import io.github.wdaniel1993.inkduo.core.data.WhatIsItRules
 import io.github.wdaniel1993.inkduo.core.data.WhatIsItSnapshot
+import io.github.wdaniel1993.inkduo.core.data.fitInto
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -60,6 +62,9 @@ class WhatIsItActivity : TogetherActivity() {
     private var erasing = false
     private var pendingInitial: List<Stroke> = emptyList()
     private var phase = Phase.HANDOVER
+    /** The rectangle a restored game was fitted into; a save keeps it (see BoardFit). */
+    private var drawingArea: Area? = null
+    private var boardStarted = false
     private val random = Random()
     private val deviceLanguage: String get() = resources.configuration.locales[0].language
     private val density get() = resources.displayMetrics.density
@@ -137,7 +142,13 @@ class WhatIsItActivity : TogetherActivity() {
         setContentView(root)
         insetScreen(root)
         pen.setPaused(true)
-        if (!restore()) newGame()
+        // Restored once the board has its size: a save from another window is fitted to it.
+        board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            if (!boardStarted && r - l > 0 && b - t > 0) {
+                boardStarted = true
+                if (!restore()) newGame()
+            }
+        }
         RuleCard.maybeShow(this, GAME_ID)
     }
 
@@ -147,6 +158,7 @@ class WhatIsItActivity : TogetherActivity() {
         val prompts = WhatIsItPrompts.four(random, deviceLanguage)
         boards.clear()
         prompts.forEach { boards.add(WhatIsItPicture(prompt = it)) }
+        drawingArea = null
         turn = 0
         tools = LineTools()
         pendingInitial = emptyList()
@@ -482,15 +494,18 @@ class WhatIsItActivity : TogetherActivity() {
 
     private fun save() {
         if (phase == Phase.FINISHED || boards.size < WhatIsItRules.PICTURES) return
-        val snapshot = WhatIsItSnapshot((0 until WhatIsItRules.PICTURES).map { i -> merge(i, boards[i]) }, turn)
+        val boardArea = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        val snapshot = WhatIsItSnapshot((0 until WhatIsItRules.PICTURES).map { i -> merge(i, boards[i]) }, turn, drawingArea ?: boardArea)
         saver.save(Session(GAME_ID, WhatIsItCodec.encode(snapshot)))
     }
 
     /** Restores a half-played game; false when there is nothing to continue. */
     private fun restore(): Boolean {
         val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID } ?: return false
-        val snapshot = runCatching { WhatIsItCodec.decode(session.state) }.getOrNull() ?: return false
+        val boardArea = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        val snapshot = runCatching { WhatIsItCodec.decode(session.state) }.getOrNull()?.fitInto(boardArea) ?: return false
         if (snapshot.turn >= WhatIsItRules.TURNS) return false
+        drawingArea = snapshot.area
         boards.clear()
         boards.addAll(snapshot.pictures)
         turn = snapshot.turn

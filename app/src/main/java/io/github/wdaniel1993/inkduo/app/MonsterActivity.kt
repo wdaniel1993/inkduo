@@ -22,6 +22,7 @@ import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -219,13 +220,20 @@ class MonsterActivity : InkActivity() {
     private fun begin() {
         if (state != null || board.width == 0 || board.height == 0) return
         val session = store.loadSession(FoldedMonsterCodec.gameId)?.takeIf { it.game == FoldedMonsterCodec.gameId }
-        val restored = session?.let { s -> runCatching { FoldedMonsterCodec.decode(s.state) }.getOrNull() }
-            ?.takeIf { it.area.isCloseTo(boardArea()) }
-        state = restored ?: FoldedMonster.start(boardArea())
+        val areaNow = boardArea()
+        val decoded = session?.let { s -> runCatching { FoldedMonsterCodec.decode(s.state) }.getOrNull() }
+        // A monster saved on another board (another window) is fitted to this one, never ignored:
+        // state, ink and the part being drawn take the same frame (one scale, centred).
+        val frame = decoded?.let { st ->
+            if (st.area.width > 0f && st.area.height > 0f && !st.area.isCloseTo(areaNow)) BoardFit.between(st.area, areaNow) else null
+        }
+        val restored = decoded?.let { st -> if (frame != null) FoldedMonster.rescale(st, areaNow) else st }
+        state = restored ?: FoldedMonster.start(areaNow)
         lastRestored = restored != null
         // The strokes drawn since the last Done come back too (they are the tail of the saved ink).
         val committed = state!!.parts.sumOf { it.size }
-        val extra = session?.ink?.drop(committed)?.map { it.stroke }.orEmpty()
+        val savedInk = if (restored != null) session?.ink.orEmpty() else emptyList()
+        val extra = savedInk.drop(committed).map { ink -> if (frame != null) frame.map(ink.stroke) else ink.stroke }
         val s = state!!
         if (s.phase == MonsterPhase.DRAWING && extra.isNotEmpty()) restorePartTurn(s, extra) else tools = LineTools()
         rebuildInk()
@@ -294,7 +302,7 @@ class MonsterActivity : InkActivity() {
         strokesSinceFull = 0
         // One source of truth for masking: the fold above the part being drawn (null = everything visible).
         // The saved area is the geometry of the strokes (validated on restore), so the mask uses it too.
-        val strip = FoldedMonster.visibleStrip(s, s.area.height.toInt())
+        val strip = FoldedMonster.visibleStrip(s)
         pen.setMask(strip)
         handover.hide()
         finished.visibility = View.GONE
@@ -368,7 +376,9 @@ class MonsterActivity : InkActivity() {
     }
 
     private fun toGallery(id: Long, creature: MonsterCreature): GalleryPicture {
-        val area = state?.area ?: boardArea()
+        // The layers are board coordinates (the fitted area may sit inside the board), so the
+        // picture's canvas is the whole board, never the fitted rectangle alone.
+        val area = if (board.width > 0 && board.height > 0) boardArea() else state?.area ?: boardArea()
         return GalleryPicture(id, FoldedMonsterCodec.gameId, creature.name, System.currentTimeMillis(), area.width, area.height, FoldedMonster.layers(creature))
     }
 
@@ -464,21 +474,24 @@ class MonsterActivity : InkActivity() {
         val h = s.area.height
         val w = s.area.width
         if (h <= 0f || w <= 0f) return
+        val left = s.area.left
+        val top = s.area.top
+        val right = s.area.right
         for (fold in 1 until MonsterGeometry.ZONES) {
-            val y = MaskGeometry.foldRow(h.toInt(), fold).toFloat()
-            canvas.drawLine(0f, y, w, y, foldPaint)
+            val y = top + MaskGeometry.foldRow(h.toInt(), fold).toFloat()
+            canvas.drawLine(left, y, right, y, foldPaint)
         }
         val narrow = resources.displayMetrics.widthPixels / resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
         // A tall phone board: all three zones are outlined, sharing the full height.
         val active = if (s.phase == MonsterPhase.DRAWING) s.partIndex else -1
         for (index in MonsterGeometry.outlinedZones(narrow, active)) {
-            val z = MonsterGeometry.zone(index, h)
-            canvas.drawRect(1f, z.top + 1f, w - 1f, z.bottom - 1f, foldPaint)
+            val z = MonsterGeometry.zone(index, s.area)
+            canvas.drawRect(left + 1f, z.top + 1f, right - 1f, z.bottom - 1f, foldPaint)
         }
         if (s.phase == MonsterPhase.DRAWING) {
-            val zone = MonsterGeometry.zone(s.partIndex, h)
-            canvas.drawRect(1f, zone.top + 1f, w - 1f, zone.bottom - 1f, zonePaint)
-            canvas.drawText(partLabel(s.part), labelPaint.textSize, zone.top + labelPaint.textSize, labelPaint)
+            val zone = MonsterGeometry.zone(s.partIndex, s.area)
+            canvas.drawRect(left + 1f, zone.top + 1f, right - 1f, zone.bottom - 1f, zonePaint)
+            canvas.drawText(partLabel(s.part), left + labelPaint.textSize, zone.top + labelPaint.textSize, labelPaint)
         }
     }
 

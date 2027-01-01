@@ -191,8 +191,11 @@ class SquiggleActivity : InkActivity() {
         if (state != null || board.width == 0 || board.height == 0) return
         val session = store.loadSession(SquiggleCodec.gameId)?.takeIf { it.game == SquiggleCodec.gameId }
         val boardArea = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
-        val restored = session?.let { s -> runCatching { SquiggleCodec.decode(s.state) }.getOrNull() }
-            ?.takeIf { it.area.isCloseTo(boardArea) }
+        val decoded = session?.let { s -> runCatching { SquiggleCodec.decode(s.state) }.getOrNull() }
+        // A squiggle saved on another board (another window) is fitted to this one, never ignored.
+        val restored = decoded?.let { st ->
+            if (st.area.width > 0f && st.area.height > 0f && !st.area.isCloseTo(boardArea)) Squiggle.rescale(st, boardArea) else st
+        }
         state = restored ?: Squiggle.start(boardArea)
         // The additions of an open picture come back editable (Undo, Redo, Eraser).
         val s = state!!
@@ -359,7 +362,9 @@ class SquiggleActivity : InkActivity() {
     }
 
     private fun toGallery(id: Long, picture: SquigglePicture): GalleryPicture {
-        val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        // The layers are board coordinates (a restored drawing may sit in a fitted rectangle
+        // inside the board), so the picture's canvas is the whole board.
+        val area = if (board.width > 0 && board.height > 0) Area(0f, 0f, board.width.toFloat(), board.height.toFloat()) else state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
         return GalleryPicture(id, SquiggleCodec.gameId, picture.title, System.currentTimeMillis(), area.width, area.height, Squiggle.layers(picture))
     }
 

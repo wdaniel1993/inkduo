@@ -30,9 +30,9 @@ class PhoneRotationTest {
     }
 
     @Test
-    fun aPhoneInLandscapeIsScaledByItsSmallestWidthNotItsCurrentOne() {
-        // 844 x 376 dp at 480 dpi: 2532 x 1128 px. The current width (844 dp) would skip the
-        // scaling; the smallest width (376 dp) is what counts.
+    fun aPhoneInLandscapeKeepsTheCentredPortraitPage() {
+        // 844 x 376 dp at 480 dpi: 2532 x 1128 px. A window wider than tall lays out the portrait
+        // page: 3/4 of the window's height wide (846 px), 600 x 800 dp, centred on paper.
         val dm = app.resources.displayMetrics
         assertEquals("the test device is a landscape phone", 2532, maxOf(dm.widthPixels, dm.heightPixels))
         assertEquals(1128, minOf(dm.widthPixels, dm.heightPixels))
@@ -40,8 +40,10 @@ class PhoneRotationTest {
         try {
             val activity = c.get()
             val am = activity.resources.displayMetrics
-            assertEquals("density scaled by the smallest width: 1128 px / 600 dp", 1.88f, am.density, 0.02f)
-            assertEquals("the screen counts as 600 dp on its shortest side", 600f, minOf(am.widthPixels, am.heightPixels) / am.density, 1.5f)
+            val frame = Math.round(InkActivity.BASE_WIDTH_DP * (1128 / InkActivity.PORTRAIT_HEIGHT_DP.toFloat()))
+            assertEquals("the page counts as 600 dp wide", 600f, am.widthPixels / am.density, 1f)
+            assertEquals("and 800 dp tall", 800f, am.heightPixels / am.density, 1.5f)
+            assertEquals("density follows the page width", frame / 600f, am.density, 0.01f)
             shadowOf(android.os.Looper.getMainLooper()).idle()
         } finally {
             c.pause().stop().destroy()

@@ -28,7 +28,9 @@ class UltimateActivity : BoardGameActivity<UltimateState, UltimateMove>() {
 
     override fun newState(area: Area): UltimateState = Ultimate.start(GameOptions(area))
 
-    override fun validRestored(state: UltimateState): Boolean = state.area.isCloseTo(area())
+    override fun stateArea(state: UltimateState): Area = state.area
+
+    override fun fitState(state: UltimateState, target: Area): UltimateState = Ultimate.rescale(state, target)
 
     override fun rematch(state: UltimateState): UltimateState = Ultimate.rematch(state)
 

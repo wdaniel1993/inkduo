@@ -183,12 +183,15 @@ class SproutsActivity : BoardGameActivity<SproutsState, SproutsMove>() {
 
     /** A saved game comes back with its own dot count (the choice page's Continue, keep-playing). */
     override fun validRestored(state: SproutsState): Boolean {
-        if (!state.area.isCloseTo(area())) return false
         chosen = state.startCount
         picking = false
         dotsPage?.visibility = View.GONE
         return true
     }
+
+    override fun stateArea(state: SproutsState): Area = state.area
+
+    override fun fitState(state: SproutsState, target: Area): SproutsState = Sprouts.rescale(state, target)
 
     override fun rematch(state: SproutsState): SproutsState = Sprouts.rematch(state)
 

@@ -29,6 +29,8 @@ import io.github.wdaniel1993.inkduo.core.data.StateCodec
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.data.UndoSnapshot
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
+import io.github.wdaniel1993.inkduo.core.game.BoardFrame
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.FlowEffect
 import io.github.wdaniel1993.inkduo.core.game.FlowEvent
@@ -83,8 +85,21 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     /** A fresh game after a result; Tic Tac Toe flips the starting player. */
     protected open fun rematch(state: S): S = newState(area())
 
-    /** Whether a restored session really belongs to the board this screen was opened with. */
+    /**
+     * Whether a restored (already fitted to this board) session really belongs to this screen:
+     * a different dot count, a pitch that does not fit, anything but the board rectangle — the
+     * board size itself is fitted first ([fitState]), so a save from another window is kept.
+     */
     protected open fun validRestored(state: S): Boolean = true
+
+    /** The board rectangle a state was saved in (its own area); used to fit it into this board. */
+    protected abstract fun stateArea(state: S): Area
+
+    /** Fits a state saved on another board into [target] (one uniform scale, centred, never stretched). */
+    protected abstract fun fitState(state: S, target: Area): S
+
+    /** The board rectangle a fresh game of this screen uses on this board (grid games inset it). */
+    protected open fun gameArea(): Area = area()
 
     /** Extra game-specific buttons for the bottom row. */
     protected open fun extraButtons(row: LinearLayout) {}
@@ -124,6 +139,28 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     /** Whose ink a stroke for [move] belongs to; Tic Tac Toe keeps the mark's owner on a second leg. */
     protected open fun inkOwner(state: S, move: M): Int = turn(state)
+
+    /**
+     * Whether the committed strokes are kept as board ink. False for a screen that draws
+     * everything from the state itself (Sink the Fleet): the lifted stroke only changes the
+     * state and leaves no ink behind.
+     */
+    protected open val showsInk: Boolean get() = true
+
+    /** Whether Undo may be offered right now (Sink the Fleet turns it off while results show). */
+    protected open val undoAllowed: Boolean get() = true
+
+    /** Whether the current position is worth saving; a fresh, empty game is not. */
+    protected open fun hasSomethingToSave(state: S): Boolean =
+        board.strokeCount > 0 || history?.snapshots?.isNotEmpty() == true
+
+    /** Drops the undo steps (a point of no return: a handover, or results on the screen). */
+    protected fun resetUndo(state: S) {
+        history = UndoHistory(state, board.strokeCount)
+    }
+
+    /** The page's own side margin: the design's 48 dp, or less on a narrow page the game needs wider. */
+    protected open val pageMarginDp: Int get() = Design.MARGIN_DP
 
     /** Wait before a final result is shown; the pen stays on meanwhile. */
     protected open val resultDelayMs: Long get() = 0L
@@ -289,10 +326,47 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         super.onDestroy()
     }
 
+    /** The page height in dp a short page is decided by (the logical page, not the window). */
+    protected val pageHeightDp: Float get() = resources.displayMetrics.heightPixels / resources.displayMetrics.density
+
+    /**
+     * True on a short page (600 x 800 dp, and every window wider than tall, whose page is that
+     * 600 x 800 column) where a game lowers its own controls so the board keeps its share of the
+     * page. Nothing changes on a taller page.
+     */
+    protected open val compactPage: Boolean get() = false
+
+    /**
+     * Everything on the page that is not the board, the [rows] pad rows and the Undo row, in dp:
+     * the page's margins, the header, the status line, the gap above the Undo row and the
+     * test-build timing label. The pad rows and the Undo row take the rest ([ShortPage.rowDp]).
+     */
+    protected fun chromeDp(rows: Int, padGapDp: Float): Float {
+        val compact = compactPage
+        var chrome = (if (compact) ShortPage.MARGIN_TOP_DP + ShortPage.MARGIN_BOTTOM_DP else Design.MARGIN_DP + Design.GAP_DP).toFloat()
+        chrome += 88f // the header row
+        chrome += (if (compact) ShortPage.STATUS_DP else 56).toFloat() // the status line
+        chrome += if (compact) 0f else 6f // the gap above the Undo row
+        if (timing != null) chrome += if (compact) ShortPage.TIMING_DP else 37.9f
+        return chrome
+    }
+
+    /** The height of the Undo row: 92 dp normally, lower on a short page. */
+    protected open fun toolRowHeightDp(): Int = Ui.CONTROL_DP
+
     private fun buildUi(): View {
+        val compact = compactPage
+        // Decided before the pad is built: the pad heights depend on it.
+        timing = Ui.debugLabel(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.GAP_DP))
+            val side = Design.dp(this@BoardGameActivity, pageMarginDp)
+            setPadding(
+                side,
+                Design.dp(this@BoardGameActivity, if (compact) ShortPage.MARGIN_TOP_DP else Design.MARGIN_DP),
+                side,
+                Design.dp(this@BoardGameActivity, if (compact) ShortPage.MARGIN_BOTTOM_DP else Design.GAP_DP),
+            )
         }
         val header = Design.header(
             this,
@@ -301,19 +375,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             onHelp = null,
             onRestart = { restartFromMenu() },
             onRules = { RuleCard.show(this, gameId) },
-            onMenu = {
-                val wins = store.duelWins(activeScoreKey)
-                Design.gameMenu(
-                    this,
-                    pen,
-                    onRestart = { restartFromMenu() },
-                    onRules = { RuleCard.show(this, gameId) },
-                    onBack = { finish() },
-                    onResetScore = if (wins.first + wins.second > 0) ({ confirmResetScore() }) else null,
-                    onMode = if (modeEnabled) ({ changeOpponent() }) else null,
-                    extra = menuExtras(),
-                )
-            },
+            onMenu = { openGameMenu() },
         )
         root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -342,7 +404,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             gravity = Gravity.CENTER
             tag = STATUS_TAG
         }
-        root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
+        root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, if (compact) ShortPage.STATUS_DP else 56)))
 
         board = InkBoardView(this)
         root.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -351,13 +413,31 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         undoButton = Ui.button(this, getString(R.string.button_undo)) { undo() }
         newGameButton = Ui.button(this, getString(R.string.button_new_game)) { confirmNewGame() }
         newGameButton.visibility = View.GONE
-        val row = Ui.buttonRow(this, undoButton, newGameButton)
+        val row = Ui.buttonRow(this, toolRowHeightDp(), undoButton, newGameButton)
         extraButtons(row)
-        root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, 6) })
-        timing = Ui.debugLabel(this)?.also { label ->
+        root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, if (compact) 0 else 6) })
+        timing?.also { label ->
             root.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         return root
+    }
+
+    /**
+     * The header menu: Restart, Rules, the game's own items, Back to games. Also what a page
+     * drawn over the game (a handover) opens from its own menu button.
+     */
+    protected fun openGameMenu() {
+        val wins = store.duelWins(activeScoreKey)
+        Design.gameMenu(
+            this,
+            pen,
+            onRestart = { restartFromMenu() },
+            onRules = { RuleCard.show(this, gameId) },
+            onBack = { finish() },
+            onResetScore = if (wins.first + wins.second > 0) ({ confirmResetScore() }) else null,
+            onMode = if (modeEnabled) ({ changeOpponent() }) else null,
+            extra = menuExtras(),
+        )
     }
 
     /** Creates the game (or restores the saved one) once the board is laid out. */
@@ -366,7 +446,14 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val pickedOnPage = levelPickedOnPage
         levelPickedOnPage = false
         val session = store.loadSession(activeSessionKey)?.takeIf { it.game == activeSessionKey }
-        val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }?.takeIf { validRestored(it) }
+        val target = gameArea()
+        val decoded = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }
+        // A save from another window (board size) is fitted to this board, never ignored: one
+        // uniform scale, centred — state, ink and undo steps all take the same frame.
+        val frame = decoded?.let { fitFrame(stateArea(it), target) }
+        val restored = decoded?.let { st ->
+            (if (frame != null) fitState(st, target) else st).takeIf { validRestored(it) }
+        }
         // A setup page the screen shows before the first game stays up for a new game only: the
         // choice page's Continue (a saved game) comes back over it.
         if (setupUp && restored == null) return
@@ -379,10 +466,15 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 session.level?.let { saved -> runCatching { BotLevel.valueOf(saved) }.getOrNull()?.let { owlLevel = offeredLevel(it) } }
             }
             if (owlMode) modeChoice = DuelChoice(DuelMode.OWL, owlLevel)
-            for (ink in session.ink) board.add(ink)
-            // The undo steps come back too; a snapshot that no longer decodes is dropped.
+            for (ink in session.ink) board.add(if (frame != null) DrawnStroke(ink.style, frame.map(ink.stroke)) else ink)
+            // The undo steps come back too, fitted with the same frame; a snapshot that no longer
+            // decodes is dropped.
             val past = session.undo.mapNotNull { snapshot ->
-                runCatching { UndoHistory.Snapshot(codec.decode(snapshot.state), snapshot.ink) }.getOrNull()
+                runCatching {
+                    val st = codec.decode(snapshot.state)
+                    val f = fitFrame(stateArea(st), target)
+                    UndoHistory.Snapshot(if (f != null) fitState(st, target) else st, snapshot.ink)
+                }.getOrNull()
             }
             history = UndoHistory(restored, board.strokeCount, past)
         } else {
@@ -406,6 +498,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     }
 
     private fun undo() {
+        if (!undoAllowed) return
         val h = history ?: return
         cancelBot()
         h.undo() ?: return
@@ -559,7 +652,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
      * and it is not Owl's turn. A decided game (Tic Tac Toe, Ultimate) keeps the pen on until
      * its result is on the screen, so the winning mark can still be extended in its open cell.
      */
-    internal fun penGateOpen(): Boolean {
+    protected open fun penGateOpen(): Boolean {
         val s = history?.state ?: return false
         val overShown = resultText(s) != null && flow.resultVisible
         return !modePageShown && !owlToMove() && !overShown
@@ -650,7 +743,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             )
         }
         newGameButton.visibility = if (over && flow.resultVisible) View.VISIBLE else View.GONE
-        undoButton.isEnabled = h.canUndo
+        undoButton.isEnabled = h.canUndo && undoAllowed
         board.liveStyle = styleFor(turn(s))
         stateShown(s)
         maybeStartBot()
@@ -701,7 +794,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         return when (val result = game.readMove(s, listOf(stroke))) {
             is MoveResult.Accepted -> {
                 val inkBefore = board.strokeCount
-                board.add(DrawnStroke(styleFor(inkOwner(s, result.move)), stroke))
+                if (showsInk) board.add(DrawnStroke(styleFor(inkOwner(s, result.move)), stroke))
                 val next = game.play(s, result.move)
                 val moved = h.commit(next, inkBefore, board.strokeCount)
                 val extra = painter.changedArea(next, result.move, s)?.toArea()
@@ -728,7 +821,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun saveNow() {
         val h = history ?: return
         // Never write an empty game (nothing drawn and nothing to undo).
-        if (board.strokeCount == 0 && h.snapshots.isEmpty()) {
+        if (!hasSomethingToSave(h.state)) {
             saver.post { store.clearSession(activeSessionKey) }
             return
         }
@@ -767,6 +860,16 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     /** The board view rectangle; a fresh game insets this, a restored one has to match it. */
     protected fun area(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+
+    /**
+     * The frame that fits a saved board rectangle into [target]: null when the saved board
+     * already is this board (within the saved-area tolerance) or a side is missing.
+     */
+    private fun fitFrame(from: Area, to: Area): BoardFrame? {
+        if (from.width <= 0f || from.height <= 0f || to.width <= 0f || to.height <= 0f) return null
+        if (from.isCloseTo(to)) return null
+        return BoardFit.between(from, to)
+    }
 
     // ---------- opponent choice page and Owl bot ----------
 
@@ -1089,7 +1192,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             if (game.outcome(cur) != null || turn(cur) != 1) break
             val stroke = botStroke(cur, m) ?: break
             val inkBefore = board.strokeCount
-            board.add(DrawnStroke(styleFor(1), stroke))
+            if (showsInk) board.add(DrawnStroke(styleFor(1), stroke))
             val next = game.play(cur, m)
             h.commit(next, inkBefore, board.strokeCount)
             cur = next

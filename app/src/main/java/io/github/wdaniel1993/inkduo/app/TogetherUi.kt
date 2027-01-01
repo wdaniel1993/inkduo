@@ -260,6 +260,8 @@ class RevealView(
     picture: io.github.wdaniel1993.inkduo.core.data.GalleryPicture,
     private val caption: String,
     private val captions: Pair<String, String>? = null,
+    /** A Growing Map picture is shown at the full page width; the page scrolls for the rumours. */
+    private val scrollPicture: Boolean = false,
     private val onAgain: () -> Unit,
 ) : LinearLayout(activity) {
 
@@ -283,8 +285,16 @@ class RevealView(
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT),
         )
         addView(heading, LayoutParams(MATCH_PARENT, Design.dp(activity, 120)))
-        val view = PictureView(activity).apply { this.picture = picture }
-        addView(view, LayoutParams(MATCH_PARENT, 0, 1f))
+        val view = PictureView(activity).apply {
+            this.picture = picture
+            fillWidth = scrollPicture
+        }
+        if (scrollPicture) {
+            val scroll = android.widget.ScrollView(activity).apply { addView(view, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            addView(scroll, LayoutParams(MATCH_PARENT, 0, 1f))
+        } else {
+            addView(view, LayoutParams(MATCH_PARENT, 0, 1f))
+        }
         if (captions != null) {
             val row = rowOf(
                 activity,

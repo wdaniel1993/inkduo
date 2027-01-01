@@ -434,3 +434,190 @@ change them deliberately.
   gap or board change. Nothing goes past 3n - 1 and no game stops with a line still left. The
   300-game run takes about four minutes, so the class runs in `:app:bridgeProofs` (CI runs it when
   the Sprouts sources or the proof test change), not in the normal unit tests.
+
+## Landscape windows and targetSdk 36 (v0.7.0)
+
+- **targetSdk stays 35.** Android 16 ignores the manifest portrait lock on large screens from
+  targetSdk 36 on, so the lock is kept on 35 (`PhoneRotationTest` pins that every registered
+  activity still declares `screenOrientation="portrait"`). The app must stay usable anyway
+  whenever a window is wider than tall: split screen, a resizable or desktop window, or an
+  Android 16+ large screen where the lock is ignored.
+- **The portrait page:** in a window wider than tall `InkActivity` lays the app out as its 600 x
+  800 dp phone page, centred. The density is `windowHeightPx / 800` so the page is exactly 800 dp
+  tall, the page width is 600 dp (`round(600 * density)` px), `resources.displayMetrics` and
+  `resources.configuration` report the page (600 x 800 dp) instead of the window, and the content
+  frame (`android.R.id.content`) is a centred column of that width, the rest of the window is
+  paper. Every narrow-layout rule reads the pinned width, so the same screens that fit at 600 x
+  800 dp fit here, nothing is cut off.
+- **The pen:** finger/MotionEvent touches are dispatched through the view hierarchy, so the
+  board's offset inside the centred page is applied by the framework; `LandscapeWindowTest`
+  strokes a Tic Tac Toe cell in window coordinates through the decor and the move plays. The
+  Onyx raw-drawing path is not covered by a test: `TouchHelper.create(view)` is given the board
+  view, so the SDK should map through the view's window position — **unverified on the tablet**.
+  `PenSession` reopens the surface when the board moves as well as when it resizes (a centred
+  page or an inset shift), so the SDK sees the new position.
+- **Live resizes:** the manifest keeps `configChanges` (orientation, screenSize, screenLayout),
+  so the platform does not rebuild a screen on a turn or resize. `InkActivity.onConfigurationChanged`
+  calls `recreate()` when the orientation flips between portrait and landscape, because the page,
+  density and pinned resources are decided at attach time.
+- **Tests:** `LandscapeWindowTest` at 1280 x 800 dp and 992 x 750 dp (both at 1x), German at
+  992 x 750 dp and xhdpi at 1280 x 800 dp: the centred column and paper strips; `LayoutAudit` on
+  every screen (all 22 activities, plus a Racetrack race with its pad) in each of those
+  configurations; the pen-mapping test; a live flip to portrait rebuilds the screen.
+  `PhoneRotationTest` and `TabletLandscapeTest` were updated: a landscape window of any size,
+  phone or tablet, shows the centred page rather than the old smallest-width scaling.
+  `LayoutAudit`'s 88 dp button limit is compared in px (`(88 * density).toInt()`) because `Ui.dp`
+  truncates to whole px (at density 0.9375 an 88 dp button is 82 px).
+- **Still open for targetSdk 36:**
+  - Nothing has been run on an Android 16 device; the lock is only kept by staying on 35.
+  - A tablet landscape window shows the 600 dp phone page, not a tablet-width landscape layout;
+    there is no wide landscape layout (the tablet's own 992 dp portrait layout is not used in
+    landscape).
+  - Dialogs are their own windows and are centred by the system at their own width: they are
+    narrow-styled but not clamped to the 600 dp page.
+  - The Onyx raw-drawing pen position with a shifted board view has not been checked on the BOOX
+    (the live surface, live ink vs committed ink, and `refreshScreenRegion` in a centred page).
+  - Landscape screenshots are not part of `docs/design`; insets/cutout on the short side in
+    landscape are untested on a device.
+  - The live resize starts a fresh game: the saved board `Area` no longer matches the new board,
+    so the session is dropped after a rotation (the pre-existing resize policy, now reachable by
+    an orientation flip).
+
+## Growing Map / "Wachsende Karte" (v0.7.0)
+
+- One shared map, nothing secret: no handover page, only the active player card. Fox draws the
+  coast with one closed line (a second coast stroke is refused with a message; Undo takes the
+  line back). Done also refuses a coast whose two ends are further apart than 4 % of the shorter
+  board side (`GrowingMapRules.coastClosed`, `COAST_CLOSE_SHARE`). After the coast the first
+  place comes from a prompt (44 EN / 45 DE prompts in `GrowingMapPrompts`).
+- Every turn has two steps (`MapStep.PLACE`, `MapStep.RUMOUR`). The place is drawn anywhere on
+  the board with Undo, Redo and Eraser for this step's lines only — every step starts a fresh
+  `LineTools` turn, so no Undo or Eraser reaches an earlier step's lines. The rumour is one
+  handwritten line on the ruled strip at the bottom of the board (rules at 0.78 and 0.94 of the
+  board height). Done without a line is refused in the status line.
+- The next player sees the previous rumour fitted into the banner at the top of the screen and
+  draws a place that answers it; the place has no prompt. "Give me an idea" sets a prompt for
+  the place being drawn from the prompts not yet used in this map.
+- A place gets its small number (0.06 x the shorter board side, 600 weight) as soon as it has
+  lines; the place still being drawn has none. `GrowingMapNumbers.spots` is computed from the
+  committed map only (never per frame, never per stroke lift — a place still being drawn adds
+  no ink, so the numbers never jump while the pen is down) and `pick` walks rings of growing
+  gaps, eight positions per ring, taking the first spot that is inside the board and touches no
+  ink (a box outside the board costs a million, every stroke it touches one). The ink test pads
+  the square spot by 0.3 x size on every side, which also covers the wider glyph of a two-digit
+  number (about 0.56 x size per digit; a test pins that a walled-in place takes a wider ring and
+  that the nearest-ring spot really is on the wall). The search runs over flat segment arrays
+  with bounding boxes (`InkIndex`), allocation-free. The number is drawn in
+  `InkBoardView.overlay` with a cached `Paint` and never touches a stroke; a pixel test asserts
+  the number is inked while the next place is being drawn.
+- Eight places per map (`FIRST_ROUND`), then the map is named (dialog, pre-filled "Our map") and
+  saved in the gallery as one picture: the map in the upper 56 % with its numbers, the rumours
+  as a numbered list below, the numbers as `PictureNote`s (drawn in the app font, in the PNG
+  and in the backup; the map itself travels in the picture's `map` field). After the eighth
+  rumour the naming step needs no more drawing.
+- From the gallery a map has "Keep growing": four more places, target 12 then 16
+  (`GrowingMapRules.grow`); the picture is replaced (same id) only when the new round's last
+  rumour is written, and a growing round keeps the old name (no naming dialog). At sixteen
+  places the button is gone. The picture being grown travels in the map (`growId`, `growTitle`),
+  so a round left and reopened from Keep playing (no grow intent) still replaces its picture;
+  a recreate with the grow intent keeps the in-progress session instead of regrowing. At finish
+  the title is re-read from the gallery (a rename while the round was open wins); a picture
+  deleted meanwhile stays deleted and the finished round becomes a new picture (new date). A
+  restore or a grow in a board of another size is scaled into that board
+  (`GrowingMapRules.rescale`, centred, uniform; the lines of the step being played come back as
+  that step's strokes via `stepLines`) — an old pixel coordinate is never reused in another
+  board, and a gallery map from another device still grows. A layout listener on the board runs
+  the size check on every layout, not only the first start.
+- A session saved during the last place of a round (places.size == target, step PLACE or
+  RUMOUR) is valid. The codec requires one coast line before any place (`coast.size == 1` past
+  COAST, at most 1), every place before the one being drawn complete (lines and rumour), a
+  drawing in the RUMOUR step, and every place drawn and rumoured at NAMING. Storage key
+  `growingMap`.
+- Backup: note sizes are written `decimal4` and rounded with `r4`, map width/height with `r2`,
+  so `Backup.rounded` equals what export writes and importing a map back into the gallery that
+  holds it adds nothing (`BackupTest`/`GrowingMapFlowTest`).
+- The reveal page hides the playing column (`INVISIBLE`), so no game chrome stays behind it;
+  the lines are solid (the map is in `DRAWING_GAMES`) and the board stays white while drawing
+  (no watercolour under the map).
+
+## Sink the Fleet / "Schiffe versenken" (v0.7.0)
+
+- 8 x 8 sea per player (`SinkFleetGeometry.GRID = 8`), ships of 4, 3, 3 and 2 cells
+  (`SHIP_SIZES`). A ship is placed by one straight line through its cells (a lift is the
+  placement, no Done): a line that leaves its row or column by more than 0.8 cells is refused as
+  not straight, a ship that touches another one (corners included, `touchesAny`) is refused, and
+  only a length still missing from the placer's fleet is accepted. "Place them for me"
+  (`SinkFleet.autoPlace`) fills the remaining ships at random and keeps the ships already laid;
+  ships can be moved (Undo) until Ready. Ready needs the whole fleet (`fleetComplete`). The
+  first placer is Fox; the second player places at once after Ready; the starter shoots first and
+  the starter swaps on every rematch (`SinkFleet.rematch`).
+- A turn is three shots (`SHOTS_PER_TURN = 3`): a cross drawn in one cell (every point of the
+  stroke must land in the same cell — otherwise "Draw a cross in one cell") or, with fewer than
+  three cells left on the target sea, as many as are left (`shotsThisTurn`). Nothing is shown
+  while the shots are pending: after the third all three results appear together — a miss cross,
+  a hit cross with a black dot, a sunk ship outlined round its cells (`SinkFleetPainter` draws
+  both seas from the state alone, the board carries no ink: `showsInk = false`). The results stay
+  until Done; the pen is off and Undo is gone while they show.
+- The big sea on top is the other player's sea with your shots; your own small sea is below
+  (0.42 of the big one's side, 0.05 gap) with your fleet and their shots. The seas keep
+  `EDGE_PAD` = 2 % of the board height free at the top and bottom, so they never rest on the
+  board edge where the Undo row sits (they did at 600 x 800 dp: the small sea touched the Undo
+  button). Cell side in real dp (seas 8 cells wide): 360 dp 42.7, 376 dp 44.5, 600 dp 44.3,
+  750 dp 53.3, 992 dp 63.5 — at least 40 dp everywhere, both seas on the page without
+  scrolling, so the "own sea on tap" fallback is not needed. At narrow widths the player cards
+  and the score line are dropped (`showDuelHeader = false`, margin 16 dp) and the turn lives in
+  the status line.
+- Both players get the same number of turns: when the starter sinks the other fleet first, the
+  other player still gets one last turn; if that last turn sinks the starter's fleet too the
+  game is a draw (`SinkFleet.done`); when the second player sinks first the game ends at once.
+- Two players on one device: a handover page before each placement and before each turn, with
+  the players' own names; the page covers the board (nothing of either sea is visible behind it),
+  leaving the app (`onPause`) puts the page up too, and the window carries `FLAG_SECURE` so no
+  system screenshot or app-switcher picture shows a fleet. Undo ends at every turn boundary
+  (results shown, start of a shooting turn, handover, game over): `dropUndoAtBoundary` resets the
+  undo history then, never across a handover. The Keep playing banner names the game and whose
+  turn it is, nothing of the fleets (`MenuGalleryTest`). Reopening a saved game asks "Who is
+  playing?" and then shows the handover page before the seas.
+- Against Owl there is no handover page; Owl places its fleet unseen (random) at Fox's Ready and
+  shoots without a page. The bot is only ever given a `SinkFleetPlayerView` (own fleet, shots
+  received, shots fired, pending, hits, sunk ships) — never the hidden fleet: two games that
+  differ only in the hidden ships give the same shots (`SinkFleetBotTest`). Hard shoots where the
+  most possible ships still fit, Medium follows up hits, Easy follows up only about a quarter of
+  the time. Tournament (200 games per pair, sides swapped, 300 ms per turn): Hard 137-37-26 vs
+  Medium and 182-10-8 vs Easy, Medium 125-52-23 vs Easy; every game ends within 64 shots (at
+  most 63 shots by one side).
+- Screens: `SinkFleetScreensTest` and its size/language subclasses shoot "Who is playing?" (two
+  players and Owl), the handover page, placing, shooting with pending crosses, the results of a
+  turn (a sunk two-cell ship, hit dots, a miss) and the rule card at 992/750/600/376/360 dp in
+  EN and DE; it audits every shot with `LayoutAudit`, asserts the cell is at least 40 dp in real
+  dp at 360 dp and the seas stay inside the board with the edge pad, and checks the rule picture
+  has room and is inked (the German rule text was shortened so the picture still shows at 600 x
+  800 dp). The rules picture (`RulesView.drawSinkFleet`) shows the big other sea with a sunk
+  two-cell Owl ship (dashed outline, Fox's solid crosses and hit dots, one miss) above the small
+  own sea with Fox's ships and Owl's dashed crosses. Storage key `sinkFleet` (two players) and
+  `sinkFleet-owl`, own score keys, same as the other duels.
+
+## Saved games do not depend on the window size (step C)
+
+- One shared board fit, `BoardFit` (`core/game/BoardFit.kt`): a board saved on one rectangle is
+  fitted into the rectangle of the board it is opened on — one uniform scale for both axes (never
+  stretched), centred. `BoardFrame` maps points, strokes and areas with the same scale and offset.
+- Every save carries its board rectangle and is fitted on restore, never ignored and overwritten
+  by a fresh game: the duels (`BoardGameActivity`: `stateArea` + `fitState`, the fitted state,
+  the session ink and every undo snapshot take the same frame; the grid games only change their
+  area, Sprouts moves its dots and routes too, Racetrack keeps its track in grid units),
+  Squiggle, Folded Monster (state parts and the saved ink), Growing Map (it stores a `frame`
+  rectangle in the save — its own board's shape, never the last window), Two Halves, One Line
+  Each, Blind Portrait and What Is It? (their snapshots now carry an `area`; saves from before
+  have none and are restored as they were). Bridge Builders needs nothing: its state is in world
+  units and only the geometry maps it to the screen.
+- The fitted rectangle keeps the saved board's own shape, so fitting to another window and back
+  derives the same rectangle from the target size every time: twenty window changes move no point
+  by more than float rounding (< 1 px, pinned in `BoardFitTest` and `BoardRescaleTest`).
+- The Together drawing screens restore once the board has its laid-out size (a layout listener),
+  the same way Squiggle and Folded Monster already did.
+- Old 0.3.0 Paper Soccer saves are now fitted into the current pitch rectangle instead of kept
+  at their old pixels (same 8 : 10 shape, one uniform scale): the points follow the pitch the
+  painter draws (`PaperSoccerUpdateTest`).
+- Known limit: on a letterboxed Growing Map the number circles are still sized from the board's
+  short side (`sizeFor(state.width, state.height)`), not the map's frame.

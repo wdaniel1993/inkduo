@@ -101,7 +101,9 @@ class PenSession(private val activity: Activity, private val board: InkBoardView
         onOnyx = Settings.isOnyx()
         board.onFrameDrawn = { full, region -> onFrameDrawn(full, region) }
         board.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-            if (r - l != or - ol || b - t != ob - ot) openSurface()
+            // A moved board matters as much as a resized one: the raw surface is bound to the
+            // view's window position (a centred landscape page, an inset shift).
+            if (l != ol || t != ot || r - l != or - ol || b - t != ob - ot) openSurface()
         }
         board.post { openSurface() }
     }

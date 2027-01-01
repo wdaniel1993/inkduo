@@ -70,6 +70,21 @@ class MonsterGeometryTest {
     }
 
     @Test
+    fun aMonsterFittedIntoAnotherWindowKeepsItsZonesAndFoldsAtItsOwnTop() {
+        // A 600 x 600 area that sits 100 px down the board (a fitted restore from a wide window).
+        val area = io.github.wdaniel1993.inkduo.core.game.Area(50f, 100f, 650f, 700f)
+        assertEquals("the head starts at the area's top", 100f, MonsterGeometry.zone(0, area).top, 0.01f)
+        assertEquals(300f, MonsterGeometry.zone(0, area).bottom, 0.01f)
+        assertEquals("the body follows the head", 300f, MonsterGeometry.zone(1, area).top, 0.01f)
+        assertEquals("the legs end at the area's bottom", 700f, MonsterGeometry.zone(2, area).bottom, 0.01f)
+        assertEquals("the head band reaches the fold at the offset", 315f, MonsterGeometry.band(0, area).bottom, 0.01f)
+        assertEquals("the body band starts at the fold at the offset", 285f, MonsterGeometry.band(1, area).top, 0.01f)
+        assertEquals("the visible strip sits at the offset rows", MaskGeometry.Strip(285, 315), MonsterGeometry.foldAbove(1, area))
+        assertEquals(MaskGeometry.Strip(485, 515), MonsterGeometry.foldAbove(2, area))
+        assertNull("the head has no fold above it", MonsterGeometry.foldAbove(0, area))
+    }
+
+    @Test
     fun aPhoneOutlinesAllThreeZonesAndATabletOnlyTheActiveOne() {
         assertEquals("phone, head active: the other two carry the fold outline", listOf(1, 2), MonsterGeometry.outlinedZones(narrow = true, active = 0))
         assertEquals("phone, body active", listOf(0, 2), MonsterGeometry.outlinedZones(narrow = true, active = 1))

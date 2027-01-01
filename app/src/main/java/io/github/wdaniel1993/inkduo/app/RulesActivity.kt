@@ -17,6 +17,7 @@ import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 import io.github.wdaniel1993.inkduo.games.dotsandboxes.DotsAndBoxesCodec
 import io.github.wdaniel1993.inkduo.games.foldedmonster.MonsterGeometry
+import io.github.wdaniel1993.inkduo.games.sinkfleet.SinkFleetGeometry
 
 /**
  * One-screen rules (design rule 6): a title, one picture and at most three sentences, then Start.
@@ -77,6 +78,32 @@ class RulesActivity : InkActivity() {
     }
 }
 
+/** Growing Map rules picture: the two places' geometry for a map area of cw x ch at (left, top). */
+internal class GrowingMapPlaces(val s: Float, val houseX: Float, val houseY: Float, val treeX: Float, val treeY: Float) {
+    /** Radius of a place's number circle. */
+    val badgeR: Float get() = s * 0.38f
+    val badge1X: Float get() = houseX + s * 0.8f + s * 0.35f + badgeR
+    val badge1Y: Float get() = houseY + s * 0.55f
+    val badge1Right: Float get() = badge1X + badgeR
+    val badge2X: Float get() = treeX + s * 0.36f + s * 0.35f + badgeR
+    val badge2Y: Float get() = treeY - s * 0.15f
+    val badge2Left: Float get() = badge2X - badgeR
+    val badge2Right: Float get() = badge2X + badgeR
+    val canopyLeft: Float get() = treeX - s * 0.36f
+}
+
+/**
+ * The place sizes and positions are in s units (not a fraction of the width): the badge beside the
+ * house needs 1.91 s to its right and the tree's canopy starts 0.36 s left of the trunk, so the two
+ * places sit 2.7 s apart and s is capped by the width — at phone aspect (cw ≈ 1.35 ch) the map
+ * area is short and wide enough to shrink s instead of overlapping.
+ */
+internal fun growingMapPlaces(left: Float, cw: Float, top: Float, ch: Float): GrowingMapPlaces {
+    val s = minOf(ch * 0.22f, cw * 0.15f)
+    val houseX = left + cw * 0.18f
+    return GrowingMapPlaces(s, houseX, top + ch * 0.34f, houseX + s * 2.7f, top + ch * 0.50f)
+}
+
 /** The single rules picture of each game: a few lines, circles and a wash where it means something. */
 class RulesView : View {
 
@@ -133,6 +160,71 @@ class RulesView : View {
             "bridgeBuilders2" -> drawBridge(canvas, w, h)
             "racetrack" -> drawRacetrack(canvas, w, h)
             "sprouts" -> drawSprouts(canvas, w, h)
+            "growingMap" -> drawGrowingMap(canvas, w, h)
+            "sinkFleet" -> drawSinkFleet(canvas, w, h)
+        }
+    }
+
+    /**
+     * Sink the Fleet: the big other sea above your small own sea, exactly as the game lays them
+     * out. On the big sea a sunk Owl ship (dashed outline) with Fox's solid crosses and hit dots
+     * and one miss; on the small own sea Fox's ships (solid) with Owl's dashed crosses.
+     */
+    private fun drawSinkFleet(canvas: Canvas, w: Float, h: Float) {
+        val seas = SinkFleetGeometry.seas(io.github.wdaniel1993.inkduo.core.game.Area(0f, 0f, w, h))
+        if (seas.big.width <= 0f) return
+        val big = seas.big
+        val bs = SinkFleetGeometry.cellSize(big)
+        val pen = Paint(line).apply { strokeCap = Paint.Cap.ROUND }
+        val foxPen = Paint(pen).apply { strokeWidth = (bs * 0.07f).coerceAtLeast(1.6f * density) }
+        val owlPen = Paint(foxPen).apply {
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(bs * 0.26f, bs * 0.20f), 0f)
+        }
+        fun sea(area: io.github.wdaniel1993.inkduo.core.game.Area, bold: Boolean) {
+            val size = SinkFleetGeometry.cellSize(area)
+            val grid = Paint(line).apply { strokeWidth = (if (bold) 1.2f else 0.9f) * density }
+            val frame = Paint(line).apply { strokeWidth = (if (bold) 3f else 2f) * density }
+            for (i in 1 until SinkFleetGeometry.GRID) {
+                canvas.drawLine(area.left + i * size, area.top, area.left + i * size, area.bottom, grid)
+                canvas.drawLine(area.left, area.top + i * size, area.right, area.top + i * size, grid)
+            }
+            canvas.drawRect(area.left, area.top, area.right, area.bottom, frame)
+        }
+        fun cross(area: io.github.wdaniel1993.inkduo.core.game.Area, cell: Int, p: Paint, hit: Boolean) {
+            val size = SinkFleetGeometry.cellSize(area)
+            val r = SinkFleetGeometry.cellRect(area, cell)
+            val inset = size * 0.26f
+            canvas.drawLine(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset, p)
+            canvas.drawLine(r.right - inset, r.top + inset, r.left + inset, r.bottom - inset, p)
+            if (hit) canvas.drawCircle((r.left + r.right) / 2f, (r.top + r.bottom) / 2f, size * 0.15f, fill)
+        }
+        fun ship(area: io.github.wdaniel1993.inkduo.core.game.Area, cells: List<Int>, p: Paint) {
+            val size = SinkFleetGeometry.cellSize(area)
+            val rows = cells.map { it / SinkFleetGeometry.GRID }
+            val cols = cells.map { it % SinkFleetGeometry.GRID }
+            val inset = size * 0.16f
+            val rect = android.graphics.RectF(
+                area.left + cols.min() * size + inset,
+                area.top + rows.min() * size + inset,
+                area.left + (cols.max() + 1) * size - inset,
+                area.top + (rows.max() + 1) * size - inset,
+            )
+            canvas.drawRoundRect(rect, size * 0.24f, size * 0.24f, p)
+        }
+        val small = seas.small
+        sea(big, bold = true)
+        // The other sea: a miss at row 1 col 4, and a sunk two-cell ship at row 4 cols 2..3 (Fox's solid crosses, black hit dots, Owl's dashed outline).
+        val sunk = listOf(4 * SinkFleetGeometry.GRID + 2, 4 * SinkFleetGeometry.GRID + 3)
+        ship(big, sunk, owlPen)
+        for (c in sunk) cross(big, c, foxPen, hit = true)
+        cross(big, 1 * SinkFleetGeometry.GRID + 4, foxPen, hit = false)
+        if (small.width > 0f) {
+            sea(small, bold = false)
+            // Your own sea: two Fox ships (solid) and Owl's dashed shots — one hit, one miss.
+            ship(small, listOf(0, 1, 2, 3), foxPen)
+            ship(small, listOf(6 * SinkFleetGeometry.GRID + 5, 6 * SinkFleetGeometry.GRID + 6), foxPen)
+            cross(small, 1, owlPen, hit = true)
+            cross(small, 3 * SinkFleetGeometry.GRID + 3, owlPen, hit = false)
         }
     }
 
@@ -646,5 +738,85 @@ class RulesView : View {
         canvas.drawLine(w * 0.18f, h * 0.62f, w * 0.38f, h * 0.36f, heavy)
         canvas.drawLine(w * 0.38f, h * 0.36f, w * 0.56f, h * 0.6f, heavy)
         canvas.drawLine(w * 0.56f, h * 0.6f, w * 0.82f, h * 0.42f, heavy)
+    }
+
+    /** Growing Map: the closed coast, two numbered places inside it and one rumour below the map. */
+    private fun drawGrowingMap(canvas: Canvas, w: Float, h: Float) {
+        val left = w * 0.08f
+        val right = w * 0.92f
+        val top = h * 0.08f
+        val bottom = h * 0.62f
+        val cw = right - left
+        val ch = bottom - top
+        // Fox's coast: one closed, hand-drawn line around the island.
+        val coast = android.graphics.Path().apply {
+            moveTo(left + cw * 0.14f, top + ch * 0.30f)
+            cubicTo(left + cw * 0.24f, top - ch * 0.02f, left + cw * 0.60f, top - ch * 0.04f, left + cw * 0.74f, top + ch * 0.10f)
+            cubicTo(right - cw * 0.02f, top + ch * 0.26f, right, top + ch * 0.70f, left + cw * 0.80f, bottom)
+            cubicTo(left + cw * 0.52f, bottom + ch * 0.07f, left + cw * 0.20f, bottom, left + cw * 0.04f, top + ch * 0.62f)
+            cubicTo(left - cw * 0.03f, top + ch * 0.44f, left + cw * 0.06f, top + ch * 0.38f, left + cw * 0.14f, top + ch * 0.30f)
+            close()
+        }
+        canvas.drawPath(coast, heavy)
+
+        // Place 1: a house. Place 2: a strange tree. Sizes and the gap between the two places are
+        // measured in s, so the number badge beside the house never runs into the tree at any
+        // picture aspect (it did at phone aspect, where the width is only 1.35 heights).
+        val lay = growingMapPlaces(left, cw, top, ch)
+        val s = lay.s
+        val houseX = lay.houseX
+        val houseY = lay.houseY
+        canvas.drawLine(houseX, houseY + s * 0.4f, houseX + s * 0.4f, houseY, heavy)
+        canvas.drawLine(houseX + s * 0.4f, houseY, houseX + s * 0.8f, houseY + s * 0.4f, heavy)
+        canvas.drawLine(houseX, houseY + s * 0.4f, houseX, houseY + s, heavy)
+        canvas.drawLine(houseX + s * 0.8f, houseY + s * 0.4f, houseX + s * 0.8f, houseY + s, heavy)
+        canvas.drawLine(houseX, houseY + s, houseX + s * 0.8f, houseY + s, heavy)
+
+        val treeX = lay.treeX
+        val treeY = lay.treeY
+        canvas.drawLine(treeX, treeY, treeX, treeY + s * 0.9f, heavy)
+        canvas.drawCircle(treeX, treeY - s * 0.15f, s * 0.36f, heavy)
+        canvas.drawLine(treeX - s * 0.12f, treeY + s * 0.15f, treeX - s * 0.32f, treeY - s * 0.02f, heavy)
+        canvas.drawLine(treeX + s * 0.12f, treeY + s * 0.15f, treeX + s * 0.32f, treeY - s * 0.02f, heavy)
+
+        // The numbers in their small white circles beside the two places, as on the map: a gap of
+        // 0.35 diameters, never on the ink.
+        val r = s * 0.38f
+        numberBadge(canvas, "1", lay.badge1X, lay.badge1Y, r)
+        numberBadge(canvas, "2", lay.badge2X, lay.badge2Y, r)
+
+        // The rumour below the map: one handwritten line on the ruled strip.
+        val stripTop = h * 0.74f
+        val stripH = h * 0.17f
+        canvas.drawLine(left, stripTop, right, stripTop, line)
+        canvas.drawLine(left, stripTop + stripH, right, stripTop + stripH, line)
+        val ink = Paint(heavy).apply { strokeWidth = 3.4f * density; strokeCap = Paint.Cap.ROUND }
+        val startX = left + cw * 0.06f
+        val letters = 18
+        val step = cw * 0.52f / letters
+        val base = stripTop + stripH * 0.64f
+        val rumour = android.graphics.Path().apply {
+            moveTo(startX, base)
+            for (i in 0 until letters) {
+                val x = startX + i * step
+                val tall = if (i % 4 == 1 || i % 9 == 5) stripH * 0.48f else stripH * 0.22f
+                cubicTo(x + step * 0.25f, base - tall, x + step * 0.55f, base - tall * 0.9f, x + step * 0.62f, base)
+                cubicTo(x + step * 0.74f, base - tall * 0.35f, x + step * 0.86f, base - tall * 0.3f, x + step, base)
+            }
+        }
+        canvas.drawPath(rumour, ink)
+    }
+
+    /** A small numbered circle in the app font: white disc, black ring, centred digit. */
+    private fun numberBadge(canvas: Canvas, text: String, cx: Float, cy: Float, r: Float) {
+        canvas.drawCircle(cx, cy, r, paperFill)
+        canvas.drawCircle(cx, cy, r, Paint(line).apply { strokeWidth = 2.4f * density })
+        val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK
+            textSize = r * 1.35f
+            typeface = Design.typeface(context, 600)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(text, cx, cy + label.textSize * 0.36f, label)
     }
 }

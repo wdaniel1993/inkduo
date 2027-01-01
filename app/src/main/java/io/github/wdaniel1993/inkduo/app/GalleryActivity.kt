@@ -10,6 +10,7 @@ import android.widget.ScrollView
 import android.widget.Toast
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapRules
 import io.github.wdaniel1993.inkduo.core.data.Store
 import java.text.DateFormat
 import java.util.Date
@@ -128,8 +129,19 @@ class PictureActivity : InkActivity() {
         column.addView(header)
 
         // `found` (a local) — inside apply, a bare `picture` would be the view's own null property.
-        val view = PictureView(this).apply { this.picture = found }
-        column.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // A Growing Map fills the page width, its rumours read large below the map; the page scrolls.
+        val view = PictureView(this).apply {
+            this.picture = found
+            fillWidth = found.map != null
+        }
+        if (found.map != null) {
+            val scroll = android.widget.ScrollView(this).apply {
+                addView(view, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            column.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        } else {
+            column.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
 
         val share = Ui.button(this, getString(R.string.button_share)) {
             val uri = PngExport.save(this, picture)
@@ -164,6 +176,28 @@ class PictureActivity : InkActivity() {
                     finish()
                 },
                 negative = R.string.button_cancel,
+            )
+        }
+        // On a narrow screen three buttons share the row: the German "Umbenennen" only stays on
+        // one line at 21 sp with the tighter 8 dp side padding (like the four-button tool rows).
+        if (resources.displayMetrics.widthPixels / resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP) {
+            for (b in listOf(share, rename, delete)) {
+                val side = Design.dp(this, 8)
+                b.setPadding(side, 0, side, 0)
+            }
+        }
+        // A map from the gallery can keep growing while it has room for more places.
+        val map = picture.map
+        if (picture.game == GrowingMapActivity.GAME_ID && map != null && map.places.size < GrowingMapRules.MAX_PLACES) {
+            val grow = Ui.primaryButton(this, getString(R.string.button_keep_growing)) {
+                startActivity(
+                    Intent(this, GrowingMapActivity::class.java).putExtra(GrowingMapActivity.EXTRA_GROW_ID, picture.id),
+                )
+                finish()
+            }
+            column.addView(
+                grow,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@PictureActivity, Design.GAP_DP) },
             )
         }
         column.addView(

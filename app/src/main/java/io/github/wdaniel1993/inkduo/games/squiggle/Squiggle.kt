@@ -10,6 +10,7 @@ import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.data.toStroke
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
@@ -44,6 +45,23 @@ object Squiggle {
     const val MIN_STROKE_FRACTION = 0.12f
 
     fun start(area: Area): SquiggleState = SquiggleState(area, round = 0, phase = SquigglePhase.SQUIGGLE)
+
+    /**
+     * A Squiggle saved on another board fitted into [to]: the area and every line drawn so far
+     * (the squiggle, additions and both finished pictures) take the same uniform scale and
+     * centring, so the segments of every piece still meet where they met.
+     */
+    fun rescale(state: SquiggleState, to: Area): SquiggleState {
+        val f = BoardFit.between(state.area, to)
+        return state.copy(
+            area = f.map(state.area),
+            squiggle = state.squiggle?.let { f.map(it) },
+            additions = state.additions.map { f.map(it) },
+            pictures = state.pictures.map { p ->
+                SquigglePicture(f.map(p.squiggle), p.additions.map { f.map(it) }, p.title)
+            },
+        )
+    }
 
     fun minLength(area: Area): Float = area.minSide * MIN_STROKE_FRACTION
 

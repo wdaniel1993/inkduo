@@ -1,5 +1,6 @@
 package io.github.wdaniel1993.inkduo.core.data
 
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
@@ -14,7 +15,19 @@ data class WhatIsItPicture(
 )
 
 /** The four pictures and the turn being played (0..7); turn 8 means the game is finished. */
-data class WhatIsItSnapshot(val pictures: List<WhatIsItPicture>, val turn: Int)
+data class WhatIsItSnapshot(
+    val pictures: List<WhatIsItPicture>,
+    val turn: Int,
+    /** The board rectangle the pictures were drawn on; null in saves from before window fitting. */
+    val area: Area? = null,
+)
+
+/** A save from another window fitted into [target]: one uniform scale, centred, never stretched. */
+fun WhatIsItSnapshot.fitInto(target: Area): WhatIsItSnapshot {
+    val f = frameFor(area, target) ?: return this
+    fun picture(p: WhatIsItPicture) = p.copy(drawing = p.drawing.map { f.map(it) }, guess = p.guess.map { f.map(it) })
+    return copy(pictures = pictures.map { picture(it) }, area = f.map(checkNotNull(area)))
+}
 
 /**
  * The eight turns of What Is It?: Fox draws 1, Owl guesses 1 and draws 2, Fox guesses 2 and
@@ -56,6 +69,7 @@ object WhatIsItCodec : StateCodec<WhatIsItSnapshot> {
 
     override fun encode(state: WhatIsItSnapshot): Json = obj(
         "turn" to Json.Num(state.turn.toDouble()),
+        "area" to (state.area?.toJson() ?: Json.Null),
         "pictures" to arr(state.pictures.map { p ->
             obj(
                 "prompt" to Json.Str(p.prompt),
@@ -79,7 +93,7 @@ object WhatIsItCodec : StateCodec<WhatIsItSnapshot> {
         }
         require(pictures.size == WhatIsItRules.PICTURES) { "what is it has four pictures" }
         require(pictures.all { it.prompt.isNotBlank() }) { "every picture has a prompt" }
-        return WhatIsItSnapshot(pictures, turn)
+        return WhatIsItSnapshot(pictures, turn, (o.fields["area"] as? Json.Obj)?.toArea())
     }
 }
 

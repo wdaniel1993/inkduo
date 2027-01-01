@@ -1,5 +1,6 @@
 package io.github.wdaniel1993.inkduo.core.data
 
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -56,6 +57,9 @@ object Backup {
     /** A point coordinate rounded to 2 decimals (the precision the export keeps). */
     private fun r2(v: Float): Float = Math.round(v * 100.0).toFloat() / 100f
 
+    /** Note sizes are fractions of the picture height: 4 decimals keep their rounding exact. */
+    private fun r4(v: Float): Float = Math.round(v * 10000.0).toFloat() / 10000f
+
     /** The rounded value as clean decimal text: 512.34, 12, 0.12 — never 512.3400268554688. */
     internal fun decimal(v: Float): String {
         val hundredths = Math.round(v * 100.0)
@@ -65,6 +69,19 @@ object Backup {
         val whole = abs / 100
         val frac = (abs % 100).toInt()
         return if (frac == 0) "$sign$whole" else "$sign$whole.${if (frac < 10) "0$frac" else "$frac"}"
+    }
+
+    /** A note's size as clean decimal text to 4 places: 0.0175, 0.03, 0.25. */
+    internal fun decimal4(v: Float): String {
+        val units = Math.round(v * 10000.0)
+        if (units == 0L) return "0"
+        val sign = if (units < 0) "-" else ""
+        val abs = Math.abs(units)
+        val whole = abs / 10000
+        val frac = (abs % 10000).toInt()
+        if (frac == 0) return "$sign$whole"
+        val digits = frac.toString().padStart(4, '0').trimEnd('0')
+        return "$sign$whole.$digits"
     }
 
     /** One picture as JSON text, coordinates written as rounded decimals. */
@@ -85,6 +102,21 @@ object Backup {
             }
             sb.append("]")
         }
+        if (p.notes.isNotEmpty()) {
+            sb.append(",\"notes\":[")
+            p.notes.forEachIndexed { i, note ->
+                if (i > 0) sb.append(',')
+                sb.append("{\"x\":").append(decimal(note.x))
+                sb.append(",\"y\":").append(decimal(note.y))
+                sb.append(",\"text\":").append(Json.Str(note.text).stringify())
+                sb.append(",\"size\":").append(decimal4(note.size)).append('}')
+            }
+            sb.append("]")
+        }
+        p.map?.let { map ->
+            sb.append(",\"map\":")
+            mapJson(map, sb)
+        }
         sb.append(",\"layers\":[")
         p.layers.forEachIndexed { li, layer ->
             if (li > 0) sb.append(',')
@@ -99,12 +131,64 @@ object Backup {
         return sb.toString()
     }
 
+    /** The shared map of a Growing Map picture with rounded coordinates, as compact JSON text. */
+    private fun mapJson(map: GrowingMapSnapshot, sb: java.lang.StringBuilder) {
+        sb.append("{\"step\":").append(Json.Str(map.step.name).stringify())
+        sb.append(",\"target\":").append(map.target)
+        sb.append(",\"width\":").append(decimal(map.width))
+        sb.append(",\"height\":").append(decimal(map.height))
+        sb.append(",\"frame\":")
+        map.frame?.let { f ->
+            sb.append("{\"left\":").append(decimal(f.left))
+            sb.append(",\"top\":").append(decimal(f.top))
+            sb.append(",\"right\":").append(decimal(f.right))
+            sb.append(",\"bottom\":").append(decimal(f.bottom)).append('}')
+        } ?: sb.append("null")
+        sb.append(",\"coast\":[")
+        plainStrokes(map.coast, sb)
+        sb.append("],\"places\":[")
+        map.places.forEachIndexed { i, place ->
+            if (i > 0) sb.append(',')
+            sb.append("{\"prompt\":").append(Json.Str(place.prompt).stringify()).append(",\"strokes\":[")
+            plainStrokes(place.strokes, sb)
+            sb.append("],\"rumour\":[")
+            plainStrokes(place.rumour, sb)
+            sb.append("]}")
+        }
+        sb.append("]}")
+    }
+
+    private fun plainStrokes(strokes: List<Stroke>, sb: java.lang.StringBuilder) {
+        strokes.forEachIndexed { i, stroke ->
+            if (i > 0) sb.append(',')
+            sb.append('[')
+            stroke.points.forEachIndexed { pi, pt ->
+                if (pi > 0) sb.append(',')
+                sb.append('[').append(decimal(pt.x)).append(',').append(decimal(pt.y)).append(',').append(decimal(pt.pressure)).append(']')
+            }
+            sb.append(']')
+        }
+    }
+
     /** The picture as it is exported: points (and the canvas size) rounded to 2 decimals. */
     fun rounded(p: GalleryPicture): GalleryPicture = p.copy(
         width = r2(p.width),
         height = r2(p.height),
         layers = p.layers.map { ds ->
             DrawnStroke(ds.style, Stroke(ds.stroke.points.map { InkPoint(r2(it.x), r2(it.y), r2(it.pressure)) }))
+        },
+        notes = p.notes.map { n -> n.copy(x = r2(n.x), y = r2(n.y), size = r4(n.size)) },
+        map = p.map?.let { map ->
+            fun round(stroke: Stroke) = Stroke(stroke.points.map { InkPoint(r2(it.x), r2(it.y), r2(it.pressure)) })
+            map.copy(
+                width = r2(map.width),
+                frame = map.frame?.let { f -> Area(r2(f.left), r2(f.top), r2(f.right), r2(f.bottom)) },
+                height = r2(map.height),
+                coast = map.coast.map { round(it) },
+                places = map.places.map { place ->
+                    place.copy(strokes = place.strokes.map { round(it) }, rumour = place.rumour.map { round(it) })
+                },
+            )
         },
     )
 

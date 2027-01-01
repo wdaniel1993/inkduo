@@ -236,6 +236,12 @@ class MenuActivity : InkActivity() {
                     val s = io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec.decode(state)
                     (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && !s.over
                 }
+                "sinkFleet" -> {
+                    // No ink on this board: the position itself says whether anything was placed.
+                    val s = io.github.wdaniel1993.inkduo.games.sinkfleet.SinkFleetCodec.decode(state)
+                    s.phase != io.github.wdaniel1993.inkduo.games.sinkfleet.SinkPhase.OVER &&
+                        (s.fleets[0].isNotEmpty() || s.fleets[1].isNotEmpty())
+                }
                 "squiggle" -> {
                     val s = io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(state)
                     // Between the first and the second picture the game is not finished.
@@ -252,6 +258,9 @@ class MenuActivity : InkActivity() {
                 "whatIsIt" -> io.github.wdaniel1993.inkduo.core.data.WhatIsItCodec.decode(state).let { s ->
                     s.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS &&
                         (s.turn > 0 || s.pictures.any { it.drawing.isNotEmpty() || it.guess.isNotEmpty() })
+                }
+                "growingMap" -> io.github.wdaniel1993.inkduo.core.data.GrowingMapCodec.decode(state).let { s ->
+                    s.coast.isNotEmpty() || s.places.any { it.strokes.isNotEmpty() || it.rumour.isNotEmpty() }
                 }
                 "bridgeBuilders2" -> io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec.decode(state).let { s -> s.level > 0 || s.beams.isNotEmpty() }
                 else -> false
@@ -293,6 +302,9 @@ class MenuActivity : InkActivity() {
                 "sprouts" -> io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec.decode(session.state).let {
                     if (it.over) null else it.turn
                 }
+                "sinkFleet" -> io.github.wdaniel1993.inkduo.games.sinkfleet.SinkFleetCodec.decode(session.state).let {
+                    if (it.phase == io.github.wdaniel1993.inkduo.games.sinkfleet.SinkPhase.OVER) null else it.turn
+                }
                 "squiggle" -> io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(session.state).let { st ->
                     when (st.phase) {
                         io.github.wdaniel1993.inkduo.games.squiggle.SquigglePhase.SQUIGGLE -> st.squigglePlayer
@@ -311,6 +323,10 @@ class MenuActivity : InkActivity() {
                 "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state).let { if (it.lines.size >= 12) null else it.lines.size % 2 }
                 "whatIsIt" -> io.github.wdaniel1993.inkduo.core.data.WhatIsItCodec.decode(session.state).let {
                     if (it.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS) io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.player(it.turn) else null
+                }
+                "growingMap" -> io.github.wdaniel1993.inkduo.core.data.GrowingMapCodec.decode(session.state).let {
+                    if (it.step == io.github.wdaniel1993.inkduo.core.data.MapStep.NAMING) null
+                    else io.github.wdaniel1993.inkduo.core.data.GrowingMapRules.playerToMove(it)
                 }
                 // The bridge is built by both players together: no single player to move.
                 "bridgeBuilders2" -> null
@@ -379,9 +395,14 @@ class MenuActivity : InkActivity() {
                     at += 3
                 }
             }
-            // The Gallery fills the last two columns of the final row.
+            // The Gallery fills the last row: both its columns when that row holds one game left
+            // over, otherwise a column of its own beside two games (nine cards, three rows of three).
             val last = rows.removeAt(rows.size - 1)
-            rows.add(listOf(last.first.first(), gallery) to listOf(1f, 2f))
+            if (last.first.size == 1) {
+                rows.add(listOf(last.first.first(), gallery) to listOf(1f, 2f))
+            } else {
+                rows.add((last.first + gallery) to (List(last.first.size) { 1f } + listOf(1f)))
+            }
             grid.rowCount = rows.size
             rows.forEachIndexed { r, (views, weights) ->
                 val row = LinearLayout(this).apply {
@@ -478,11 +499,11 @@ class MenuActivity : InkActivity() {
         if (game.activity == TicTacToeActivity::class.java || game.activity == UltimateActivity::class.java ||
             game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
             game.activity == SimActivity::class.java || game.activity == RacetrackActivity::class.java ||
-            game.activity == SproutsActivity::class.java
+            game.activity == SproutsActivity::class.java || game.activity == SinkFleetActivity::class.java
         ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
         if (key != null && game.activity in listOf(TicTacToeActivity::class.java, UltimateActivity::class.java,
                 DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java,
-                RacetrackActivity::class.java, SproutsActivity::class.java)) {
+                RacetrackActivity::class.java, SproutsActivity::class.java, SinkFleetActivity::class.java)) {
             intent.putExtra(BoardGameActivity.EXTRA_FORCE_MODE, if (key.endsWith("-owl")) "owl" else "two")
             // The Keep-playing banner goes straight into the game; tapping a game card always
             // opens "Who is playing?" instead.
@@ -505,7 +526,7 @@ class MenuActivity : InkActivity() {
         const val BUILD_STAMP_TAG = "menuBuildStamp"
 
         /** Games with a separate "Against Owl" save per board (`<key>-owl`). */
-        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim", "racetrack", "sprouts")
+        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim", "racetrack", "sprouts", "sinkFleet")
 
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
@@ -515,12 +536,14 @@ class MenuActivity : InkActivity() {
             GameInfo("sim", R.string.title_sim, R.string.rules_sim, SimActivity::class.java, Group.DUEL),
             GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
             GameInfo("sprouts", R.string.title_sprouts, R.string.rules_sprouts, SproutsActivity::class.java, Group.DUEL),
+            GameInfo("sinkFleet", R.string.title_sinkfleet, R.string.rules_sinkfleet, SinkFleetActivity::class.java, Group.DUEL),
             GameInfo("squiggle", R.string.title_squiggle, R.string.rules_squiggle, SquiggleActivity::class.java, Group.TOGETHER),
             GameInfo("foldedMonster", R.string.title_monster, R.string.rules_monster, MonsterActivity::class.java, Group.TOGETHER),
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
             GameInfo("blindPortrait", R.string.title_blindportrait, R.string.rules_blindportrait, BlindPortraitActivity::class.java, Group.TOGETHER),
             GameInfo("oneLineEach", R.string.title_onelineeach, R.string.rules_onelineeach, OneLineEachActivity::class.java, Group.TOGETHER),
             GameInfo("whatIsIt", R.string.title_whatisit, R.string.rules_whatisit, WhatIsItActivity::class.java, Group.TOGETHER),
+            GameInfo("growingMap", R.string.title_growingmap, R.string.rules_growingmap, GrowingMapActivity::class.java, Group.TOGETHER),
             GameInfo("bridgeBuilders2", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
@@ -610,10 +633,12 @@ class MenuArtView(context: Context) : View(context) {
             R.string.title_sim -> sim(canvas, cx, cy, s)
             R.string.title_racetrack -> racetrackArt(canvas, cx, cy, s)
             R.string.title_sprouts -> sproutsArt(canvas, cx, cy, s)
+            R.string.title_sinkfleet -> sinkFleetArt(canvas, cx, cy, s)
             R.string.title_twohalves -> twoHalves(canvas, cx, cy, s)
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
             R.string.title_whatisit -> whatIsItArt(canvas, cx, cy, s)
+            R.string.title_growingmap -> growingMapArt(canvas, cx, cy, s)
             R.string.title_bridge -> bridgeArt(canvas, cx, cy, s)
         }
     }
@@ -683,6 +708,33 @@ class MenuArtView(context: Context) : View(context) {
         )
     }
 
+    /** Sink the Fleet: a small sea with two ship outlines, a Fox cross (solid) and an Owl cross (dashed). */
+    private fun sinkFleetArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.playerWash(1, 1), cx - s * 0.34f, cy - s * 0.30f, cx + s * 0.30f, cy + s * 0.34f)
+        val side = s * 0.58f
+        val left = cx - side / 2f
+        val top = cy - side / 2f
+        val cell = side / 4f
+        canvas.drawRect(left, top, left + side, top + side, line)
+        for (i in 1 until 4) {
+            canvas.drawLine(left + i * cell, top, left + i * cell, top + side, thin)
+            canvas.drawLine(left, top + i * cell, left + side, top + i * cell, thin)
+        }
+        // A four-cell ship in the top row (Fox's solid outline) and a two-cell ship below it (Owl's dashed).
+        val inset = cell * 0.16f
+        canvas.drawRoundRect(RectF(left + inset, top + inset, left + 4 * cell - inset, top + cell - inset), cell * 0.24f, cell * 0.24f, thick)
+        canvas.drawRoundRect(RectF(left + inset, top + 2 * cell + inset, left + 2 * cell - inset, top + 3 * cell - inset), cell * 0.24f, cell * 0.24f, dash)
+        // Fox's hit (solid cross and dot) and Owl's miss (dashed cross).
+        cross(canvas, left + 2.5f * cell, top + 2.5f * cell, cell * 0.26f, thick)
+        canvas.drawCircle(left + 2.5f * cell, top + 2.5f * cell, cell * 0.11f, fill)
+        cross(canvas, left + 3.5f * cell, top + 3.5f * cell, cell * 0.26f, dash)
+    }
+
+    private fun cross(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
+        canvas.drawLine(x - r, y - r, x + r, y + r, paint)
+        canvas.drawLine(x + r, y - r, x - r, y + r, paint)
+    }
+
     /** Sprouts: Fox's solid line with its new dot, Owl's dashed line and loop — only the dot with three ends is black. */
     private fun sproutsArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
         wash(canvas, art.playerWash(0, 1), cx - s * 0.30f, cy - s * 0.30f, cx + s * 0.26f, cy + s * 0.30f)
@@ -739,6 +791,45 @@ class MenuArtView(context: Context) : View(context) {
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText("?", cx + s * 0.20f, cy + s * 0.16f, q)
+    }
+
+    /** Growing Map: a closed coast with numbered places and a small rumour line underneath. */
+    private fun growingMapArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.leaf(1), cx - s * 0.30f, cy - s * 0.30f, cx + s * 0.30f, cy + s * 0.20f)
+        val coast = Path().apply {
+            moveTo(cx - s * 0.26f, cy - s * 0.04f)
+            cubicTo(cx - s * 0.30f, cy - s * 0.28f, cx + s * 0.04f, cy - s * 0.34f, cx + s * 0.14f, cy - s * 0.18f)
+            cubicTo(cx + s * 0.26f, cy - s * 0.02f, cx + s * 0.22f, cy + s * 0.14f, cx + s * 0.02f, cy + s * 0.16f)
+            cubicTo(cx - s * 0.16f, cy + s * 0.18f, cx - s * 0.24f, cy + s * 0.12f, cx - s * 0.26f, cy - s * 0.04f)
+        }
+        canvas.drawPath(coast, line)
+        // Three small places inside the coast: a tower, a hut and a tree.
+        val a = cx - s * 0.14f to cy + s * 0.02f
+        canvas.drawRect(a.first - s * 0.05f, a.second - s * 0.12f, a.first + s * 0.05f, a.second, line)
+        canvas.drawLine(a.first, a.second - s * 0.12f, a.first, a.second - s * 0.19f, line)
+        val b = cx + s * 0.08f to cy - s * 0.06f
+        canvas.drawRect(b.first - s * 0.06f, b.second - s * 0.08f, b.first + s * 0.06f, b.second, line)
+        canvas.drawLine(b.first - s * 0.07f, b.second - s * 0.08f, b.first, b.second - s * 0.16f, line)
+        canvas.drawLine(b.first + s * 0.07f, b.second - s * 0.08f, b.first, b.second - s * 0.16f, line)
+        val c = cx - s * 0.02f to cy + s * 0.16f
+        canvas.drawLine(c.first, c.second, c.first, c.second - s * 0.10f, line)
+        canvas.drawCircle(c.first, c.second - s * 0.14f, s * 0.05f, line)
+        // The small numbers next to them.
+        val num = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK
+            textSize = s * 0.11f
+            typeface = Design.typeface(context, 700)
+        }
+        canvas.drawText("1", a.first + s * 0.07f, a.second + s * 0.01f, num)
+        canvas.drawText("2", b.first + s * 0.08f, b.second + s * 0.01f, num)
+        canvas.drawText("3", c.first + s * 0.06f, c.second + s * 0.01f, num)
+        // A handwritten rumour line below the coast.
+        val rumour = Path().apply {
+            moveTo(cx - s * 0.34f, cy + s * 0.32f)
+            cubicTo(cx - s * 0.18f, cy + s * 0.24f, cx - s * 0.08f, cy + s * 0.38f, cx + s * 0.04f, cy + s * 0.31f)
+            cubicTo(cx + s * 0.14f, cy + s * 0.25f, cx + s * 0.24f, cy + s * 0.36f, cx + s * 0.34f, cy + s * 0.30f)
+        }
+        canvas.drawPath(rumour, thin)
     }
 
     private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {

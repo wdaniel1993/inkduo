@@ -1,6 +1,6 @@
 # inkduo
 
-Fourteen pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
+Sixteen pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
 drawn by hand and accepted the moment the pen leaves the screen. Fully offline: no account, no
 server, no tracking, no permissions.
 
@@ -10,14 +10,14 @@ The design lives in [docs/spec.md](docs/spec.md) and what is still open or unbui
 down in [docs/rules-notes.md](docs/rules-notes.md).
 
 <p>
-  <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with seven games">
+  <img src="docs/design/screens/menu-duel.png" width="250" alt="inkduo menu: Duel tab with eight games">
   <img src="docs/design/screens/game-tictactoe-win.png" width="250" alt="Tic Tac Toe duel on the tablet">
   <img src="docs/design/screens/monster-drawing.png" width="250" alt="Folded Monster with Undo, Redo, Eraser and Done">
 </p>
 
 ## The games
 
-The menu has two tabs, **Duel** (seven games) and **Together** (seven games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
+The menu has two tabs, **Duel** (eight games) and **Together** (eight games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
 
 **Duel** — two players compete on one board.
 
@@ -28,22 +28,33 @@ The menu has two tabs, **Duel** (seven games) and **Together** (seven games), ea
 - **Dots and Boxes** — 6 × 6 dots (25 boxes) or a quick 4 × 4 board; closing a box gives a turn.
 - **Paper Soccer** — draw from the ball to a neighbour; landing on a line or the border bounces. A dot grid on white paper, goals shown in boxes with the scorers' colours.
 - **Sim** — join two dots at a time; whoever completes a triangle loses.
-- **Racetrack** — drive from dot to dot around a closed track: each move changes your last move by
-  one dot sideways and one up or down, and the whole line stays on the track. Three ready tracks
-  or draw your own; one lap, and a crossing backwards counts minus one.
+- **Racetrack** — drive from dot to dot around a closed track: each move is like your last one,
+  give or take one dot in each direction, and the whole line stays on the track. Too fast and you
+  crash and start again from standstill. Three ready tracks or draw your own; one lap in the
+  arrow's direction, the other player gets one last move after a finish, and crossing the line
+  backwards counts minus one.
 - **Sprouts** — join two dots with a line, or a dot back to itself, without crossing or touching
   any line or dot; the app puts a new dot on every line. A dot takes three line ends and turns
   solid black when it is full; whoever draws the last line wins.
+- **Sink the Fleet** — each player has an 8 × 8 sea: draw a straight line through the cells of a
+  ship to place it. The fleet is 4, 3, 3 and 2 cells, ships may not touch (not even at the
+  corners) and can be moved until **Ready**; "Place them for me" fills the rest at random. Each
+  turn is three shots — draw a cross in a cell — and the results show together: miss, hit, or
+  sunk with the ship outlined. The big sea above is the other player's, your own small sea is
+  below. Both get the same number of turns: when the starter sinks everything first, the other
+  still has one last turn; both fleets sunk is a draw. A handover page hides both seas before
+  every placement and every turn (the window keeps the fleets out of screenshots too), and the
+  bot only ever sees what a player may see.
 
-Every duel opens on a choice page: two players, or Against Owl with a level (Racetrack has Easy,
-Medium and Hard; Sprouts has Easy and Medium). The two-player game and the Owl game keep separate
+Every duel opens on a choice page: two players, or Against Owl with a level (Easy, Medium and Hard;
+Sprouts has Easy and Medium). The two-player game and the Owl game keep separate
 saves and scores.
 
 **Together** — both players work on the same picture.
 
-- **Squiggle** — A draws one squiggle, B turns it into a picture and titles it; then swap.
-- **Folded Monster** — head, body, legs, one equal zone each, with only the fold strip above your
-  zone visible.
+- **Squiggle** — Fox draws one continuous squiggle and lifts the pen; Owl turns it into a picture and titles it, then they swap.
+- **Folded Monster** — Fox draws the head, Owl the body and Fox the legs; only a thin strip at the
+  fold above your zone shows, then the monster is named.
 - **Two Halves** — both draw the same prompt, Fox the left half and Owl the right; a line is
   cut off at the seam, so neither half runs into the other.
 - **Blind Portrait** — draw each other; the ink stays hidden until both are done, then both
@@ -52,12 +63,20 @@ saves and scores.
 - **What Is It?** — four pictures, two each: Fox draws a secret prompt, Owl writes down what it is
   and draws the next one, and so on; at the end each picture is shown with its real prompt and the
   handwritten guess, and saved in the gallery.
-- **Bridge Builders** (first four bridges of the new game) — take turns drawing **wood** (stiff,
-  pushes and pulls, the only road) and **rope** (pulls only, half the ink, longer, slack under
-  pressure). The hand swaps every bridge; bridge 1 is wood for both. Close the road and send the
-  vehicle across — on foot, bicycle, loaded cart, bus or elephant — over towers, around a boat
-  and under an overhanging rock. Shared ink, one piece per turn plus Skip, a rigid-frame solver
-  with rope rounds, five still pictures, and a broken bridge stays for repairs.
+- **Growing Map** — one shared map. Fox draws the coast with one closed line, then draws a first
+  place from a prompt. Every turn has two steps: draw a place anywhere on the map (Undo, Redo and
+  Eraser for this turn's lines), then write a rumour about it in the strip below. The other player
+  reads that rumour at the top of the map and draws a place that answers it — "Give me an idea"
+  offers a prompt instead. Every finished place gets a small number beside it, never on the ink.
+  After eight places the map is named and saved in the gallery with its rumours; from the gallery
+  it can **Keep growing**, four more places at a time, up to sixteen in total.
+- **Bridge Builders** — both build one bridge together from shared ink: pick **wood** (stiff,
+  pushes and pulls, the only road) or **rope** (pulls only, half the ink, longer, slack under
+  pressure) — bridge 1 has wood only. Draw from dot to dot and close the road across the gap,
+  over towers, around a boat or under an overhanging rock; then test it. On foot, then by bicycle,
+  loaded cart or bus: a vehicle must cross, and a heavier bonus vehicle is the third star next to
+  the ink star; the goals are named before you build. A broken bridge stays for repairs; seven
+  bridges so far, more bridges and vehicles to come.
 
 Every game shows whose turn it is and what to do, plays a short "rule card" the first time it is
 opened, and **autosaves after every stroke** — sleep, app switching, closing and reopening all
@@ -73,9 +92,10 @@ with the right player to move.
   strokes are kept — the switch only changes what is shown.
 - **Running score** in each duel (for example "Fox 3 : 2 Owl"): a win counts once its result
   shows, Undo takes the point back, and the header menu can reset the score to 0 : 0.
-- **Undo** and **Redo** in every drawing game, walking back through all lines of the current
-  turn. **Eraser** (Squiggle, Folded Monster, Two Halves): stroke over lines to remove whole
-  lines — one Undo brings them back; the pen's own eraser or side button does the same.
+- **Undo** and **Redo** in the drawing games (Bridge Builders has Undo only), walking back
+  through all lines of the current turn. **Eraser** (Squiggle, Folded Monster, Two Halves, What
+  Is It?, Growing Map, Bridge Builders): stroke over lines to remove whole lines — one Undo brings them back;
+  the pen's own eraser or side button does the same.
 - **Scribble to erase** (off by default, switchable in Settings): in Squiggle's add phase,
   Folded Monster and Two Halves a tight back-and-forth zigzag over the lines of this turn
   rubs them out like a finger on paper — the zigzag itself never stays as ink, Undo brings the
@@ -86,7 +106,7 @@ with the right player to move.
 - **Menu** in the header of every game: Restart, Rules, Back to games — at any moment during
   play, including the handover. It asks only when something has been drawn.
 - **Gallery** keeps every finished picture; tap one to share it as a PNG, rename it, or delete it
-  (with a confirmation).
+  (with a confirmation). A Growing Map in the gallery also has **Keep growing**.
 
 ## Settings
 
@@ -103,8 +123,8 @@ The menu's Settings page holds everything that is not a game:
 - **About**: the build stamp, the licences, and **Copy problem report** — version, commit,
   package, device model, Android version and pen state only, no personal data. A test build
   shows `Test build <commit> · PR #<n>` and the commit time (e.g. `29 Dec 2026, 09:54 · for
-  version 0.5.0`), plus the short commit in small grey type at the bottom of the start screen;
-  a real release shows `Version 0.5.0 (<commit>)` and carries no stamp.
+  version 0.6.0`), plus the short commit in small grey type at the bottom of the start screen;
+  a real release shows `Version <version> (<commit>)` and carries no stamp.
 - The app follows the device language: English and German, with English as the fallback.
 
 The pen plays and the finger navigates. On a device without a pen (a phone or tablet with the
@@ -145,7 +165,7 @@ releases and tells you when a newer one ships.
    `https://github.com/wdaniel1993/inkduo`
 3. Add it; Obtainium picks the release APK asset `inkduo-<version>.apk`. Leave **include
    prereleases** off unless you want the rolling **Test build** (`Inkduo Test`, installs beside
-   the real app). Check the version it offers (currently 0.4.x) and tap **Install**; Android may
+   the real app). Check the version it offers (currently 0.6.0) and tap **Install**; Android may
    ask to allow installing apps from Obtainium.
 4. From then on Obtainium shows a new version when a release is tagged and updates the app in
    place — same signing key, so your gallery and settings stay.
@@ -175,7 +195,7 @@ Needs JDK 17+ and Android SDK platform 35 (`ANDROID_HOME` set).
   restricted to the `com.onyx.android.sdk` group.
 - Every dependency checksum is pinned in `gradle/verification-metadata.xml`; a changed artifact
   fails the build. After a deliberate dependency change, regenerate it with
-  `./gradlew --write-verification-metadata sha256 :app:assembleDebug`.
+  `./gradlew --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleDebug :app:lintDebug`.
 - Three legacy transitive dependencies of the SDK are excluded because they are no longer on
   Maven Central (same exclusions SadPaint uses).
 - The app declares no permissions; the SDK manifest's storage permission is stripped at merge.
@@ -196,8 +216,8 @@ One app module, the layers of the spec:
   gallery and PNG export.
 
 Game rules are plain Kotlin with no Android or Onyx imports, so they run as fast JVM unit tests
-(`app/src/test`): snapping, Tic Tac Toe and Ultimate, Dots and Boxes, Paper Soccer, Sim, Racetrack
-and Sprouts, the drawing games' state and tools, the JSON codecs, and screen-level Robolectric tests that reopen
+(`app/src/test`): snapping, Tic Tac Toe and Ultimate, Dots and Boxes, Paper Soccer, Sim, Racetrack,
+Sprouts and Sink the Fleet, the drawing games' state and tools, the JSON codecs, and screen-level Robolectric tests that reopen
 games mid-phase and drive strokes through the pen listener.
 
 ## Test builds

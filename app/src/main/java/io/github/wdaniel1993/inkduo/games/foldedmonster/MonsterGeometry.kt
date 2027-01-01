@@ -1,5 +1,6 @@
 package io.github.wdaniel1993.inkduo.games.foldedmonster
 
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.ink.MaskGeometry
 
 /**
@@ -23,6 +24,15 @@ object MonsterGeometry {
     }
 
     /**
+     * Zone [index] of the page rectangle [area]: the zones of a board fitted into another window
+     * keep their own shape and start at the area's top, not at row 0 (see BoardFit).
+     */
+    fun zone(index: Int, area: Area): Band {
+        val local = zone(index, area.height)
+        return Band(area.top + local.top, area.top + local.bottom)
+    }
+
+    /**
      * The zones that get the thin fold outline around the board while [active] is the one being
      * drawn. On a narrow screen (a phone) all three zones are outlined so they visibly share the
      * full height; on a tablet only the active zone carries an outline.
@@ -43,10 +53,23 @@ object MonsterGeometry {
         return Band(top, bottom)
     }
 
+    /** The band of zone [index] on the page rectangle [area], offset by the area's top. */
+    fun band(index: Int, area: Area): Band {
+        val local = band(index, area.height)
+        return Band(area.top + local.top, area.top + local.bottom)
+    }
+
     /**
      * The only strip the drawer of part [index] may see: the photo of the fold above it
      * (fold 1 for the body, fold 2 for the legs). The head has no fold above it, so it is null.
      */
     fun foldAbove(index: Int, height: Int): MaskGeometry.Strip? =
         if (index in 1 until ZONES) MaskGeometry.foldStrip(height, index, ZONES) else null
+
+    /** The visible fold strip on the page rectangle [area]: the rows sit at the area's top. */
+    fun foldAbove(index: Int, area: Area): MaskGeometry.Strip? {
+        val local = foldAbove(index, area.height.toInt()) ?: return null
+        val top = area.top.toInt()
+        return MaskGeometry.Strip(top + local.top, top + local.bottom)
+    }
 }

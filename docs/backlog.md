@@ -51,20 +51,30 @@ and in which order.
 
 ## v0.6.1
 
-- [ ] Racetrack pad: when a saved race opens at speed, the arrows
+- [x] Racetrack pad: when a saved race opens at speed, the arrows
       are too small until the next move. stateShown runs before
       the buttons have a size and uses 88 x 88 dp. Work out the
       scale when drawing or after layout. Test: reopen a race at
       3 right, the arrows must be as large as after a move. Also
       retake the pad screenshots, they show the small arrows.
 
-## Later
+## v0.7.0
+
+### Step 1
+
+- [x] Part 1: Small things
+- [x] Part 2: Growing Map (German: Wachsende Karte), Together
+- [x] Part 3: Sink the Fleet (German: Schiffe versenken), Duel
+
+### Step 2
 
 - [ ] Two devices on the local network, as an experiment. One
       hosts, the other finds it and joins. No server. Needs a
       shared page format, network permission and reconnecting
-- [ ] Games with secrets for two devices, such as Battleship
-- [ ] Growing Map
+      (not started)
+
+## Later
+
 - [ ] Check the orientation lock on large screens before raising
       targetSdk (Android 16 / targetSdk 36)
 

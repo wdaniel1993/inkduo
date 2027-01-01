@@ -75,6 +75,18 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
 
     private val narrow: Boolean get() = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 680f
 
+    /**
+     * On a short page (600 x 800 dp — every window wider than tall included) the pad rows and the
+     * Undo row go lower so the track keeps at least 45 % of the page height; a taller phone keeps
+     * its 88 dp pad.
+     */
+    override val compactPage: Boolean get() = narrow && ShortPage.isShort(pageHeightDp)
+
+    /** The pad and Undo row height: 88 dp normally, lower on a short page (down to 56 dp). */
+    private val padRowDp: Int get() = ShortPage.rowDp(pageHeightDp, chromeDp(PAD_ROWS, ShortPage.PAD_GAP_DP.toFloat()), PAD_ROWS, ShortPage.PAD_GAP_DP.toFloat())
+
+    override fun toolRowHeightDp(): Int = if (compactPage) padRowDp else Ui.CONTROL_DP
+
     /** On a phone the cards give way to the pad; the turn then lives in the status line. */
     override val showDuelHeader: Boolean get() = !narrow
 
@@ -231,12 +243,15 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
      * banner): the stored track is adopted and the track page stays out of the way.
      */
     override fun validRestored(state: RacetrackState): Boolean {
-        if (!state.area.isCloseTo(area())) return false
         chosen = encodeTrack(state.track)
         picking = false
         trackPage?.visibility = View.GONE
         return true
     }
+
+    override fun stateArea(state: RacetrackState): Area = state.area
+
+    override fun fitState(state: RacetrackState, target: Area): RacetrackState = Racetrack.rescale(state, target)
 
     override fun rematch(state: RacetrackState): RacetrackState = Racetrack.start(area(), state.track)
 
@@ -284,6 +299,8 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
 
     override fun belowBoard(): View? {
         if (!narrow) return null
+        val rowDp = if (compactPage) padRowDp else PAD_BUTTON_DP
+        val gapDp = if (compactPage) ShortPage.PAD_GAP_DP else 8
         val pad = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             tag = PAD_TAG
@@ -341,13 +358,13 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
                     }
                 }
                 b.alpha = 1f
-                val lp = LinearLayout.LayoutParams(0, Design.dp(this, PAD_BUTTON_DP), 1f)
+                val lp = LinearLayout.LayoutParams(0, Design.dp(this, rowDp), 1f)
                 if (col > 0) lp.marginStart = Design.dp(this, 8)
                 line.addView(b, lp)
                 padButtons.add(b)
             }
             pad.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                if (row > 0) topMargin = Design.dp(this@RacetrackActivity, 8)
+                if (row > 0) topMargin = Design.dp(this@RacetrackActivity, gapDp)
             })
         }
         return pad
@@ -363,11 +380,10 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         val options = Racetrack.padOptions(state, state.turn)
         val maxDx = options.maxOfOrNull { abs(it.vx).toFloat() } ?: 0f
         val maxDy = options.maxOfOrNull { abs(it.vy).toFloat() } ?: 0f
-        val first = padButtons.firstOrNull()
-        val w = (first?.width?.takeIf { it > 0 } ?: Design.dp(this, PAD_BUTTON_DP)).toFloat()
-        val h = (first?.height?.takeIf { it > 0 } ?: Design.dp(this, PAD_BUTTON_DP)).toFloat()
-        val baseScale = Design.dp(this, PadMoveButton.MAX_DP.toInt()).toFloat()
-        val scale = PadMoveButton.arrowScale(w, h, resources.displayMetrics.density, maxDx, maxDy, baseScale)
+        // Only the 28 dp cap is fixed here: the per-button fit is worked out from the button's
+        // real size when it draws (arrowEnds), so a race restored before layout gets the same
+        // arrows as one where a move has just been played (there is no 88 dp fallback size).
+        val scale = Design.dp(this, PadMoveButton.MAX_DP.toInt()).toFloat()
         padButtons.forEachIndexed { i, b ->
             val opt = options[i]
             b.option = opt
@@ -440,6 +456,8 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         const val DRAW_TAG = "racetrack.drawOwn"
         const val PAD_TAG = "racetrack.pad"
         const val PAD_BUTTON_DP = 88
+        /** The pad is three rows of three buttons. */
+        const val PAD_ROWS = 3
         const val REQUEST_DRAW = 41
 
         private const val KEY_TRACK = "racetrackTrack"
@@ -462,6 +480,7 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
 class PadMoveButton(context: Context) : View(context) {
 
     var option: PadOption? = null
+    /** The base per-dot scale (up to 28 dp); [arrowEnds] shrinks it to the real button size. */
     var cellScale: Float = 10f
     var maxDx: Float = 1f
     var maxDy: Float = 1f

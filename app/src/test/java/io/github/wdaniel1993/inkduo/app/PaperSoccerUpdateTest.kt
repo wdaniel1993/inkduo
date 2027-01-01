@@ -73,9 +73,20 @@ class PaperSoccerUpdateTest {
         restored as PaperSoccerState
         assertEquals("the ball is where the old game left it", right, restored.ball)
         assertTrue("the old move is still there", restored.used.contains(PaperSoccerState.key(ball, right)))
-        assertEquals("the old pitch rectangle is kept", oldPitch.left, restored.area.left, 0.5f)
+        // Since the window-fit rule the old 0.3.0 pitch is fitted into the current pitch rectangle
+        // (one scale, centred), not kept at its old pixels: the points follow the pitch the painter draws.
         val b2 = findBoard(again.get().window.decorView)!!
+        val boardArea = Area(0f, 0f, b2.width.toFloat(), b2.height.toFloat())
+        val currentPitch = PaperSoccerActivity.pitchArea(boardArea, density)
+        val fitted = io.github.wdaniel1993.inkduo.core.game.BoardFit.fitted(oldPitch, currentPitch)
+        assertEquals("the pitch is fitted to the current pitch rectangle", fitted.left, restored.area.left, 0.5f)
+        assertEquals(fitted.top, restored.area.top, 0.5f)
+        assertEquals(fitted.width, restored.area.width, 0.5f)
+        assertEquals(fitted.height, restored.area.height, 0.5f)
         assertEquals("the hand-drawn ink came back", 1, b2.strokeCount)
+        val inkBack = b2.strokes().single().stroke
+        val f = io.github.wdaniel1993.inkduo.core.game.BoardFit.between(oldPitch, currentPitch)
+        assertEquals("and it took the same frame", f.map(ink.single().stroke).points, inkBack.points)
         again.pause().stop().destroy()
     }
 

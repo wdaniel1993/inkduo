@@ -79,6 +79,23 @@ class FoldedMonsterTest {
         assertTrue(FoldedMonster.readStroke(drawingLegs, line(0f, 250f, 50f, 250f)) is MoveResult.Rejected)
     }
 
+    @Test
+    fun aMonsterFittedIntoAnotherWindowTakesInkAtItsOwnOffset() {
+        // A 400 x 600 area that sits 120 px down the board: what a fitted restore from a wide window gives.
+        val area = Area(60f, 120f, 460f, 720f)
+        val fitted = FoldedMonster.start(area)
+        val head = MonsterGeometry.band(0, area)
+        assertEquals("the head band starts at the area's top", 120f, head.top, 0.01f)
+        assertTrue("the head takes ink in its own band", FoldedMonster.readStroke(fitted, line(80f, 130f, 200f, 130f)) is MoveResult.Accepted)
+        assertTrue("the margin above the area is not the head", FoldedMonster.readStroke(fitted, line(80f, 60f, 200f, 60f)) is MoveResult.Rejected)
+        val afterHead = FoldedMonster.commitPart(fitted, listOf(line(80f, 130f, 200f, 130f)))
+        assertEquals(MonsterPhase.HANDOVER, afterHead.phase)
+        assertEquals("the visible fold strip sits at the area's rows", MaskGeometry.Strip(305, 335), FoldedMonster.visibleStrip(afterHead))
+        val body = FoldedMonster.handOver(afterHead)
+        assertTrue("the body takes ink at the fold overlap", FoldedMonster.readStroke(body, line(80f, 310f, 200f, 310f)) is MoveResult.Accepted)
+        assertTrue("and not far above the fold", FoldedMonster.readStroke(body, line(80f, 200f, 200f, 200f)) is MoveResult.Rejected)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun aCommittedPartHasToStayInsideItsZone() {
         // A stroke crossing out of the head zone is not committed either.

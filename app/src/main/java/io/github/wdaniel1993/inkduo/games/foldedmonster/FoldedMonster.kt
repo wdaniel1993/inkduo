@@ -10,6 +10,7 @@ import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.data.toStroke
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -47,12 +48,27 @@ object FoldedMonster {
     fun start(area: Area): MonsterState = MonsterState(area, round = 0, phase = MonsterPhase.DRAWING, firstDrawer = 0)
 
     /**
+     * A monster saved on another board fitted into [to]: the area, the parts of the monster
+     * being drawn and every finished creature take the same uniform scale and centring.
+     */
+    fun rescale(state: MonsterState, to: Area): MonsterState {
+        val f = BoardFit.between(state.area, to)
+        return state.copy(
+            area = f.map(state.area),
+            parts = state.parts.map { part -> part.map { f.map(it) } },
+            creatures = state.creatures.map { creature ->
+                creature.copy(parts = creature.parts.map { part -> part.map { f.map(it) } })
+            },
+        )
+    }
+
+    /**
      * Ink drawn while part [state.partIndex] is active has to stay in that part's zone (plus the
      * overlap at its folds); anything else is refused before it reaches the board state.
      */
     fun readStroke(state: MonsterState, stroke: Stroke): MoveResult<Stroke> {
         if (state.phase != MonsterPhase.DRAWING) return MoveResult.Rejected("No part is being drawn")
-        val band = MonsterGeometry.band(state.partIndex, state.area.height)
+        val band = MonsterGeometry.band(state.partIndex, state.area)
         if (stroke.points.any { it.y !in band.top..band.bottom }) {
             return MoveResult.Rejected("Stay inside your part of the page")
         }
@@ -63,7 +79,7 @@ object FoldedMonster {
     fun commitPart(state: MonsterState, strokes: List<Stroke>): MonsterState {
         require(state.phase == MonsterPhase.DRAWING) { "no part is being drawn" }
         require(strokes.isNotEmpty()) { "a part needs at least one stroke" }
-        val band = MonsterGeometry.band(state.partIndex, state.area.height)
+        val band = MonsterGeometry.band(state.partIndex, state.area)
         require(strokes.all { stroke -> stroke.points.all { it.y >= band.top && it.y <= band.bottom } }) {
             "a part's ink has to stay inside its zone"
         }
@@ -81,6 +97,15 @@ object FoldedMonster {
      */
     fun visibleStrip(state: MonsterState, height: Int): MaskGeometry.Strip? = when (state.phase) {
         MonsterPhase.DRAWING, MonsterPhase.HANDOVER -> MonsterGeometry.foldAbove(state.partIndex, height)
+        MonsterPhase.REVEAL, MonsterPhase.DONE -> null
+    }
+
+    /**
+     * The fold strip for this state on its own page rectangle: a monster fitted into another
+     * window keeps its area's top offset, so the strip sits at the right rows on the board.
+     */
+    fun visibleStrip(state: MonsterState): MaskGeometry.Strip? = when (state.phase) {
+        MonsterPhase.DRAWING, MonsterPhase.HANDOVER -> MonsterGeometry.foldAbove(state.partIndex, state.area)
         MonsterPhase.REVEAL, MonsterPhase.DONE -> null
     }
 
