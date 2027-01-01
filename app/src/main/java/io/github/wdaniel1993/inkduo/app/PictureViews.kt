@@ -33,7 +33,7 @@ class PictureView(context: Context) : View(context) {
             // Honour the width spec: EXACTLY/AT_MOST give the page's width, UNSPECIFIED (no
             // constraint at all) falls back to the view's own minimum instead of measuring 0.
             val full = when (MeasureSpec.getMode(widthMeasureSpec)) {
-                MeasureSpec.UNSPECIFIED -> suggestedMinimumWidth
+                MeasureSpec.UNSPECIFIED -> suggestedMinimumWidth + paddingLeft + paddingRight
                 else -> MeasureSpec.getSize(widthMeasureSpec)
             }
             val w = (full - paddingLeft - paddingRight).coerceAtLeast(1)
@@ -56,8 +56,9 @@ class PictureView(context: Context) : View(context) {
         val top = paddingTop.toFloat()
         val boxW = (width - paddingLeft - paddingRight).toFloat().coerceAtLeast(0f)
         val boxH = (height - paddingTop - paddingBottom).toFloat().coerceAtLeast(0f)
-        val box = if (fillWidth) floatArrayOf(left, top, boxW, boxH)
-        else PictureRenderer.fit(picture, left, top, boxW, boxH)
+        // fit keeps the picture's own shape: at the natural height onMeasure gives it fills the
+        // whole padded box, and a height-capped view letterboxes instead of squashing.
+        val box = PictureRenderer.fit(picture, left, top, boxW, boxH)
         PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], resources.displayMetrics.density, Design.typeface(context, 600))
     }
 }

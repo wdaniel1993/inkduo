@@ -68,6 +68,22 @@ class PictureViewMeasureTest {
     }
 
     @Test
+    fun anUnspecifiedWidthKeepsRoomForPadding() {
+        val view = PictureView(app).apply {
+            minimumWidth = 300
+            setPadding(40, 0, 20, 0)
+            fillWidth = true
+            picture = picture()
+        }
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        assertEquals("the minimum is the content width, padding comes on top", 360, view.measuredWidth)
+        assertEquals("content is 300 wide, 1.5 times as tall", 450, view.measuredHeight)
+    }
+
+    @Test
     fun aHeightLimitIsHonoured() {
         val view = PictureView(app).apply {
             fillWidth = true
@@ -83,6 +99,30 @@ class PictureViewMeasureTest {
             View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY),
         )
         assertEquals(500, view.measuredHeight)
+    }
+
+    @Test
+    fun aHeightCappedViewLetterboxesInsteadOfSquashingThePicture() {
+        val view = PictureView(app).apply {
+            fillWidth = true
+            picture = picture()
+        }
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.AT_MOST),
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        // 1000 x 1500 fitted into 800 x 500: 333 px wide, centred between x = 233 and x = 566.
+        var darkAtEdges = 0
+        var darkInMiddle = 0
+        for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {
+            if (android.graphics.Color.red(bitmap.getPixel(x, y)) >= 100) continue
+            if (x < 180 || x > 620) darkAtEdges++ else darkInMiddle++
+        }
+        assertEquals("nothing is stretched into the side strips", 0, darkAtEdges)
+        assertTrue("the picture is drawn in the centred box: $darkInMiddle", darkInMiddle > 20)
     }
 
     @Test

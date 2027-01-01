@@ -84,6 +84,10 @@ internal class GrowingMapPlaces(val s: Float, val houseX: Float, val houseY: Flo
     val badge1X: Float get() = houseX + s * 0.8f + s * 0.35f + badgeR
     val badge1Y: Float get() = houseY + s * 0.55f
     val badge1Right: Float get() = badge1X + badgeR
+    val badge2X: Float get() = treeX + s * 0.36f + s * 0.35f + badgeR
+    val badge2Y: Float get() = treeY - s * 0.15f
+    val badge2Left: Float get() = badge2X - badgeR
+    val badge2Right: Float get() = badge2X + badgeR
     val canopyLeft: Float get() = treeX - s * 0.36f
 }
 
@@ -714,7 +718,7 @@ class RulesView : View {
         // 0.35 diameters, never on the ink.
         val r = s * 0.38f
         numberBadge(canvas, "1", lay.badge1X, lay.badge1Y, r)
-        numberBadge(canvas, "2", treeX + s * 0.36f + s * 0.35f + r, treeY - s * 0.15f, r)
+        numberBadge(canvas, "2", lay.badge2X, lay.badge2Y, r)
 
         // The rumour below the map: one handwritten line on the ruled strip.
         val stripTop = h * 0.74f

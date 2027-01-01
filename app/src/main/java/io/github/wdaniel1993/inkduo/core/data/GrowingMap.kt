@@ -489,21 +489,32 @@ object GrowingMapCompose {
     private const val HEADING = 0.062f
 
     /**
+     * A board that never got a size is treated as the picture's own width square, everywhere:
+     * the band height, the scale and the number circles all use this one copy.
+     */
+    private fun sized(state: GrowingMapSnapshot, w: Float): GrowingMapSnapshot =
+        if (state.width > 0f && state.height > 0f) state else state.copy(width = w, height = w)
+
+    /**
      * The map band's height: the board's own shape at the picture's full width, so the map fills
      * the width on every board shape (a phone's board is taller than wide) and is never stretched.
      */
     private fun mapBandHeight(state: GrowingMapSnapshot, pictureWidth: Float): Float {
-        val boardW = if (state.width > 0f) state.width else pictureWidth
-        val boardH = if (state.height > 0f) state.height else pictureWidth
-        return pictureWidth * (1f - 2f * PAD) * boardH / boardW
+        val board = sized(state, pictureWidth)
+        return pictureWidth * (1f - 2f * PAD) * board.height / board.width
     }
 
-    /** Where the map band ends in a picture [pictureWidth] wide and [pictureHeight] tall (the rumour list starts below it). */
+    /**
+     * Where the map band ends in a picture [pictureWidth] wide and [pictureHeight] tall (the
+     * rumour list starts below it). [heading] must match what the caller passes to [compose]: a
+     * heading only takes room in the list when there are rumours. The height defaults to
+     * [heightFor]; pass the composed height to ask about a shorter picture.
+     */
     fun mapBandBottom(
         state: GrowingMapSnapshot,
         pictureWidth: Float,
+        heading: Boolean,
         pictureHeight: Float = -1f,
-        heading: Boolean = true,
     ): Float {
         val h = if (pictureHeight > 0f) pictureHeight else heightFor(state, pictureWidth)
         val f = frame(state, pictureWidth, h, if (heading) "heading" else "")
@@ -556,9 +567,9 @@ object GrowingMapCompose {
         val h = pictureHeight
         // A board that never got a size is treated as the picture's own width square, everywhere
         // (band height, scale and the number circles), so the map still fills the width.
-        val sized = if (state.width > 0f && state.height > 0f) state else state.copy(width = w, height = w)
-        val boardW = sized.width
-        val boardH = sized.height
+        val board = sized(state, w)
+        val boardW = board.width
+        val boardH = board.height
         val layers = ArrayList<DrawnStroke>()
         val notes = ArrayList<PictureNote>()
 
@@ -581,7 +592,7 @@ object GrowingMapCompose {
             for (stroke in place.strokes) layers.add(DrawnStroke(InkStyle.SOLID, scaled(stroke, offX, offY, scale)))
         }
         // The small numbers next to the places, placed as on the board so no number covers ink.
-        for (spot in GrowingMapNumbers.spots(sized)) {
+        for (spot in GrowingMapNumbers.spots(board)) {
             notes.add(
                 PictureNote(
                     x = mapX(spot.x),
@@ -597,19 +608,24 @@ object GrowingMapCompose {
             val listTop = areaTop + areaH + w * PAD
             if (heading.isNotBlank()) {
                 val headingSize = w * 0.040f
-                notes.add(
-                    PictureNote(
-                        x = w * 0.03f,
-                        y = listTop + headingSize,
-                        text = heading,
-                        size = headingSize / h,
-                    ),
-                )
+                // A picture too short for the heading does not get one drawn outside itself.
+                if (listTop + headingSize <= h) {
+                    notes.add(
+                        PictureNote(
+                            x = w * 0.03f,
+                            y = listTop + headingSize,
+                            text = heading,
+                            size = headingSize / h,
+                        ),
+                    )
+                }
             }
             val rowsTop = listTop + headingH
             val rowH = ((h - w * PAD - rowsTop) / rows).coerceAtLeast(0f)
             val colW = w / f.columns
-            rumoured.forEachIndexed { i, (index, place) ->
+            // Rows with no height left (a picture far shorter than [heightFor]) are dropped:
+            // their numbers would sit below the picture or on top of each other.
+            if (rowH > 0f) rumoured.forEachIndexed { i, (index, place) ->
                 val colLeft = (i / rows) * colW
                 val top = rowsTop + (i % rows) * rowH
                 val label = (index + 1).toString()

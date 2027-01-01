@@ -31,6 +31,13 @@ class RulesPictureGeometryTest {
             val houseRight = lay.houseX + lay.s * 0.8f
             assertTrue("badge 1 sits right of the house wall", lay.badge1X - lay.badgeR > houseRight)
             assertTrue("badge 1 stays inside the coast", lay.badge1Right < right)
+            // Badge 2 clears the tree's canopy on its right and stays inside the coast.
+            assertTrue(
+                "badge 2 clears the tree canopy at $pictureWidth x $height " +
+                    "(badge left ${lay.badge2Left}, canopy ${lay.treeX} + 0.36 s)",
+                lay.badge2Left > lay.treeX + lay.s * 0.36f,
+            )
+            assertTrue("badge 2 stays inside the coast", lay.badge2Right < right)
         }
     }
 }
