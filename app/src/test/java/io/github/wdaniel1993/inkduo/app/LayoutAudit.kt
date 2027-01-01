@@ -48,9 +48,9 @@ object LayoutAudit {
             }
             if (v is android.widget.Button && v.height > 0 && v.visibility == View.VISIBLE) {
                 val hDp = v.height / v.resources.displayMetrics.density
-                // Ui.dp truncates to whole px, so an 88 dp button can be up to one px (1/density
-                // dp) shorter: the limit is 87.5 dp in px, whatever the density.
-                if (v.height < kotlin.math.floor(87.5f * v.resources.displayMetrics.density)) {
+                // Ui.dp truncates to whole px, so a correct 88 dp button is exactly
+                // (88 * density).toInt() px; that is the limit, at every density.
+                if (v.height < (88f * v.resources.displayMetrics.density).toInt()) {
                     issues.add("$name BUTTON HEIGHT ${"%.1f".format(hDp)} dp < 88 dp: '${v.text}'")
                 }
                 if (hDp * realFactor < 47.9f) {

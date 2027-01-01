@@ -438,8 +438,8 @@ change them deliberately.
 ## Landscape windows and targetSdk 36 (v0.7.0)
 
 - **targetSdk stays 35.** Android 16 ignores the manifest portrait lock on large screens from
-  targetSdk 36 on, so the lock is kept on 35 (`PhoneRotationTest` pins that every one of the 17
-  activities still declares `screenOrientation="portrait"`). The app must stay usable anyway
+  targetSdk 36 on, so the lock is kept on 35 (`PhoneRotationTest` pins that every registered
+  activity still declares `screenOrientation="portrait"`). The app must stay usable anyway
   whenever a window is wider than tall: split screen, a resizable or desktop window, or an
   Android 16+ large screen where the lock is ignored.
 - **The portrait page:** in a window wider than tall `InkActivity` lays the app out as its 600 x
@@ -449,18 +449,25 @@ change them deliberately.
   frame (`android.R.id.content`) is a centred column of that width, the rest of the window is
   paper. Every narrow-layout rule reads the pinned width, so the same screens that fit at 600 x
   800 dp fit here, nothing is cut off.
-- **The pen:** touches are dispatched through the view hierarchy, so the board's offset inside the
-  centred page is applied by the framework; `LandscapeWindowTest` strokes a Tic Tac Toe cell in
-  window coordinates through the decor and the move plays. The Onyx raw-drawing path is not
-  covered by a test: `TouchHelper.create(view)` is given the board view, so the SDK should map
-  through the view's window position — **unverified on the tablet**.
-- **Tests:** `LandscapeWindowTest` at 1280 x 800 dp and 992 x 750 dp (both at 1x): the centred
-  column and paper strips; `LayoutAudit` on menu, settings, rules list, licences, gallery, Tic Tac
-  Toe, Racetrack, Squiggle, What Is It? and Bridge Builders; the pen-mapping test.
+- **The pen:** finger/MotionEvent touches are dispatched through the view hierarchy, so the
+  board's offset inside the centred page is applied by the framework; `LandscapeWindowTest`
+  strokes a Tic Tac Toe cell in window coordinates through the decor and the move plays. The
+  Onyx raw-drawing path is not covered by a test: `TouchHelper.create(view)` is given the board
+  view, so the SDK should map through the view's window position — **unverified on the tablet**.
+  `PenSession` reopens the surface when the board moves as well as when it resizes (a centred
+  page or an inset shift), so the SDK sees the new position.
+- **Live resizes:** the manifest keeps `configChanges` (orientation, screenSize, screenLayout),
+  so the platform does not rebuild a screen on a turn or resize. `InkActivity.onConfigurationChanged`
+  calls `recreate()` when the orientation flips between portrait and landscape, because the page,
+  density and pinned resources are decided at attach time.
+- **Tests:** `LandscapeWindowTest` at 1280 x 800 dp and 992 x 750 dp (both at 1x), German at
+  992 x 750 dp and xhdpi at 1280 x 800 dp: the centred column and paper strips; `LayoutAudit` on
+  every screen (all 22 activities, plus a Racetrack race with its pad) in each of those
+  configurations; the pen-mapping test; a live flip to portrait rebuilds the screen.
   `PhoneRotationTest` and `TabletLandscapeTest` were updated: a landscape window of any size,
   phone or tablet, shows the centred page rather than the old smallest-width scaling.
-  `LayoutAudit`'s 88 dp button limit is now compared in px (`floor(87.5 dp * density)`) because
-  `Ui.dp` truncates to whole px (at density 0.9375 an 88 dp button is 82 px = 87.47 dp).
+  `LayoutAudit`'s 88 dp button limit is compared in px (`(88 * density).toInt()`) because `Ui.dp`
+  truncates to whole px (at density 0.9375 an 88 dp button is 82 px).
 - **Still open for targetSdk 36:**
   - Nothing has been run on an Android 16 device; the lock is only kept by staying on 35.
   - A tablet landscape window shows the 600 dp phone page, not a tablet-width landscape layout;
@@ -468,6 +475,10 @@ change them deliberately.
     landscape).
   - Dialogs are their own windows and are centred by the system at their own width: they are
     narrow-styled but not clamped to the 600 dp page.
-  - The Onyx raw-drawing pen position with a shifted board view has not been checked on the BOOX.
+  - The Onyx raw-drawing pen position with a shifted board view has not been checked on the BOOX
+    (the live surface, live ink vs committed ink, and `refreshScreenRegion` in a centred page).
   - Landscape screenshots are not part of `docs/design`; insets/cutout on the short side in
     landscape are untested on a device.
+  - The live resize starts a fresh game: the saved board `Area` no longer matches the new board,
+    so the session is dropped after a rotation (the pre-existing resize policy, now reachable by
+    an orientation flip).

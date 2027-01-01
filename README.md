@@ -58,9 +58,9 @@ saves and scores.
   pushes and pulls, the only road) or **rope** (pulls only, half the ink, longer, slack under
   pressure) — bridge 1 has wood only. Draw from dot to dot and close the road across the gap,
   over towers, around a boat or under an overhanging rock; then test it. On foot, then by bicycle,
-  loaded cart, bus or elephant: a vehicle must cross, and a heavier bonus vehicle is the third
-  star next to the ink star; the goals are named before you build. A broken bridge stays for
-  repairs; seven bridges so far, more to come.
+  loaded cart or bus: a vehicle must cross, and a heavier bonus vehicle is the third star next to
+  the ink star; the goals are named before you build. A broken bridge stays for repairs; seven
+  bridges so far, more bridges and vehicles to come.
 
 Every game shows whose turn it is and what to do, plays a short "rule card" the first time it is
 opened, and **autosaves after every stroke** — sleep, app switching, closing and reopening all
@@ -76,10 +76,10 @@ with the right player to move.
   strokes are kept — the switch only changes what is shown.
 - **Running score** in each duel (for example "Fox 3 : 2 Owl"): a win counts once its result
   shows, Undo takes the point back, and the header menu can reset the score to 0 : 0.
-- **Undo** and **Redo** in every drawing game, walking back through all lines of the current
-  turn. **Eraser** (Squiggle, Folded Monster, Two Halves, What Is It?, Bridge Builders): stroke
-  over lines to remove whole lines — one Undo brings them back; the pen's own eraser or side
-  button does the same.
+- **Undo** and **Redo** in the drawing games (Bridge Builders has Undo only), walking back
+  through all lines of the current turn. **Eraser** (Squiggle, Folded Monster, Two Halves, What
+  Is It?, Bridge Builders): stroke over lines to remove whole lines — one Undo brings them back;
+  the pen's own eraser or side button does the same.
 - **Scribble to erase** (off by default, switchable in Settings): in Squiggle's add phase,
   Folded Monster and Two Halves a tight back-and-forth zigzag over the lines of this turn
   rubs them out like a finger on paper — the zigzag itself never stays as ink, Undo brings the
@@ -108,7 +108,7 @@ The menu's Settings page holds everything that is not a game:
   package, device model, Android version and pen state only, no personal data. A test build
   shows `Test build <commit> · PR #<n>` and the commit time (e.g. `29 Dec 2026, 09:54 · for
   version 0.6.0`), plus the short commit in small grey type at the bottom of the start screen;
-  a real release shows `Version 0.6.0 (<commit>)` and carries no stamp.
+  a real release shows `Version <version> (<commit>)` and carries no stamp.
 - The app follows the device language: English and German, with English as the fallback.
 
 The pen plays and the finger navigates. On a device without a pen (a phone or tablet with the

@@ -2,6 +2,7 @@ package io.github.wdaniel1993.inkduo.app
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,7 +11,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Store
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -80,35 +86,96 @@ abstract class LandscapeWindowBase {
     @Test
     fun everyScreenFitsInThePageWithNothingCutOff() {
         val realWidthDp = framePx.toFloat()
-        val screens: List<Class<out Activity>> = listOf(
-            MenuActivity::class.java,
-            SettingsActivity::class.java,
-            RulesListActivity::class.java,
-            LicencesActivity::class.java,
-            GalleryActivity::class.java,
-            TicTacToeActivity::class.java,
-            RacetrackActivity::class.java,
-            SquiggleActivity::class.java,
-            WhatIsItActivity::class.java,
-            BridgeActivity::class.java,
+        val picture = GalleryPicture(
+            900L, "squiggle", "Old title", 1_766_700_000_000L, 600f, 600f,
+            listOf(
+                DrawnStroke(
+                    InkStyle.SOLID,
+                    Stroke(listOf(InkPoint(50f, 50f, 1f), InkPoint(300f, 300f, 1f))),
+                ),
+            ),
         )
-        for (cls in screens) {
-            val c = openAndSettle(cls)
+        Store(app).addPicture(picture)
+        val screens: List<Pair<String, Intent>> = listOf(
+            "menu" to Intent().setClass(app, MenuActivity::class.java),
+            "settings" to Intent().setClass(app, SettingsActivity::class.java),
+            "rules-list" to Intent().setClass(app, RulesListActivity::class.java),
+            "licences" to Intent().setClass(app, LicencesActivity::class.java),
+            "gallery" to Intent().setClass(app, GalleryActivity::class.java),
+            "picture" to Intent().setClass(app, PictureActivity::class.java).putExtra(PictureActivity.EXTRA_ID, 900L),
+            "rules" to Intent().setClass(app, RulesActivity::class.java).putExtra(RulesActivity.EXTRA_GAME, "ticTacToe"),
+            "tictactoe" to Intent().setClass(app, TicTacToeActivity::class.java),
+            "ultimate" to Intent().setClass(app, UltimateActivity::class.java),
+            "dots" to Intent().setClass(app, DotsAndBoxesActivity::class.java),
+            "soccer" to Intent().setClass(app, PaperSoccerActivity::class.java),
+            "sim" to Intent().setClass(app, SimActivity::class.java),
+            "racetrack" to Intent().setClass(app, RacetrackActivity::class.java),
+            "racetrack-draw" to Intent().setClass(app, RacetrackDrawActivity::class.java),
+            "sprouts" to Intent().setClass(app, SproutsActivity::class.java),
+            "squiggle" to Intent().setClass(app, SquiggleActivity::class.java),
+            "monster" to Intent().setClass(app, MonsterActivity::class.java),
+            "twohalves" to Intent().setClass(app, TwoHalvesActivity::class.java),
+            "blindportrait" to Intent().setClass(app, BlindPortraitActivity::class.java),
+            "onelineeach" to Intent().setClass(app, OneLineEachActivity::class.java),
+            "whatisit" to Intent().setClass(app, WhatIsItActivity::class.java),
+            "bridge" to Intent().setClass(app, BridgeActivity::class.java),
+        )
+        for ((name, intent) in screens) {
+            val c = openAndSettle(intent)
             try {
                 val activity = c.get()
-                val name = "landscape-${cls.simpleName}"
-                val content = contentOf(activity)
-                val root = (content as ViewGroup).getChildAt(0) ?: error("$name has no content")
-                assertTrue(
-                    "$name: the root stays inside the page [${root.left},${root.right}] in ${content.width}",
-                    root.left >= -1 && root.right <= content.width + 1,
-                )
-                val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp)
-                assertTrue("$name in a ${windowW}x$windowH window:\n" + issues.joinToString("\n"), issues.isEmpty())
+                audit("landscape-$name", activity, realWidthDp)
+                if (name == "racetrack") {
+                    // The race itself with the phone pad, not only the track choice page.
+                    clickTag(activity, RacetrackActivity.CARD_TAG + ".oval")
+                    settle(activity)
+                    audit("landscape-racetrack-race", activity, realWidthDp)
+                }
             } finally {
                 close(c)
             }
         }
+    }
+
+    @Test
+    fun aLiveFlipToPortraitRebuildsTheScreen() {
+        val c = openAndSettle(MenuActivity::class.java)
+        try {
+            val activity = c.get()
+            val portrait = android.content.res.Configuration(activity.resources.configuration)
+            portrait.orientation = android.content.res.Configuration.ORIENTATION_PORTRAIT
+            activity.onConfigurationChanged(portrait)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(
+                "the screen is rebuilt for the new orientation",
+                activity.isFinishing || activity.isDestroyed,
+            )
+        } finally {
+            close(c)
+        }
+    }
+
+    private fun audit(name: String, activity: Activity, realWidthDp: Float) {
+        val content = contentOf(activity)
+        val root = (content as ViewGroup).getChildAt(0) ?: error("$name has no content")
+        assertTrue(
+            "$name: the root stays inside the page [${root.left},${root.right}] in ${content.width}",
+            root.left >= -1 && root.right <= content.width + 1,
+        )
+        val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp)
+        assertTrue("$name in a ${windowW}x$windowH window:\n" + issues.joinToString("\n"), issues.isEmpty())
+    }
+
+    private fun clickTag(activity: Activity, tag: String) {
+        val view = findByTag(activity.window.decorView, tag) ?: error("no view tagged $tag")
+        view.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun findByTag(view: View, tag: String): View? {
+        if (view.tag == tag) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findByTag(view.getChildAt(i), tag)?.let { return it }
+        return null
     }
 
     @Test
@@ -136,14 +203,21 @@ abstract class LandscapeWindowBase {
             strokeOnDecor(activity, ox + w * 0.05f, oy + h * 0.05f, ox + w * 0.25f, oy + h * 0.25f)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(450))
             settle(activity)
-            assertEquals("the pen drew Fox's X in that cell", "Your turn:\ndraw an O", activeLine(activity))
+            val active = cardViews(activity).first { it.active }
+            assertEquals("the pen drew Fox's X, so it is Owl's turn", 1, active.player)
+            assertTrue("and the card asks for an O: ${active.lineText}", active.lineText.contains("O"))
         } finally {
             close(c)
         }
     }
 
-    private fun openAndSettle(cls: Class<out Activity>): org.robolectric.android.controller.ActivityController<out Activity> {
-        val c = Robolectric.buildActivity(cls).setup()
+    private fun openAndSettle(cls: Class<out Activity>): org.robolectric.android.controller.ActivityController<out Activity> =
+        openAndSettle(Intent().setClass(app, cls))
+
+    private fun openAndSettle(intent: Intent): org.robolectric.android.controller.ActivityController<out Activity> {
+        @Suppress("UNCHECKED_CAST")
+        val cls = Class.forName(intent.component!!.className) as Class<out Activity>
+        val c = Robolectric.buildActivity(cls, intent).setup()
         shadowOf(Looper.getMainLooper()).idle()
         settle(c.get())
         return c
@@ -223,4 +297,22 @@ class LandscapeWindow1280Test : LandscapeWindowBase() {
 class LandscapeWindow992Test : LandscapeWindowBase() {
     override val windowW: Int = 992
     override val windowH: Int = 750
+}
+
+/** German at 992 x 750 dp: the same centred page, every screen audited in German. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "de-rDE-w992dp-h750dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LandscapeWindowGermanTest : LandscapeWindowBase() {
+    override val windowW: Int = 992
+    override val windowH: Int = 750
+}
+
+/** A non-mdpi density: 1280 x 800 dp at xhdpi (2560 x 1600 px, page 1200 x 1600 px = 600 x 800 dp). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w1280dp-h800dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LandscapeWindowXhdpiTest : LandscapeWindowBase() {
+    override val windowW: Int = 2560
+    override val windowH: Int = 1600
 }

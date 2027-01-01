@@ -166,6 +166,14 @@ class PictureActivity : InkActivity() {
                 negative = R.string.button_cancel,
             )
         }
+        // On a narrow screen three buttons share the row: the German "Umbenennen" only stays on
+        // one line at 21 sp with the tighter 8 dp side padding (like the four-button tool rows).
+        if (resources.displayMetrics.widthPixels / resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP) {
+            for (b in listOf(share, rename, delete)) {
+                val side = Design.dp(this, 8)
+                b.setPadding(side, 0, side, 0)
+            }
+        }
         column.addView(
             Ui.buttonRow(this, 120, share, rename, delete),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@PictureActivity, Design.GAP_DP) },

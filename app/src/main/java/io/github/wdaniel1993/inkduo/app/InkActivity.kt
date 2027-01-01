@@ -19,8 +19,11 @@ import android.widget.LinearLayout
  * A window wider than tall (split screen, a resizable window, or an Android 16+ large screen that
  * ignores the portrait lock) keeps the app's portrait page: a centred 3:4 column
  * ([PORTRAIT_ASPECT]) laid out at [BASE_WIDTH_DP] wide — the 600 x 800 dp phone page. The strips
- * beside the page are paper, nothing is cut off, and the pen still lands where the ink is because
- * touches reach the board view through the window's own view hierarchy.
+ * beside the page are paper and nothing is cut off. Finger and MotionEvent touches land where the
+ * ink is because the framework moves them into the board's coordinates through the view
+ * hierarchy. The Onyx raw-drawing surface is handed the board view itself; that the SDK offsets
+ * it by the view's window position in a shifted page is relied on but NOT yet verified on the
+ * tablet (see docs/rules-notes.md).
  */
 open class InkActivity : Activity() {
 
@@ -69,6 +72,7 @@ open class InkActivity : Activity() {
             // with what the views are actually measured at.
             cfg.screenWidthDp = BASE_WIDTH_DP
             cfg.screenHeightDp = PORTRAIT_HEIGHT_DP
+            cfg.smallestScreenWidthDp = BASE_WIDTH_DP
         }
         val fontScale = cfg.fontScale
         applyOverrideConfiguration(cfg)
@@ -87,7 +91,20 @@ open class InkActivity : Activity() {
             res.displayMetrics.heightPixels = dm.heightPixels
             res.configuration.screenWidthDp = BASE_WIDTH_DP
             res.configuration.screenHeightDp = PORTRAIT_HEIGHT_DP
+            res.configuration.smallestScreenWidthDp = BASE_WIDTH_DP
         }
+    }
+
+    /**
+     * The manifest keeps `configChanges` (orientation, screenSize, screenLayout), so the platform
+     * does not rebuild the activity when the window turns or is resized. The page, density and
+     * resources are decided at attach time, so a live flip between portrait and landscape (split
+     * screen drag, a resized window, an Android 16+ large screen) recreates the screen instead.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val nowLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (nowLandscape != (frameWidthPx > 0)) recreate()
     }
 
     override fun onContentChanged() {
