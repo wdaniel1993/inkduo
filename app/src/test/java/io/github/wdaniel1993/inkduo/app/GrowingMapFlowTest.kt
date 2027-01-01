@@ -504,6 +504,30 @@ class GrowingMapFlowTest {
     }
 
     @Test
+    fun aMapFittedFromAnotherWindowKeepsItsFrameThroughABackup() {
+        val fitted = GrowingMapRules.rescale(eightPlaceMap(), 984f, 950f)
+        val frame = fitted.frame
+        assertNotNull("the map of another board keeps its own frame", frame)
+        val composed = GrowingMapCompose.compose(fitted, 1200f, 1800f, heading = "Rumours")
+        val picture = GalleryPicture(
+            id = 43L, game = GrowingMapActivity.GAME_ID, title = "Framed Map",
+            createdAt = 1_766_700_000_000L, width = 1200f, height = 1800f,
+            layers = composed.layers, notes = composed.notes, map = fitted,
+        )
+        val text = Backup.encode(listOf(picture))
+        val back = Backup.decode(text)
+        assertNotNull("the backup reads back", back)
+        val got = back!!.single()
+        assertNotNull("the frame survives the backup", got.map?.frame)
+        assertTrue("with its edges within a hundredth: ${got.map?.frame} vs $frame", got.map!!.frame!!.isCloseTo(frame!!, 0.01f))
+        // Importing the same framed map again merges instead of duplicating it.
+        Store(app).addPicture(picture)
+        val merged = Backup.merge(Store(app).loadGallery(), back)
+        assertEquals("no duplicate of a framed map", 1, merged.first.size)
+        assertEquals("the import adds nothing", 0, merged.second)
+    }
+
+    @Test
     fun noColourUnderTheMapWhileDrawingAndEveryLineIsSolid() {
         val c = open()
         val a = c.get()
