@@ -434,3 +434,40 @@ change them deliberately.
   gap or board change. Nothing goes past 3n - 1 and no game stops with a line still left. The
   300-game run takes about four minutes, so the class runs in `:app:bridgeProofs` (CI runs it when
   the Sprouts sources or the proof test change), not in the normal unit tests.
+
+## Landscape windows and targetSdk 36 (v0.7.0)
+
+- **targetSdk stays 35.** Android 16 ignores the manifest portrait lock on large screens from
+  targetSdk 36 on, so the lock is kept on 35 (`PhoneRotationTest` pins that every one of the 17
+  activities still declares `screenOrientation="portrait"`). The app must stay usable anyway
+  whenever a window is wider than tall: split screen, a resizable or desktop window, or an
+  Android 16+ large screen where the lock is ignored.
+- **The portrait page:** in a window wider than tall `InkActivity` lays the app out as its 600 x
+  800 dp phone page, centred. The density is `windowHeightPx / 800` so the page is exactly 800 dp
+  tall, the page width is 600 dp (`round(600 * density)` px), `resources.displayMetrics` and
+  `resources.configuration` report the page (600 x 800 dp) instead of the window, and the content
+  frame (`android.R.id.content`) is a centred column of that width, the rest of the window is
+  paper. Every narrow-layout rule reads the pinned width, so the same screens that fit at 600 x
+  800 dp fit here, nothing is cut off.
+- **The pen:** touches are dispatched through the view hierarchy, so the board's offset inside the
+  centred page is applied by the framework; `LandscapeWindowTest` strokes a Tic Tac Toe cell in
+  window coordinates through the decor and the move plays. The Onyx raw-drawing path is not
+  covered by a test: `TouchHelper.create(view)` is given the board view, so the SDK should map
+  through the view's window position — **unverified on the tablet**.
+- **Tests:** `LandscapeWindowTest` at 1280 x 800 dp and 992 x 750 dp (both at 1x): the centred
+  column and paper strips; `LayoutAudit` on menu, settings, rules list, licences, gallery, Tic Tac
+  Toe, Racetrack, Squiggle, What Is It? and Bridge Builders; the pen-mapping test.
+  `PhoneRotationTest` and `TabletLandscapeTest` were updated: a landscape window of any size,
+  phone or tablet, shows the centred page rather than the old smallest-width scaling.
+  `LayoutAudit`'s 88 dp button limit is now compared in px (`floor(87.5 dp * density)`) because
+  `Ui.dp` truncates to whole px (at density 0.9375 an 88 dp button is 82 px = 87.47 dp).
+- **Still open for targetSdk 36:**
+  - Nothing has been run on an Android 16 device; the lock is only kept by staying on 35.
+  - A tablet landscape window shows the 600 dp phone page, not a tablet-width landscape layout;
+    there is no wide landscape layout (the tablet's own 992 dp portrait layout is not used in
+    landscape).
+  - Dialogs are their own windows and are centred by the system at their own width: they are
+    narrow-styled but not clamped to the 600 dp page.
+  - The Onyx raw-drawing pen position with a shifted board view has not been checked on the BOOX.
+  - Landscape screenshots are not part of `docs/design`; insets/cutout on the short side in
+    landscape are untested on a device.

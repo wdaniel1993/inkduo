@@ -3,20 +3,36 @@ package io.github.wdaniel1993.inkduo.app
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 
 /**
  * Base for every screen. Tablets and small tablets use their own density. A phone (narrower
  * than 600 dp) does not get a second layout: the whole app is scaled evenly so the screen counts
  * as [BASE_WIDTH_DP] wide — dialogs, boards, pen tolerances and line widths all follow the
  * overridden density, so everything that fits at 600 dp fits a phone.
+ *
+ * A window wider than tall (split screen, a resizable window, or an Android 16+ large screen that
+ * ignores the portrait lock) keeps the app's portrait page: a centred 3:4 column
+ * ([PORTRAIT_ASPECT]) laid out at [BASE_WIDTH_DP] wide — the 600 x 800 dp phone page. The strips
+ * beside the page are paper, nothing is cut off, and the pen still lands where the ink is because
+ * touches reach the board view through the window's own view hierarchy.
  */
 open class InkActivity : Activity() {
+
+    /** The width of the centred portrait page in px, or 0 in a normal portrait window. */
+    private var frameWidthPx: Int = 0
 
     override fun attachBaseContext(newBase: Context) {
         val dm = newBase.resources.displayMetrics
         // Decide by the smallest width, never the current one: a phone turned sideways is still
         // a phone (and phones are kept in portrait on every screen anyway).
-        val smallestPx = minOf(dm.widthPixels, dm.heightPixels)
+        val landscapeWindow = dm.widthPixels > dm.heightPixels
+        val smallestPx = if (landscapeWindow) dm.heightPixels else minOf(dm.widthPixels, dm.heightPixels)
         val smallestDp = smallestPx / dm.density
         val cfg = Configuration(newBase.resources.configuration)
         // The chosen language (System / English / Deutsch), applied together with the scaling:
@@ -33,24 +49,71 @@ open class InkActivity : Activity() {
         appliedLanguage = chosenLanguage
         // Narrow screens (phones, and 600-679 dp devices with the narrow chrome) keep the app's
         // own label sizes: an enlarged system font must not cut anything off.
-        val narrow = smallestDp < NARROW_WIDTH_DP
+        val narrow = landscapeWindow || smallestDp < NARROW_WIDTH_DP
         if (narrow) cfg.fontScale = minOf(cfg.fontScale, 1f)
-        if (smallestDp < BASE_WIDTH_DP) {
-            val scaledDensity = smallestPx / BASE_WIDTH_DP.toFloat()
-            cfg.densityDpi = Math.round(160f * scaledDensity)
+        // The page the app lays itself out in. In a landscape window it is 3/4 of the window's
+        // height wide and the full height tall, scaled so it is exactly [BASE_WIDTH_DP] x
+        // [PORTRAIT_HEIGHT_DP] dp (600 x 800, the phone page). In portrait it is the smallest
+        // side, scaled up to 600 dp below that.
+        val scaledDensity = when {
+            landscapeWindow -> dm.heightPixels / PORTRAIT_HEIGHT_DP.toFloat()
+            smallestDp < BASE_WIDTH_DP -> smallestPx / BASE_WIDTH_DP.toFloat()
+            else -> dm.density
+        }
+        val framePx = if (landscapeWindow) Math.round(BASE_WIDTH_DP * scaledDensity) else smallestPx
+        val scaleToBase = landscapeWindow || smallestDp < BASE_WIDTH_DP
+        if (scaleToBase) cfg.densityDpi = Math.round(160f * scaledDensity)
+        if (landscapeWindow) {
+            // The app's window is the centred portrait page, not the whole window: the resources
+            // report the page (600 x 800 dp) so every narrow-layout rule and board size agrees
+            // with what the views are actually measured at.
+            cfg.screenWidthDp = BASE_WIDTH_DP
+            cfg.screenHeightDp = PORTRAIT_HEIGHT_DP
         }
         val fontScale = cfg.fontScale
         applyOverrideConfiguration(cfg)
         super.attachBaseContext(newBase)
-        if (smallestDp < BASE_WIDTH_DP) {
-            val scaledDensity = smallestPx / BASE_WIDTH_DP.toFloat()
+        val res = resources
+        if (scaleToBase) {
             // Some platforms keep the display density in the base context; pin the app's density.
-            val res = resources
             res.displayMetrics.density = scaledDensity
             res.displayMetrics.scaledDensity = scaledDensity * fontScale
             res.displayMetrics.densityDpi = Math.round(160f * scaledDensity)
             res.configuration.densityDpi = Math.round(160f * scaledDensity)
         }
+        if (landscapeWindow) {
+            frameWidthPx = framePx
+            res.displayMetrics.widthPixels = framePx
+            res.displayMetrics.heightPixels = dm.heightPixels
+            res.configuration.screenWidthDp = BASE_WIDTH_DP
+            res.configuration.screenHeightDp = PORTRAIT_HEIGHT_DP
+        }
+    }
+
+    override fun onContentChanged() {
+        super.onContentChanged()
+        applyPortraitFrame()
+    }
+
+    /**
+     * In a window wider than tall the page is the centred 3:4 column and the rest of the window
+     * is paper. Runs on every [setContentView], so a screen that replaces its content keeps the
+     * frame.
+     */
+    private fun applyPortraitFrame() {
+        if (frameWidthPx <= 0) return
+        val content = findViewById<View>(android.R.id.content) ?: return
+        val parent = content.parent as? ViewGroup ?: return
+        content.layoutParams = when (parent) {
+            is LinearLayout -> LinearLayout.LayoutParams(frameWidthPx, MATCH_PARENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            is FrameLayout -> FrameLayout.LayoutParams(frameWidthPx, MATCH_PARENT).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            else -> return
+        }
+        window.decorView.setBackgroundColor(Design.PAPER)
     }
 
     /** The language value this activity was created with. */
@@ -65,5 +128,9 @@ open class InkActivity : Activity() {
         const val BASE_WIDTH_DP = 600
         /** Below this width the tighter narrow chrome is used (phone and 600-679 dp devices). */
         const val NARROW_WIDTH_DP = 680
+        /** The portrait page's width as a share of its height: 600 x 800 dp. */
+        const val PORTRAIT_ASPECT = 0.75f
+        /** The portrait page's height in dp (the 3:4 page at [BASE_WIDTH_DP] wide). */
+        const val PORTRAIT_HEIGHT_DP = 800
     }
 }
