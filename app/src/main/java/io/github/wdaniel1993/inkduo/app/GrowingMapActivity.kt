@@ -324,10 +324,12 @@ class GrowingMapActivity : TogetherActivity() {
     }
 
     private fun applyUnderlay() {
-        board.underlay = { canvas ->
-            drawMapFrame(canvas)
-            if (state.step == MapStep.RUMOUR) drawRumourStrip(canvas)
-        }
+        board.underlay = if (state.frame != null || state.step == MapStep.RUMOUR) {
+            { canvas ->
+                drawMapFrame(canvas)
+                if (state.step == MapStep.RUMOUR) drawRumourStrip(canvas)
+            }
+        } else null
     }
 
     /**

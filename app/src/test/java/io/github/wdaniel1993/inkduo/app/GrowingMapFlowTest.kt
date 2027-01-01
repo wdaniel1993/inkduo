@@ -420,11 +420,11 @@ class GrowingMapFlowTest {
 
         val board = findBoard(a)
         for (i in 0 until 4) {
-            stroke(board, 0.25f + 0.06f * i, 0.5f + 0.04f * i, 0.4f + 0.06f * i, 0.54f + 0.04f * i)
+            frameStroke(a, board, 0.25f + 0.06f * i, 0.5f + 0.04f * i, 0.4f + 0.06f * i, 0.54f + 0.04f * i)
             frame(a)
             clickText(a, a.getString(R.string.button_done))
             frame(a)
-            stroke(board, 0.15f, 0.87f, 0.4f + 0.05f * i, 0.87f)
+            frameStroke(a, board, 0.2f, 0.87f, 0.4f + 0.05f * i, 0.87f)
             frame(a)
             clickText(a, a.getString(R.string.button_done))
             frame(a)
@@ -559,7 +559,7 @@ class GrowingMapFlowTest {
         frame(a)
         assertEquals("growing the gallery picture", picture.id, a.growPictureIdForTest)
         var board = findBoard(a)
-        stroke(board, 0.3f, 0.5f, 0.45f, 0.55f)
+        frameStroke(a, board, 0.3f, 0.5f, 0.45f, 0.55f)
         frame(a)
         assertEquals("a line in the ninth place", 1, a.currentState.places.last().strokes.size)
         c.pause().stop().destroy()
@@ -581,17 +581,17 @@ class GrowingMapFlowTest {
         clickText(a, a.getString(R.string.button_done))
         frame(a)
         assertEquals("the ninth place's rumour", MapStep.RUMOUR, a.currentStep)
-        stroke(board, 0.15f, 0.87f, 0.45f, 0.87f)
+        frameStroke(a, board, 0.2f, 0.87f, 0.45f, 0.87f)
         frame(a)
         clickText(a, a.getString(R.string.button_done))
         frame(a)
         for (i in 0 until 3) {
             assertEquals("place ${10 + i} waits", MapStep.PLACE, a.currentStep)
-            stroke(board, 0.25f + 0.05f * i, 0.62f, 0.4f + 0.05f * i, 0.66f)
+            frameStroke(a, board, 0.25f + 0.05f * i, 0.62f, 0.4f + 0.05f * i, 0.66f)
             frame(a)
             clickText(a, a.getString(R.string.button_done))
             frame(a)
-            stroke(board, 0.15f, 0.86f, 0.4f + 0.05f * i, 0.86f)
+            frameStroke(a, board, 0.2f, 0.86f, 0.4f + 0.05f * i, 0.86f)
             frame(a)
             clickText(a, a.getString(R.string.button_done))
             frame(a)
@@ -755,11 +755,11 @@ class GrowingMapFlowTest {
         val board = findBoard(a)
         for (i in 0 until 4) {
             assertEquals("place ${9 + i} waits", MapStep.PLACE, a.currentStep)
-            stroke(board, 0.25f + 0.05f * i, 0.62f, 0.4f + 0.05f * i, 0.66f)
+            frameStroke(a, board, 0.25f + 0.05f * i, 0.62f, 0.4f + 0.05f * i, 0.66f)
             frame(a)
             clickText(a, a.getString(R.string.button_done))
             frame(a)
-            stroke(board, 0.15f, 0.86f, 0.4f + 0.05f * i, 0.86f)
+            frameStroke(a, board, 0.2f, 0.86f, 0.4f + 0.05f * i, 0.86f)
             frame(a)
             clickText(a, a.getString(R.string.button_done))
             frame(a)
@@ -889,6 +889,29 @@ class GrowingMapFlowTest {
         val y0 = bh * y0f
         val x1 = bw * x1f
         val y1 = bh * y1f
+        val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y0, 0)
+        board.dispatchTouchEvent(down); down.recycle()
+        val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, (x0 + x1) / 2f, (y0 + y1) / 2f, 0)
+        board.dispatchTouchEvent(move); move.recycle()
+        val up = MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_UP, x1, y1, 0)
+        board.dispatchTouchEvent(up); up.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /**
+     * Draws inside the map's own frame: a map grown from the gallery is fitted into this board
+     * and only takes ink inside its frame (see GrowingMapActivity.onStroke).
+     */
+    private fun frameStroke(a: GrowingMapActivity, board: InkBoardView, x0f: Float, y0f: Float, x1f: Float, y1f: Float) {
+        val f = a.currentState.frame
+        if (f == null) {
+            stroke(board, x0f, y0f, x1f, y1f)
+            return
+        }
+        val x0 = f.left + f.width * x0f
+        val y0 = f.top + f.height * y0f
+        val x1 = f.left + f.width * x1f
+        val y1 = f.top + f.height * y1f
         val down = MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y0, 0)
         board.dispatchTouchEvent(down); down.recycle()
         val move = MotionEvent.obtain(1000L, 1010L, MotionEvent.ACTION_MOVE, (x0 + x1) / 2f, (y0 + y1) / 2f, 0)
