@@ -103,6 +103,8 @@ class HandoverView(context: Context) : LinearLayout(context) {
     }
 
     /** For the screen tests: what the page says while it is up (title, line). */
+    internal fun readyButtonForTest(): Button = ready
+    internal fun menuButtonForTest(): Button = menuButton
     internal fun titleTextForTest(): String = title.text.toString()
     internal fun lineTextForTest(): String = line.text.toString()
 }
