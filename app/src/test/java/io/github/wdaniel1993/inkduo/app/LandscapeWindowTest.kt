@@ -52,7 +52,7 @@ abstract class LandscapeWindowBase {
         Store(app).clearSession("ticTacToe")
         Store(app).clearSession("racetrack")
         val p = app.getSharedPreferences("inkduo", Context.MODE_PRIVATE).edit()
-        for (game in listOf("tictactoe", "racetrack", "squiggle", "whatisit", "bridgeBuilders2", "twoHalves")) {
+        for (game in listOf("tictactoe", "racetrack", "squiggle", "whatisit", "growingMap", "bridgeBuilders2", "twoHalves")) {
             p.putBoolean("rules_seen_$game", true)
         }
         p.putBoolean(RacetrackActivity.KEY_RULES_MOMENTUM_DONE, true)
@@ -118,6 +118,7 @@ abstract class LandscapeWindowBase {
             "blindportrait" to Intent().setClass(app, BlindPortraitActivity::class.java),
             "onelineeach" to Intent().setClass(app, OneLineEachActivity::class.java),
             "whatisit" to Intent().setClass(app, WhatIsItActivity::class.java),
+            "growingmap" to Intent().setClass(app, GrowingMapActivity::class.java),
             "bridge" to Intent().setClass(app, BridgeActivity::class.java),
         )
         for ((name, intent) in screens) {

@@ -482,3 +482,38 @@ change them deliberately.
   - The live resize starts a fresh game: the saved board `Area` no longer matches the new board,
     so the session is dropped after a rotation (the pre-existing resize policy, now reachable by
     an orientation flip).
+
+## Growing Map / "Wachsende Karte" (v0.7.0)
+
+- One shared map, nothing secret: no handover page, only the active player card. Fox draws the
+  coast with one closed line (a second coast stroke is refused with a message; Undo takes the
+  line back). After the coast the first place comes from a prompt (44 EN / 45 DE prompts in
+  `GrowingMapPrompts`).
+- Every turn has two steps (`MapStep.PLACE`, `MapStep.RUMOUR`). The place is drawn anywhere on
+  the board with Undo, Redo and Eraser for this step's lines only — every step starts a fresh
+  `LineTools` turn, so no Undo or Eraser reaches an earlier step's lines. The rumour is one
+  handwritten line on the ruled strip at the bottom of the board (rules at 0.78 and 0.94 of the
+  board height). Done without a line is refused in the status line.
+- The next player sees the previous rumour fitted into the banner at the top of the screen and
+  draws a place that answers it; the place has no prompt. "Give me an idea" sets a prompt for
+  the place being drawn from the prompts not yet used in this map.
+- A place gets its small number (0.06 x the shorter board side, 600 weight) as soon as it has
+  lines; the place still being drawn has none. `GrowingMapNumbers.pick` tries eight boxes
+  around the place's bounding box and takes the one with the least ink inside (any box inside
+  the board beats one outside); the number is drawn in `InkBoardView.overlay` and never touches
+  a stroke.
+- Eight places per map (`FIRST_ROUND`), then the map is named (dialog, pre-filled "Our map") and
+  saved in the gallery as one picture: the map in the upper 56 % with its numbers, the rumours
+  as a numbered list below, the numbers as `PictureNote`s (drawn in the app font, in the PNG
+  and in the backup; the map itself travels in the picture's `map` field). After the eighth
+  rumour the naming step needs no more drawing.
+- From the gallery a map has "Keep growing": four more places, target 12 then 16
+  (`GrowingMapRules.grow`); the picture is replaced (same id) only when the new round's last
+  rumour is written, and a growing round keeps the old name (no naming dialog). At sixteen
+  places the button is gone.
+- A session saved during the last place of a round (places.size == target, step PLACE or
+  RUMOUR) is valid: the codec refuses only naming with too few places and more places than the
+  target. Storage key `growingMap`.
+- The reveal page hides the playing column (`INVISIBLE`), so no game chrome stays behind it;
+  the lines are solid (the map is in `DRAWING_GAMES`) and the board stays white while drawing
+  (no watercolour under the map).

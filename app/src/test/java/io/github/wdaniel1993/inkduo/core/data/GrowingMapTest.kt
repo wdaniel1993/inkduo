@@ -172,6 +172,17 @@ class GrowingMapTest {
         assertEquals(drawing, GrowingMapCodec.decode(GrowingMapCodec.encode(drawing)))
         val coast = GrowingMapSnapshot(coast = box(0f, 0f, 10f, 10f), step = MapStep.COAST, width = 1000f, height = 1400f)
         assertEquals(coast, GrowingMapCodec.decode(GrowingMapCodec.encode(coast)))
+        // The last place of the round is drawn and rumoured while places.size already equals target:
+        // a session saved there must come back (leaving during the eighth rumour).
+        val lastDrawn = (eightPlaces().dropLast(1) + place(box(100f, 300f, 200f, 400f))).toTypedArray()
+        val lastPlace = snapshot(*lastDrawn, step = MapStep.PLACE, target = 8)
+        assertEquals(lastPlace, GrowingMapCodec.decode(GrowingMapCodec.encode(lastPlace)))
+        val lastRumour = snapshot(
+            *(eightPlaces().dropLast(1) + place(box(100f, 300f, 200f, 400f), rumour = line(10f, 10f, 60f, 12f))).toTypedArray(),
+            step = MapStep.RUMOUR,
+            target = 8,
+        )
+        assertEquals(lastRumour, GrowingMapCodec.decode(GrowingMapCodec.encode(lastRumour)))
     }
 
     @Test

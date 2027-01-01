@@ -135,7 +135,7 @@ object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
         require(step == MapStep.COAST || places.isNotEmpty()) { "a place step needs a place" }
         require(step != MapStep.COAST || places.isEmpty()) { "the coast comes before any place" }
         require(step != MapStep.NAMING || places.size >= target) { "naming needs every place" }
-        require(step == MapStep.NAMING || places.size < target) { "a full map is in the naming step" }
+        // The last place of the round is drawn and rumoured while places.size already equals target.
         // Every place but the one being drawn has lines.
         val drawing = step == MapStep.PLACE || step == MapStep.RUMOUR
         require(places.dropLast(1).all { it.strokes.isNotEmpty() }) { "an earlier place has no lines" }

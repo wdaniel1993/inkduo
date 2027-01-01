@@ -43,6 +43,8 @@ import java.util.Random
 class GrowingMapActivity : TogetherActivity() {
 
     private lateinit var board: InkBoardView
+    /** The playing column; hidden behind the reveal page of a finished map. */
+    private lateinit var gameColumn: LinearLayout
     private lateinit var banner: RumourBannerView
     private lateinit var cards: List<PlayerCardView>
     private lateinit var prompt: TextView
@@ -73,6 +75,9 @@ class GrowingMapActivity : TogetherActivity() {
     internal val currentState: GrowingMapSnapshot get() = liveState()
     internal val currentStep: MapStep get() = state.step
     internal val currentPicture: GalleryPicture? get() = picture
+    internal val boardForTest: InkBoardView get() = board
+    /** For tests: the name a growing map keeps from the gallery picture being grown. */
+    internal val growTitleForTest: String? get() = growTitle
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,25 +107,28 @@ class GrowingMapActivity : TogetherActivity() {
             rowOf(this, cards[0], cards[1]),
             LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 132)).apply { topMargin = Design.dp(this@GrowingMapActivity, Design.GAP_DP) },
         )
-        // The rumour the other player wrote sits at the top, with "Give me an idea" beside it.
+        // The rumour the other player wrote sits at the top.
         val bannerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         banner = RumourBannerView(this)
-        bannerRow.addView(banner, LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f))
-        val idea = Ui.button(this, getString(R.string.map_idea)) { giveIdea() }
-        ideaButton = idea
-        bannerRow.addView(
-            idea,
-            LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(this, 88)).apply { marginStart = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 2) },
-        )
-        column.addView(bannerRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 2) })
+        bannerRow.addView(banner, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 88)))
+        column.addView(bannerRow, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 88)).apply { topMargin = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 2) })
+        // The prompt line, with "Give me an idea" beside it while a place is being drawn.
+        val promptRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         prompt = FitLabel(this, 27f, 600).apply {
             gravity = Gravity.CENTER
             maxLines = 2
             tag = PROMPT_TAG
         }
+        promptRow.addView(prompt, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        val idea = Ui.button(this, getString(R.string.map_idea)) { giveIdea() }
+        ideaButton = idea
+        promptRow.addView(
+            idea,
+            LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(this, 88)).apply { marginStart = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 2) },
+        )
         column.addView(
-            prompt,
-            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 68)).apply { topMargin = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 4) },
+            promptRow,
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 88)).apply { topMargin = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 4) },
         )
         status = Design.text(this, 23f, 500).apply {
             gravity = Gravity.CENTER
@@ -139,6 +147,7 @@ class GrowingMapActivity : TogetherActivity() {
         doneButton = done
         column.addView(Ui.buttonRow(this, undo, redo, eraser, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         timing = Ui.debugLabel(this)?.also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        gameColumn = column
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         revealBox = FrameLayout(this).apply { visibility = View.GONE }
@@ -197,7 +206,7 @@ class GrowingMapActivity : TogetherActivity() {
         growPictureId = found.id
         growTitle = found.title
         picture = null
-        state = GrowingMapRules.grow(map, nextPrompt(usedPrompts()))
+        state = GrowingMapRules.grow(map, nextPrompt(map.places.map { it.prompt }.filter { it.isNotBlank() }.toSet()))
         startStep(emptyList())
     }
 
@@ -328,7 +337,7 @@ class GrowingMapActivity : TogetherActivity() {
                 badgeText = null,
             )
         }
-        ideaButton?.visibility = if (step == MapStep.PLACE) View.VISIBLE else View.INVISIBLE
+        ideaButton?.visibility = if (step == MapStep.PLACE) View.VISIBLE else View.GONE
         status.text = when (step) {
             MapStep.COAST, MapStep.NAMING -> ""
             else -> getString(R.string.map_progress, index + 1, state.target)
@@ -498,12 +507,15 @@ class GrowingMapActivity : TogetherActivity() {
         revealBox.removeAllViews()
         revealBox.addView(RevealView(this, saved, "") { restart() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         revealBox.visibility = View.VISIBLE
+        // The reveal page is the whole screen now: no game chrome behind it (it covers it anyway).
+        gameColumn.visibility = View.INVISIBLE
         updateChrome()
     }
 
     private fun restart() {
         revealBox.removeAllViews()
         revealBox.visibility = View.GONE
+        gameColumn.visibility = View.VISIBLE
         saver.post { store.clearSession(GAME_ID) }
         newGame()
     }

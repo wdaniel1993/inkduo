@@ -1,6 +1,6 @@
 # inkduo
 
-Fourteen pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
+Fifteen pen games for two people sharing one Onyx Boox tablet or a phone. Lift the pen to play: every move is
 drawn by hand and accepted the moment the pen leaves the screen. Fully offline: no account, no
 server, no tracking, no permissions.
 
@@ -17,7 +17,7 @@ down in [docs/rules-notes.md](docs/rules-notes.md).
 
 ## The games
 
-The menu has two tabs, **Duel** (seven games) and **Together** (seven games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
+The menu has two tabs, **Duel** (seven games) and **Together** (eight games), each with the Gallery. On tablets from 750 dp the Together tab uses three columns with the Gallery filling the last two.
 
 **Duel** — two players compete on one board.
 
@@ -54,6 +54,13 @@ saves and scores.
 - **What Is It?** — four pictures, two each: Fox draws a secret prompt, Owl writes down what it is
   and draws the next one, and so on; at the end each picture is shown with its real prompt and the
   handwritten guess, and saved in the gallery.
+- **Growing Map** — one shared map. Fox draws the coast with one closed line, then draws a first
+  place from a prompt. Every turn has two steps: draw a place anywhere on the map (Undo, Redo and
+  Eraser for this turn's lines), then write a rumour about it in the strip below. The other player
+  reads that rumour at the top of the map and draws a place that answers it — "Give me an idea"
+  offers a prompt instead. Every finished place gets a small number beside it, never on the ink.
+  After eight places the map is named and saved in the gallery with its rumours; from the gallery
+  it can **Keep growing**, four more places at a time, up to sixteen in total.
 - **Bridge Builders** — both build one bridge together from shared ink: pick **wood** (stiff,
   pushes and pulls, the only road) or **rope** (pulls only, half the ink, longer, slack under
   pressure) — bridge 1 has wood only. Draw from dot to dot and close the road across the gap,
@@ -78,7 +85,7 @@ with the right player to move.
   shows, Undo takes the point back, and the header menu can reset the score to 0 : 0.
 - **Undo** and **Redo** in the drawing games (Bridge Builders has Undo only), walking back
   through all lines of the current turn. **Eraser** (Squiggle, Folded Monster, Two Halves, What
-  Is It?, Bridge Builders): stroke over lines to remove whole lines — one Undo brings them back;
+  Is It?, Growing Map, Bridge Builders): stroke over lines to remove whole lines — one Undo brings them back;
   the pen's own eraser or side button does the same.
 - **Scribble to erase** (off by default, switchable in Settings): in Squiggle's add phase,
   Folded Monster and Two Halves a tight back-and-forth zigzag over the lines of this turn
@@ -90,7 +97,7 @@ with the right player to move.
 - **Menu** in the header of every game: Restart, Rules, Back to games — at any moment during
   play, including the handover. It asks only when something has been drawn.
 - **Gallery** keeps every finished picture; tap one to share it as a PNG, rename it, or delete it
-  (with a confirmation).
+  (with a confirmation). A Growing Map in the gallery also has **Keep growing**.
 
 ## Settings
 
