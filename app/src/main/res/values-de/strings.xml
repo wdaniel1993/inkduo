@@ -424,6 +424,7 @@
     <string name="map_rumours">Gerüchte</string>
     <string name="map_read_rumours">Gerüchte lesen</string>
     <string name="map_no_rumours">Noch keine Gerüchte.</string>
+    <string name="map_outside">Zeichne innerhalb der Karte.</string>
     <string name="button_keep_growing">Weiterwachsen</string>
     <string name="map_grown_line">Vier weitere Orte, bis zu sechzehn insgesamt.</string>
 </resources>

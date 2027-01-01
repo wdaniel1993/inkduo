@@ -30,8 +30,14 @@ open class InkActivity : Activity() {
     /** The width of the centred portrait page in px, or 0 in a normal portrait window. */
     private var frameWidthPx: Int = 0
 
+    /** The window's own size in dp when this screen was built (rebuilt when it changes). */
+    private var attachWidthDp: Int = 0
+    private var attachHeightDp: Int = 0
+
     override fun attachBaseContext(newBase: Context) {
         val dm = newBase.resources.displayMetrics
+        attachWidthDp = newBase.resources.configuration.screenWidthDp
+        attachHeightDp = newBase.resources.configuration.screenHeightDp
         // Decide by the smallest width, never the current one: a phone turned sideways is still
         // a phone (and phones are kept in portrait on every screen anyway).
         val landscapeWindow = dm.widthPixels > dm.heightPixels
@@ -99,12 +105,18 @@ open class InkActivity : Activity() {
      * The manifest keeps `configChanges` (orientation, screenSize, screenLayout), so the platform
      * does not rebuild the activity when the window turns or is resized. The page, density and
      * resources are decided at attach time, so a live flip between portrait and landscape (split
-     * screen drag, a resized window, an Android 16+ large screen) recreates the screen instead.
+     * screen drag, a resized window, an Android 16+ large screen) recreates the screen instead —
+     * and so does a resize that keeps the orientation (a window dragged narrower), because the
+     * boards would otherwise keep the pixel area of the old window while the save fits only on
+     * layout. Rebuilding starts from the saved session, which is fitted to the new board.
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val nowLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        if (nowLandscape != (frameWidthPx > 0)) recreate()
+        val resized = newConfig.screenWidthDp > 0 && newConfig.screenHeightDp > 0 &&
+            attachWidthDp > 0 && attachHeightDp > 0 &&
+            (newConfig.screenWidthDp != attachWidthDp || newConfig.screenHeightDp != attachHeightDp)
+        if (nowLandscape != (frameWidthPx > 0) || resized) recreate()
     }
 
     override fun onContentChanged() {

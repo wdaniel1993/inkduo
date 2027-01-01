@@ -1,5 +1,6 @@
 package io.github.wdaniel1993.inkduo.core.data
 
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -136,6 +137,13 @@ object Backup {
         sb.append(",\"target\":").append(map.target)
         sb.append(",\"width\":").append(decimal(map.width))
         sb.append(",\"height\":").append(decimal(map.height))
+        sb.append(",\"frame\":")
+        map.frame?.let { f ->
+            sb.append("{\"left\":").append(decimal(f.left))
+            sb.append(",\"top\":").append(decimal(f.top))
+            sb.append(",\"right\":").append(decimal(f.right))
+            sb.append(",\"bottom\":").append(decimal(f.bottom)).append('}')
+        } ?: sb.append("null")
         sb.append(",\"coast\":[")
         plainStrokes(map.coast, sb)
         sb.append("],\"places\":[")
@@ -174,6 +182,7 @@ object Backup {
             fun round(stroke: Stroke) = Stroke(stroke.points.map { InkPoint(r2(it.x), r2(it.y), r2(it.pressure)) })
             map.copy(
                 width = r2(map.width),
+                frame = map.frame?.let { f -> Area(r2(f.left), r2(f.top), r2(f.right), r2(f.bottom)) },
                 height = r2(map.height),
                 coast = map.coast.map { round(it) },
                 places = map.places.map { place ->

@@ -62,6 +62,8 @@ class WhatIsItActivity : TogetherActivity() {
     private var erasing = false
     private var pendingInitial: List<Stroke> = emptyList()
     private var phase = Phase.HANDOVER
+    /** The rectangle a restored game was fitted into; a save keeps it (see BoardFit). */
+    private var drawingArea: Area? = null
     private var boardStarted = false
     private val random = Random()
     private val deviceLanguage: String get() = resources.configuration.locales[0].language
@@ -156,6 +158,7 @@ class WhatIsItActivity : TogetherActivity() {
         val prompts = WhatIsItPrompts.four(random, deviceLanguage)
         boards.clear()
         prompts.forEach { boards.add(WhatIsItPicture(prompt = it)) }
+        drawingArea = null
         turn = 0
         tools = LineTools()
         pendingInitial = emptyList()
@@ -492,7 +495,7 @@ class WhatIsItActivity : TogetherActivity() {
     private fun save() {
         if (phase == Phase.FINISHED || boards.size < WhatIsItRules.PICTURES) return
         val boardArea = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
-        val snapshot = WhatIsItSnapshot((0 until WhatIsItRules.PICTURES).map { i -> merge(i, boards[i]) }, turn, boardArea)
+        val snapshot = WhatIsItSnapshot((0 until WhatIsItRules.PICTURES).map { i -> merge(i, boards[i]) }, turn, drawingArea ?: boardArea)
         saver.save(Session(GAME_ID, WhatIsItCodec.encode(snapshot)))
     }
 
@@ -502,6 +505,7 @@ class WhatIsItActivity : TogetherActivity() {
         val boardArea = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
         val snapshot = runCatching { WhatIsItCodec.decode(session.state) }.getOrNull()?.fitInto(boardArea) ?: return false
         if (snapshot.turn >= WhatIsItRules.TURNS) return false
+        drawingArea = snapshot.area
         boards.clear()
         boards.addAll(snapshot.pictures)
         turn = snapshot.turn

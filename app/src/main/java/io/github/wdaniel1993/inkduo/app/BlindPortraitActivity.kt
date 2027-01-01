@@ -32,6 +32,8 @@ class BlindPortraitActivity : TogetherActivity() {
     private val owlStrokes: List<Stroke> get() = tools.lines.filter { it.owner == 1 }.flatMap { it.pieces }
     private var drawing = false
     private var boardStarted = false
+    /** The rectangle a restored portrait was fitted into; a save keeps it (see BoardFit). */
+    private var drawingArea: Area? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +67,7 @@ class BlindPortraitActivity : TogetherActivity() {
             ?.fitInto(boardArea) ?: return false
         if (snapshot.fox.isEmpty() && snapshot.owl.isEmpty() && snapshot.phase == 0) return false
         if (snapshot.fox.isEmpty() && snapshot.owl.isEmpty()) return false
+        drawingArea = snapshot.area
         phase = if (snapshot.phase == 1) Phase.OWL_DRAW else Phase.FOX_DRAW
         val lines = snapshot.fox.map { InkLine(listOf(it), owner = 0, turn = 1) } +
             snapshot.owl.map { InkLine(listOf(it), owner = 1, turn = 2) }
@@ -89,7 +92,7 @@ class BlindPortraitActivity : TogetherActivity() {
                         if (phase == Phase.OWL_DRAW) 1 else 0,
                         foxStrokes,
                         owlStrokes,
-                        Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat()),
+                        drawingArea ?: Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat()),
                     ),
                 ),
             ),
@@ -243,6 +246,7 @@ class BlindPortraitActivity : TogetherActivity() {
 
     private fun restart() {
         tools = LineTools().apply { startTurn(0, 1) }
+        drawingArea = null
         phase = Phase.FOX_DRAW
         drawing = false
         screen.hideReveal()

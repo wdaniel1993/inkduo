@@ -33,6 +33,8 @@ class OneLineEachActivity : TogetherActivity() {
     private val undone = ArrayList<Stroke>()
     private var asking = false
     private var boardStarted = false
+    /** The rectangle a restored drawing was fitted into; a save keeps it (see BoardFit). */
+    private var drawingArea: Area? = null
     private val random = Random()
     private var finished = false
 
@@ -93,6 +95,7 @@ class OneLineEachActivity : TogetherActivity() {
         val snapshot = session?.let { runCatching { OneLineEachCodec.decode(it.state) }.getOrNull() }
             ?.fitInto(boardArea) ?: return false
         if (snapshot.lines.isEmpty()) return false
+        drawingArea = snapshot.area
         prompt = snapshot.prompt
         strokes.clear()
         snapshot.lines.forEachIndexed { index, line ->
@@ -148,7 +151,7 @@ class OneLineEachActivity : TogetherActivity() {
             Session(
                 GAME_ID,
                 OneLineEachCodec.encode(
-                    OneLineSnapshot(prompt, strokes.map { it.stroke }, Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat())),
+                    OneLineSnapshot(prompt, strokes.map { it.stroke }, drawingArea ?: Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat())),
                 ),
             ),
         )
@@ -279,6 +282,7 @@ class OneLineEachActivity : TogetherActivity() {
     private fun restart() {
         strokes.clear()
         undone.clear()
+        drawingArea = null
         asking = false
         finished = false
         prompt = Prompts.next(random, deviceLanguage)

@@ -362,7 +362,9 @@ class SquiggleActivity : InkActivity() {
     }
 
     private fun toGallery(id: Long, picture: SquigglePicture): GalleryPicture {
-        val area = state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+        // The layers are board coordinates (a restored drawing may sit in a fitted rectangle
+        // inside the board), so the picture's canvas is the whole board.
+        val area = if (board.width > 0 && board.height > 0) Area(0f, 0f, board.width.toFloat(), board.height.toFloat()) else state?.area ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
         return GalleryPicture(id, SquiggleCodec.gameId, picture.title, System.currentTimeMillis(), area.width, area.height, Squiggle.layers(picture))
     }
 

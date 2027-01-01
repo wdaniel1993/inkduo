@@ -425,6 +425,7 @@
     <string name="map_rumours">Rumours</string>
     <string name="map_read_rumours">Read rumours</string>
     <string name="map_no_rumours">No rumours yet.</string>
+    <string name="map_outside">Draw inside the map area.</string>
     <string name="button_keep_growing">Keep growing</string>
     <string name="map_grown_line">Four more places, up to sixteen in total.</string>
 </resources>

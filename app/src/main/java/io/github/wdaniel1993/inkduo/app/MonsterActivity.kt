@@ -302,7 +302,7 @@ class MonsterActivity : InkActivity() {
         strokesSinceFull = 0
         // One source of truth for masking: the fold above the part being drawn (null = everything visible).
         // The saved area is the geometry of the strokes (validated on restore), so the mask uses it too.
-        val strip = FoldedMonster.visibleStrip(s, s.area.height.toInt())
+        val strip = FoldedMonster.visibleStrip(s)
         pen.setMask(strip)
         handover.hide()
         finished.visibility = View.GONE
@@ -376,7 +376,9 @@ class MonsterActivity : InkActivity() {
     }
 
     private fun toGallery(id: Long, creature: MonsterCreature): GalleryPicture {
-        val area = state?.area ?: boardArea()
+        // The layers are board coordinates (the fitted area may sit inside the board), so the
+        // picture's canvas is the whole board, never the fitted rectangle alone.
+        val area = if (board.width > 0 && board.height > 0) boardArea() else state?.area ?: boardArea()
         return GalleryPicture(id, FoldedMonsterCodec.gameId, creature.name, System.currentTimeMillis(), area.width, area.height, FoldedMonster.layers(creature))
     }
 
@@ -472,21 +474,24 @@ class MonsterActivity : InkActivity() {
         val h = s.area.height
         val w = s.area.width
         if (h <= 0f || w <= 0f) return
+        val left = s.area.left
+        val top = s.area.top
+        val right = s.area.right
         for (fold in 1 until MonsterGeometry.ZONES) {
-            val y = MaskGeometry.foldRow(h.toInt(), fold).toFloat()
-            canvas.drawLine(0f, y, w, y, foldPaint)
+            val y = top + MaskGeometry.foldRow(h.toInt(), fold).toFloat()
+            canvas.drawLine(left, y, right, y, foldPaint)
         }
         val narrow = resources.displayMetrics.widthPixels / resources.displayMetrics.density < InkActivity.NARROW_WIDTH_DP
         // A tall phone board: all three zones are outlined, sharing the full height.
         val active = if (s.phase == MonsterPhase.DRAWING) s.partIndex else -1
         for (index in MonsterGeometry.outlinedZones(narrow, active)) {
-            val z = MonsterGeometry.zone(index, h)
-            canvas.drawRect(1f, z.top + 1f, w - 1f, z.bottom - 1f, foldPaint)
+            val z = MonsterGeometry.zone(index, s.area)
+            canvas.drawRect(left + 1f, z.top + 1f, right - 1f, z.bottom - 1f, foldPaint)
         }
         if (s.phase == MonsterPhase.DRAWING) {
-            val zone = MonsterGeometry.zone(s.partIndex, h)
-            canvas.drawRect(1f, zone.top + 1f, w - 1f, zone.bottom - 1f, zonePaint)
-            canvas.drawText(partLabel(s.part), labelPaint.textSize, zone.top + labelPaint.textSize, labelPaint)
+            val zone = MonsterGeometry.zone(s.partIndex, s.area)
+            canvas.drawRect(left + 1f, zone.top + 1f, right - 1f, zone.bottom - 1f, zonePaint)
+            canvas.drawText(partLabel(s.part), left + labelPaint.textSize, zone.top + labelPaint.textSize, labelPaint)
         }
     }
 

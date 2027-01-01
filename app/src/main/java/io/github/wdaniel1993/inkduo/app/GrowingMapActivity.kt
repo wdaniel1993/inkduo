@@ -25,6 +25,7 @@ import io.github.wdaniel1993.inkduo.core.data.GrowingMapSnapshot
 import io.github.wdaniel1993.inkduo.core.data.MapStep
 import io.github.wdaniel1993.inkduo.core.data.NumberSpot
 import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -323,21 +324,43 @@ class GrowingMapActivity : TogetherActivity() {
     }
 
     private fun applyUnderlay() {
-        board.underlay = if (state.step == MapStep.RUMOUR) { canvas -> drawRumourStrip(canvas) } else null
+        board.underlay = { canvas ->
+            drawMapFrame(canvas)
+            if (state.step == MapStep.RUMOUR) drawRumourStrip(canvas)
+        }
+    }
+
+    /**
+     * The map's own rectangle on the board: its frame once it was fitted from another window,
+     * the whole board otherwise. Ink is only taken inside it, so a later window change maps every
+     * stroke of the map back inside the new board (see GrowingMapRules.rescale).
+     */
+    private fun mapRect(): Area = state.frame ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+
+    /** The map area's light outline, shown only while a fitted map leaves empty margins. */
+    private fun drawMapFrame(canvas: Canvas) {
+        val frame = state.frame ?: return
+        if (frame.width <= 0f || frame.height <= 0f) return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(150, 150, 150)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * density
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density, 6f * density), 0f)
+        }
+        canvas.drawRect(frame.left, frame.top, frame.right, frame.bottom, paint)
     }
 
     /** The strip below the map where the rumour is written: one ruled line. */
     private fun drawRumourStrip(canvas: Canvas) {
-        val w = board.width.toFloat()
-        val h = board.height.toFloat()
-        if (w <= 0f || h <= 0f) return
+        val r = mapRect()
+        if (r.width <= 0f || r.height <= 0f) return
         val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(90, 90, 90)
             style = Paint.Style.STROKE
             strokeWidth = 2f * density
         }
-        canvas.drawLine(w * 0.04f, h * 0.78f, w * 0.96f, h * 0.78f, guide)
-        canvas.drawLine(w * 0.04f, h * 0.94f, w * 0.96f, h * 0.94f, guide)
+        canvas.drawLine(r.left + r.width * 0.04f, r.top + r.height * 0.78f, r.right - r.width * 0.04f, r.top + r.height * 0.78f, guide)
+        canvas.drawLine(r.left + r.width * 0.04f, r.top + r.height * 0.94f, r.right - r.width * 0.04f, r.top + r.height * 0.94f, guide)
     }
 
     /** The small number next to every finished place, never on ink: a white disc with a ring. */
@@ -428,6 +451,15 @@ class GrowingMapActivity : TogetherActivity() {
 
     private fun onStroke(stroke: Stroke) {
         if (finished || asking || state.step == MapStep.NAMING) return
+        if (state.frame != null) {
+            val r = mapRect()
+            if (stroke.points.any { it.x < r.left || it.x > r.right || it.y < r.top || it.y > r.bottom }) {
+                // Outside the fitted map area the ink would leave the board on the next window change.
+                status.text = getString(R.string.map_outside)
+                pen.requestRedraw(full = false, region = null)
+                return
+            }
+        }
         if (state.step == MapStep.COAST && tools.strokes().size >= GrowingMapRules.COAST_LINES) {
             // The coast is one closed line: a second stroke is refused with a message.
             status.text = getString(R.string.map_coast_one_line)

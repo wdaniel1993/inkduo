@@ -38,6 +38,12 @@ class TwoHalvesActivity : TogetherActivity() {
     private var tools = LineTools().apply { startTurn(0, 1) }
     private var leftCount = 0
     private var boardStarted = false
+    /**
+     * The rectangle the saved drawing was fitted into in this board (null while the drawing
+     * fills the board or is a fresh game): a save writes this rectangle, never the window's own
+     * shape, so opening at another size and back does not wear the drawing down (BoardFit).
+     */
+    private var drawingArea: Area? = null
     private val random = Random()
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -87,6 +93,7 @@ class TwoHalvesActivity : TogetherActivity() {
         val snapshot = session?.let { runCatching { TwoHalvesCodec.decode(it.state) }.getOrNull() }
             ?.fitInto(boardArea) ?: return false
         if (snapshot.groups.isEmpty() && snapshot.phase == 0) return false
+        drawingArea = snapshot.area
         prompt = snapshot.prompt
         phase = if (snapshot.phase == 1) Phase.OWL_DRAW else Phase.FOX_DRAW
         val lines = snapshot.groups.mapIndexed { index, pieces ->
@@ -127,7 +134,7 @@ class TwoHalvesActivity : TogetherActivity() {
                         groups = tools.lines.map { it.pieces },
                         foxGroups = tools.lines.count { it.owner == 0 },
                         leftLayers = tools.firstLayerOf(1),
-                        area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat()),
+                        area = drawingArea ?: Area(0f, 0f, board.width.toFloat(), board.height.toFloat()),
                     ),
                 ),
             ),
@@ -333,6 +340,7 @@ class TwoHalvesActivity : TogetherActivity() {
 
     private fun restart() {
         tools = LineTools().apply { startTurn(0, 1) }
+        drawingArea = null
         leftCount = 0
         phase = Phase.FOX_DRAW
         prompt = Prompts.next(random, deviceLanguage)
