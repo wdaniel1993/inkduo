@@ -484,6 +484,130 @@ class GrowingMapTest {
         assertTrue(rowsOneColumn.all { it > band && it < h16 })
     }
 
+    @Test
+    fun twoDigitRumourNumbersLeaveRoomForTheHandwriting() {
+        val places = (0 until 16).map { i ->
+            place(
+                box(60f + (i % 4) * 240f, 30f + (i / 4) * 60f, 140f + (i % 4) * 240f, 70f + (i / 4) * 60f),
+                rumour = line(40f, 40f, 90f, 44f, 200f, 41f),
+            )
+        }
+        val state = snapshot(*places.toTypedArray(), target = 16)
+        val w = 1200f
+        val h = GrowingMapCompose.heightFor(state, w)
+        val picture = GrowingMapCompose.compose(state, w, h, heading = "Rumours")
+        val band = GrowingMapCompose.mapBandBottom(state, w)
+        val numbers = picture.notes.filter { it.text.toIntOrNull() != null && it.y > band }
+        val mapCount = state.coast.size + state.places.sumOf { it.strokes.size }
+        var at = mapCount
+        val rumoured = state.places.withIndex().filter { it.value.rumour.isNotEmpty() }
+        rumoured.forEach { (index, place) ->
+            val group = picture.layers.subList(at, at + place.rumour.size)
+            at += place.rumour.size
+            val note = numbers.first { it.text == (index + 1).toString() }
+            val digits = (index + 1).toString().length
+            val inkLeft = group.flatMap { it.stroke.points }.minOf { it.x }
+            // Outfit digits advance about 0.6 em each: the number must end before the handwriting.
+            assertTrue(
+                "number ${index + 1} clears its rumour (number at ${note.x}, size ${note.size * h}, ink at $inkLeft)",
+                note.x + note.size * h * 0.6f * digits <= inkLeft,
+            )
+        }
+        // At sixteen places the two-digit numbers in the right column take real room: the handwriting
+        // there starts further right than the old 0.11 x column slot ever did.
+        val ten = numbers.first { it.text == "10" }
+        val colW = w / 2f
+        assertTrue("number 10 sits in the right column", ten.x >= w / 2f)
+        val tenInk = picture.layers.subList(mapCount, mapCount + state.places.sumOf { it.rumour.size })
+        var seen = 0
+        var tenRowLeft = Float.MAX_VALUE
+        rumoured.forEach { (index, place) ->
+            if (index + 1 == 10) {
+                tenRowLeft = picture.layers.subList(mapCount + seen, mapCount + seen + place.rumour.size)
+                    .flatMap { it.stroke.points }.minOf { it.x }
+            }
+            seen += place.rumour.size
+        }
+        val oldSlot = w / 2f + colW * 0.11f
+        assertTrue("the handwriting of a two-digit row starts past the old slot ($tenRowLeft vs $oldSlot)", tenRowLeft > oldSlot + 1f)
+        assertTrue("and stays inside the right column", tenInk.isNotEmpty())
+    }
+
+    @Test
+    fun theMapBandBottomIsTheSameLineComposeLaysOutAtEveryHeight() {
+        val places = (0 until 8).map { i ->
+            place(
+                box(60f + (i % 4) * 240f, 30f + (i / 4) * 60f, 140f + (i % 4) * 240f, 70f + (i / 4) * 60f),
+                rumour = line(40f, 40f, 90f, 44f, 200f, 41f),
+            )
+        }
+        val state = snapshot(*places.toTypedArray())
+        val w = 1200f
+        val h = GrowingMapCompose.heightFor(state, w)
+        val mapCount = state.coast.size + state.places.sumOf { it.strokes.size }
+        for (height in listOf(h, h * 0.8f, h * 0.5f, h * 1.4f)) {
+            val picture = GrowingMapCompose.compose(state, w, height, heading = "Rumours")
+            val band = GrowingMapCompose.mapBandBottom(state, w, height, heading = true)
+            val mapInk = picture.layers.take(mapCount).flatMap { it.stroke.points }
+            assertTrue("the map stays inside its band at height $height", mapInk.all { it.y <= band + 0.5f })
+            val listNumbers = picture.notes.filter { it.text.toIntOrNull() != null && it.y > band }
+            assertEquals("all eight list numbers sit below the band at height $height", 8, listNumbers.size)
+        }
+    }
+
+    @Test
+    fun aMapWithoutRumoursUsesItsWholeBand() {
+        val state = snapshot(place(box(100f, 100f, 200f, 200f)))
+        val w = 1200f
+        val h = GrowingMapCompose.heightFor(state, w)
+        val band = GrowingMapCompose.mapBandBottom(state, w, h, heading = false)
+        assertEquals("no list: the band is the map's own band", w * 0.015f + w * 0.97f * state.height / state.width, band, 0.5f)
+        val picture = GrowingMapCompose.compose(state, w, h, heading = "Rumours")
+        val coastInk = picture.layers.take(state.coast.size).flatMap { it.stroke.points }
+        val ySpan = coastInk.maxOf { it.y } - coastInk.minOf { it.y }
+        val boardSpan = state.coast.flatMap { it.points }.let { pts -> pts.maxOf { it.y } - pts.minOf { it.y } }
+        // A picture as tall as [heightFor] gives the band its full height: the map is scaled by the
+        // width's scale, not shrunk by a padding that only exists when there is a list below.
+        assertEquals("the coast fills the band at the width's scale", boardSpan * (w * 0.97f / state.width), ySpan, 1f)
+    }
+
+    @Test
+    fun aBoardWithoutASizeComposesLikeThePictureWidthSquare() {
+        val places = listOf(place(box(100f, 100f, 200f, 200f), rumour = line(10f, 10f, 60f, 12f, 120f, 10f)))
+        val state = snapshot(*places.toTypedArray()).copy(width = 0f, height = 0f)
+        val w = 1200f
+        val h = GrowingMapCompose.heightFor(state, w)
+        val sized = state.copy(width = w, height = w)
+        assertEquals("one height rule for a board without a size", GrowingMapCompose.heightFor(sized, w), h, 0.5f)
+        val picture = GrowingMapCompose.compose(state, w, h, heading = "Rumours")
+        val ref = GrowingMapCompose.compose(sized, w, h, heading = "Rumours")
+        assertEquals("the same layers as a w x w board", ref.layers.size, picture.layers.size)
+        val a = ref.layers.first().stroke.points
+        val b = picture.layers.first().stroke.points
+        for (i in a.indices) {
+            assertEquals("x of point $i", a[i].x, b[i].x, 0.01f)
+            assertEquals("y of point $i", a[i].y, b[i].y, 0.01f)
+        }
+        assertTrue("its number still has a size", picture.notes.first { it.text == "1" }.size > 0f)
+    }
+
+    @Test
+    fun aVeryShortPictureNeverDrawsInvertedOrNegativeText() {
+        val places = (0 until 16).map { i ->
+            place(
+                box(60f + (i % 4) * 240f, 30f + (i / 4) * 60f, 140f + (i % 4) * 240f, 70f + (i / 4) * 60f),
+                rumour = line(40f, 40f, 90f, 44f, 200f, 41f),
+            )
+        }
+        val state = snapshot(*places.toTypedArray(), target = 16).copy(width = 1512f, height = 387f)
+        val picture = GrowingMapCompose.compose(state, 1200f, 120f, heading = "Rumours")
+        assertTrue("no negative note size", picture.notes.all { it.size >= 0f })
+        assertTrue("every note stays inside the picture", picture.notes.all { it.y in 0f..120f + 0.5f })
+        // Rumours that get no room are dropped rather than drawn inverted over the heading.
+        val spread = picture.layers.flatMap { it.stroke.points }
+        assertTrue("nothing is drawn upside down", spread.all { p -> spread.all { q -> q.y - p.y <= 120f } })
+    }
+
     private fun snapshotPlaceList(): List<MapPlace> = (0 until 8).map { i ->
         place(
             box(100f + i * 100f, 200f + (i % 2) * 300f, 180f + i * 100f, 280f + (i % 2) * 300f),

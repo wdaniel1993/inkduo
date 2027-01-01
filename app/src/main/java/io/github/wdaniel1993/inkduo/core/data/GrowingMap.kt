@@ -498,9 +498,17 @@ object GrowingMapCompose {
         return pictureWidth * (1f - 2f * PAD) * boardH / boardW
     }
 
-    /** Where the map band ends in a picture [pictureWidth] wide (the rumour list starts below it). */
-    fun mapBandBottom(state: GrowingMapSnapshot, pictureWidth: Float): Float =
-        pictureWidth * PAD + mapBandHeight(state, pictureWidth)
+    /** Where the map band ends in a picture [pictureWidth] wide and [pictureHeight] tall (the rumour list starts below it). */
+    fun mapBandBottom(
+        state: GrowingMapSnapshot,
+        pictureWidth: Float,
+        pictureHeight: Float = -1f,
+        heading: Boolean = true,
+    ): Float {
+        val h = if (pictureHeight > 0f) pictureHeight else heightFor(state, pictureWidth)
+        val f = frame(state, pictureWidth, h, if (heading) "heading" else "")
+        return f.areaTop + f.areaH
+    }
 
     /** The picture height the map needs: the full-width map band and one large row per rumour. */
     fun heightFor(state: GrowingMapSnapshot, pictureWidth: Float): Float {
@@ -513,6 +521,30 @@ object GrowingMapCompose {
         return base + w * PAD + w * HEADING + rows * w * ROW
     }
 
+    /** One picture's layout: the map band and how the rumour list below it divides. */
+    private class Frame(
+        val areaTop: Float, val areaLeft: Float, val areaW: Float, val areaH: Float,
+        val headingH: Float, val columns: Int, val rows: Int,
+        val rumoured: List<IndexedValue<MapPlace>>,
+    )
+
+    /**
+     * The one place the band's height and the list's room are worked out, for [compose] and
+     * [mapBandBottom] alike. The band is the map's full-width band unless the picture is shorter
+     * than [heightFor] needs: then the rows below keep at least half a row each, and a picture
+     * with no rumour list gives the band everything but the side padding.
+     */
+    private fun frame(state: GrowingMapSnapshot, w: Float, h: Float, heading: String): Frame {
+        val rumoured = state.places.withIndex().filter { it.value.rumour.isNotEmpty() }
+        val columns = if (rumoured.size > COLUMN_RUMOURS) 2 else 1
+        val rows = if (rumoured.isEmpty()) 0 else (rumoured.size + columns - 1) / columns
+        val headingH = if (rumoured.isNotEmpty() && heading.isNotBlank()) w * HEADING else 0f
+        val listNeeds = if (rows == 0) 0f else w * PAD + headingH + rows * w * ROW * 0.5f
+        val areaTop = w * PAD
+        val areaH = minOf(mapBandHeight(state, w), maxOf(h - w * PAD * 2f - listNeeds, 0f))
+        return Frame(areaTop, w * PAD, w * (1f - 2f * PAD), areaH, headingH, columns, rows, rumoured)
+    }
+
     fun compose(
         state: GrowingMapSnapshot,
         pictureWidth: Float,
@@ -522,23 +554,23 @@ object GrowingMapCompose {
         require(pictureWidth > 0f && pictureHeight > 0f) { "a picture needs a positive size" }
         val w = pictureWidth
         val h = pictureHeight
-        val boardW = if (state.width > 0f) state.width else w
-        val boardH = if (state.height > 0f) state.height else h
+        // A board that never got a size is treated as the picture's own width square, everywhere
+        // (band height, scale and the number circles), so the map still fills the width.
+        val sized = if (state.width > 0f && state.height > 0f) state else state.copy(width = w, height = w)
+        val boardW = sized.width
+        val boardH = sized.height
         val layers = ArrayList<DrawnStroke>()
         val notes = ArrayList<PictureNote>()
 
         // The map band: the full width, the board's own shape, scaled together so places keep their places.
-        val rumoured = state.places.withIndex().filter { it.value.rumour.isNotEmpty() }
-        val columns = if (rumoured.size > COLUMN_RUMOURS) 2 else 1
-        val rows = if (rumoured.isEmpty()) 0 else (rumoured.size + columns - 1) / columns
-        val headingH = if (rumoured.isNotEmpty() && heading.isNotBlank()) w * HEADING else 0f
-        // A caller that hands in a shorter picture than [heightFor] would need keeps the map full
-        // width only when the rumour rows still get half a row each.
-        val minRowsArea = rows * w * ROW * 0.5f
-        val areaTop = w * PAD
-        val areaH = minOf(mapBandHeight(state, w), maxOf(h - w * PAD * 3f - headingH - minRowsArea, 0f))
-        val areaLeft = w * PAD
-        val areaW = w * (1f - 2f * PAD)
+        val f = frame(state, w, h, heading)
+        val rumoured = f.rumoured
+        val rows = f.rows
+        val headingH = f.headingH
+        val areaTop = f.areaTop
+        val areaH = f.areaH
+        val areaLeft = f.areaLeft
+        val areaW = f.areaW
         val scale = minOf(areaW / boardW, areaH / boardH)
         val offX = areaLeft + (areaW - boardW * scale) / 2f
         val offY = areaTop + (areaH - boardH * scale) / 2f
@@ -549,7 +581,7 @@ object GrowingMapCompose {
             for (stroke in place.strokes) layers.add(DrawnStroke(InkStyle.SOLID, scaled(stroke, offX, offY, scale)))
         }
         // The small numbers next to the places, placed as on the board so no number covers ink.
-        for (spot in GrowingMapNumbers.spots(state)) {
+        for (spot in GrowingMapNumbers.spots(sized)) {
             notes.add(
                 PictureNote(
                     x = mapX(spot.x),
@@ -575,24 +607,34 @@ object GrowingMapCompose {
                 )
             }
             val rowsTop = listTop + headingH
-            val rowH = (h - w * PAD - rowsTop) / rows
-            val colW = w / columns
+            val rowH = ((h - w * PAD - rowsTop) / rows).coerceAtLeast(0f)
+            val colW = w / f.columns
             rumoured.forEachIndexed { i, (index, place) ->
                 val colLeft = (i / rows) * colW
                 val top = rowsTop + (i % rows) * rowH
-                val numberSize = minOf(rowH * 0.42f, w * 0.03f)
+                val label = (index + 1).toString()
+                // Two digits (places 10..16) need a narrower size and their own room in the column,
+                // so the number never runs into the rumour ink beside it.
+                val numberSize = maxOf(
+                    0f,
+                    minOf(rowH * 0.42f, w * 0.03f * if (label.length > 1) 0.72f else 1f),
+                )
+                val numberX = colLeft + w * 0.03f
                 notes.add(
                     PictureNote(
-                        x = colLeft + w * 0.03f,
+                        x = numberX,
                         y = top + rowH * 0.5f + numberSize * 0.36f,
-                        text = (index + 1).toString(),
+                        text = label,
                         size = numberSize / h,
                     ),
                 )
+                // Outfit digits are about 0.6 em wide; 0.78 em each leaves a gap to the handwriting.
+                val numberRight = numberX + numberSize * 0.78f * label.length + w * 0.006f
+                val rumourLeft = maxOf(colLeft + colW * 0.11f, numberRight)
                 addFitted(
                     layers, place.rumour,
-                    left = colLeft + colW * 0.11f, top = top + rowH * 0.10f,
-                    boxW = colW * 0.86f, boxH = rowH * 0.80f,
+                    left = rumourLeft, top = top + rowH * 0.10f,
+                    boxW = (colLeft + colW * 0.97f - rumourLeft).coerceAtLeast(0f), boxH = rowH * 0.80f,
                 )
             }
         }
@@ -608,6 +650,7 @@ object GrowingMapCompose {
      * its box width (up to 4x), never only shrunken.
      */
     private fun addFitted(layers: MutableList<DrawnStroke>, source: List<Stroke>, left: Float, top: Float, boxW: Float, boxH: Float) {
+        if (boxW <= 0f || boxH <= 0f) return
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE

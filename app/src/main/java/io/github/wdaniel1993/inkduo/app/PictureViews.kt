@@ -13,15 +13,37 @@ import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 class PictureView(context: Context) : View(context) {
 
     var picture: GalleryPicture? = null
+        set(value) {
+            field = value
+            requestLayout()
+            invalidate()
+        }
     var fillWidth: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+                invalidate()
+            }
+        }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val p = picture
         if (fillWidth && p != null && p.width > 0f && p.height > 0f) {
-            val full = MeasureSpec.getSize(widthMeasureSpec)
-            val w = full - paddingLeft - paddingRight
+            // Honour the width spec: EXACTLY/AT_MOST give the page's width, UNSPECIFIED (no
+            // constraint at all) falls back to the view's own minimum instead of measuring 0.
+            val full = when (MeasureSpec.getMode(widthMeasureSpec)) {
+                MeasureSpec.UNSPECIFIED -> suggestedMinimumWidth
+                else -> MeasureSpec.getSize(widthMeasureSpec)
+            }
+            val w = (full - paddingLeft - paddingRight).coerceAtLeast(1)
             val h = kotlin.math.ceil(w * p.height / p.width).toInt() + paddingTop + paddingBottom
-            setMeasuredDimension(full, maxOf(1, h))
+            val measuredH = when (MeasureSpec.getMode(heightMeasureSpec)) {
+                MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec)
+                MeasureSpec.AT_MOST -> minOf(maxOf(1, h), MeasureSpec.getSize(heightMeasureSpec))
+                else -> maxOf(1, h)
+            }
+            setMeasuredDimension(full, measuredH)
         } else {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
@@ -30,8 +52,12 @@ class PictureView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.WHITE)
         val picture = picture ?: return
-        val box = if (fillWidth) floatArrayOf(0f, 0f, width.toFloat(), height.toFloat())
-        else PictureRenderer.fit(picture, 0f, 0f, width.toFloat(), height.toFloat())
+        val left = paddingLeft.toFloat()
+        val top = paddingTop.toFloat()
+        val boxW = (width - paddingLeft - paddingRight).toFloat().coerceAtLeast(0f)
+        val boxH = (height - paddingTop - paddingBottom).toFloat().coerceAtLeast(0f)
+        val box = if (fillWidth) floatArrayOf(left, top, boxW, boxH)
+        else PictureRenderer.fit(picture, left, top, boxW, boxH)
         PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], resources.displayMetrics.density, Design.typeface(context, 600))
     }
 }

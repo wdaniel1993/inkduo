@@ -527,6 +527,9 @@ class GrowingMapActivity : TogetherActivity() {
      * top and this dialog has the rest.
      */
     private fun showRumours() {
+        // Whether the pen was off before this dialog (the naming step keeps it off): OK must not
+        // switch it on behind the naming step, where every stroke would be thrown away.
+        val wasPaused = pen.dialogOuterPaused ?: pen.paused
         val places = liveState().places.withIndex().filter { it.value.rumour.isNotEmpty() }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -563,7 +566,15 @@ class GrowingMapActivity : TogetherActivity() {
             pen,
             AlertDialog.Builder(this).setTitle(R.string.map_read_rumours).setView(scroll),
             positive = R.string.button_ok,
-            onPositive = { pen.resumeAfterRedraw() },
+            onPositive = {
+                if (!wasPaused) {
+                    pen.resumeAfterRedraw()
+                } else {
+                    // Kept off, but still refresh the board under the closed dialog.
+                    pen.setPaused(true)
+                    pen.requestRedraw(full = false, region = null)
+                }
+            },
         )
     }
 

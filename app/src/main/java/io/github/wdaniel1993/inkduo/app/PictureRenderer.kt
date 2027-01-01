@@ -94,8 +94,7 @@ object PngExport {
     /** Renders the picture to a PNG in Pictures/Inkduo; null when the picture or the write fails. */
     fun save(context: Context, picture: GalleryPicture): Uri? {
         if (!(picture.width > 0f && picture.height > 0f)) return null
-        val width = WIDTH
-        val height = ((width * picture.height / picture.width).roundToInt()).coerceIn(1, MAX_HEIGHT)
+        val (width, height) = pngSize(picture)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val resolver = context.contentResolver
         var uri: Uri? = null
@@ -139,4 +138,20 @@ object PngExport {
 
     /** An 8 x 10 board at 1400 px wide is 1750 px tall; anything far beyond that is corrupt data. */
     private const val MAX_HEIGHT = 6000
+
+    /**
+     * The PNG's pixel size: 1400 px wide, the picture's own shape kept. A picture so tall that
+     * 1400 px wide would pass [MAX_HEIGHT] narrows instead of being squashed — the renderer scales
+     * x and y independently, so a clamped height alone would distort it.
+     */
+    fun pngSize(picture: GalleryPicture): Pair<Int, Int> {
+        val ratio = picture.height / picture.width
+        var width = WIDTH
+        var height = (width * ratio).roundToInt().coerceAtLeast(1)
+        if (height > MAX_HEIGHT) {
+            height = MAX_HEIGHT
+            width = ((MAX_HEIGHT / ratio).roundToInt()).coerceIn(1, WIDTH)
+        }
+        return width to height
+    }
 }

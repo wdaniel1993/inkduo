@@ -14,6 +14,7 @@ import android.widget.EditText
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.Backup
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapCodec
 import io.github.wdaniel1993.inkduo.core.data.GrowingMapCompose
 import io.github.wdaniel1993.inkduo.core.data.GrowingMapPrompts
 import io.github.wdaniel1993.inkduo.core.data.GrowingMapRules
@@ -208,6 +209,54 @@ class GrowingMapFlowTest {
         frame(a)
         assertEquals("after the eighth rumour the map is named", MapStep.NAMING, a.currentStep)
         assertNotNull("the naming dialog opens", ShadowAlertDialog.getLatestAlertDialog())
+        c.pause().stop().destroy()
+    }
+
+    /**
+     * "Read rumours" during the naming step: the pen was already off (the naming dialog was
+     * cancelled), so OK must not switch it back on — every stroke would be thrown away there.
+     * Written so that a dialog that resumes after OK unconditionally (the old code) fails.
+     */
+    @Test
+    fun theRumoursDialogKeepsAPausedPenOffAtTheNamingStep() {
+        val eight = eightPlaceMap()
+        val inRumour = eight.copy(
+            step = MapStep.RUMOUR,
+            places = eight.places.dropLast(1) + MapPlace(
+                strokes = eight.places.last().strokes,
+                rumour = listOf(Stroke(listOf(InkPoint(100f, 1300f, 1f), InkPoint(400f, 1305f, 1f)))),
+            ),
+        )
+        Store(app).saveSession(io.github.wdaniel1993.inkduo.core.data.Session(GrowingMapActivity.GAME_ID, GrowingMapCodec.encode(inRumour)))
+        val c = open()
+        val a = c.get()
+        clickText(a, a.getString(R.string.button_done))
+        frame(a)
+        assertEquals("after the eighth rumour the map is named", MapStep.NAMING, a.currentStep)
+        val naming = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("the naming dialog opens", naming)
+        naming!!.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(a)
+        val pen = PenSession.last
+        assertNotNull("the session is alive", pen)
+        assertTrue("cancelling the name leaves the pen off", pen!!.paused)
+
+        // The menu's "Read rumours" from there: open, then OK.
+        clickText(a, "≡")
+        shadowOf(Looper.getMainLooper()).idle()
+        val menu = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("the menu opens", menu)
+        shadowOf(menu).clickOnItem(2)
+        shadowOf(Looper.getMainLooper()).idle()
+        val rumours = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("Read rumours opens", rumours)
+        assertTrue("the pen is off while the dialog is up", pen.paused)
+        rumours!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        frame(a)
+        assertTrue("OK must not switch the pen on behind the naming step", pen.paused)
+        assertEquals("the map is still waiting for its name", MapStep.NAMING, a.currentStep)
         c.pause().stop().destroy()
     }
 

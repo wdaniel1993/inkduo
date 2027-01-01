@@ -77,6 +77,28 @@ class RulesActivity : InkActivity() {
     }
 }
 
+/** Growing Map rules picture: the two places' geometry for a map area of cw x ch at (left, top). */
+internal class GrowingMapPlaces(val s: Float, val houseX: Float, val houseY: Float, val treeX: Float, val treeY: Float) {
+    /** Radius of a place's number circle. */
+    val badgeR: Float get() = s * 0.38f
+    val badge1X: Float get() = houseX + s * 0.8f + s * 0.35f + badgeR
+    val badge1Y: Float get() = houseY + s * 0.55f
+    val badge1Right: Float get() = badge1X + badgeR
+    val canopyLeft: Float get() = treeX - s * 0.36f
+}
+
+/**
+ * The place sizes and positions are in s units (not a fraction of the width): the badge beside the
+ * house needs 1.91 s to its right and the tree's canopy starts 0.36 s left of the trunk, so the two
+ * places sit 2.7 s apart and s is capped by the width — at phone aspect (cw ≈ 1.35 ch) the map
+ * area is short and wide enough to shrink s instead of overlapping.
+ */
+internal fun growingMapPlaces(left: Float, cw: Float, top: Float, ch: Float): GrowingMapPlaces {
+    val s = minOf(ch * 0.22f, cw * 0.15f)
+    val houseX = left + cw * 0.18f
+    return GrowingMapPlaces(s, houseX, top + ch * 0.34f, houseX + s * 2.7f, top + ch * 0.50f)
+}
+
 /** The single rules picture of each game: a few lines, circles and a wash where it means something. */
 class RulesView : View {
 
@@ -668,18 +690,21 @@ class RulesView : View {
         }
         canvas.drawPath(coast, heavy)
 
-        // Place 1: a house. Place 2: a strange tree.
-        val s = ch * 0.22f
-        val houseX = left + cw * 0.18f
-        val houseY = top + ch * 0.34f
+        // Place 1: a house. Place 2: a strange tree. Sizes and the gap between the two places are
+        // measured in s, so the number badge beside the house never runs into the tree at any
+        // picture aspect (it did at phone aspect, where the width is only 1.35 heights).
+        val lay = growingMapPlaces(left, cw, top, ch)
+        val s = lay.s
+        val houseX = lay.houseX
+        val houseY = lay.houseY
         canvas.drawLine(houseX, houseY + s * 0.4f, houseX + s * 0.4f, houseY, heavy)
         canvas.drawLine(houseX + s * 0.4f, houseY, houseX + s * 0.8f, houseY + s * 0.4f, heavy)
         canvas.drawLine(houseX, houseY + s * 0.4f, houseX, houseY + s, heavy)
         canvas.drawLine(houseX + s * 0.8f, houseY + s * 0.4f, houseX + s * 0.8f, houseY + s, heavy)
         canvas.drawLine(houseX, houseY + s, houseX + s * 0.8f, houseY + s, heavy)
 
-        val treeX = left + cw * 0.55f
-        val treeY = top + ch * 0.50f
+        val treeX = lay.treeX
+        val treeY = lay.treeY
         canvas.drawLine(treeX, treeY, treeX, treeY + s * 0.9f, heavy)
         canvas.drawCircle(treeX, treeY - s * 0.15f, s * 0.36f, heavy)
         canvas.drawLine(treeX - s * 0.12f, treeY + s * 0.15f, treeX - s * 0.32f, treeY - s * 0.02f, heavy)
@@ -688,7 +713,7 @@ class RulesView : View {
         // The numbers in their small white circles beside the two places, as on the map: a gap of
         // 0.35 diameters, never on the ink.
         val r = s * 0.38f
-        numberBadge(canvas, "1", houseX + s * 0.8f + s * 0.35f + r, houseY + s * 0.55f, r)
+        numberBadge(canvas, "1", lay.badge1X, lay.badge1Y, r)
         numberBadge(canvas, "2", treeX + s * 0.36f + s * 0.35f + r, treeY - s * 0.15f, r)
 
         // The rumour below the map: one handwritten line on the ruled strip.
