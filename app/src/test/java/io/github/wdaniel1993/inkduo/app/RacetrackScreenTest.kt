@@ -519,8 +519,21 @@ class RacetrackPhoneTest {
             val before = activity.stateForTest()!!
             assertEquals("high speed came back", 3, before.fox.dx)
             val d = activity.resources.displayMetrics.density
-            val scale = pad[0].cellScale
-            assertTrue("never above 28 dp per dot: ${scale / d} dp", scale <= 28f * d + 0.01f)
+            val cap = pad[0].cellScale
+            assertTrue("never above 28 dp per dot: ${cap / d} dp", cap <= 28f * d + 0.01f)
+            // A race reopened at speed must already show the real-size arrows, not the ones for
+            // the old 88 x 88 dp fallback size that stateShown used before the buttons were laid out.
+            val base = Design.dp(activity, 28).toFloat()
+            val real = PadMoveButton.arrowScale(
+                pad[0].width.toFloat(), pad[0].height.toFloat(), d, pad[0].maxDx, pad[0].maxDy, base,
+            )
+            val scale = pad[0].arrowEnds(pad[0].width.toFloat(), pad[0].height.toFloat())[4]
+            assertEquals("reopened at speed: the drawn scale fits the real button", real, scale, 0.01f)
+            val fallback = PadMoveButton.arrowScale(88f * d, 88f * d, d, pad[0].maxDx, pad[0].maxDy, base)
+            assertTrue(
+                "the old 88 dp fallback scale ${fallback / d} dp is beaten: ${scale / d} dp",
+                scale > fallback + 0.5f,
+            )
             val frameInset = 5.5f * d + d
             val roomX = pad[0].width / 2f - frameInset - 10f * d
             val roomY = pad[0].height / 2f - frameInset - 10f * d

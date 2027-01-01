@@ -363,11 +363,10 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         val options = Racetrack.padOptions(state, state.turn)
         val maxDx = options.maxOfOrNull { abs(it.vx).toFloat() } ?: 0f
         val maxDy = options.maxOfOrNull { abs(it.vy).toFloat() } ?: 0f
-        val first = padButtons.firstOrNull()
-        val w = (first?.width?.takeIf { it > 0 } ?: Design.dp(this, PAD_BUTTON_DP)).toFloat()
-        val h = (first?.height?.takeIf { it > 0 } ?: Design.dp(this, PAD_BUTTON_DP)).toFloat()
-        val baseScale = Design.dp(this, PadMoveButton.MAX_DP.toInt()).toFloat()
-        val scale = PadMoveButton.arrowScale(w, h, resources.displayMetrics.density, maxDx, maxDy, baseScale)
+        // Only the 28 dp cap is fixed here: the per-button fit is worked out from the button's
+        // real size when it draws (arrowEnds), so a race restored before layout gets the same
+        // arrows as one where a move has just been played (there is no 88 dp fallback size).
+        val scale = Design.dp(this, PadMoveButton.MAX_DP.toInt()).toFloat()
         padButtons.forEachIndexed { i, b ->
             val opt = options[i]
             b.option = opt
@@ -462,6 +461,7 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
 class PadMoveButton(context: Context) : View(context) {
 
     var option: PadOption? = null
+    /** The base per-dot scale (up to 28 dp); [arrowEnds] shrinks it to the real button size. */
     var cellScale: Float = 10f
     var maxDx: Float = 1f
     var maxDy: Float = 1f
