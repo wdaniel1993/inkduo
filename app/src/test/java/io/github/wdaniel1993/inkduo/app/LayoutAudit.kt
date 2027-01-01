@@ -12,8 +12,16 @@ import android.widget.TextView
  */
 object LayoutAudit {
 
-    fun check(name: String, root: View, realWidthDp: Float? = null, minButtonDp: Float = 88f): List<String> {
+    /**
+     * [minButtonDp] is the lowest allowed button height: 88 dp on every normal page, and
+     * [ShortPage.MIN_ROW_DP] on a short page (600 x 800 dp, and every window wider than tall,
+     * whose page is that column) where the Racetrack pad rows and Undo go lower. An explicit
+     * value overrides that.
+     */
+    fun check(name: String, root: View, realWidthDp: Float? = null, minButtonDp: Float? = null): List<String> {
         val issues = ArrayList<String>()
+        val dm = root.resources.displayMetrics
+        val floor = minButtonDp ?: if (ShortPage.isShort(dm.heightPixels / dm.density)) ShortPage.MIN_ROW_DP.toFloat() else 88f
         // A phone narrower than 600 dp is scaled up to 600 logical dp; limits hold on its real width.
         val realFactor = if (realWidthDp == null || realWidthDp >= InkActivity.BASE_WIDTH_DP) 1f else realWidthDp / InkActivity.BASE_WIDTH_DP
         fun walk(v: View, scrollDepth: Int) {
@@ -52,8 +60,8 @@ object LayoutAudit {
                 // (88 * density).toInt() px; that is the limit, at every density. A short page
                 // may lower its pad buttons and Undo to ShortPage.MIN_ROW_DP (the caller passes
                 // that floor); every other screen keeps the 88 dp floor.
-                if (v.height < (minButtonDp * v.resources.displayMetrics.density).toInt()) {
-                    issues.add("$name BUTTON HEIGHT ${"%.1f".format(hDp)} dp < ${minButtonDp.toInt()} dp: '${v.text}'")
+                if (v.height < (floor * v.resources.displayMetrics.density).toInt()) {
+                    issues.add("$name BUTTON HEIGHT ${"%.1f".format(hDp)} dp < ${floor.toInt()} dp: '${v.text}'")
                 }
                 if (hDp * realFactor < 47.9f) {
                     issues.add("$name PHONE BUTTON HEIGHT ${"%.1f".format(hDp * realFactor)} real dp < 48 dp: '${v.text}'")

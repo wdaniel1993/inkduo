@@ -282,11 +282,7 @@ open class RacetrackScreensTest {
 
     private fun shot(name: String, activity: Activity) {
         frame(activity)
-        val dm = activity.resources.displayMetrics
-        // A short page may lower its pad rows and Undo down to ShortPage.MIN_ROW_DP; taller pages
-        // keep the 88 dp floor for every button.
-        val minButton = if (ShortPage.isShort(dm.heightPixels / dm.density)) ShortPage.MIN_ROW_DP.toFloat() else 88f
-        val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp = realWidthDp, minButtonDp = minButton)
+        val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp = realWidthDp)
         assertTrue("$name must fit: $issues", issues.isEmpty())
         val bitmap = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
         activity.window.decorView.draw(Canvas(bitmap))

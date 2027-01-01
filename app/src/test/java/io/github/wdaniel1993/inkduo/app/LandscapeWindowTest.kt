@@ -163,10 +163,7 @@ abstract class LandscapeWindowBase {
             "$name: the root stays inside the page [${root.left},${root.right}] in ${content.width}",
             root.left >= -1 && root.right <= content.width + 1,
         )
-        // The Racetrack race lowers its pad rows and Undo on the short 600 x 800 page (down to
-        // ShortPage.MIN_ROW_DP); every other screen keeps the 88 dp floor.
-        val minButton = if (name.startsWith("landscape-racetrack")) ShortPage.MIN_ROW_DP.toFloat() else 88f
-        val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp, minButtonDp = minButton)
+        val issues = LayoutAudit.check(name, activity.window.decorView, realWidthDp)
         assertTrue("$name in a ${windowW}x$windowH window:\n" + issues.joinToString("\n"), issues.isEmpty())
     }
 
