@@ -381,7 +381,7 @@
 
     <!-- Growing Map / Wachsende Karte -->
     <string name="title_growingmap">Wachsende Karte</string>
-    <string name="rules_growingmap">Eine gemeinsame Karte für beide Spieler. Fox zeichnet die Küste mit einer geschlossenen Linie, dann zeichnet jeder Zug einen Ort und schreibt ein Gerücht darüber. Der andere sieht das Gerücht und zeichnet einen Ort, der darauf antwortet. Nach acht Orten gebt ihr der Karte einen Namen; aus der Galerie kann sie weiterwachsen.</string>
+    <string name="rules_growingmap">Ihr zeichnet zusammen eine Karte. Fuchs beginnt mit der Küste, einer geschlossenen Linie. Dann zeichnet ihr abwechselnd einen Ort und schreibt ein Gerücht darüber. Wer dran ist, liest das letzte Gerücht und zeichnet einen Ort, der dazu passt oder es widerlegt. Nach acht Orten bekommt die Karte einen Namen. In der Galerie könnt ihr sie weiterwachsen lassen.</string>
     <string name="map_step_coast">Zeichne die Küste: eine geschlossene Linie.</string>
     <string name="map_step_place">Zeichne einen Ort, der auf das Gerücht antwortet.</string>
     <string name="map_step_rumour">Schreibe ein Gerücht darüber.</string>
@@ -400,6 +400,8 @@
     <string name="map_name_prompt">Name der Karte</string>
     <string name="map_default_title">Unsere Karte</string>
     <string name="map_rumours">Gerüchte</string>
+    <string name="map_read_rumours">Gerüchte lesen</string>
+    <string name="map_no_rumours">Noch keine Gerüchte.</string>
     <string name="button_keep_growing">Weiterwachsen</string>
     <string name="map_grown_line">Vier weitere Orte, bis zu sechzehn insgesamt.</string>
 </resources>

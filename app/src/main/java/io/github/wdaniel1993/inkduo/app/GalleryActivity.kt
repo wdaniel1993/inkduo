@@ -129,8 +129,19 @@ class PictureActivity : InkActivity() {
         column.addView(header)
 
         // `found` (a local) — inside apply, a bare `picture` would be the view's own null property.
-        val view = PictureView(this).apply { this.picture = found }
-        column.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // A Growing Map fills the page width, its rumours read large below the map; the page scrolls.
+        val view = PictureView(this).apply {
+            this.picture = found
+            fillWidth = found.map != null
+        }
+        if (found.map != null) {
+            val scroll = android.widget.ScrollView(this).apply {
+                addView(view, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            column.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        } else {
+            column.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
 
         val share = Ui.button(this, getString(R.string.button_share)) {
             val uri = PngExport.save(this, picture)

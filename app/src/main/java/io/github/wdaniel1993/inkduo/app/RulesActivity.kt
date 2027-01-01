@@ -133,6 +133,7 @@ class RulesView : View {
             "bridgeBuilders2" -> drawBridge(canvas, w, h)
             "racetrack" -> drawRacetrack(canvas, w, h)
             "sprouts" -> drawSprouts(canvas, w, h)
+            "growingMap" -> drawGrowingMap(canvas, w, h)
         }
     }
 
@@ -646,5 +647,82 @@ class RulesView : View {
         canvas.drawLine(w * 0.18f, h * 0.62f, w * 0.38f, h * 0.36f, heavy)
         canvas.drawLine(w * 0.38f, h * 0.36f, w * 0.56f, h * 0.6f, heavy)
         canvas.drawLine(w * 0.56f, h * 0.6f, w * 0.82f, h * 0.42f, heavy)
+    }
+
+    /** Growing Map: the closed coast, two numbered places inside it and one rumour below the map. */
+    private fun drawGrowingMap(canvas: Canvas, w: Float, h: Float) {
+        val left = w * 0.08f
+        val right = w * 0.92f
+        val top = h * 0.08f
+        val bottom = h * 0.62f
+        val cw = right - left
+        val ch = bottom - top
+        // Fox's coast: one closed, hand-drawn line around the island.
+        val coast = android.graphics.Path().apply {
+            moveTo(left + cw * 0.14f, top + ch * 0.30f)
+            cubicTo(left + cw * 0.24f, top - ch * 0.02f, left + cw * 0.60f, top - ch * 0.04f, left + cw * 0.74f, top + ch * 0.10f)
+            cubicTo(right - cw * 0.02f, top + ch * 0.26f, right, top + ch * 0.70f, left + cw * 0.80f, bottom)
+            cubicTo(left + cw * 0.52f, bottom + ch * 0.07f, left + cw * 0.20f, bottom, left + cw * 0.04f, top + ch * 0.62f)
+            cubicTo(left - cw * 0.03f, top + ch * 0.44f, left + cw * 0.06f, top + ch * 0.38f, left + cw * 0.14f, top + ch * 0.30f)
+            close()
+        }
+        canvas.drawPath(coast, heavy)
+
+        // Place 1: a house. Place 2: a strange tree.
+        val s = ch * 0.22f
+        val houseX = left + cw * 0.18f
+        val houseY = top + ch * 0.34f
+        canvas.drawLine(houseX, houseY + s * 0.4f, houseX + s * 0.4f, houseY, heavy)
+        canvas.drawLine(houseX + s * 0.4f, houseY, houseX + s * 0.8f, houseY + s * 0.4f, heavy)
+        canvas.drawLine(houseX, houseY + s * 0.4f, houseX, houseY + s, heavy)
+        canvas.drawLine(houseX + s * 0.8f, houseY + s * 0.4f, houseX + s * 0.8f, houseY + s, heavy)
+        canvas.drawLine(houseX, houseY + s, houseX + s * 0.8f, houseY + s, heavy)
+
+        val treeX = left + cw * 0.55f
+        val treeY = top + ch * 0.50f
+        canvas.drawLine(treeX, treeY, treeX, treeY + s * 0.9f, heavy)
+        canvas.drawCircle(treeX, treeY - s * 0.15f, s * 0.36f, heavy)
+        canvas.drawLine(treeX - s * 0.12f, treeY + s * 0.15f, treeX - s * 0.32f, treeY - s * 0.02f, heavy)
+        canvas.drawLine(treeX + s * 0.12f, treeY + s * 0.15f, treeX + s * 0.32f, treeY - s * 0.02f, heavy)
+
+        // The numbers in their small white circles beside the two places, as on the map: a gap of
+        // 0.35 diameters, never on the ink.
+        val r = s * 0.38f
+        numberBadge(canvas, "1", houseX + s * 0.8f + s * 0.35f + r, houseY + s * 0.55f, r)
+        numberBadge(canvas, "2", treeX + s * 0.36f + s * 0.35f + r, treeY - s * 0.15f, r)
+
+        // The rumour below the map: one handwritten line on the ruled strip.
+        val stripTop = h * 0.74f
+        val stripH = h * 0.17f
+        canvas.drawLine(left, stripTop, right, stripTop, line)
+        canvas.drawLine(left, stripTop + stripH, right, stripTop + stripH, line)
+        val ink = Paint(heavy).apply { strokeWidth = 3.4f * density; strokeCap = Paint.Cap.ROUND }
+        val startX = left + cw * 0.06f
+        val letters = 18
+        val step = cw * 0.52f / letters
+        val base = stripTop + stripH * 0.64f
+        val rumour = android.graphics.Path().apply {
+            moveTo(startX, base)
+            for (i in 0 until letters) {
+                val x = startX + i * step
+                val tall = if (i % 4 == 1 || i % 9 == 5) stripH * 0.48f else stripH * 0.22f
+                cubicTo(x + step * 0.25f, base - tall, x + step * 0.55f, base - tall * 0.9f, x + step * 0.62f, base)
+                cubicTo(x + step * 0.74f, base - tall * 0.35f, x + step * 0.86f, base - tall * 0.3f, x + step, base)
+            }
+        }
+        canvas.drawPath(rumour, ink)
+    }
+
+    /** A small numbered circle in the app font: white disc, black ring, centred digit. */
+    private fun numberBadge(canvas: Canvas, text: String, cx: Float, cy: Float, r: Float) {
+        canvas.drawCircle(cx, cy, r, paperFill)
+        canvas.drawCircle(cx, cy, r, Paint(line).apply { strokeWidth = 2.4f * density })
+        val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK
+            textSize = r * 1.35f
+            typeface = Design.typeface(context, 600)
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(text, cx, cy + label.textSize * 0.36f, label)
     }
 }

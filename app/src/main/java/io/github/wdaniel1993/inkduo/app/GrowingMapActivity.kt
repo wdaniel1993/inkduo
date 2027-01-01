@@ -110,7 +110,15 @@ class GrowingMapActivity : TogetherActivity() {
                 onHelp = null,
                 onRestart = { restartFromMenu() },
                 onRules = { RuleCard.show(this, GAME_ID) },
-                onMenu = { Design.gameMenu(this, pen, onRestart = { restartFromMenu() }, onRules = { RuleCard.show(this, GAME_ID) }, onBack = { finish() }) },
+                onMenu = {
+                    Design.gameMenu(
+                        this, pen,
+                        onRestart = { restartFromMenu() },
+                        onRules = { RuleCard.show(this, GAME_ID) },
+                        onBack = { finish() },
+                        extra = listOf(getString(R.string.map_read_rumours) to { showRumours() }),
+                    )
+                },
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
@@ -414,7 +422,7 @@ class GrowingMapActivity : TogetherActivity() {
         undoButton?.alpha = if (undoButton?.isEnabled == true) 1f else 0.35f
         redoButton?.isEnabled = canEdit && tools.canRedo()
         redoButton?.alpha = if (redoButton?.isEnabled == true) 1f else 0.35f
-        eraserButton?.visibility = if (step == MapStep.NAMING) View.INVISIBLE else View.VISIBLE
+        eraserButton?.visibility = if (step == MapStep.NAMING) View.GONE else View.VISIBLE
         doneButton?.text = getString(if (step == MapStep.NAMING) R.string.button_name else R.string.button_done)
     }
 
@@ -513,6 +521,52 @@ class GrowingMapActivity : TogetherActivity() {
         pen.requestRedraw(full = false, region = null)
     }
 
+    /**
+     * The header menu's "Read rumours": every rumour written so far, each with the number of its
+     * place, as handwriting. The playing screen itself shows no list — the last rumour sits at the
+     * top and this dialog has the rest.
+     */
+    private fun showRumours() {
+        val places = liveState().places.withIndex().filter { it.value.rumour.isNotEmpty() }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Design.dp(this@GrowingMapActivity, 24), Design.dp(this@GrowingMapActivity, 8), Design.dp(this@GrowingMapActivity, 24), Design.dp(this@GrowingMapActivity, 8))
+        }
+        val rowH = Design.dp(this, 80)
+        if (places.isEmpty()) {
+            box.addView(
+                Design.text(this, 27f, 500).apply { text = getString(R.string.map_no_rumours) },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+            )
+        } else {
+            for ((index, place) in places) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                row.addView(
+                    Design.text(this, 27f, 600).apply { text = (index + 1).toString() },
+                    LinearLayout.LayoutParams(Design.dp(this@GrowingMapActivity, 52), WRAP_CONTENT),
+                )
+                row.addView(RumourBannerView(this).apply { this.strokes = place.rumour }, LinearLayout.LayoutParams(0, rowH, 1f))
+                box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, rowH))
+            }
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = false
+            addView(box, android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val needed = if (places.isEmpty()) Design.dp(this, 140) else places.size * rowH + Design.dp(this, 16)
+        val maxHeight = (resources.displayMetrics.heightPixels * 0.5f).toInt()
+        scroll.layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, minOf(needed, maxHeight))
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setTitle(R.string.map_read_rumours).setView(scroll),
+            positive = R.string.button_ok,
+            onPositive = { pen.resumeAfterRedraw() },
+        )
+    }
+
     private fun showNaming() {
         rebuildBoard()
         applyUnderlay()
@@ -559,8 +613,9 @@ class GrowingMapActivity : TogetherActivity() {
         // A finished map is no growing round any more: the stored map carries no grow fields.
         state = state.copy(step = MapStep.NAMING, growId = -1L, growTitle = "")
         val w = PICTURE_W
-        val h = PICTURE_H
-        val composed = GrowingMapCompose.compose(state, w, h, heading = getString(R.string.map_rumours))
+        val composedMap = state
+        val h = GrowingMapCompose.heightFor(composedMap, w)
+        val composed = GrowingMapCompose.compose(composedMap, w, h, heading = getString(R.string.map_rumours))
         val existing = growPictureId?.let { id -> store.loadGallery().firstOrNull { it.id == id } }
         val saved = GalleryPicture(
             id = existing?.id ?: store.nextPictureId(),
@@ -587,7 +642,7 @@ class GrowingMapActivity : TogetherActivity() {
         }
         saver.post { store.clearSession(GAME_ID) }
         revealBox.removeAllViews()
-        revealBox.addView(RevealView(this, saved, "") { restart() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        revealBox.addView(RevealView(this, saved, "", scrollPicture = true) { restart() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         revealBox.visibility = View.VISIBLE
         // The reveal page is the whole screen now: no game chrome behind it (it covers it anyway).
         gameColumn.visibility = View.INVISIBLE
@@ -681,7 +736,6 @@ class GrowingMapActivity : TogetherActivity() {
         /** The digit's height inside its number circle: 66 % of the circle's diameter. */
         private const val NUMBER_TEXT_SHARE = 0.66f
         private const val PICTURE_W = 1200f
-        private const val PICTURE_H = 1800f
     }
 }
 

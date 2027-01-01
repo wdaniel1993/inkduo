@@ -404,7 +404,7 @@ class GrowingMapTest {
     fun composeSetsTheNumbersAndTheRumourListBelowTheMap() {
         val state = snapshot(*snapshotPlaceList().toTypedArray())
         val w = 1200f
-        val h = 1800f
+        val h = GrowingMapCompose.heightFor(state, w)
         val picture = GrowingMapCompose.compose(state, w, h, heading = "Rumours")
         // Map layers: the coast plus every place's lines; the rumours come below as separate layers.
         val ink = state.coast.size + state.places.sumOf { it.strokes.size } + state.places.sumOf { it.rumour.size }
@@ -415,7 +415,7 @@ class GrowingMapTest {
         val texts = picture.notes.map { it.text }
         assertTrue(texts.containsAll(listOf("1", "2", "Rumours")))
         assertTrue(picture.notes.all { it.x in 0f..w && it.y in 0f..h })
-        val mapBand = h * GrowingMapCompose.MAP_BAND
+        val mapBand = GrowingMapCompose.mapBandBottom(state, w)
         val numbers = picture.notes.filter { it.text.toIntOrNull() != null }
         assertEquals("eight places, eight numbers in the map and in the list", 16, numbers.size)
         val inMap = numbers.filter { it.y <= mapBand }
@@ -428,6 +428,60 @@ class GrowingMapTest {
         val box = rumourLayers.flatMap { it.stroke.points }
         assertTrue("rumours below the map: ${box.minOf { it.y }}", box.minOf { it.y } > mapBand)
         assertTrue("rumours inside the picture: ${box.maxOf { it.y }}", box.maxOf { it.y } < h)
+    }
+
+    @Test
+    fun theMapUsesTheFullWidthAndTheRumoursAreLargeBelowIt() {
+        // A board as wide as the phone's: 504 x 129 dp.
+        val places = (0 until 8).map { i ->
+            place(box(60f + (i % 4) * 240f, 30f + (i / 4) * 60f, 140f + (i % 4) * 240f, 70f + (i / 4) * 60f), rumour = line(40f, 40f, 90f, 44f, 200f, 41f))
+        }
+        val state = snapshot(*places.toTypedArray()).copy(width = 1512f, height = 387f, coast = box(20f, 20f, 1492f, 367f))
+        val w = 1200f
+        val h = GrowingMapCompose.heightFor(state, w)
+        val picture = GrowingMapCompose.compose(state, w, h, heading = "Rumours")
+        // The map band keeps the board's shape at the full width: 0.97 x 1200 x 387/1512 = 298 px.
+        val band = GrowingMapCompose.mapBandBottom(state, w)
+        assertEquals(w * 0.015f + w * 0.97f * 387f / 1512f, band, 0.5f)
+        // The coast spans the picture's full width (only the small side padding is left).
+        val coastInk = picture.layers.take(state.coast.size).flatMap { it.stroke.points }
+        val span = coastInk.maxOf { it.x } - coastInk.minOf { it.x }
+        assertTrue("the map uses the full width: ${span / w}", span >= w * 0.92f)
+        // Every rumour row is tall (a share of the picture width), so the handwriting reads large.
+        val rowsArea = h - w * 0.015f - (GrowingMapCompose.mapBandBottom(state, w) + w * 0.015f + w * 0.062f)
+        assertEquals("row height", w * 0.105f * 8, rowsArea, 1f)
+    }
+
+    @Test
+    fun sixteenRumoursUseTwoColumnsAndKeepTheSameRowHeight() {
+        fun places(n: Int) = (0 until n).map { i ->
+            place(
+                box(60f + (i % 4) * 240f, 30f + (i / 4) * 60f, 140f + (i % 4) * 240f, 70f + (i / 4) * 60f),
+                rumour = line(40f, 40f, 90f, 44f, 200f, 41f),
+            )
+        }
+        val w = 1200f
+        val eight = snapshot(*places(8).toTypedArray()).copy(width = 1512f, height = 387f)
+        val sixteen = snapshot(*places(16).toTypedArray(), target = 16).copy(width = 1512f, height = 387f)
+        val h8 = GrowingMapCompose.heightFor(eight, w)
+        val h16 = GrowingMapCompose.heightFor(sixteen, w)
+        assertEquals("a grown map with two columns is as tall as one round", h8, h16, 0.5f)
+        val picture = GrowingMapCompose.compose(sixteen, w, h16, heading = "Rumours")
+        val band = GrowingMapCompose.mapBandBottom(sixteen, w)
+        val listNumbers = picture.notes.filter { it.text.toIntOrNull() != null && it.y > band }
+        assertEquals(16, listNumbers.size)
+        // Two columns: the numbers 1..8 share the left x, 9..16 the right; eight rows of the same height.
+        val left = listNumbers.filter { it.x < w / 2f }
+        val right = listNumbers.filter { it.x >= w / 2f }
+        assertEquals(8, left.size)
+        assertEquals(8, right.size)
+        assertEquals("numbers stay in their own column", 1, left.map { it.x }.distinct().size)
+        assertEquals(1, right.map { it.x }.distinct().size)
+        assertEquals("left column carries 1..8", (1..8).map { it.toString() }.toSet(), left.map { it.text }.toSet())
+        assertEquals("right column carries 9..16", (9..16).map { it.toString() }.toSet(), right.map { it.text }.toSet())
+        val rowsOneColumn = picture.notes.filter { it.text.toIntOrNull() != null && it.y > band }.map { it.y }.sorted()
+        // Every column has eight rows inside the picture, none overlapping.
+        assertTrue(rowsOneColumn.all { it > band && it < h16 })
     }
 
     private fun snapshotPlaceList(): List<MapPlace> = (0 until 8).map { i ->

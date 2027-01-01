@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.Store
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -71,7 +72,7 @@ open class GrowingMapScreensTest {
         clickText(a, a.getString(R.string.button_done))
         frame(a)
         // The rumour, written on the ruled strip below the map.
-        rumourText(a, board, 0.86f)
+        rumourText(a, board, 0.86f, 0)
         frame(a)
         shot("${prefix}rumour", a)
         clickText(a, a.getString(R.string.button_done))
@@ -84,11 +85,33 @@ open class GrowingMapScreensTest {
         for (place in 1 until 8) {
             clickText(a, a.getString(R.string.button_done))
             frame(a)
-            rumourText(a, board, 0.83f + 0.006f * place)
+            rumourText(a, board, 0.86f - 0.003f * place, place)
             frame(a)
             clickText(a, a.getString(R.string.button_done))
             frame(a)
-            if (place < 7) drawPlaceAt(a, board, place + 1)
+            if (place == 2) {
+                // The header menu's "Read rumours": every rumour so far with the number of its place.
+                clickText(a, "≡")
+                shadowOf(Looper.getMainLooper()).idle()
+                val menu = ShadowAlertDialog.getLatestAlertDialog()
+                assertTrue("the game menu opens", menu != null)
+                assertEquals("Read rumours sits in the menu", a.getString(R.string.map_read_rumours), menu!!.listView.adapter.getItem(2).toString())
+                shadowOf(menu).clickOnItem(2)
+                shadowOf(Looper.getMainLooper()).idle()
+                val rumours = ShadowAlertDialog.getLatestAlertDialog()
+                assertTrue("Read rumours opens", rumours != null && rumours != menu)
+                frame(a)
+                shotDialog("${prefix}rumours", a, rumours!!)
+                assertEquals("three places have a rumour so far", 3, dialogRumourCount(rumours))
+                rumours.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+                frame(a)
+                // The pen comes back after the dialog: the next place's first stroke is taken.
+                drawPlaceAt(a, board, place + 1)
+                frame(a)
+            } else if (place < 7) {
+                drawPlaceAt(a, board, place + 1)
+            }
         }
         // The eighth place is drawn and rumoured: the naming dialog.
         shadowOf(Looper.getMainLooper()).idle()
@@ -149,35 +172,100 @@ open class GrowingMapScreensTest {
         frame(activity)
     }
 
-    /** Eight places on a 4 x 2 grid inside the coast, so no place overlaps another. */
+    /** Eight places on a 4 x 2 grid inside the coast, each a different little drawing. */
     private fun drawPlaceAt(activity: Activity, board: InkBoardView, place: Int) {
         val xs = floatArrayOf(0.14f, 0.36f, 0.58f, 0.78f)
         val ys = floatArrayOf(0.18f, 0.44f)
-        placeDoodle(activity, board, xs[place % 4], ys[place / 4], 0.12f)
-    }
-
-    /** A small doodle for one place: a roof, the walls and a door. */
-    private fun placeDoodle(activity: Activity, board: InkBoardView, fx: Float, fy: Float, size: Float) {
         val bw = board.width.toFloat()
         val bh = board.height.toFloat()
-        val x = bw * fx
-        val y = bh * fy
-        val s = minOf(bw, bh) * size
-        stroke(activity, board, x, y + s * 0.35f, x + s * 0.35f, y)
-        stroke(activity, board, x + s * 0.35f, y, x + s * 0.7f, y + s * 0.35f)
-        stroke(activity, board, x, y + s * 0.35f, x, y + s * 0.8f)
-        stroke(activity, board, x + s * 0.7f, y + s * 0.35f, x + s * 0.7f, y + s * 0.8f)
-        stroke(activity, board, x, y + s * 0.8f, x + s * 0.7f, y + s * 0.8f)
+        val x = bw * xs[place % 4]
+        val y = bh * ys[place / 4]
+        val s = minOf(bw, bh) * 0.12f
+        when (place % 8) {
+            0 -> { // a house
+                stroke(activity, board, x, y + s * 0.35f, x + s * 0.35f, y)
+                stroke(activity, board, x + s * 0.35f, y, x + s * 0.7f, y + s * 0.35f)
+                stroke(activity, board, x, y + s * 0.35f, x, y + s * 0.8f)
+                stroke(activity, board, x + s * 0.7f, y + s * 0.35f, x + s * 0.7f, y + s * 0.8f)
+                stroke(activity, board, x, y + s * 0.8f, x + s * 0.7f, y + s * 0.8f)
+            }
+            1 -> { // a strange tree
+                stroke(activity, board, x + s * 0.35f, y + s * 0.3f, x + s * 0.35f, y + s * 0.9f)
+                polyline(activity, board, circlePoints(x + s * 0.35f, y + s * 0.25f, s * 0.32f, 16))
+            }
+            2 -> { // a tower
+                stroke(activity, board, x + s * 0.2f, y + s * 0.15f, x + s * 0.5f, y)
+                stroke(activity, board, x + s * 0.5f, y, x + s * 0.8f, y + s * 0.15f)
+                stroke(activity, board, x + s * 0.22f, y + s * 0.15f, x + s * 0.22f, y + s * 0.85f)
+                stroke(activity, board, x + s * 0.78f, y + s * 0.15f, x + s * 0.78f, y + s * 0.85f)
+                stroke(activity, board, x + s * 0.22f, y + s * 0.85f, x + s * 0.78f, y + s * 0.85f)
+            }
+            3 -> { // a boat with a mast
+                stroke(activity, board, x + s * 0.05f, y + s * 0.65f, x + s * 0.85f, y + s * 0.65f)
+                stroke(activity, board, x + s * 0.12f, y + s * 0.65f, x + s * 0.24f, y + s * 0.9f)
+                stroke(activity, board, x + s * 0.78f, y + s * 0.65f, x + s * 0.66f, y + s * 0.9f)
+                stroke(activity, board, x + s * 0.24f, y + s * 0.9f, x + s * 0.66f, y + s * 0.9f)
+                stroke(activity, board, x + s * 0.45f, y + s * 0.65f, x + s * 0.45f, y + s * 0.12f)
+            }
+            4 -> { // a well with a roof
+                polyline(activity, board, circlePoints(x + s * 0.38f, y + s * 0.62f, s * 0.26f, 14))
+                stroke(activity, board, x + s * 0.1f, y + s * 0.36f, x + s * 0.38f, y + s * 0.12f)
+                stroke(activity, board, x + s * 0.38f, y + s * 0.12f, x + s * 0.66f, y + s * 0.36f)
+            }
+            5 -> { // a mountain with a path
+                stroke(activity, board, x, y + s * 0.8f, x + s * 0.4f, y + s * 0.1f)
+                stroke(activity, board, x + s * 0.4f, y + s * 0.1f, x + s * 0.8f, y + s * 0.8f)
+                stroke(activity, board, x + s * 0.4f, y + s * 0.1f, x + s * 0.46f, y + s * 0.34f)
+            }
+            6 -> { // a lighthouse with rays
+                stroke(activity, board, x + s * 0.3f, y + s * 0.2f, x + s * 0.3f, y + s * 0.85f)
+                stroke(activity, board, x + s * 0.55f, y + s * 0.2f, x + s * 0.55f, y + s * 0.85f)
+                stroke(activity, board, x + s * 0.25f, y + s * 0.2f, x + s * 0.6f, y + s * 0.2f)
+                stroke(activity, board, x + s * 0.62f, y + s * 0.05f, x + s * 0.85f, y - s * 0.08f)
+                stroke(activity, board, x + s * 0.62f, y + s * 0.25f, x + s * 0.88f, y + s * 0.2f)
+            }
+            else -> { // a bridge over a river
+                stroke(activity, board, x, y + s * 0.45f, x + s * 0.85f, y + s * 0.45f)
+                stroke(activity, board, x + s * 0.15f, y + s * 0.45f, x + s * 0.15f, y + s * 0.85f)
+                stroke(activity, board, x + s * 0.7f, y + s * 0.45f, x + s * 0.7f, y + s * 0.85f)
+                stroke(activity, board, x - s * 0.05f, y + s * 0.9f, x + s * 0.9f, y + s * 0.9f)
+            }
+        }
     }
 
-    /** Two short handwritten lines on the rumour strip. */
-    private fun rumourText(activity: Activity, board: InkBoardView, fy: Float) {
+    private fun circlePoints(cx: Float, cy: Float, r: Float, n: Int): List<Pair<Float, Float>> =
+        (0..n).map { i ->
+            val a = 2.0 * Math.PI * i / n
+            (cx + r * kotlin.math.cos(a).toFloat()) to (cy + r * kotlin.math.sin(a).toFloat())
+        }
+
+    /** Handwritten words on the strip: one cursive line with looped letters and gaps between words. */
+    private fun rumourText(activity: Activity, board: InkBoardView, fy: Float, place: Int) {
         val bw = board.width.toFloat()
         val bh = board.height.toFloat()
         val y = bh * fy
-        stroke(activity, board, bw * 0.12f, y, bw * 0.36f, y + bh * 0.008f)
-        stroke(activity, board, bw * 0.38f, y - bh * 0.004f, bw * 0.56f, y + bh * 0.006f)
-        stroke(activity, board, bw * 0.14f, y + bh * 0.035f, bw * 0.34f, y + bh * 0.04f)
+        val words = IntArray(2 + place % 3) { i -> 3 + ((place * 7 + i * 5) % 6) }
+        val pts = ArrayList<Pair<Float, Float>>()
+        var x = bw * 0.11f
+        val unit = bw * 0.0165f
+        for ((w, len) in words.withIndex()) {
+            for (i in 0 until len) {
+                val tall = (i == 0 && w != 2) || i == len - 1
+                val up = bh * if (tall) 0.047f else 0.023f
+                // A looped cursive letter: up the left side, over the bowl and down to the line.
+                pts.add(x to y)
+                pts.add(x + unit * 0.10f to y - up * 0.45f)
+                pts.add(x + unit * 0.28f to y - up)
+                pts.add(x + unit * 0.50f to y - up * 0.88f)
+                pts.add(x + unit * 0.68f to y - up * 0.38f)
+                pts.add(x + unit * 0.78f to y)
+                pts.add(x + unit * 0.90f to y - up * 0.18f)
+                pts.add(x + unit to y)
+                x += unit * 1.04f
+            }
+            x += bw * 0.024f
+        }
+        polyline(activity, board, pts)
     }
 
     private fun stroke(activity: Activity, board: InkBoardView, x0: Float, y0: Float, x1: Float, y1: Float) {
@@ -207,7 +295,12 @@ open class GrowingMapScreensTest {
     private fun shotDialog(name: String, activity: Activity, dialog: android.app.AlertDialog) {
         val dialogIssues = LayoutAudit.check("dialog:$name", dialog.window!!.decorView, realWidthDp = realWidthDp)
         assertTrue("dialog $name muss passen: $dialogIssues", dialogIssues.isEmpty())
+        // The screen behind the dialog is UI too: the naming step's own buttons must fit as well.
+        // (The "Benennen" button was cut to "Benenne" at 360 dp because this audit only looked at
+        // the dialog window and never at the screen it opened on.)
         frame(activity)
+        val behindIssues = LayoutAudit.check("$name (behind)", activity.window.decorView, realWidthDp = realWidthDp)
+        assertTrue("screen behind dialog $name muss passen: $behindIssues", behindIssues.isEmpty())
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         activity.window.decorView.draw(canvas)
@@ -231,6 +324,17 @@ open class GrowingMapScreensTest {
         if (root is InkBoardView) return root
         if (root is ViewGroup) for (i in 0 until root.childCount) findBoard(root.getChildAt(i))?.let { return it }
         return null
+    }
+
+    /** How many rumours the "Read rumours" dialog lists (one handwriting view per rumour). */
+    private fun dialogRumourCount(dialog: android.app.AlertDialog): Int {
+        var n = 0
+        fun walk(v: View) {
+            if (v is RumourBannerView) n++
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(dialog.window!!.decorView)
+        return n
     }
 
     private fun frame(activity: Activity) {

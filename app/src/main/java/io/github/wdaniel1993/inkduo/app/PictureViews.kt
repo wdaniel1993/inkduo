@@ -6,15 +6,32 @@ import android.graphics.Color
 import android.view.View
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 
-/** One stored picture, fitted and centred. */
+/**
+ * One stored picture, fitted and centred — or, with [fillWidth] (a Growing Map), drawn at the
+ * view's full width with its height following the picture's own shape, for a scrolling page.
+ */
 class PictureView(context: Context) : View(context) {
 
     var picture: GalleryPicture? = null
+    var fillWidth: Boolean = false
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val p = picture
+        if (fillWidth && p != null && p.width > 0f && p.height > 0f) {
+            val full = MeasureSpec.getSize(widthMeasureSpec)
+            val w = full - paddingLeft - paddingRight
+            val h = kotlin.math.ceil(w * p.height / p.width).toInt() + paddingTop + paddingBottom
+            setMeasuredDimension(full, maxOf(1, h))
+        } else {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Color.WHITE)
         val picture = picture ?: return
-        val box = PictureRenderer.fit(picture, 0f, 0f, width.toFloat(), height.toFloat())
+        val box = if (fillWidth) floatArrayOf(0f, 0f, width.toFloat(), height.toFloat())
+        else PictureRenderer.fit(picture, 0f, 0f, width.toFloat(), height.toFloat())
         PictureRenderer.draw(canvas, picture, box[0], box[1], box[2], box[3], resources.displayMetrics.density, Design.typeface(context, 600))
     }
 }
