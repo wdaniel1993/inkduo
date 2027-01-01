@@ -58,13 +58,23 @@ and in which order.
       3 right, the arrows must be as large as after a move. Also
       retake the pad screenshots, they show the small arrows.
 
-## Later
+## v0.7.0
+
+### Step 1
+
+- [ ] Part 1: Small things
+- [ ] Part 2: Growing Map (German: Wachsende Karte), Together
+- [ ] Part 3: Sink the Fleet (German: Schiffe versenken), Duel
+
+### Step 2
 
 - [ ] Two devices on the local network, as an experiment. One
       hosts, the other finds it and joins. No server. Needs a
       shared page format, network permission and reconnecting
-- [ ] Games with secrets for two devices, such as Battleship
-- [ ] Growing Map
+      (not started)
+
+## Later
+
 - [ ] Check the orientation lock on large screens before raising
       targetSdk (Android 16 / targetSdk 36)
 
