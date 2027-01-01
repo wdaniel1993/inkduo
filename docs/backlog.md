@@ -51,7 +51,7 @@ and in which order.
 
 ## v0.6.1
 
-- [ ] Racetrack pad: when a saved race opens at speed, the arrows
+- [x] Racetrack pad: when a saved race opens at speed, the arrows
       are too small until the next move. stateShown runs before
       the buttons have a size and uses 88 x 88 dp. Work out the
       scale when drawing or after layout. Test: reopen a race at
@@ -62,9 +62,9 @@ and in which order.
 
 ### Step 1
 
-- [ ] Part 1: Small things
-- [ ] Part 2: Growing Map (German: Wachsende Karte), Together
-- [ ] Part 3: Sink the Fleet (German: Schiffe versenken), Duel
+- [x] Part 1: Small things
+- [x] Part 2: Growing Map (German: Wachsende Karte), Together
+- [x] Part 3: Sink the Fleet (German: Schiffe versenken), Duel
 
 ### Step 2
 
