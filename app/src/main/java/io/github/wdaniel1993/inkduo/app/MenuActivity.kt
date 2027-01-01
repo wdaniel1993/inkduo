@@ -236,6 +236,12 @@ class MenuActivity : InkActivity() {
                     val s = io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec.decode(state)
                     (session.ink.isNotEmpty() || session.undo.isNotEmpty()) && !s.over
                 }
+                "sinkFleet" -> {
+                    // No ink on this board: the position itself says whether anything was placed.
+                    val s = io.github.wdaniel1993.inkduo.games.sinkfleet.SinkFleetCodec.decode(state)
+                    s.phase != io.github.wdaniel1993.inkduo.games.sinkfleet.SinkPhase.OVER &&
+                        (s.fleets[0].isNotEmpty() || s.fleets[1].isNotEmpty())
+                }
                 "squiggle" -> {
                     val s = io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(state)
                     // Between the first and the second picture the game is not finished.
@@ -295,6 +301,9 @@ class MenuActivity : InkActivity() {
                 }
                 "sprouts" -> io.github.wdaniel1993.inkduo.games.sprouts.SproutsCodec.decode(session.state).let {
                     if (it.over) null else it.turn
+                }
+                "sinkFleet" -> io.github.wdaniel1993.inkduo.games.sinkfleet.SinkFleetCodec.decode(session.state).let {
+                    if (it.phase == io.github.wdaniel1993.inkduo.games.sinkfleet.SinkPhase.OVER) null else it.turn
                 }
                 "squiggle" -> io.github.wdaniel1993.inkduo.games.squiggle.SquiggleCodec.decode(session.state).let { st ->
                     when (st.phase) {
@@ -490,11 +499,11 @@ class MenuActivity : InkActivity() {
         if (game.activity == TicTacToeActivity::class.java || game.activity == UltimateActivity::class.java ||
             game.activity == DotsAndBoxesActivity::class.java || game.activity == PaperSoccerActivity::class.java ||
             game.activity == SimActivity::class.java || game.activity == RacetrackActivity::class.java ||
-            game.activity == SproutsActivity::class.java
+            game.activity == SproutsActivity::class.java || game.activity == SinkFleetActivity::class.java
         ) intent.putExtra(BoardGameActivity.EXTRA_MODE_PAGE, true)
         if (key != null && game.activity in listOf(TicTacToeActivity::class.java, UltimateActivity::class.java,
                 DotsAndBoxesActivity::class.java, PaperSoccerActivity::class.java, SimActivity::class.java,
-                RacetrackActivity::class.java, SproutsActivity::class.java)) {
+                RacetrackActivity::class.java, SproutsActivity::class.java, SinkFleetActivity::class.java)) {
             intent.putExtra(BoardGameActivity.EXTRA_FORCE_MODE, if (key.endsWith("-owl")) "owl" else "two")
             // The Keep-playing banner goes straight into the game; tapping a game card always
             // opens "Who is playing?" instead.
@@ -517,7 +526,7 @@ class MenuActivity : InkActivity() {
         const val BUILD_STAMP_TAG = "menuBuildStamp"
 
         /** Games with a separate "Against Owl" save per board (`<key>-owl`). */
-        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim", "racetrack", "sprouts")
+        val DUEL_GRID_GAMES = setOf("ticTacToe", "ultimate", "dotsAndBoxes", "paperSoccer", "sim", "racetrack", "sprouts", "sinkFleet")
 
         val all: List<GameInfo> = listOf(
             GameInfo("ticTacToe", R.string.title_tictactoe, R.string.rules_tictactoe, TicTacToeActivity::class.java, Group.DUEL),
@@ -527,6 +536,7 @@ class MenuActivity : InkActivity() {
             GameInfo("sim", R.string.title_sim, R.string.rules_sim, SimActivity::class.java, Group.DUEL),
             GameInfo("racetrack", R.string.title_racetrack, R.string.rules_racetrack, RacetrackActivity::class.java, Group.DUEL),
             GameInfo("sprouts", R.string.title_sprouts, R.string.rules_sprouts, SproutsActivity::class.java, Group.DUEL),
+            GameInfo("sinkFleet", R.string.title_sinkfleet, R.string.rules_sinkfleet, SinkFleetActivity::class.java, Group.DUEL),
             GameInfo("squiggle", R.string.title_squiggle, R.string.rules_squiggle, SquiggleActivity::class.java, Group.TOGETHER),
             GameInfo("foldedMonster", R.string.title_monster, R.string.rules_monster, MonsterActivity::class.java, Group.TOGETHER),
             GameInfo("twoHalves", R.string.title_twohalves, R.string.rules_twohalves, TwoHalvesActivity::class.java, Group.TOGETHER),
@@ -623,6 +633,7 @@ class MenuArtView(context: Context) : View(context) {
             R.string.title_sim -> sim(canvas, cx, cy, s)
             R.string.title_racetrack -> racetrackArt(canvas, cx, cy, s)
             R.string.title_sprouts -> sproutsArt(canvas, cx, cy, s)
+            R.string.title_sinkfleet -> sinkFleetArt(canvas, cx, cy, s)
             R.string.title_twohalves -> twoHalves(canvas, cx, cy, s)
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
@@ -695,6 +706,33 @@ class MenuArtView(context: Context) : View(context) {
             },
             fill,
         )
+    }
+
+    /** Sink the Fleet: a small sea with two ship outlines, a Fox cross (solid) and an Owl cross (dashed). */
+    private fun sinkFleetArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.playerWash(1, 1), cx - s * 0.34f, cy - s * 0.30f, cx + s * 0.30f, cy + s * 0.34f)
+        val side = s * 0.58f
+        val left = cx - side / 2f
+        val top = cy - side / 2f
+        val cell = side / 4f
+        canvas.drawRect(left, top, left + side, top + side, line)
+        for (i in 1 until 4) {
+            canvas.drawLine(left + i * cell, top, left + i * cell, top + side, thin)
+            canvas.drawLine(left, top + i * cell, left + side, top + i * cell, thin)
+        }
+        // A four-cell ship in the top row (Fox's solid outline) and a two-cell ship below it (Owl's dashed).
+        val inset = cell * 0.16f
+        canvas.drawRoundRect(RectF(left + inset, top + inset, left + 4 * cell - inset, top + cell - inset), cell * 0.24f, cell * 0.24f, thick)
+        canvas.drawRoundRect(RectF(left + inset, top + 2 * cell + inset, left + 2 * cell - inset, top + 3 * cell - inset), cell * 0.24f, cell * 0.24f, dash)
+        // Fox's hit (solid cross and dot) and Owl's miss (dashed cross).
+        cross(canvas, left + 2.5f * cell, top + 2.5f * cell, cell * 0.26f, thick)
+        canvas.drawCircle(left + 2.5f * cell, top + 2.5f * cell, cell * 0.11f, fill)
+        cross(canvas, left + 3.5f * cell, top + 3.5f * cell, cell * 0.26f, dash)
+    }
+
+    private fun cross(canvas: Canvas, x: Float, y: Float, r: Float, paint: Paint) {
+        canvas.drawLine(x - r, y - r, x + r, y + r, paint)
+        canvas.drawLine(x + r, y - r, x - r, y + r, paint)
     }
 
     /** Sprouts: Fox's solid line with its new dot, Owl's dashed line and loop — only the dot with three ends is black. */

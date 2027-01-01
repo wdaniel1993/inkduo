@@ -101,6 +101,10 @@ class HandoverView(context: Context) : LinearLayout(context) {
         onBack = null
         visibility = GONE
     }
+
+    /** For the screen tests: what the page says while it is up (title, line). */
+    internal fun titleTextForTest(): String = title.text.toString()
+    internal fun lineTextForTest(): String = line.text.toString()
 }
 
 /** The big picture on the handover: the next player's animal over a watercolour wash. */

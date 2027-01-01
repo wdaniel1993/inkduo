@@ -380,6 +380,28 @@
     <string name="msg_sprouts_too_short">Die Linie ist zu kurz</string>
 
     <!-- Growing Map / Wachsende Karte -->
+    <string name="title_sinkfleet">Schiffe versenken</string>
+    <string name="rules_sinkfleet">Jede und jeder von euch hat ein 8 x 8 großes Meer. Ziehe eine gerade Linie durch die Felder eines Schiffs, um es zu setzen: Schiffe sind 4, 3, 3 und 2 Felder lang und dürfen sich nicht berühren, auch nicht an den Ecken. %1$s beginnt. Sind beide Flotten bereit, schießt ihr abwechselnd drei Schüsse: Ziehe ein Kreuz in ein Feld. Alle drei Ergebnisse erscheinen zusammen: daneben, Treffer oder versenkt. Beide haben gleich viele Züge: %2$s hat noch einen letzten Zug, wenn %1$s zuerst alles versenkt. Sind beide Flotten versenkt, ist es unentschieden.</string>
+    <string name="sinkfleet_place_ship">Schiff zeichnen</string>
+    <string name="sinkfleet_shoot">Ein Feld beschießen</string>
+    <string name="sinkfleet_shots_left">Noch %1$d von %2$d Schüssen</string>
+    <string name="sinkfleet_tap_done">Ergebnis — Fertig</string>
+    <string name="sinkfleet_status_place">%1$s: Schiffe setzen</string>
+    <string name="sinkfleet_status_shoot">%1$s: schießen</string>
+    <string name="sinkfleet_place_for_me">Für mich setzen</string>
+    <string name="sinkfleet_ready">Bereit</string>
+    <string name="sinkfleet_done">Fertig</string>
+    <string name="sinkfleet_handover_place">Setze deine Schiffe: 4, 3, 3 und 2 Felder. Nicht spähen!</string>
+    <string name="sinkfleet_handover_shoot">Drei Schüsse auf das andere Meer. Nicht spähen!</string>
+    <string name="msg_sinkfleet_empty">Zeichne eine Linie oder ein Kreuz</string>
+    <string name="msg_sinkfleet_inside">Zeichne im Meer</string>
+    <string name="msg_sinkfleet_straight">Zeichne eine gerade Linie entlang einer Reihe oder Spalte</string>
+    <string name="msg_sinkfleet_ship_length">Ein Schiff ist 2, 3 oder 4 Felder lang</string>
+    <string name="msg_sinkfleet_no_ship">Kein Schiff dieser Größe mehr</string>
+    <string name="msg_sinkfleet_touch">Schiffe dürfen sich nicht berühren, auch nicht an den Ecken</string>
+    <string name="msg_sinkfleet_one_cell">Zeichne ein Kreuz in ein Feld</string>
+    <string name="msg_sinkfleet_already_shot">Dieses Feld wurde schon beschossen</string>
+    <string name="msg_sinkfleet_done_first">Tippe zuerst auf Fertig</string>
     <string name="title_growingmap">Wachsende Karte</string>
     <string name="rules_growingmap">Ihr zeichnet zusammen eine Karte. Fuchs beginnt mit der Küste, einer geschlossenen Linie. Dann zeichnet ihr abwechselnd einen Ort und schreibt ein Gerücht darüber. Wer dran ist, liest das letzte Gerücht und zeichnet einen Ort, der dazu passt oder es widerlegt. Nach acht Orten bekommt die Karte einen Namen. In der Galerie könnt ihr sie weiterwachsen lassen.</string>
     <string name="map_step_coast">Zeichne die Küste: eine geschlossene Linie.</string>

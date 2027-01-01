@@ -125,6 +125,28 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     /** Whose ink a stroke for [move] belongs to; Tic Tac Toe keeps the mark's owner on a second leg. */
     protected open fun inkOwner(state: S, move: M): Int = turn(state)
 
+    /**
+     * Whether the committed strokes are kept as board ink. False for a screen that draws
+     * everything from the state itself (Sink the Fleet): the lifted stroke only changes the
+     * state and leaves no ink behind.
+     */
+    protected open val showsInk: Boolean get() = true
+
+    /** Whether Undo may be offered right now (Sink the Fleet turns it off while results show). */
+    protected open val undoAllowed: Boolean get() = true
+
+    /** Whether the current position is worth saving; a fresh, empty game is not. */
+    protected open fun hasSomethingToSave(state: S): Boolean =
+        board.strokeCount > 0 || history?.snapshots?.isNotEmpty() == true
+
+    /** Drops the undo steps (a point of no return: a handover, or results on the screen). */
+    protected fun resetUndo(state: S) {
+        history = UndoHistory(state, board.strokeCount)
+    }
+
+    /** The page's own side margin: the design's 48 dp, or less on a narrow page the game needs wider. */
+    protected open val pageMarginDp: Int get() = Design.MARGIN_DP
+
     /** Wait before a final result is shown; the pen stays on meanwhile. */
     protected open val resultDelayMs: Long get() = 0L
 
@@ -323,10 +345,11 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         timing = Ui.debugLabel(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            val side = Design.dp(this@BoardGameActivity, pageMarginDp)
             setPadding(
-                Design.dp(this@BoardGameActivity, Design.MARGIN_DP),
+                side,
                 Design.dp(this@BoardGameActivity, if (compact) ShortPage.MARGIN_TOP_DP else Design.MARGIN_DP),
-                Design.dp(this@BoardGameActivity, Design.MARGIN_DP),
+                side,
                 Design.dp(this@BoardGameActivity, if (compact) ShortPage.MARGIN_BOTTOM_DP else Design.GAP_DP),
             )
         }
@@ -337,19 +360,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             onHelp = null,
             onRestart = { restartFromMenu() },
             onRules = { RuleCard.show(this, gameId) },
-            onMenu = {
-                val wins = store.duelWins(activeScoreKey)
-                Design.gameMenu(
-                    this,
-                    pen,
-                    onRestart = { restartFromMenu() },
-                    onRules = { RuleCard.show(this, gameId) },
-                    onBack = { finish() },
-                    onResetScore = if (wins.first + wins.second > 0) ({ confirmResetScore() }) else null,
-                    onMode = if (modeEnabled) ({ changeOpponent() }) else null,
-                    extra = menuExtras(),
-                )
-            },
+            onMenu = { openGameMenu() },
         )
         root.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -394,6 +405,24 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             root.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         return root
+    }
+
+    /**
+     * The header menu: Restart, Rules, the game's own items, Back to games. Also what a page
+     * drawn over the game (a handover) opens from its own menu button.
+     */
+    protected fun openGameMenu() {
+        val wins = store.duelWins(activeScoreKey)
+        Design.gameMenu(
+            this,
+            pen,
+            onRestart = { restartFromMenu() },
+            onRules = { RuleCard.show(this, gameId) },
+            onBack = { finish() },
+            onResetScore = if (wins.first + wins.second > 0) ({ confirmResetScore() }) else null,
+            onMode = if (modeEnabled) ({ changeOpponent() }) else null,
+            extra = menuExtras(),
+        )
     }
 
     /** Creates the game (or restores the saved one) once the board is laid out. */
@@ -442,6 +471,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     }
 
     private fun undo() {
+        if (!undoAllowed) return
         val h = history ?: return
         cancelBot()
         h.undo() ?: return
@@ -595,7 +625,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
      * and it is not Owl's turn. A decided game (Tic Tac Toe, Ultimate) keeps the pen on until
      * its result is on the screen, so the winning mark can still be extended in its open cell.
      */
-    internal fun penGateOpen(): Boolean {
+    protected open fun penGateOpen(): Boolean {
         val s = history?.state ?: return false
         val overShown = resultText(s) != null && flow.resultVisible
         return !modePageShown && !owlToMove() && !overShown
@@ -686,7 +716,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             )
         }
         newGameButton.visibility = if (over && flow.resultVisible) View.VISIBLE else View.GONE
-        undoButton.isEnabled = h.canUndo
+        undoButton.isEnabled = h.canUndo && undoAllowed
         board.liveStyle = styleFor(turn(s))
         stateShown(s)
         maybeStartBot()
@@ -737,7 +767,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         return when (val result = game.readMove(s, listOf(stroke))) {
             is MoveResult.Accepted -> {
                 val inkBefore = board.strokeCount
-                board.add(DrawnStroke(styleFor(inkOwner(s, result.move)), stroke))
+                if (showsInk) board.add(DrawnStroke(styleFor(inkOwner(s, result.move)), stroke))
                 val next = game.play(s, result.move)
                 val moved = h.commit(next, inkBefore, board.strokeCount)
                 val extra = painter.changedArea(next, result.move, s)?.toArea()
@@ -764,7 +794,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     private fun saveNow() {
         val h = history ?: return
         // Never write an empty game (nothing drawn and nothing to undo).
-        if (board.strokeCount == 0 && h.snapshots.isEmpty()) {
+        if (!hasSomethingToSave(h.state)) {
             saver.post { store.clearSession(activeSessionKey) }
             return
         }
@@ -1125,7 +1155,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             if (game.outcome(cur) != null || turn(cur) != 1) break
             val stroke = botStroke(cur, m) ?: break
             val inkBefore = board.strokeCount
-            board.add(DrawnStroke(styleFor(1), stroke))
+            if (showsInk) board.add(DrawnStroke(styleFor(1), stroke))
             val next = game.play(cur, m)
             h.commit(next, inkBefore, board.strokeCount)
             cur = next

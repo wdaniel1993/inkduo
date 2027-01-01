@@ -381,6 +381,28 @@
     <string name="msg_sprouts_too_short">The line is too short</string>
 
     <!-- Growing Map / Wachsende Karte -->
+    <string name="title_sinkfleet">Sink the Fleet</string>
+    <string name="rules_sinkfleet">Each of you has an 8 x 8 sea. Draw a straight line through the cells of a ship to place it: ships are 4, 3, 3 and 2 cells long and may not touch, not even at the corners. %1$s starts. When both fleets are ready, take turns firing three shots: draw a cross in a cell. All three results show together: miss, hit, or sunk. Both get the same number of turns: %2$s still has one last turn when %1$s sinks everything first. Both fleets sunk is a draw.</string>
+    <string name="sinkfleet_place_ship">Draw a ship</string>
+    <string name="sinkfleet_shoot">Shoot a cell</string>
+    <string name="sinkfleet_shots_left">%1$d of %2$d shots left</string>
+    <string name="sinkfleet_tap_done">Results — tap Done</string>
+    <string name="sinkfleet_status_place">%1$s: place ships</string>
+    <string name="sinkfleet_status_shoot">%1$s: shoot</string>
+    <string name="sinkfleet_place_for_me">Place them for me</string>
+    <string name="sinkfleet_ready">Ready</string>
+    <string name="sinkfleet_done">Done</string>
+    <string name="sinkfleet_handover_place">Place your ships: 4, 3, 3 and 2 cells. No peeking!</string>
+    <string name="sinkfleet_handover_shoot">Three shots at the other sea. No peeking!</string>
+    <string name="msg_sinkfleet_empty">Draw a line or a cross</string>
+    <string name="msg_sinkfleet_inside">Draw inside the sea</string>
+    <string name="msg_sinkfleet_straight">Draw a straight line along a row or a column</string>
+    <string name="msg_sinkfleet_ship_length">A ship is 2, 3 or 4 cells long</string>
+    <string name="msg_sinkfleet_no_ship">No ship of that size left</string>
+    <string name="msg_sinkfleet_touch">Ships may not touch, not even at the corners</string>
+    <string name="msg_sinkfleet_one_cell">Draw a cross in one cell</string>
+    <string name="msg_sinkfleet_already_shot">That cell was already shot</string>
+    <string name="msg_sinkfleet_done_first">Tap Done first</string>
     <string name="title_growingmap">Growing Map</string>
     <string name="rules_growingmap">You draw one map together. Fox starts with the coast, one closed line. Then take turns drawing a place and writing a rumour about it. Read the last rumour and draw a place that proves it or proves it wrong. After eight places, name the map. You can keep growing it from the gallery.</string>
     <string name="map_step_coast">Draw the coast: one closed line.</string>

@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -163,5 +164,33 @@ object SinkFleetPainter : BoardPainter<SinkFleetState, SinkMove> {
     fun changedCells(state: SinkFleetState, move: SinkMove): List<Int> = when (move) {
         is SinkMove.Place -> move.cells
         is SinkMove.Shoot -> listOf(move.cell)
+    }
+
+    /**
+     * The part of the board a move can have changed. A placed ship changes its own cells; a
+     * shot changes its cell, and the third shot of a turn resolves all three at once — the hits
+     * and sunk outlines can then appear anywhere on the big sea, so the whole big sea is asked
+     * for (the small sea, the header and the buttons stay untouched).
+     */
+    override fun changedArea(state: SinkFleetState, move: SinkMove, before: SinkFleetState): Rect? {
+        val sea = SinkFleetGeometry.seas(state.area).big
+        if (sea.width <= 0f) return null
+        if (move is SinkMove.Shoot && state.phase == SinkPhase.RESULTS && before.phase != SinkPhase.RESULTS) {
+            return Rect(sea.left.toInt(), sea.top.toInt(), sea.right.toInt(), sea.bottom.toInt())
+        }
+        val cells = changedCells(state, move)
+        if (cells.isEmpty()) return null
+        var l = Float.MAX_VALUE
+        var t = Float.MAX_VALUE
+        var r = -Float.MAX_VALUE
+        var b = -Float.MAX_VALUE
+        for (cell in cells) {
+            val rect = SinkFleetGeometry.cellRect(sea, cell)
+            l = min(l, rect.left)
+            t = min(t, rect.top)
+            r = max(r, rect.right)
+            b = max(b, rect.bottom)
+        }
+        return Rect(l.toInt(), t.toInt(), r.toInt(), b.toInt())
     }
 }
