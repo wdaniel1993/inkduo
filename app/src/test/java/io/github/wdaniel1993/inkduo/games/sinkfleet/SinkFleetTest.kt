@@ -333,6 +333,28 @@ class SinkFleetTest {
     }
 
     @Test
+    fun theCodecRoundTripsVerticalAndRandomFleetsToo() {
+        // A vertical ship runs in steps of GRID in the cell list: it was refused at decode once.
+        val vertical = listOf(listOf(0, 8, 16, 24), listOf(2, 10, 18), listOf(4, 12, 20), listOf(6, 14))
+        val placedV = SinkFleet.ready(placeFleet(placing(), vertical))
+        val back = SinkFleetCodec.decode(SinkFleetCodec.encode(placedV))
+        assertEquals(vertical, back.fleets[0].map { it.cells })
+        val rnd = java.util.Random(7)
+        for (seed in 1..30) {
+            val fleet = SinkFleet.randomFleet(java.util.Random(seed.toLong())).map { it.cells }
+            var s = SinkFleet.start(GameOptions(area, mapOf("starter" to "0")))
+            for (ship in fleet) s = SinkFleet.play(s, SinkMove.Place(ship))
+            s = SinkFleet.ready(s)
+            val again = SinkFleetCodec.decode(SinkFleetCodec.encode(s))
+            assertEquals("random fleet $seed (${fleet}) comes back whole", fleet, again.fleets[0].map { it.cells })
+            // And a whole game with random fleets on both sides.
+            var full = SinkFleet.autoPlace(s, rnd)
+            full = SinkFleet.ready(full)
+            assertEquals("a full random game decodes", full.fleets, SinkFleetCodec.decode(SinkFleetCodec.encode(full)).fleets)
+        }
+    }
+
+    @Test
     fun theCodecRoundTripsEveryPhaseAndRefusesBrokenStates() {
         val states = listOf(
             placing(),

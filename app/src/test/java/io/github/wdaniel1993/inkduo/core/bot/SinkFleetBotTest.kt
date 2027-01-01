@@ -121,8 +121,10 @@ class SinkFleetBotTest {
         val bot = SinkFleetBot()
         for (level in BotLevel.entries) {
             for (seed in 1L..40L) {
+                // The runner's seed hashes the whole state (hidden fleets too), so the bot must
+                // not let a different seed change an answer for the same view.
                 val moveA = bot.move(a, level, seed)
-                val moveB = bot.move(b, level, seed)
+                val moveB = bot.move(b, level, seed * 7919L + 13L)
                 assertNotNull(moveA)
                 assertEquals("$level must not see the hidden fleet (seed $seed)", moveA, moveB)
             }

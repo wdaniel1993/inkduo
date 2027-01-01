@@ -20,7 +20,10 @@ class SinkFleetBot : Bot<SinkFleetState, SinkMove> {
     override fun move(state: SinkFleetState, level: BotLevel, seed: Long, deadline: BotDeadline): SinkMove? {
         if (state.phase != SinkPhase.SHOOT || state.turn != 1) return null
         val view = SinkFleet.viewFor(state, 1)
-        return SinkMove.Shoot(shoot(view, level, Random(seed)))
+        // The seed the runner hands over hashes the whole state, hidden fleets included; Owl
+        // must only ever decide from what it may see, so its own seed comes from the view alone:
+        // two games that differ only in the hidden ships give the same shots.
+        return SinkMove.Shoot(shoot(view, level, Random(31L * view.hashCode().toLong())))
     }
 
     companion object {

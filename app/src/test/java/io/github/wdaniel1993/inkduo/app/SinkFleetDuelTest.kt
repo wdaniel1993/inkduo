@@ -180,6 +180,27 @@ class SinkFleetDuelTest {
     }
 
     @Test
+    fun undoNeverCrossesThePlacementHandover() {
+        val c = open(withMode = true)
+        try {
+            val a = c.get()
+            startTwoPlayers(a)
+            ready(a)
+            placeFleet(a, foxFleet)
+            assertTrue("Undo is offered while Fox places", a.undoEnabledForTest())
+            clickAction(a) // Ready: Owl places next
+            settle(a)
+            assertTrue("Owl gets the page", a.handoverUpForTest)
+            ready(a)
+            assertFalse("Owl cannot undo Fox's ships across the handover", a.undoEnabledForTest())
+            assertEquals("Fox's fleet is intact", foxFleet, a.stateForTest()!!.fleets[0].map { it.cells })
+            assertEquals("and it is Owl's placement now", 1, a.stateForTest()!!.turn)
+        } finally {
+            close(c)
+        }
+    }
+
+    @Test
     fun undoStopsAtTheEndOfAPlacementAndTakesBackTheLastShipBefore() {
         val c = open(withMode = true)
         try {

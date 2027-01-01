@@ -91,7 +91,9 @@ object SinkFleetCodec : StateCodec<SinkFleetState> {
         val sameRow = sorted.all { it / SinkFleetGeometry.GRID == sorted[0] / SinkFleetGeometry.GRID }
         val sameCol = sorted.all { it % SinkFleetGeometry.GRID == sorted[0] % SinkFleetGeometry.GRID }
         if (!sameRow && !sameCol) return false
-        for (i in 1 until sorted.size) if (sorted[i] != sorted[i - 1] + 1) return false
+        // A row runs 1 1 1, a column runs GRID GRID GRID: a vertical ship was refused here once.
+        val step = if (sameRow) 1 else SinkFleetGeometry.GRID
+        for (i in 1 until sorted.size) if (sorted[i] != sorted[i - 1] + step) return false
         return true
     }
 

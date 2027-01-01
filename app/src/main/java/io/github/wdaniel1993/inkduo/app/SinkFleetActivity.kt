@@ -193,6 +193,13 @@ class SinkFleetActivity : BoardGameActivity<SinkFleetState, SinkMove>() {
 
     private fun showHandoverFor(state: SinkFleetState, actor: Int) {
         val page = handover ?: return
+        if (seenActor != actor) {
+            // Another player takes the tablet: the undo steps of the last one end here, so
+            // nobody can undo the other player's placement or shots across a handover.
+            resetUndo(state)
+            undoButton?.isEnabled = false
+            undoDroppedFor = null
+        }
         handoverUp = true
         seenActor = actor
         pen.setPaused(true)
@@ -212,6 +219,11 @@ class SinkFleetActivity : BoardGameActivity<SinkFleetState, SinkMove>() {
         updateAction(currentGameState)
         updateScreen(full = true)
         pen.resumeAfterRedraw()
+    }
+
+    /** The choice page started a game (new or continued): the seas wait behind the handover page. */
+    override fun freshFromPage() {
+        seenActor = null
     }
 
     /** Leaving the app mid-game: the handover page covers both seas, the app switcher included. */
@@ -253,10 +265,15 @@ class SinkFleetActivity : BoardGameActivity<SinkFleetState, SinkMove>() {
         if (!owlMode) {
             val actor = actorOf(state)
             if (actor == null) {
+                // The game is over (a result or a draw): the next game starts with a page again.
+                seenActor = null
                 if (handoverUp) {
                     handover?.hide()
                     handoverUp = false
                 }
+            } else if (handoverUp && seenActor != actor) {
+                // Restart / Play again while a page was up: the page names the new player now.
+                showHandoverFor(state, actor)
             } else if (actor != seenActor && !handoverUp) {
                 showHandoverFor(state, actor)
             }
@@ -269,12 +286,13 @@ class SinkFleetActivity : BoardGameActivity<SinkFleetState, SinkMove>() {
 
     /**
      * The undo steps end where a turn ends: the moment the results of a turn show, the start of a
-     * shooting turn (after the handover) and the end of the game.
+     * shooting turn (after the handover) and the end of the game. Identity, not equality: a
+     * Restart that lands on the same position must still drop the old steps.
      */
     private fun dropUndoAtBoundary(state: SinkFleetState) {
         val boundary = state.phase == SinkPhase.RESULTS || state.phase == SinkPhase.OVER ||
             (state.phase == SinkPhase.SHOOT && state.pending.isEmpty())
-        if (!boundary || undoDroppedFor == state) return
+        if (!boundary || undoDroppedFor === state) return
         undoDroppedFor = state
         resetUndo(state)
         undoButton?.isEnabled = false
