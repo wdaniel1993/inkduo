@@ -7,6 +7,8 @@ import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesCodec
 import io.github.wdaniel1993.inkduo.core.data.TwoHalvesSnapshot
+import io.github.wdaniel1993.inkduo.core.data.fitInto
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -35,6 +37,7 @@ class TwoHalvesActivity : TogetherActivity() {
     private var phase = Phase.FOX_DRAW
     private var tools = LineTools().apply { startTurn(0, 1) }
     private var leftCount = 0
+    private var boardStarted = false
     private val random = Random()
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -67,14 +70,22 @@ class TwoHalvesActivity : TogetherActivity() {
         screen.setAnotherVisible(true)
         screen.board.underlay = { canvas -> drawSeam(canvas) }
         screen.board.example = { canvas -> drawExample(canvas) }
-        if (!restore()) handoverFox()
-        screen.setTools(tools.canUndo(), tools.canRedo())
+        // Restored once the board has its size: a save from another window is fitted to it.
+        screen.board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            if (!boardStarted && r - l > 0 && b - t > 0) {
+                boardStarted = true
+                if (!restore()) handoverFox()
+                screen.setTools(tools.canUndo(), tools.canRedo())
+            }
+        }
     }
 
     /** Restores a half-finished picture; false when there is nothing to continue. */
     private fun restore(): Boolean {
         val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID }
-        val snapshot = session?.let { runCatching { TwoHalvesCodec.decode(it.state) }.getOrNull() } ?: return false
+        val boardArea = Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat())
+        val snapshot = session?.let { runCatching { TwoHalvesCodec.decode(it.state) }.getOrNull() }
+            ?.fitInto(boardArea) ?: return false
         if (snapshot.groups.isEmpty() && snapshot.phase == 0) return false
         prompt = snapshot.prompt
         phase = if (snapshot.phase == 1) Phase.OWL_DRAW else Phase.FOX_DRAW
@@ -116,6 +127,7 @@ class TwoHalvesActivity : TogetherActivity() {
                         groups = tools.lines.map { it.pieces },
                         foxGroups = tools.lines.count { it.owner == 0 },
                         leftLayers = tools.firstLayerOf(1),
+                        area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat()),
                     ),
                 ),
             ),

@@ -38,9 +38,14 @@ class DotsAndBoxesActivity : BoardGameActivity<DotsAndBoxesState, Edge>() {
     override fun newState(area: Area): DotsAndBoxesState =
         DotsAndBoxes.start(GameOptions(inset(area), mapOf("size" to dots.toString())))
 
-    /** A session of another board size, or of a different board rectangle, is not ours. */
-    override fun validRestored(state: DotsAndBoxesState): Boolean =
-        state.size == dots && state.area.isCloseTo(inset(area()))
+    /** A session of another board size is not ours; another board rectangle is fitted to this one. */
+    override fun validRestored(state: DotsAndBoxesState): Boolean = state.size == dots
+
+    override fun gameArea(): Area = inset(area())
+
+    override fun stateArea(state: DotsAndBoxesState): Area = state.area
+
+    override fun fitState(state: DotsAndBoxesState, target: Area): DotsAndBoxesState = DotsAndBoxes.rescale(state, target)
 
     /** A rematch on the current board, with the other player starting. */
     override fun rematch(state: DotsAndBoxesState): DotsAndBoxesState = DotsAndBoxes.rematch(state, inset(area()))

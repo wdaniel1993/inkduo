@@ -10,6 +10,7 @@ import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.data.toStroke
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -45,6 +46,21 @@ data class MonsterState(
 object FoldedMonster {
 
     fun start(area: Area): MonsterState = MonsterState(area, round = 0, phase = MonsterPhase.DRAWING, firstDrawer = 0)
+
+    /**
+     * A monster saved on another board fitted into [to]: the area, the parts of the monster
+     * being drawn and every finished creature take the same uniform scale and centring.
+     */
+    fun rescale(state: MonsterState, to: Area): MonsterState {
+        val f = BoardFit.between(state.area, to)
+        return state.copy(
+            area = f.map(state.area),
+            parts = state.parts.map { part -> part.map { f.map(it) } },
+            creatures = state.creatures.map { creature ->
+                creature.copy(parts = creature.parts.map { part -> part.map { f.map(it) } })
+            },
+        )
+    }
 
     /**
      * Ink drawn while part [state.partIndex] is active has to stay in that part's zone (plus the

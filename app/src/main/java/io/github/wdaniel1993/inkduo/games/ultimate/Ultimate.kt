@@ -8,6 +8,7 @@ import io.github.wdaniel1993.inkduo.core.data.obj
 import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.Game
 import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
@@ -77,6 +78,10 @@ object Ultimate : Game<UltimateState, UltimateMove> {
         intArrayOf(0, 3, 6), intArrayOf(1, 4, 7), intArrayOf(2, 5, 8),
         intArrayOf(0, 4, 8), intArrayOf(2, 4, 6),
     )
+
+    /** Nine boards saved elsewhere fitted into [to]: one scale, centred (every cell follows the area). */
+    fun rescale(state: UltimateState, to: Area): UltimateState =
+        state.copy(area = BoardFit.fitted(state.area, to))
 
     override fun start(options: GameOptions): UltimateState {
         val starter = options.options["starter"]?.toIntOrNull() ?: 0

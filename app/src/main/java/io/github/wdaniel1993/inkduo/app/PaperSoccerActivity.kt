@@ -36,9 +36,10 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
     override fun newState(area: Area): PaperSoccerState = PaperSoccer.start(GameOptions(inset(area)))
 
     /**
-     * A saved pitch is ours when it has the right shape and still fits the board. Since v0.4.0 the
-     * goal bands are 0.5 cells instead of 1.6, so a 0.3.0 pitch rectangle is smaller but sits
-     * inside the same board: keep it (and its hand-drawn ink) instead of starting a fresh game.
+     * A saved pitch is ours when it has the right shape and still fits the board (the board size
+     * itself is fitted first: [fitState]). Since v0.4.0 the goal bands are 0.5 cells instead of
+     * 1.6, so a 0.3.0 pitch rectangle is smaller but sits inside the same board: keep it (and its
+     * hand-drawn ink) instead of starting a fresh game.
      */
     override fun validRestored(state: PaperSoccerState): Boolean {
         if (state.cols != PaperSoccer.COLS || state.rows != PaperSoccer.ROWS) return false
@@ -48,6 +49,12 @@ class PaperSoccerActivity : BoardGameActivity<PaperSoccerState, SoccerMove>() {
             a.left >= boardRect.left - 1f && a.top >= boardRect.top - 1f &&
             a.right <= boardRect.right + 1f && a.bottom <= boardRect.bottom + 1f
     }
+
+    override fun gameArea(): Area = inset(area())
+
+    override fun stateArea(state: PaperSoccerState): Area = state.area
+
+    override fun fitState(state: PaperSoccerState, target: Area): PaperSoccerState = PaperSoccer.rescale(state, target)
 
     /** A rematch on the current board, with the other player starting. */
     override fun rematch(state: PaperSoccerState): PaperSoccerState = PaperSoccer.rematch(state, inset(area()))

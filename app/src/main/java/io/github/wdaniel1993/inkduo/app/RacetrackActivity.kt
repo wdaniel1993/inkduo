@@ -243,12 +243,15 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
      * banner): the stored track is adopted and the track page stays out of the way.
      */
     override fun validRestored(state: RacetrackState): Boolean {
-        if (!state.area.isCloseTo(area())) return false
         chosen = encodeTrack(state.track)
         picking = false
         trackPage?.visibility = View.GONE
         return true
     }
+
+    override fun stateArea(state: RacetrackState): Area = state.area
+
+    override fun fitState(state: RacetrackState, target: Area): RacetrackState = Racetrack.rescale(state, target)
 
     override fun rematch(state: RacetrackState): RacetrackState = Racetrack.start(area(), state.track)
 

@@ -1,5 +1,7 @@
 package io.github.wdaniel1993.inkduo.core.data
 
+import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.InkPoint
@@ -34,6 +36,13 @@ data class GrowingMapSnapshot(
     /** The gallery picture a growing round continues (-1 for a new map) and the name it keeps. */
     val growId: Long = -1L,
     val growTitle: String = "",
+    /**
+     * Where the map's own board rectangle sits in the [width] x [height] board: null while the
+     * map fills its board (a fresh map), and the centred, uniformly scaled rectangle once the
+     * board has another shape. Kept so fitting back and forth always starts from the saved
+     * board's own shape — never from the last window.
+     */
+    val frame: Area? = null,
 )
 
 /**
@@ -101,16 +110,31 @@ object GrowingMapRules {
      * The same map scaled from its own board to a board of [width] x [height], centred: a map
      * drawn in another board (a resize, another window, a gallery map from a backup) keeps its
      * shape and its places, and no old pixel coordinate is ever reused in the new board.
+     *
+     * The map's own rectangle ([frame], or the whole board while it fills it) is what is fitted
+     * into the new board, and the fitted rectangle is kept as the map's frame: fitting to another
+     * window and back derives the same rectangle from the saved board's own shape every time, so
+     * twenty window changes move no point by more than float rounding (BoardFitTest).
      */
     fun rescale(state: GrowingMapSnapshot, width: Float, height: Float): GrowingMapSnapshot {
-        if (state.width <= 0f || state.height <= 0f || width <= 0f || height <= 0f) return state.copy(width = width, height = height)
-        if (state.width == width && state.height == height) return state
-        val scale = minOf(width / state.width, height / state.height)
-        val offX = (width - state.width * scale) / 2f
-        val offY = (height - state.height * scale) / 2f
-        fun s(stroke: Stroke) = Stroke(stroke.points.map { InkPoint(offX + it.x * scale, offY + it.y * scale, it.pressure) })
+        if (state.width <= 0f || state.height <= 0f || width <= 0f || height <= 0f) {
+            return state.copy(width = width, height = height)
+        }
+        val from = state.frame ?: Area(0f, 0f, state.width, state.height)
+        val to = Area(0f, 0f, width, height)
+        if (state.width == width && state.height == height && state.frame == null) return state
+        if (BoardFit.same(from, to)) return state.copy(width = width, height = height, frame = null)
+        val f = BoardFit.between(from, to)
+        val mapped = f.map(from)
+        fun s(stroke: Stroke) = f.map(stroke)
         fun p(place: MapPlace) = place.copy(strokes = place.strokes.map { s(it) }, rumour = place.rumour.map { s(it) })
-        return state.copy(coast = state.coast.map { s(it) }, places = state.places.map { p(it) }, width = width, height = height)
+        return state.copy(
+            coast = state.coast.map { s(it) },
+            places = state.places.map { p(it) },
+            width = width,
+            height = height,
+            frame = if (mapped.isCloseTo(to)) null else mapped,
+        )
     }
 
     /** The lines of the step being played in [state], from its committed map. */
@@ -152,6 +176,7 @@ object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
         "height" to Json.Num(state.height.toDouble()),
         "growId" to Json.Num(state.growId.toDouble()),
         "growTitle" to Json.Str(state.growTitle),
+        "frame" to (state.frame?.toJson() ?: Json.Null),
         "coast" to arr(state.coast.map { it.toJson() }),
         "places" to arr(state.places.map { place ->
             obj(
@@ -192,6 +217,11 @@ object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
             else -> throw IllegalArgumentException("growing picture title is not text")
         }
         require(growId >= -1L) { "bad growing picture id" }
+        val frame = (o.fields["frame"] as? Json.Obj)?.toArea()?.also { f ->
+            require(f.width > 0f && f.height > 0f && f.left.isFinite() && f.top.isFinite() && f.right.isFinite() && f.bottom.isFinite()) {
+                "bad map frame"
+            }
+        }
         require(GrowingMapRules.validTarget(target)) { "growing map target out of range: $target" }
         require(places.size <= target) { "more places than the round's target" }
         require(width >= 0f && height >= 0f && width.isFinite() && height.isFinite()) { "bad map size" }
@@ -216,7 +246,7 @@ object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
         require(places.dropLast(1).all { complete(it) }) { "an earlier place has no lines or no rumour" }
         require(step != MapStep.RUMOUR || places.last().strokes.isNotEmpty()) { "the rumour needs a drawing" }
         require(step != MapStep.NAMING || places.all { complete(it) }) { "naming needs every place drawn and rumoured" }
-        return GrowingMapSnapshot(coast, places, step, target, width, height, growId, growTitle)
+        return GrowingMapSnapshot(coast, places, step, target, width, height, growId, growTitle, frame)
     }
 }
 

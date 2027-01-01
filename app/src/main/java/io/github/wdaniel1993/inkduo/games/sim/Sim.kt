@@ -8,6 +8,7 @@ import io.github.wdaniel1993.inkduo.core.data.obj
 import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.Game
 import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
@@ -64,6 +65,10 @@ object Sim : Game<SimState, SimEdge> {
 
     /** How close to a dot a stroke endpoint has to be, as a fraction of the radius. */
     const val TOLERANCE = 0.45f
+
+    /** A circle saved on another board fitted into [to]: one scale, centred (the dots follow the area). */
+    fun rescale(state: SimState, to: Area): SimState =
+        state.copy(area = BoardFit.fitted(state.area, to))
 
     override fun start(options: GameOptions): SimState {
         val starter = options.options["starter"]?.toIntOrNull() ?: 0

@@ -29,6 +29,8 @@ import io.github.wdaniel1993.inkduo.core.data.StateCodec
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.data.UndoSnapshot
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
+import io.github.wdaniel1993.inkduo.core.game.BoardFrame
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.FlowEffect
 import io.github.wdaniel1993.inkduo.core.game.FlowEvent
@@ -83,8 +85,21 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
     /** A fresh game after a result; Tic Tac Toe flips the starting player. */
     protected open fun rematch(state: S): S = newState(area())
 
-    /** Whether a restored session really belongs to the board this screen was opened with. */
+    /**
+     * Whether a restored (already fitted to this board) session really belongs to this screen:
+     * a different dot count, a pitch that does not fit, anything but the board rectangle — the
+     * board size itself is fitted first ([fitState]), so a save from another window is kept.
+     */
     protected open fun validRestored(state: S): Boolean = true
+
+    /** The board rectangle a state was saved in (its own area); used to fit it into this board. */
+    protected abstract fun stateArea(state: S): Area
+
+    /** Fits a state saved on another board into [target] (one uniform scale, centred, never stretched). */
+    protected abstract fun fitState(state: S, target: Area): S
+
+    /** The board rectangle a fresh game of this screen uses on this board (grid games inset it). */
+    protected open fun gameArea(): Area = area()
 
     /** Extra game-specific buttons for the bottom row. */
     protected open fun extraButtons(row: LinearLayout) {}
@@ -431,7 +446,14 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         val pickedOnPage = levelPickedOnPage
         levelPickedOnPage = false
         val session = store.loadSession(activeSessionKey)?.takeIf { it.game == activeSessionKey }
-        val restored = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }?.takeIf { validRestored(it) }
+        val target = gameArea()
+        val decoded = session?.let { s -> runCatching { codec.decode(s.state) }.getOrNull() }
+        // A save from another window (board size) is fitted to this board, never ignored: one
+        // uniform scale, centred — state, ink and undo steps all take the same frame.
+        val frame = decoded?.let { fitFrame(stateArea(it), target) }
+        val restored = decoded?.let { st ->
+            (if (frame != null) fitState(st, target) else st).takeIf { validRestored(it) }
+        }
         // A setup page the screen shows before the first game stays up for a new game only: the
         // choice page's Continue (a saved game) comes back over it.
         if (setupUp && restored == null) return
@@ -444,10 +466,15 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
                 session.level?.let { saved -> runCatching { BotLevel.valueOf(saved) }.getOrNull()?.let { owlLevel = offeredLevel(it) } }
             }
             if (owlMode) modeChoice = DuelChoice(DuelMode.OWL, owlLevel)
-            for (ink in session.ink) board.add(ink)
-            // The undo steps come back too; a snapshot that no longer decodes is dropped.
+            for (ink in session.ink) board.add(if (frame != null) DrawnStroke(ink.style, frame.map(ink.stroke)) else ink)
+            // The undo steps come back too, fitted with the same frame; a snapshot that no longer
+            // decodes is dropped.
             val past = session.undo.mapNotNull { snapshot ->
-                runCatching { UndoHistory.Snapshot(codec.decode(snapshot.state), snapshot.ink) }.getOrNull()
+                runCatching {
+                    val st = codec.decode(snapshot.state)
+                    val f = fitFrame(stateArea(st), target)
+                    UndoHistory.Snapshot(if (f != null) fitState(st, target) else st, snapshot.ink)
+                }.getOrNull()
             }
             history = UndoHistory(restored, board.strokeCount, past)
         } else {
@@ -833,6 +860,16 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
 
     /** The board view rectangle; a fresh game insets this, a restored one has to match it. */
     protected fun area(): Area = Area(0f, 0f, board.width.toFloat(), board.height.toFloat())
+
+    /**
+     * The frame that fits a saved board rectangle into [target]: null when the saved board
+     * already is this board (within the saved-area tolerance) or a side is missing.
+     */
+    private fun fitFrame(from: Area, to: Area): BoardFrame? {
+        if (from.width <= 0f || from.height <= 0f || to.width <= 0f || to.height <= 0f) return null
+        if (from.isCloseTo(to)) return null
+        return BoardFit.between(from, to)
+    }
 
     // ---------- opponent choice page and Owl bot ----------
 

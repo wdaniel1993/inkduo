@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.games.racetrack
 
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.Outcome
@@ -404,6 +405,13 @@ object Racetrack {
             else -> null
         }
     }
+
+    /**
+     * A race saved on another board fitted into [to]: the dots follow the area (the track is
+     * kept in grid units), so one uniform scale and centring moves the whole race together.
+     */
+    fun rescale(state: RacetrackState, to: Area): RacetrackState =
+        state.copy(area = BoardFit.fitted(state.area, to))
 
     /** A fresh race on [track]: both cars stand side by side on the start line, Fox to move. */
     fun start(area: Area, track: Track): RacetrackState {

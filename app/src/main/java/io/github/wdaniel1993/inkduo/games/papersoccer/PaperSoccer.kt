@@ -9,6 +9,7 @@ import io.github.wdaniel1993.inkduo.core.data.obj
 import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.Game
 import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
@@ -104,6 +105,10 @@ object PaperSoccer : Game<PaperSoccerState, SoccerMove> {
 
     /** How close to a point a stroke endpoint has to be, as a fraction of the point spacing. */
     const val TOLERANCE = 0.45f
+
+    /** A pitch saved on another board fitted into [to]: one scale, centred (the points follow the area). */
+    fun rescale(state: PaperSoccerState, to: Area): PaperSoccerState =
+        state.copy(area = BoardFit.fitted(state.area, to))
 
     override fun start(options: GameOptions): PaperSoccerState {
         val cols = options.options["cols"]?.toIntOrNull() ?: COLS

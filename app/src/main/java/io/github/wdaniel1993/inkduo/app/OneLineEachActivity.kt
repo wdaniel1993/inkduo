@@ -9,6 +9,8 @@ import io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec
 import io.github.wdaniel1993.inkduo.core.data.OneLineSnapshot
 import io.github.wdaniel1993.inkduo.core.data.Prompts
 import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.fitInto
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
 import io.github.wdaniel1993.inkduo.core.ink.Stroke
@@ -30,6 +32,7 @@ class OneLineEachActivity : TogetherActivity() {
     private val strokes = ArrayList<DrawnStroke>()
     private val undone = ArrayList<Stroke>()
     private var asking = false
+    private var boardStarted = false
     private val random = Random()
     private var finished = false
 
@@ -62,13 +65,19 @@ class OneLineEachActivity : TogetherActivity() {
         screen.done?.visibility = android.view.View.GONE
         screen.setPrompt(getString(R.string.prompt_line, prompt))
         screen.board.example = { canvas -> drawExample(canvas) }
-        if (!restore()) {
-            turn()
-            screen.setAnotherVisible(true)
-            screen.setTools(false, false)
+        // Restored once the board has its size: a save from another window is fitted to it.
+        screen.board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            if (!boardStarted && r - l > 0 && b - t > 0) {
+                boardStarted = true
+                if (!restore()) {
+                    turn()
+                    screen.setAnotherVisible(true)
+                    screen.setTools(false, false)
+                }
+                // With the name dialog up (reopened at twelve lines) the pen stays off behind it.
+                if (!asking) screen.pen.setPaused(false)
+            }
         }
-        // With the name dialog up (reopened at twelve lines) the pen stays off behind it.
-        if (!asking) screen.pen.setPaused(false)
     }
 
     /** "Name picture": opens the name dialog (e.g. after Cancel, or after reopening at twelve). */
@@ -80,7 +89,9 @@ class OneLineEachActivity : TogetherActivity() {
     /** Restores a half-finished picture; false when there is nothing to continue. */
     private fun restore(): Boolean {
         val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID }
-        val snapshot = session?.let { runCatching { OneLineEachCodec.decode(it.state) }.getOrNull() } ?: return false
+        val boardArea = Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat())
+        val snapshot = session?.let { runCatching { OneLineEachCodec.decode(it.state) }.getOrNull() }
+            ?.fitInto(boardArea) ?: return false
         if (snapshot.lines.isEmpty()) return false
         prompt = snapshot.prompt
         strokes.clear()
@@ -133,7 +144,14 @@ class OneLineEachActivity : TogetherActivity() {
             saver.post { store.clearSession(GAME_ID) }
             return
         }
-        saver.save(Session(GAME_ID, OneLineEachCodec.encode(OneLineSnapshot(prompt, strokes.map { it.stroke }))))
+        saver.save(
+            Session(
+                GAME_ID,
+                OneLineEachCodec.encode(
+                    OneLineSnapshot(prompt, strokes.map { it.stroke }, Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat())),
+                ),
+            ),
+        )
     }
 
     /** Example: a short dotted line, only until the first line of the very first game. */

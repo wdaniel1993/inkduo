@@ -27,8 +27,10 @@ class TicTacToeActivity : BoardGameActivity<TicTacToeState, Cell>() {
 
     override fun newState(area: Area): TicTacToeState = TicTacToe.start(GameOptions(area))
 
-    /** A saved grid on another board rectangle would put the cells in the wrong place. */
-    override fun validRestored(state: TicTacToeState): Boolean = state.area.isCloseTo(area())
+    /** A saved grid on another board is fitted to this one (one scale, centred); all cells follow it. */
+    override fun stateArea(state: TicTacToeState): Area = state.area
+
+    override fun fitState(state: TicTacToeState, target: Area): TicTacToeState = TicTacToe.rescale(state, target)
 
     override fun rematch(state: TicTacToeState): TicTacToeState = TicTacToe.rematch(state)
 

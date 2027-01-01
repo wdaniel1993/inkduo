@@ -22,6 +22,7 @@ import io.github.wdaniel1993.inkduo.core.data.SessionSaver
 import io.github.wdaniel1993.inkduo.core.data.Store
 import io.github.wdaniel1993.inkduo.core.game.ScribbleErase
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.InkStyle
@@ -219,13 +220,20 @@ class MonsterActivity : InkActivity() {
     private fun begin() {
         if (state != null || board.width == 0 || board.height == 0) return
         val session = store.loadSession(FoldedMonsterCodec.gameId)?.takeIf { it.game == FoldedMonsterCodec.gameId }
-        val restored = session?.let { s -> runCatching { FoldedMonsterCodec.decode(s.state) }.getOrNull() }
-            ?.takeIf { it.area.isCloseTo(boardArea()) }
-        state = restored ?: FoldedMonster.start(boardArea())
+        val areaNow = boardArea()
+        val decoded = session?.let { s -> runCatching { FoldedMonsterCodec.decode(s.state) }.getOrNull() }
+        // A monster saved on another board (another window) is fitted to this one, never ignored:
+        // state, ink and the part being drawn take the same frame (one scale, centred).
+        val frame = decoded?.let { st ->
+            if (st.area.width > 0f && st.area.height > 0f && !st.area.isCloseTo(areaNow)) BoardFit.between(st.area, areaNow) else null
+        }
+        val restored = decoded?.let { st -> if (frame != null) FoldedMonster.rescale(st, areaNow) else st }
+        state = restored ?: FoldedMonster.start(areaNow)
         lastRestored = restored != null
         // The strokes drawn since the last Done come back too (they are the tail of the saved ink).
         val committed = state!!.parts.sumOf { it.size }
-        val extra = session?.ink?.drop(committed)?.map { it.stroke }.orEmpty()
+        val savedInk = if (restored != null) session?.ink.orEmpty() else emptyList()
+        val extra = savedInk.drop(committed).map { ink -> if (frame != null) frame.map(ink.stroke) else ink.stroke }
         val s = state!!
         if (s.phase == MonsterPhase.DRAWING && extra.isNotEmpty()) restorePartTurn(s, extra) else tools = LineTools()
         rebuildInk()

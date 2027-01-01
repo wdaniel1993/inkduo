@@ -28,7 +28,11 @@ class SimActivity : BoardGameActivity<SimState, SimEdge>() {
 
     override fun newState(area: Area): SimState = Sim.start(GameOptions(Ui.boardArea(area, 1f, BOARD_INSET_DP * resources.displayMetrics.density)))
 
-    override fun validRestored(state: SimState): Boolean = state.area.isCloseTo(Ui.boardArea(area(), 1f, BOARD_INSET_DP * resources.displayMetrics.density))
+    override fun gameArea(): Area = Ui.boardArea(area(), 1f, BOARD_INSET_DP * resources.displayMetrics.density)
+
+    override fun stateArea(state: SimState): Area = state.area
+
+    override fun fitState(state: SimState, target: Area): SimState = Sim.rescale(state, target)
 
     override fun rematch(state: SimState): SimState = Sim.rematch(state.copy(area = Ui.boardArea(area(), 1f, BOARD_INSET_DP * resources.displayMetrics.density)))
 

@@ -8,6 +8,7 @@ import io.github.wdaniel1993.inkduo.core.data.obj
 import io.github.wdaniel1993.inkduo.core.data.toArea
 import io.github.wdaniel1993.inkduo.core.data.toJson
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.Game
 import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
@@ -83,6 +84,10 @@ object DotsAndBoxes : Game<DotsAndBoxesState, Edge> {
 
     /** How close to a dot an endpoint has to be, as a fraction of the dot spacing. */
     const val TOLERANCE = 0.45f
+
+    /** A dots board saved elsewhere fitted into [to]: one scale, centred (the dots follow the area). */
+    fun rescale(state: DotsAndBoxesState, to: Area): DotsAndBoxesState =
+        state.copy(area = BoardFit.fitted(state.area, to))
 
     override fun start(options: GameOptions): DotsAndBoxesState {
         val size = options.options["size"]?.toIntOrNull() ?: DOTS

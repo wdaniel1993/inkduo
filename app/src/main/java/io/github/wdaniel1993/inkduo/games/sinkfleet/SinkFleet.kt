@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.games.sinkfleet
 
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.Game
 import io.github.wdaniel1993.inkduo.core.game.GameOptions
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
@@ -158,6 +159,10 @@ object SinkFleet : Game<SinkFleetState, SinkMove> {
     const val MSG_TOUCH = "Ships may not touch, not even at the corners"
     const val MSG_ONE_CELL = "Draw a cross in one cell"
     const val MSG_ALREADY_SHOT = "That cell was already shot"
+
+    /** Two seas saved on another board fitted into [to]: one scale, centred (the cells follow the area). */
+    fun rescale(state: SinkFleetState, to: Area): SinkFleetState =
+        state.copy(area = BoardFit.fitted(state.area, to))
 
     override fun start(options: GameOptions): SinkFleetState {
         val starter = options.options["starter"]?.toIntOrNull()?.takeIf { it == 0 || it == 1 } ?: 0

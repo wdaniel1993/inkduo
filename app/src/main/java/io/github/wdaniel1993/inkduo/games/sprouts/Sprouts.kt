@@ -1,6 +1,7 @@
 package io.github.wdaniel1993.inkduo.games.sprouts
 
 import io.github.wdaniel1993.inkduo.core.game.Area
+import io.github.wdaniel1993.inkduo.core.game.BoardFit
 import io.github.wdaniel1993.inkduo.core.game.MoveResult
 import io.github.wdaniel1993.inkduo.core.game.Outcome
 import io.github.wdaniel1993.inkduo.core.game.Pt
@@ -132,6 +133,19 @@ object Sprouts {
         val radius = area.minSide * START_RADIUS
         val angle = Math.toRadians(-90.0 + index * 360.0 / count)
         return Pt(cx + radius * cos(angle).toFloat(), cy + radius * sin(angle).toFloat())
+    }
+
+    /**
+     * A Sprouts position saved on another board fitted into [to]: the area, every dot and every
+     * drawn route take the same uniform scale and centring, so the lines stay on their dots.
+     */
+    fun rescale(state: SproutsState, to: Area): SproutsState {
+        val f = BoardFit.between(state.area, to)
+        return state.copy(
+            area = f.map(state.area),
+            dots = state.dots.map { dot -> f.map(Pt(dot.x, dot.y)).let { dot.copy(x = it.x, y = it.y) } },
+            lines = state.lines.map { line -> line.copy(points = line.points.map { f.map(it) }) },
+        )
     }
 
     /** A fresh game with [count] dots; [starter] draws the first line. */

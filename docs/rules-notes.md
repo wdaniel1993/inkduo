@@ -596,3 +596,28 @@ change them deliberately.
   two-cell Owl ship (dashed outline, Fox's solid crosses and hit dots, one miss) above the small
   own sea with Fox's ships and Owl's dashed crosses. Storage key `sinkFleet` (two players) and
   `sinkFleet-owl`, own score keys, same as the other duels.
+
+## Saved games do not depend on the window size (step C)
+
+- One shared board fit, `BoardFit` (`core/game/BoardFit.kt`): a board saved on one rectangle is
+  fitted into the rectangle of the board it is opened on — one uniform scale for both axes (never
+  stretched), centred. `BoardFrame` maps points, strokes and areas with the same scale and offset.
+- Every save carries its board rectangle and is fitted on restore, never ignored and overwritten
+  by a fresh game: the duels (`BoardGameActivity`: `stateArea` + `fitState`, the fitted state,
+  the session ink and every undo snapshot take the same frame; the grid games only change their
+  area, Sprouts moves its dots and routes too, Racetrack keeps its track in grid units),
+  Squiggle, Folded Monster (state parts and the saved ink), Growing Map (it stores a `frame`
+  rectangle in the save — its own board's shape, never the last window), Two Halves, One Line
+  Each, Blind Portrait and What Is It? (their snapshots now carry an `area`; saves from before
+  have none and are restored as they were). Bridge Builders needs nothing: its state is in world
+  units and only the geometry maps it to the screen.
+- The fitted rectangle keeps the saved board's own shape, so fitting to another window and back
+  derives the same rectangle from the target size every time: twenty window changes move no point
+  by more than float rounding (< 1 px, pinned in `BoardFitTest` and `BoardRescaleTest`).
+- The Together drawing screens restore once the board has its laid-out size (a layout listener),
+  the same way Squiggle and Folded Monster already did.
+- Old 0.3.0 Paper Soccer saves are now fitted into the current pitch rectangle instead of kept
+  at their old pixels (same 8 : 10 shape, one uniform scale): the points follow the pitch the
+  painter draws (`PaperSoccerUpdateTest`).
+- Known limit: on a letterboxed Growing Map the number circles are still sized from the board's
+  short side (`sizeFor(state.width, state.height)`), not the map's frame.

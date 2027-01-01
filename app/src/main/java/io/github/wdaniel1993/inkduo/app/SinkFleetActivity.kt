@@ -97,8 +97,10 @@ class SinkFleetActivity : BoardGameActivity<SinkFleetState, SinkMove>() {
 
     override fun rematch(state: SinkFleetState): SinkFleetState = SinkFleet.rematch(state)
 
-    /** A saved game belongs to the seas it was played on. */
-    override fun validRestored(state: SinkFleetState): Boolean = state.area.isCloseTo(area())
+    /** A saved game from another window is fitted to these seas; only the fleet and the sea count decide if it is ours. */
+    override fun stateArea(state: SinkFleetState): Area = state.area
+
+    override fun fitState(state: SinkFleetState, target: Area): SinkFleetState = SinkFleet.rescale(state, target)
 
     override fun hasSomethingToSave(state: SinkFleetState): Boolean =
         state.phase != SinkPhase.PLACE || state.fleets[0].isNotEmpty() || state.fleets[1].isNotEmpty()

@@ -6,6 +6,8 @@ import io.github.wdaniel1993.inkduo.core.data.BlindPortraitCodec
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
 import io.github.wdaniel1993.inkduo.core.data.PortraitSnapshot
 import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.data.fitInto
+import io.github.wdaniel1993.inkduo.core.game.Area
 import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
 import io.github.wdaniel1993.inkduo.core.game.InkLine
 import io.github.wdaniel1993.inkduo.core.game.LineTools
@@ -29,6 +31,7 @@ class BlindPortraitActivity : TogetherActivity() {
     private val foxStrokes: List<Stroke> get() = tools.lines.filter { it.owner == 0 }.flatMap { it.pieces }
     private val owlStrokes: List<Stroke> get() = tools.lines.filter { it.owner == 1 }.flatMap { it.pieces }
     private var drawing = false
+    private var boardStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,13 +48,21 @@ class BlindPortraitActivity : TogetherActivity() {
             onRestart = { restartFromMenu() },
         )
         screen.board.hideInk = true
-        if (!restore()) handoverFox()
+        // Restored once the board has its size: a save from another window is fitted to it.
+        screen.board.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            if (!boardStarted && r - l > 0 && b - t > 0) {
+                boardStarted = true
+                if (!restore()) handoverFox()
+            }
+        }
     }
 
     /** Restores a half-finished portrait; false when there is nothing to continue. */
     private fun restore(): Boolean {
         val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID }
-        val snapshot = session?.let { runCatching { BlindPortraitCodec.decode(it.state) }.getOrNull() } ?: return false
+        val boardArea = Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat())
+        val snapshot = session?.let { runCatching { BlindPortraitCodec.decode(it.state) }.getOrNull() }
+            ?.fitInto(boardArea) ?: return false
         if (snapshot.fox.isEmpty() && snapshot.owl.isEmpty() && snapshot.phase == 0) return false
         if (snapshot.fox.isEmpty() && snapshot.owl.isEmpty()) return false
         phase = if (snapshot.phase == 1) Phase.OWL_DRAW else Phase.FOX_DRAW
@@ -74,7 +85,12 @@ class BlindPortraitActivity : TogetherActivity() {
             Session(
                 GAME_ID,
                 BlindPortraitCodec.encode(
-                    PortraitSnapshot(if (phase == Phase.OWL_DRAW) 1 else 0, foxStrokes, owlStrokes),
+                    PortraitSnapshot(
+                        if (phase == Phase.OWL_DRAW) 1 else 0,
+                        foxStrokes,
+                        owlStrokes,
+                        Area(0f, 0f, screen.board.width.toFloat(), screen.board.height.toFloat()),
+                    ),
                 ),
             ),
         )
