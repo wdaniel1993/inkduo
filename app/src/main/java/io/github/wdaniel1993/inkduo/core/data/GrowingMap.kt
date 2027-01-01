@@ -220,92 +220,151 @@ object GrowingMapCodec : StateCodec<GrowingMapSnapshot> {
     }
 }
 
-/** A small number set onto the map: its box in board coordinates, top-left corner and side length. */
-data class NumberSpot(val place: Int, val x: Float, val y: Float, val size: Float)
+/**
+ * A small number in a circle set onto the map: the circle's square box in board coordinates, its
+ * top-left corner [x], [y] and the box side [size] (the circle's diameter).
+ */
+data class NumberSpot(val place: Int, val x: Float, val y: Float, val size: Float) {
+    val centreX: Float get() = x + size / 2f
+    val centreY: Float get() = y + size / 2f
+    val radius: Float get() = size / 2f
+}
+
+/** A place's ink in board coordinates: the smallest box that holds all of its points. */
+data class InkBox(val minX: Float, val minY: Float, val maxX: Float, val maxY: Float) {
+    fun centreX(): Float = (minX + maxX) / 2f
+    fun centreY(): Float = (minY + maxY) / 2f
+    /** How far (px, px) is from this box; 0 inside it. */
+    fun distance(px: Float, py: Float): Float {
+        val dx = maxOf(minX - px, 0f, px - maxX)
+        val dy = maxOf(minY - py, 0f, py - maxY)
+        return kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+    }
+}
 
 /**
- * Where the small number of each place sits: next to the place and never on ink. The box of a
- * number is [NumberSpot.size] high and as wide as its digits need; rings of candidate spots
- * circle the place's own bounding box and the first spot that lies inside the board and touches
- * no ink wins, otherwise the one with the least ink.
+ * Where the number of each finished place sits: inside a small white circle beside its place.
+ * The circle's box is [NumberSpot.size] high and wide. Three rules hold at every spot when the
+ * board allows it: the circle touches no ink, it touches no other number's circle, and its centre
+ * is nearer to its own place than to any other place. Rings of candidate spots circle the place's
+ * own bounding box — the eight positions right, left, above, below and the four corners — and the
+ * cheapest candidate wins: leaving the board costs the most, a broken rule the next most, and the
+ * distance from the own place is the tie-break.
  */
 object GrowingMapNumbers {
 
+    /** The circle's diameter for a board: 6 % of its shorter side. */
     fun sizeFor(width: Float, height: Float): Float = minOf(width, height) * 0.06f
 
     /** The numbered places with their spots, in board coordinates. */
     fun spots(state: GrowingMapSnapshot): List<NumberSpot> {
         val size = sizeFor(state.width, state.height)
         val ink = InkIndex(state)
-        return GrowingMapRules.numberedPlaces(state).map { index ->
+        val boxes = state.places.map { inkBox(it.strokes) }
+        val placed = ArrayList<NumberSpot>()
+        for (index in GrowingMapRules.numberedPlaces(state)) {
             val points = state.places[index].strokes.flatMap { it.points }
-            if (points.isEmpty()) return@map NumberSpot(index, 0f, 0f, size)
-            var minX = Float.MAX_VALUE
-            var minY = Float.MAX_VALUE
-            var maxX = -Float.MAX_VALUE
-            var maxY = -Float.MAX_VALUE
-            for (p in points) {
-                minX = minOf(minX, p.x); minY = minOf(minY, p.y)
-                maxX = maxOf(maxX, p.x); maxY = maxOf(maxY, p.y)
+            if (points.isEmpty()) {
+                placed.add(NumberSpot(index, 0f, 0f, size))
+                continue
             }
-            val (x, y) = pick(minX, minY, maxX, maxY, size, state.width, state.height, ink)
-            NumberSpot(index, x, y, size)
+            val own = boxes[index] ?: continue
+            val (x, y) = pick(own, boxes, placed, size, state.width, state.height, ink)
+            placed.add(NumberSpot(index, x, y, size))
         }
+        return placed
+    }
+
+    /** The box of one place's strokes, or null when there are none. */
+    private fun inkBox(strokes: List<Stroke>): InkBox? {
+        val points = strokes.flatMap { it.points }
+        if (points.isEmpty()) return null
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (p in points) {
+            minX = minOf(minX, p.x); minY = minOf(minY, p.y)
+            maxX = maxOf(maxX, p.x); maxY = maxOf(maxY, p.y)
+        }
+        return InkBox(minX, minY, maxX, maxY)
     }
 
     /**
-     * The best spot around the box: rings of growing gaps, each with the eight positions right,
-     * left, above, below and the four corners. The first ring with a spot that is inside the board
-     * and touches no ink ends the search; without one the spot with the least ink wins. The box is
-     * a square of [size] padded by 0.3 x size on every side for the ink test — that padding also
-     * covers the wider glyph of a two-digit number (about 0.56 x size per digit).
+     * The spot around [own]: every ring of [RINGS] gaps with its eight positions is tried and the
+     * cheapest wins, ties going to the earlier ring. The circle is tested as its square box padded
+     * by 0.3 x [size] on every side, which also covers the wider two-digit number.
      */
     fun pick(
-        minX: Float, minY: Float, maxX: Float, maxY: Float,
+        own: InkBox, boxes: List<InkBox?>, placed: List<NumberSpot>,
         size: Float, boardW: Float, boardH: Float, ink: InkIndex,
     ): Pair<Float, Float> {
-        val cx = (minX + maxX) / 2f
-        val cy = (minY + maxY) / 2f
-        var bestX = maxX + size * 0.35f
+        val cx = own.centreX()
+        val cy = own.centreY()
+        var bestX = own.maxX + size * 0.35f
         var bestY = cy - size / 2f
         var bestCost = Float.MAX_VALUE
         for (ring in RINGS) {
             val gap = size * ring
-            val leftX = minX - gap - size
-            val rightX = maxX + gap
-            val aboveY = minY - gap - size
-            val belowY = maxY + gap
+            val leftX = own.minX - gap - size
+            val rightX = own.maxX + gap
+            val aboveY = own.minY - gap - size
+            val belowY = own.maxY + gap
             val midY = cy - size / 2f
-            val upperY = minY - size * 0.5f
-            val lowerY = maxY + size * 0.5f - size
+            val upperY = own.minY - size * 0.5f
+            val lowerY = own.maxY + size * 0.5f - size
             val midX = cx - size / 2f
             for (i in 0 until 8) {
                 val x = when (i) { 0, 4, 6 -> rightX; 1, 5, 7 -> leftX; else -> midX }
                 val y = when (i) { 0, 1 -> midY; 2 -> aboveY; 3 -> belowY; 4, 5 -> upperY; else -> lowerY }
-                val cost = costAt(x, y, size, boardW, boardH, ink)
+                val cost = costAt(x, y, size, boardW, boardH, ink, own, boxes, placed)
                 if (cost < bestCost) {
                     bestCost = cost
                     bestX = x
                     bestY = y
                 }
             }
-            if (bestCost == 0f) break
         }
         return bestX to bestY
     }
 
-    private val RINGS = floatArrayOf(0.35f, 0.9f, 1.7f, 2.8f, 4.2f)
+    private val RINGS = floatArrayOf(0.35f, 0.9f, 1.7f, 2.8f, 4.2f, 6f)
 
-    /** Outside the board costs a million, every stroke the box touches costs one. */
-    private fun costAt(x: Float, y: Float, size: Float, boardW: Float, boardH: Float, ink: InkIndex): Float {
+    /** Leaving the board costs the most, then a broken rule; the own distance breaks ties. */
+    private const val OUTSIDE = 1e9f
+    private const val RULE = 1e7f
+    /** Two number circles stay this many diameters apart: they never touch. */
+    private const val NUMBER_GAP = 1.15f
+
+    private fun costAt(
+        x: Float, y: Float, size: Float, boardW: Float, boardH: Float, ink: InkIndex,
+        own: InkBox, boxes: List<InkBox?>, placed: List<NumberSpot>,
+    ): Float {
         var cost = 0f
         val outX = maxOf(0f, -x) + maxOf(0f, x + size - boardW)
         val outY = maxOf(0f, -y) + maxOf(0f, y + size - boardH)
-        if (boardW > 0f && boardH > 0f && (outX > 0f || outY > 0f)) cost += 1_000_000f + outX + outY
+        if (boardW > 0f && boardH > 0f && (outX > 0f || outY > 0f)) cost += OUTSIDE + outX + outY
         val m = size * 0.3f
         val left = x - m; val top = y - m; val right = x + size + m; val bottom = y + size + m
-        cost += ink.strokesCrossing(left, top, right, bottom).toFloat()
-        return cost
+        cost += ink.strokesCrossing(left, top, right, bottom) * RULE
+        val cx = x + size / 2f
+        val cy = y + size / 2f
+        for (s in placed) {
+            val dx = cx - s.centreX
+            val dy = cy - s.centreY
+            val need = size * NUMBER_GAP
+            if (dx * dx + dy * dy < need * need) cost += RULE
+        }
+        // Nearer to its own place than to any other: a candidate that is closer to another
+        // place's ink than to its own breaks the rule.
+        val ownD = own.distance(cx, cy)
+        var nearer = 0
+        for (b in boxes) {
+            if (b == null || b === own) continue
+            if (b.distance(cx, cy) <= ownD + 1e-3f) nearer++
+        }
+        cost += nearer * RULE
+        return cost + ownD
     }
 
     /**

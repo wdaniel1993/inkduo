@@ -64,6 +64,8 @@ class GrowingMapActivity : TogetherActivity() {
     private var numberSpots: List<NumberSpot> = emptyList()
     private var spotsState: GrowingMapSnapshot? = null
     private var numberPaint: Paint? = null
+    private var numberFill: Paint? = null
+    private var numberRing: Paint? = null
     private var numberPaintSize = 0f
     private var tools = LineTools()
     private var erasing = false
@@ -330,22 +332,37 @@ class GrowingMapActivity : TogetherActivity() {
         canvas.drawLine(w * 0.04f, h * 0.94f, w * 0.96f, h * 0.94f, guide)
     }
 
-    /** The small number next to every finished place, never on ink. Uses the spots of the last rebuild. */
+    /** The small number next to every finished place, never on ink: a white disc with a ring. */
     private fun drawNumbers(canvas: Canvas) {
         val w = board.width.toFloat()
         val h = board.height.toFloat()
         if (w <= 0f || h <= 0f || numberSpots.isEmpty()) return
         val size = GrowingMapNumbers.sizeFor(w, h)
-        val paint = numberPaint?.takeIf { numberPaintSize == size } ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = size
-            typeface = Design.typeface(this@GrowingMapActivity, 600)
-        }.also {
-            numberPaint = it
+        if (numberPaint == null || numberPaintSize != size) {
+            numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = size * NUMBER_TEXT_SHARE
+                textAlign = Paint.Align.CENTER
+                typeface = Design.typeface(this@GrowingMapActivity, 600)
+            }
+            numberFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+            numberRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = maxOf(1.6f * density, size * 0.07f)
+            }
             numberPaintSize = size
         }
+        val text = numberPaint ?: return
+        val fill = numberFill ?: return
+        val ring = numberRing ?: return
         for (spot in numberSpots) {
-            canvas.drawText((spot.place + 1).toString(), spot.x, spot.y + spot.size * 0.78f, paint)
+            val r = spot.radius
+            val cx = spot.centreX
+            val cy = spot.centreY
+            canvas.drawCircle(cx, cy, r, fill)
+            canvas.drawCircle(cx, cy, r - ring.strokeWidth / 2f, ring)
+            canvas.drawText((spot.place + 1).toString(), cx, cy + text.textSize * 0.36f, text)
         }
     }
 
@@ -661,6 +678,8 @@ class GrowingMapActivity : TogetherActivity() {
         /** The gallery picture a growing round continues (absent for a new map). */
         const val EXTRA_GROW_ID = "growMapPicture"
         private const val ERASE_DP = 24f
+        /** The digit's height inside its number circle: 66 % of the circle's diameter. */
+        private const val NUMBER_TEXT_SHARE = 0.66f
         private const val PICTURE_W = 1200f
         private const val PICTURE_H = 1800f
     }

@@ -347,6 +347,57 @@ class GrowingMapTest {
         )
     }
 
+    @Test
+    fun sixteenClosePlacesGetCirclesThatTouchNoInkAndNoOtherNumber() {
+        // Sixteen small places packed on a 4 x 4 grid — 90 px between two boxes, the circles are
+        // 60 px wide on this board — the crowded case where two numbers used to run together.
+        val places = (0 until 16).map { i ->
+            val x = 150f + (i % 4) * 120f
+            val y = 150f + (i / 4) * 160f
+            place(box(x, y, x + 30f, y + 30f), rumour = line(10f, 10f, 40f, 10f))
+        }
+        val state = snapshot(*places.toTypedArray(), target = 16)
+        val spots = GrowingMapNumbers.spots(state)
+        assertEquals(16, spots.size)
+        assertEquals((0 until 16).toList(), spots.map { it.place })
+        val ink = GrowingMapNumbers.InkIndex(state)
+        fun boxDistance(px: Float, py: Float, i: Int): Float {
+            val pts = places[i].strokes.flatMap { it.points }
+            val minX = pts.minOf { it.x }; val maxX = pts.maxOf { it.x }
+            val minY = pts.minOf { it.y }; val maxY = pts.maxOf { it.y }
+            val dx = maxOf(minX - px, 0f, px - maxX)
+            val dy = maxOf(minY - py, 0f, py - maxY)
+            return kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        }
+        for (spot in spots) {
+            val n = spot.place + 1
+            assertTrue("number $n inside the board: ${spot.x}, ${spot.y}", spot.x >= 0f && spot.y >= 0f && spot.x + spot.size <= state.width && spot.y + spot.size <= state.height)
+            assertEquals(
+                "number $n touches no ink",
+                0, ink.strokesCrossing(spot.x, spot.y, spot.x + spot.size, spot.y + spot.size),
+            )
+            val own = boxDistance(spot.centreX, spot.centreY, spot.place)
+            for (j in 0 until 16) {
+                if (j == spot.place) continue
+                assertTrue(
+                    "number $n is nearer its own place ($own px) than place ${j + 1} (${boxDistance(spot.centreX, spot.centreY, j)} px)",
+                    own < boxDistance(spot.centreX, spot.centreY, j),
+                )
+            }
+        }
+        // No two number circles touch.
+        for (a in spots.indices) for (b in a + 1 until spots.size) {
+            val dx = spots[a].centreX - spots[b].centreX
+            val dy = spots[a].centreY - spots[b].centreY
+            val d = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            assertTrue(
+                "numbers ${spots[a].place + 1} and ${spots[b].place + 1} do not touch: $d px apart, radii ${spots[a].radius} + ${spots[b].radius}",
+                d >= spots[a].radius + spots[b].radius,
+            )
+        }
+        assertEquals("every number sits in its own spot", 16, spots.map { it.centreX to it.centreY }.toSet().size)
+    }
+
     // ---------- composition ----------
 
     @Test
