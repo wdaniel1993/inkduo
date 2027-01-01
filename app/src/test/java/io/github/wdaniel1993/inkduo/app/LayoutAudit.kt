@@ -12,7 +12,7 @@ import android.widget.TextView
  */
 object LayoutAudit {
 
-    fun check(name: String, root: View, realWidthDp: Float? = null): List<String> {
+    fun check(name: String, root: View, realWidthDp: Float? = null, minButtonDp: Float = 88f): List<String> {
         val issues = ArrayList<String>()
         // A phone narrower than 600 dp is scaled up to 600 logical dp; limits hold on its real width.
         val realFactor = if (realWidthDp == null || realWidthDp >= InkActivity.BASE_WIDTH_DP) 1f else realWidthDp / InkActivity.BASE_WIDTH_DP
@@ -49,9 +49,11 @@ object LayoutAudit {
             if (v is android.widget.Button && v.height > 0 && v.visibility == View.VISIBLE) {
                 val hDp = v.height / v.resources.displayMetrics.density
                 // Ui.dp truncates to whole px, so a correct 88 dp button is exactly
-                // (88 * density).toInt() px; that is the limit, at every density.
-                if (v.height < (88f * v.resources.displayMetrics.density).toInt()) {
-                    issues.add("$name BUTTON HEIGHT ${"%.1f".format(hDp)} dp < 88 dp: '${v.text}'")
+                // (88 * density).toInt() px; that is the limit, at every density. A short page
+                // may lower its pad buttons and Undo to ShortPage.MIN_ROW_DP (the caller passes
+                // that floor); every other screen keeps the 88 dp floor.
+                if (v.height < (minButtonDp * v.resources.displayMetrics.density).toInt()) {
+                    issues.add("$name BUTTON HEIGHT ${"%.1f".format(hDp)} dp < ${minButtonDp.toInt()} dp: '${v.text}'")
                 }
                 if (hDp * realFactor < 47.9f) {
                     issues.add("$name PHONE BUTTON HEIGHT ${"%.1f".format(hDp * realFactor)} real dp < 48 dp: '${v.text}'")

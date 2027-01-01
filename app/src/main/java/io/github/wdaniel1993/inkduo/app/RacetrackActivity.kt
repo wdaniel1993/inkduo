@@ -75,6 +75,18 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
 
     private val narrow: Boolean get() = resources.displayMetrics.widthPixels / resources.displayMetrics.density < 680f
 
+    /**
+     * On a short page (600 x 800 dp — every window wider than tall included) the pad rows and the
+     * Undo row go lower so the track keeps at least 45 % of the page height; a taller phone keeps
+     * its 88 dp pad.
+     */
+    override val compactPage: Boolean get() = narrow && ShortPage.isShort(pageHeightDp)
+
+    /** The pad and Undo row height: 88 dp normally, lower on a short page (down to 56 dp). */
+    private val padRowDp: Int get() = ShortPage.rowDp(pageHeightDp, chromeDp(PAD_ROWS, ShortPage.PAD_GAP_DP.toFloat()), PAD_ROWS, ShortPage.PAD_GAP_DP.toFloat())
+
+    override fun toolRowHeightDp(): Int = if (compactPage) padRowDp else Ui.CONTROL_DP
+
     /** On a phone the cards give way to the pad; the turn then lives in the status line. */
     override val showDuelHeader: Boolean get() = !narrow
 
@@ -284,6 +296,8 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
 
     override fun belowBoard(): View? {
         if (!narrow) return null
+        val rowDp = if (compactPage) padRowDp else PAD_BUTTON_DP
+        val gapDp = if (compactPage) ShortPage.PAD_GAP_DP else 8
         val pad = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             tag = PAD_TAG
@@ -341,13 +355,13 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
                     }
                 }
                 b.alpha = 1f
-                val lp = LinearLayout.LayoutParams(0, Design.dp(this, PAD_BUTTON_DP), 1f)
+                val lp = LinearLayout.LayoutParams(0, Design.dp(this, rowDp), 1f)
                 if (col > 0) lp.marginStart = Design.dp(this, 8)
                 line.addView(b, lp)
                 padButtons.add(b)
             }
             pad.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                if (row > 0) topMargin = Design.dp(this@RacetrackActivity, 8)
+                if (row > 0) topMargin = Design.dp(this@RacetrackActivity, gapDp)
             })
         }
         return pad
@@ -439,6 +453,8 @@ class RacetrackActivity : BoardGameActivity<RacetrackState, RacetrackMove>() {
         const val DRAW_TAG = "racetrack.drawOwn"
         const val PAD_TAG = "racetrack.pad"
         const val PAD_BUTTON_DP = 88
+        /** The pad is three rows of three buttons. */
+        const val PAD_ROWS = 3
         const val REQUEST_DRAW = 41
 
         private const val KEY_TRACK = "racetrackTrack"

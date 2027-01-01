@@ -289,10 +289,46 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         super.onDestroy()
     }
 
+    /** The page height in dp a short page is decided by (the logical page, not the window). */
+    protected val pageHeightDp: Float get() = resources.displayMetrics.heightPixels / resources.displayMetrics.density
+
+    /**
+     * True on a short page (600 x 800 dp, and every window wider than tall, whose page is that
+     * 600 x 800 column) where a game lowers its own controls so the board keeps its share of the
+     * page. Nothing changes on a taller page.
+     */
+    protected open val compactPage: Boolean get() = false
+
+    /**
+     * Everything on the page that is not the board, the [rows] pad rows and the Undo row, in dp:
+     * the page's margins, the header, the status line, the gap above the Undo row and the
+     * test-build timing label. The pad rows and the Undo row take the rest ([ShortPage.rowDp]).
+     */
+    protected fun chromeDp(rows: Int, padGapDp: Float): Float {
+        val compact = compactPage
+        var chrome = (if (compact) ShortPage.MARGIN_TOP_DP + ShortPage.MARGIN_BOTTOM_DP else Design.MARGIN_DP + Design.GAP_DP).toFloat()
+        chrome += 88f // the header row
+        chrome += (if (compact) ShortPage.STATUS_DP else 56).toFloat() // the status line
+        chrome += if (compact) 0f else 6f // the gap above the Undo row
+        if (timing != null) chrome += if (compact) ShortPage.TIMING_DP else 37.9f
+        return chrome
+    }
+
+    /** The height of the Undo row: 92 dp normally, lower on a short page. */
+    protected open fun toolRowHeightDp(): Int = Ui.CONTROL_DP
+
     private fun buildUi(): View {
+        val compact = compactPage
+        // Decided before the pad is built: the pad heights depend on it.
+        timing = Ui.debugLabel(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.MARGIN_DP), Design.dp(this@BoardGameActivity, Design.GAP_DP))
+            setPadding(
+                Design.dp(this@BoardGameActivity, Design.MARGIN_DP),
+                Design.dp(this@BoardGameActivity, if (compact) ShortPage.MARGIN_TOP_DP else Design.MARGIN_DP),
+                Design.dp(this@BoardGameActivity, Design.MARGIN_DP),
+                Design.dp(this@BoardGameActivity, if (compact) ShortPage.MARGIN_BOTTOM_DP else Design.GAP_DP),
+            )
         }
         val header = Design.header(
             this,
@@ -342,7 +378,7 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
             gravity = Gravity.CENTER
             tag = STATUS_TAG
         }
-        root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
+        root.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, if (compact) ShortPage.STATUS_DP else 56)))
 
         board = InkBoardView(this)
         root.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -351,10 +387,10 @@ abstract class BoardGameActivity<S, M> : InkActivity() {
         undoButton = Ui.button(this, getString(R.string.button_undo)) { undo() }
         newGameButton = Ui.button(this, getString(R.string.button_new_game)) { confirmNewGame() }
         newGameButton.visibility = View.GONE
-        val row = Ui.buttonRow(this, undoButton, newGameButton)
+        val row = Ui.buttonRow(this, toolRowHeightDp(), undoButton, newGameButton)
         extraButtons(row)
-        root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, 6) })
-        timing = Ui.debugLabel(this)?.also { label ->
+        root.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@BoardGameActivity, if (compact) 0 else 6) })
+        timing?.also { label ->
             root.addView(label, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         return root
