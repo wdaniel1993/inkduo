@@ -1,0 +1,624 @@
+package io.github.wdaniel1993.inkduo.app
+
+import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import io.github.wdaniel1993.inkduo.R
+import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapCodec
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapCompose
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapNumbers
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapPrompts
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapRules
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapSnapshot
+import io.github.wdaniel1993.inkduo.core.data.MapStep
+import io.github.wdaniel1993.inkduo.core.data.Session
+import io.github.wdaniel1993.inkduo.core.game.DrawnStroke
+import io.github.wdaniel1993.inkduo.core.game.InkLine
+import io.github.wdaniel1993.inkduo.core.game.InkStyle
+import io.github.wdaniel1993.inkduo.core.game.LineTools
+import io.github.wdaniel1993.inkduo.core.ink.InkPoint
+import io.github.wdaniel1993.inkduo.core.ink.Stroke
+import java.util.Random
+
+/**
+ * Growing Map / "Wachsende Karte" (Together): one shared map. Fox draws the coast with one closed
+ * line; then every turn has two steps — draw a place anywhere on the map, and write a rumour about
+ * it in the strip below. The other player sees that rumour at the top and draws a place that
+ * answers it. Nothing is secret, so there is no handover page: only the active player's card
+ * changes. After eight places the map is named and saved to the gallery with its rumours; from
+ * the gallery it can keep growing, four places at a time, up to sixteen.
+ */
+class GrowingMapActivity : TogetherActivity() {
+
+    private lateinit var board: InkBoardView
+    private lateinit var banner: RumourBannerView
+    private lateinit var cards: List<PlayerCardView>
+    private lateinit var prompt: TextView
+    private lateinit var status: TextView
+    private lateinit var revealBox: FrameLayout
+    private lateinit var pen: PenSession
+    private var ideaButton: Button? = null
+    private var undoButton: Button? = null
+    private var redoButton: Button? = null
+    private var eraserButton: Button? = null
+    private var doneButton: Button? = null
+    private var timing: TextView? = null
+
+    private var state = GrowingMapSnapshot()
+    private var tools = LineTools()
+    private var erasing = false
+    private var finished = false
+    private var asking = false
+    /** The gallery picture being grown (null for a new map). */
+    private var growPictureId: Long? = null
+    private var growTitle: String? = null
+    private var picture: GalleryPicture? = null
+    private val random = Random()
+    private val deviceLanguage: String get() = resources.configuration.locales[0].language
+    private val density get() = resources.displayMetrics.density
+
+    /** For tests: the map as it stands (with the lines of the step being played merged in). */
+    internal val currentState: GrowingMapSnapshot get() = liveState()
+    internal val currentStep: MapStep get() = state.step
+    internal val currentPicture: GalleryPicture? get() = picture
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startSession()
+        val root = FrameLayout(this)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                Design.dp(this@GrowingMapActivity, Design.MARGIN_DP), Design.dp(this@GrowingMapActivity, 24),
+                Design.dp(this@GrowingMapActivity, Design.MARGIN_DP), Design.dp(this@GrowingMapActivity, Design.GAP_DP),
+            )
+        }
+        column.addView(
+            Design.header(
+                this,
+                getString(R.string.title_growingmap),
+                onBack = { finish() },
+                onHelp = null,
+                onRestart = { restartFromMenu() },
+                onRules = { RuleCard.show(this, GAME_ID) },
+                onMenu = { Design.gameMenu(this, pen, onRestart = { restartFromMenu() }, onRules = { RuleCard.show(this, GAME_ID) }, onBack = { finish() }) },
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+        )
+        cards = listOf(PlayerCardView(this), PlayerCardView(this))
+        column.addView(
+            rowOf(this, cards[0], cards[1]),
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 132)).apply { topMargin = Design.dp(this@GrowingMapActivity, Design.GAP_DP) },
+        )
+        // The rumour the other player wrote sits at the top, with "Give me an idea" beside it.
+        val bannerRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        banner = RumourBannerView(this)
+        bannerRow.addView(banner, LinearLayout.LayoutParams(0, Design.dp(this, 88), 1f))
+        val idea = Ui.button(this, getString(R.string.map_idea)) { giveIdea() }
+        ideaButton = idea
+        bannerRow.addView(
+            idea,
+            LinearLayout.LayoutParams(WRAP_CONTENT, Design.dp(this, 88)).apply { marginStart = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 2) },
+        )
+        column.addView(bannerRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 2) })
+        prompt = FitLabel(this, 27f, 600).apply {
+            gravity = Gravity.CENTER
+            maxLines = 2
+            tag = PROMPT_TAG
+        }
+        column.addView(
+            prompt,
+            LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 68)).apply { topMargin = Design.dp(this@GrowingMapActivity, Design.GAP_DP / 4) },
+        )
+        status = Design.text(this, 23f, 500).apply {
+            gravity = Gravity.CENTER
+            tag = BoardGameActivity.STATUS_TAG
+        }
+        column.addView(status, LinearLayout.LayoutParams(MATCH_PARENT, Design.dp(this, 56)))
+        board = InkBoardView(this)
+        column.addView(board, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val undo = Ui.iconButton(this, R.drawable.ic_undo, getString(R.string.button_undo)) { onUndo() }
+        val redo = Ui.iconButton(this, R.drawable.ic_redo, getString(R.string.button_redo)) { onRedo() }
+        val eraser = Ui.button(this, getString(R.string.button_eraser)) { setErasing(!erasing) }
+        val done = Ui.button(this, getString(R.string.button_done)) { onDone() }
+        undoButton = undo
+        redoButton = redo
+        eraserButton = eraser
+        doneButton = done
+        column.addView(Ui.buttonRow(this, undo, redo, eraser, done), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        timing = Ui.debugLabel(this)?.also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        revealBox = FrameLayout(this).apply { visibility = View.GONE }
+        root.addView(revealBox, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        pen = PenSession(this, board)
+        pen.chrome = listOf(status, prompt, banner, cards[0], cards[1]) + listOfNotNull(timing)
+        pen.onStroke = { stroke -> if (erasing) eraseStroke(stroke) else onStroke(stroke) }
+        pen.onEraseStroke = { stroke -> eraseStroke(stroke) }
+        pen.onTiming = { ms -> showTiming(ms) }
+        board.overlay = { canvas -> drawNumbers(canvas) }
+        pen.onCreate()
+        setContentView(root)
+        insetScreen(root)
+        pen.setPaused(true)
+
+        val growId = intent.getLongExtra(EXTRA_GROW_ID, -1L)
+        if (growId >= 0) {
+            startGrowing(growId)
+        } else if (!restore()) {
+            newGame()
+        }
+        RuleCard.maybeShow(this, GAME_ID)
+    }
+
+    // ---------- game flow ----------
+
+    private fun newGame() {
+        finished = false
+        growPictureId = null
+        growTitle = null
+        picture = null
+        state = GrowingMapRules.newMap(board.width.toFloat(), board.height.toFloat())
+        startStep(emptyList())
+        if (board.width <= 0 || board.height <= 0) board.post { applyBoardSize() }
+    }
+
+    /** The board gets its size only after the first layout; the map's coordinates are board pixels. */
+    private fun applyBoardSize() {
+        if (board.width <= 0 || board.height <= 0) return
+        if (state.width > 0f && state.height > 0f) return
+        state = state.copy(width = board.width.toFloat(), height = board.height.toFloat())
+        rebuildBoard()
+        pen.requestRedraw(full = true, region = null)
+    }
+
+    /** A map from the gallery keeps growing: four more places, the old picture stays until it is done. */
+    private fun startGrowing(id: Long) {
+        val found = store.loadGallery().firstOrNull { it.id == id && it.game == GAME_ID }
+        val map = found?.map
+        if (found == null || map == null || map.places.size >= GrowingMapRules.MAX_PLACES) {
+            newGame()
+            return
+        }
+        finished = false
+        growPictureId = found.id
+        growTitle = found.title
+        picture = null
+        state = GrowingMapRules.grow(map, nextPrompt(usedPrompts()))
+        startStep(emptyList())
+    }
+
+    private fun usedPrompts(): Set<String> = state.places.map { it.prompt }.filter { it.isNotBlank() }.toSet()
+
+    private fun nextPrompt(used: Set<String>): String = GrowingMapPrompts.one(random, deviceLanguage, used)
+
+    /** Starts the step the state is in: its own turn tools, board, banner and chrome. */
+    private fun startStep(initial: List<Stroke>) {
+        setErasing(false)
+        if (state.step == MapStep.NAMING) {
+            tools = LineTools()
+            showNaming()
+            return
+        }
+        val player = GrowingMapRules.playerToMove(state)
+        val turn = turnCode()
+        tools = LineTools().apply { startTurn(player, turn) }
+        initial.forEach { s -> tools.add(InkLine(listOf(s), player, turn)) }
+        rebuildBoard()
+        applyUnderlay()
+        rebuildBanner()
+        updateChrome()
+        save()
+        pen.setSideButtonErase(true)
+        pen.setPaused(false)
+        pen.requestRedraw(full = true, region = null)
+    }
+
+    private fun turnCode(): Int = when (state.step) {
+        MapStep.COAST -> 0
+        MapStep.PLACE -> 1 + 2 * GrowingMapRules.placeInPlay(state)
+        MapStep.RUMOUR -> 2 + 2 * GrowingMapRules.placeInPlay(state)
+        MapStep.NAMING -> 0
+    }
+
+    /** The map with the lines of the step being played merged in (those are not committed yet). */
+    private fun liveState(): GrowingMapSnapshot {
+        val lines = tools.strokes().map { it.stroke }
+        return when (state.step) {
+            MapStep.COAST -> state.copy(coast = lines)
+            MapStep.PLACE -> state.copy(places = state.places.dropLast(1) + state.places.last().copy(strokes = lines))
+            MapStep.RUMOUR -> state.copy(places = state.places.dropLast(1) + state.places.last().copy(rumour = lines))
+            MapStep.NAMING -> state
+        }
+    }
+
+    private fun rebuildBoard() {
+        board.clearStrokes()
+        val live = liveState()
+        for (s in live.coast) board.add(DrawnStroke(InkStyle.SOLID, s))
+        for (place in live.places) for (s in place.strokes) board.add(DrawnStroke(InkStyle.SOLID, s))
+        // Only the rumour being written sits in the strip; finished ones live in the banner and the gallery.
+        if (live.step == MapStep.RUMOUR && live.places.isNotEmpty()) {
+            for (s in live.places.last().rumour) board.add(DrawnStroke(InkStyle.SOLID, s))
+        }
+    }
+
+    private fun applyUnderlay() {
+        board.underlay = if (state.step == MapStep.RUMOUR) { canvas -> drawRumourStrip(canvas) } else null
+    }
+
+    /** The strip below the map where the rumour is written: one ruled line. */
+    private fun drawRumourStrip(canvas: Canvas) {
+        val w = board.width.toFloat()
+        val h = board.height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(90, 90, 90)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * density
+        }
+        canvas.drawLine(w * 0.04f, h * 0.78f, w * 0.96f, h * 0.78f, guide)
+        canvas.drawLine(w * 0.04f, h * 0.94f, w * 0.96f, h * 0.94f, guide)
+    }
+
+    /** The small number next to every finished place, never on ink. */
+    private fun drawNumbers(canvas: Canvas) {
+        val w = board.width.toFloat()
+        val h = board.height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val live = liveState()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = GrowingMapNumbers.sizeFor(w, h)
+            typeface = Design.typeface(this@GrowingMapActivity, 600)
+        }
+        for (spot in GrowingMapNumbers.spots(live)) {
+            canvas.drawText((spot.place + 1).toString(), spot.x, spot.y + spot.size * 0.78f, paint)
+        }
+    }
+
+    private fun rebuildBanner() {
+        val index = GrowingMapRules.placeInPlay(state)
+        val rumour = if ((state.step == MapStep.PLACE || state.step == MapStep.RUMOUR) && index > 0) {
+            state.places[index - 1].rumour
+        } else {
+            emptyList()
+        }
+        banner.strokes = rumour
+        banner.visibility = if (rumour.isEmpty()) View.INVISIBLE else View.VISIBLE
+    }
+
+    private fun updateChrome() {
+        val step = state.step
+        val index = GrowingMapRules.placeInPlay(state)
+        prompt.text = when (step) {
+            MapStep.COAST -> getString(R.string.map_step_coast)
+            MapStep.PLACE -> state.places.getOrNull(index)?.prompt?.takeIf { it.isNotBlank() }
+                ?.let { getString(R.string.prompt_line, it) } ?: getString(R.string.map_step_place)
+            MapStep.RUMOUR -> getString(R.string.map_step_rumour)
+            MapStep.NAMING -> getString(R.string.map_step_name)
+        }
+        prompt.visibility = View.VISIBLE
+        val hint = when (step) {
+            MapStep.COAST -> getString(R.string.map_hint_coast)
+            MapStep.PLACE -> getString(R.string.map_hint_place)
+            MapStep.RUMOUR -> getString(R.string.map_hint_rumour)
+            MapStep.NAMING -> getString(R.string.map_hint_name)
+        }
+        val active = if (step == MapStep.NAMING) null else GrowingMapRules.playerToMove(state)
+        for (p in 0..1) {
+            val on = active == p
+            cards[p].bind(
+                player = p,
+                active = on,
+                turnLine = if (on) getString(R.string.your_turn, hint) else "",
+                badgeText = null,
+            )
+        }
+        ideaButton?.visibility = if (step == MapStep.PLACE) View.VISIBLE else View.INVISIBLE
+        status.text = when (step) {
+            MapStep.COAST, MapStep.NAMING -> ""
+            else -> getString(R.string.map_progress, index + 1, state.target)
+        }
+        val canEdit = step != MapStep.NAMING && !finished && !asking
+        undoButton?.isEnabled = canEdit && tools.canUndo()
+        undoButton?.alpha = if (undoButton?.isEnabled == true) 1f else 0.35f
+        redoButton?.isEnabled = canEdit && tools.canRedo()
+        redoButton?.alpha = if (redoButton?.isEnabled == true) 1f else 0.35f
+        eraserButton?.visibility = if (step == MapStep.NAMING) View.INVISIBLE else View.VISIBLE
+        doneButton?.text = getString(if (step == MapStep.NAMING) R.string.button_name else R.string.button_done)
+    }
+
+    private fun onStroke(stroke: Stroke) {
+        if (finished || asking || state.step == MapStep.NAMING) return
+        if (state.step == MapStep.COAST && tools.strokes().size >= GrowingMapRules.COAST_LINES) {
+            // The coast is one closed line: a second stroke is refused with a message.
+            status.text = getString(R.string.map_coast_one_line)
+            pen.requestRedraw(full = false, region = null)
+            return
+        }
+        tools.add(InkLine(listOf(stroke), GrowingMapRules.playerToMove(state), turnCode()))
+        afterChange()
+    }
+
+    private fun eraseStroke(stroke: Stroke) {
+        if (finished || asking || state.step == MapStep.NAMING) return
+        if (tools.erase(stroke, ERASE_DP * density)) afterChange()
+    }
+
+    private fun onUndo() {
+        if (finished || asking || state.step == MapStep.NAMING) return
+        if (tools.undo()) afterChange()
+    }
+
+    private fun onRedo() {
+        if (finished || asking || erasing || state.step == MapStep.NAMING) return
+        if (tools.redo()) afterChange()
+    }
+
+    private fun afterChange() {
+        rebuildBoard()
+        updateChrome()
+        save()
+        pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun setErasing(on: Boolean) {
+        erasing = on
+        val e = eraserButton ?: return
+        Ui.setOn(e, on)
+        e.setBackground(Design.rounded(this, fill = if (on) Design.INK else Design.PAPER, stroke = Design.INK))
+        e.setTextColor(if (on) Design.PAPER else Design.INK)
+        pen.setInkVisible(!on)
+    }
+
+    private fun refuse(res: Int) {
+        status.text = getString(res)
+        pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun onDone() {
+        if (finished || asking) return
+        when (state.step) {
+            MapStep.COAST -> {
+                val lines = tools.strokes().map { it.stroke }
+                if (lines.isEmpty()) { refuse(R.string.map_need_coast); return }
+                state = state.copy(coast = lines)
+                state = GrowingMapRules.startPlace(state, nextPrompt(usedPrompts()))
+                startStep(emptyList())
+            }
+            MapStep.PLACE -> {
+                val lines = tools.strokes().map { it.stroke }
+                if (lines.isEmpty()) { refuse(R.string.map_need_line); return }
+                state = state.copy(places = state.places.dropLast(1) + state.places.last().copy(strokes = lines))
+                state = GrowingMapRules.toRumour(state)
+                startStep(emptyList())
+            }
+            MapStep.RUMOUR -> {
+                val lines = tools.strokes().map { it.stroke }
+                if (lines.isEmpty()) { refuse(R.string.map_need_rumour); return }
+                state = state.copy(places = state.places.dropLast(1) + state.places.last().copy(rumour = lines))
+                val next = GrowingMapRules.afterRumour(state)
+                state = next
+                if (next.step == MapStep.NAMING && !GrowingMapRules.needsName(next)) {
+                    // A growing map keeps its name: the round ends straight away.
+                    finishMap(growTitle ?: getString(R.string.map_default_title))
+                } else {
+                    startStep(emptyList())
+                }
+            }
+            MapStep.NAMING -> askName()
+        }
+    }
+
+    /** "Give me an idea": a prompt for the place being drawn, shown in the prompt line. */
+    private fun giveIdea() {
+        if (finished || asking || state.step != MapStep.PLACE) return
+        val idea = nextPrompt(usedPrompts())
+        state = state.copy(places = state.places.dropLast(1) + state.places.last().copy(prompt = idea))
+        updateChrome()
+        save()
+        pen.requestRedraw(full = false, region = null)
+    }
+
+    private fun showNaming() {
+        rebuildBoard()
+        applyUnderlay()
+        rebuildBanner()
+        updateChrome()
+        save()
+        pen.setSideButtonErase(false)
+        pen.setPaused(true)
+        pen.requestRedraw(full = true, region = null)
+        askName()
+    }
+
+    private fun askName() {
+        asking = true
+        pen.setPaused(true)
+        val input = Design.dialogField(this).apply {
+            setText(growTitle ?: getString(R.string.map_default_title))
+            setSelection(text.length)
+        }
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this)
+                .setTitle(R.string.map_name_prompt)
+                .setView(Design.wrapDialogField(this, input))
+                .setCancelable(false),
+            positive = R.string.button_name,
+            onPositive = { finishMap(input.text.toString().trim().ifBlank { getString(R.string.map_default_title) }) },
+            negative = R.string.button_cancel,
+            onNegative = {
+                asking = false
+                status.text = getString(R.string.map_step_name)
+                doneButton?.visibility = View.VISIBLE
+                updateChrome()
+            },
+        )
+    }
+
+    /** Puts the finished map into the gallery (replacing the grown one) and shows it on the reveal page. */
+    private fun finishMap(title: String) {
+        asking = false
+        finished = true
+        pen.setPaused(true)
+        pen.setSideButtonErase(false)
+        state = state.copy(step = MapStep.NAMING)
+        val w = PICTURE_W
+        val h = PICTURE_H
+        val composed = GrowingMapCompose.compose(state, w, h, heading = getString(R.string.map_rumours))
+        val saved = GalleryPicture(
+            id = growPictureId ?: store.nextPictureId(),
+            game = GAME_ID,
+            title = title,
+            createdAt = System.currentTimeMillis(),
+            width = w,
+            height = h,
+            layers = composed.layers,
+            notes = composed.notes,
+            map = state,
+        )
+        picture = saved
+        if (growPictureId != null) saver.post { store.replacePicture(saved) } else saver.post { store.addPicture(saved) }
+        saver.post { store.clearSession(GAME_ID) }
+        revealBox.removeAllViews()
+        revealBox.addView(RevealView(this, saved, "") { restart() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        revealBox.visibility = View.VISIBLE
+        updateChrome()
+    }
+
+    private fun restart() {
+        revealBox.removeAllViews()
+        revealBox.visibility = View.GONE
+        saver.post { store.clearSession(GAME_ID) }
+        newGame()
+    }
+
+    private fun restartFromMenu() {
+        val live = liveState()
+        val drawn = live.coast.isNotEmpty() || live.places.any { it.strokes.isNotEmpty() || it.rumour.isNotEmpty() } || finished
+        if (!drawn) {
+            restart()
+            return
+        }
+        GameDialogs.alert(
+            pen,
+            AlertDialog.Builder(this).setMessage(R.string.restart_confirm),
+            positive = R.string.menu_restart,
+            onPositive = { restart() },
+            negative = R.string.button_cancel,
+        )
+    }
+
+    // ---------- saving and restoring ----------
+
+    private fun save() {
+        if (finished) return
+        val snapshot = liveState()
+        val empty = snapshot.coast.isEmpty() && snapshot.places.all { it.strokes.isEmpty() && it.rumour.isEmpty() }
+        if (empty) {
+            saver.post { store.clearSession(GAME_ID) }
+            return
+        }
+        saver.save(Session(GAME_ID, GrowingMapCodec.encode(snapshot)))
+    }
+
+    /** Restores a half-drawn map; false when there is nothing to continue. */
+    private fun restore(): Boolean {
+        val session = store.loadSession(GAME_ID)?.takeIf { it.game == GAME_ID } ?: return false
+        val snapshot = runCatching { GrowingMapCodec.decode(session.state) }.getOrNull() ?: return false
+        val initial: List<Stroke> = when (snapshot.step) {
+            MapStep.COAST -> snapshot.coast
+            MapStep.PLACE -> snapshot.places.last().strokes
+            MapStep.RUMOUR -> snapshot.places.last().rumour
+            MapStep.NAMING -> emptyList()
+        }
+        state = snapshot
+        startStep(initial)
+        return true
+    }
+
+    private fun showTiming(ms: Long) {
+        val label = timing ?: return
+        label.text = getString(R.string.pen_lift_ms, ms)
+        pen.refreshView(label)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        pen.onStart()
+        if (board.width > 0 && board.height > 0) applyBoardSize()
+    }
+
+    override fun onStop() {
+        pen.onStop()
+        save()
+        saver.flush()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        pen.onDestroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val GAME_ID = "growingMap"
+        const val PROMPT_TAG = "mapPrompt"
+        /** The gallery picture a growing round continues (absent for a new map). */
+        const val EXTRA_GROW_ID = "growMapPicture"
+        private const val ERASE_DP = 24f
+        private const val PICTURE_W = 1200f
+        private const val PICTURE_H = 1800f
+    }
+}
+
+/** The other player's rumour at the top of the map: their handwritten line, fitted into the strip. */
+class RumourBannerView(context: Context) : View(context) {
+
+    var strokes: List<Stroke> = emptyList()
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private val palette = InkPalette(resources.displayMetrics.density)
+
+    override fun onDraw(canvas: Canvas) {
+        if (strokes.isEmpty()) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (stroke in strokes) for (p in stroke.points) {
+            minX = minOf(minX, p.x); minY = minOf(minY, p.y)
+            maxX = maxOf(maxX, p.x); maxY = maxOf(maxY, p.y)
+        }
+        if (minX > maxX) return
+        val bw = (maxX - minX).coerceAtLeast(1f)
+        val bh = (maxY - minY).coerceAtLeast(1f)
+        val scale = minOf(w * 0.94f / bw, h * 0.86f / bh)
+        val ox = (w - bw * scale) / 2f - minX * scale
+        val oy = (h - bh * scale) / 2f - minY * scale
+        for (stroke in strokes) {
+            val moved = stroke.points.map { p -> InkPoint(ox + p.x * scale, oy + p.y * scale, p.pressure) }
+            palette.drawPath(canvas, moved, InkStyle.SOLID)
+        }
+    }
+}

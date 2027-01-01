@@ -46,6 +46,11 @@ class Store(context: Context) {
         write("gallery.json", encodeGallery(loadGallery().filter { it.id != id }).stringify())
     }
 
+    /** Replaces the picture with the same id in place (a Growing Map that kept growing). */
+    fun replacePicture(picture: GalleryPicture) {
+        write("gallery.json", encodeGallery(loadGallery().map { if (it.id == picture.id) picture else it }).stringify())
+    }
+
     /**
      * Imports pictures from a backup: merges them into the gallery and skips the pictures that
      * are already there, so importing the same backup twice adds no duplicates. Returns how many

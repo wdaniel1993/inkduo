@@ -10,6 +10,7 @@ import android.widget.ScrollView
 import android.widget.Toast
 import io.github.wdaniel1993.inkduo.R
 import io.github.wdaniel1993.inkduo.core.data.GalleryPicture
+import io.github.wdaniel1993.inkduo.core.data.GrowingMapRules
 import io.github.wdaniel1993.inkduo.core.data.Store
 import java.text.DateFormat
 import java.util.Date
@@ -173,6 +174,20 @@ class PictureActivity : InkActivity() {
                 val side = Design.dp(this, 8)
                 b.setPadding(side, 0, side, 0)
             }
+        }
+        // A map from the gallery can keep growing while it has room for more places.
+        val map = picture.map
+        if (picture.game == GrowingMapActivity.GAME_ID && map != null && map.places.size < GrowingMapRules.MAX_PLACES) {
+            val grow = Ui.primaryButton(this, getString(R.string.button_keep_growing)) {
+                startActivity(
+                    Intent(this, GrowingMapActivity::class.java).putExtra(GrowingMapActivity.EXTRA_GROW_ID, picture.id),
+                )
+                finish()
+            }
+            column.addView(
+                grow,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Design.dp(this@PictureActivity, Design.GAP_DP) },
+            )
         }
         column.addView(
             Ui.buttonRow(this, 120, share, rename, delete),

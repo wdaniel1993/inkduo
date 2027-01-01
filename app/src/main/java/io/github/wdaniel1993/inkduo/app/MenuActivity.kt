@@ -253,6 +253,9 @@ class MenuActivity : InkActivity() {
                     s.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS &&
                         (s.turn > 0 || s.pictures.any { it.drawing.isNotEmpty() || it.guess.isNotEmpty() })
                 }
+                "growingMap" -> io.github.wdaniel1993.inkduo.core.data.GrowingMapCodec.decode(state).let { s ->
+                    s.coast.isNotEmpty() || s.places.any { it.strokes.isNotEmpty() || it.rumour.isNotEmpty() }
+                }
                 "bridgeBuilders2" -> io.github.wdaniel1993.inkduo.games.bridge.BridgeCodec.decode(state).let { s -> s.level > 0 || s.beams.isNotEmpty() }
                 else -> false
             }
@@ -311,6 +314,10 @@ class MenuActivity : InkActivity() {
                 "oneLineEach" -> io.github.wdaniel1993.inkduo.core.data.OneLineEachCodec.decode(session.state).let { if (it.lines.size >= 12) null else it.lines.size % 2 }
                 "whatIsIt" -> io.github.wdaniel1993.inkduo.core.data.WhatIsItCodec.decode(session.state).let {
                     if (it.turn < io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.TURNS) io.github.wdaniel1993.inkduo.core.data.WhatIsItRules.player(it.turn) else null
+                }
+                "growingMap" -> io.github.wdaniel1993.inkduo.core.data.GrowingMapCodec.decode(session.state).let {
+                    if (it.step == io.github.wdaniel1993.inkduo.core.data.MapStep.NAMING) null
+                    else io.github.wdaniel1993.inkduo.core.data.GrowingMapRules.playerToMove(it)
                 }
                 // The bridge is built by both players together: no single player to move.
                 "bridgeBuilders2" -> null
@@ -379,9 +386,14 @@ class MenuActivity : InkActivity() {
                     at += 3
                 }
             }
-            // The Gallery fills the last two columns of the final row.
+            // The Gallery fills the last row: both its columns when that row holds one game left
+            // over, otherwise a column of its own beside two games (nine cards, three rows of three).
             val last = rows.removeAt(rows.size - 1)
-            rows.add(listOf(last.first.first(), gallery) to listOf(1f, 2f))
+            if (last.first.size == 1) {
+                rows.add(listOf(last.first.first(), gallery) to listOf(1f, 2f))
+            } else {
+                rows.add((last.first + gallery) to (List(last.first.size) { 1f } + listOf(1f)))
+            }
             grid.rowCount = rows.size
             rows.forEachIndexed { r, (views, weights) ->
                 val row = LinearLayout(this).apply {
@@ -521,6 +533,7 @@ class MenuActivity : InkActivity() {
             GameInfo("blindPortrait", R.string.title_blindportrait, R.string.rules_blindportrait, BlindPortraitActivity::class.java, Group.TOGETHER),
             GameInfo("oneLineEach", R.string.title_onelineeach, R.string.rules_onelineeach, OneLineEachActivity::class.java, Group.TOGETHER),
             GameInfo("whatIsIt", R.string.title_whatisit, R.string.rules_whatisit, WhatIsItActivity::class.java, Group.TOGETHER),
+            GameInfo("growingMap", R.string.title_growingmap, R.string.rules_growingmap, GrowingMapActivity::class.java, Group.TOGETHER),
             GameInfo("bridgeBuilders2", R.string.title_bridge, R.string.rules_bridge, BridgeActivity::class.java, Group.TOGETHER),
         )
 
@@ -614,6 +627,7 @@ class MenuArtView(context: Context) : View(context) {
             R.string.title_blindportrait -> blindPortrait(canvas, cx, cy, s)
             R.string.title_onelineeach -> oneLineEach(canvas, cx, cy, s)
             R.string.title_whatisit -> whatIsItArt(canvas, cx, cy, s)
+            R.string.title_growingmap -> growingMapArt(canvas, cx, cy, s)
             R.string.title_bridge -> bridgeArt(canvas, cx, cy, s)
         }
     }
@@ -739,6 +753,45 @@ class MenuArtView(context: Context) : View(context) {
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText("?", cx + s * 0.20f, cy + s * 0.16f, q)
+    }
+
+    /** Growing Map: a closed coast with numbered places and a small rumour line underneath. */
+    private fun growingMapArt(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        wash(canvas, art.leaf(1), cx - s * 0.30f, cy - s * 0.30f, cx + s * 0.30f, cy + s * 0.20f)
+        val coast = Path().apply {
+            moveTo(cx - s * 0.26f, cy - s * 0.04f)
+            cubicTo(cx - s * 0.30f, cy - s * 0.28f, cx + s * 0.04f, cy - s * 0.34f, cx + s * 0.14f, cy - s * 0.18f)
+            cubicTo(cx + s * 0.26f, cy - s * 0.02f, cx + s * 0.22f, cy + s * 0.14f, cx + s * 0.02f, cy + s * 0.16f)
+            cubicTo(cx - s * 0.16f, cy + s * 0.18f, cx - s * 0.24f, cy + s * 0.12f, cx - s * 0.26f, cy - s * 0.04f)
+        }
+        canvas.drawPath(coast, line)
+        // Three small places inside the coast: a tower, a hut and a tree.
+        val a = cx - s * 0.14f to cy + s * 0.02f
+        canvas.drawRect(a.first - s * 0.05f, a.second - s * 0.12f, a.first + s * 0.05f, a.second, line)
+        canvas.drawLine(a.first, a.second - s * 0.12f, a.first, a.second - s * 0.19f, line)
+        val b = cx + s * 0.08f to cy - s * 0.06f
+        canvas.drawRect(b.first - s * 0.06f, b.second - s * 0.08f, b.first + s * 0.06f, b.second, line)
+        canvas.drawLine(b.first - s * 0.07f, b.second - s * 0.08f, b.first, b.second - s * 0.16f, line)
+        canvas.drawLine(b.first + s * 0.07f, b.second - s * 0.08f, b.first, b.second - s * 0.16f, line)
+        val c = cx - s * 0.02f to cy + s * 0.16f
+        canvas.drawLine(c.first, c.second, c.first, c.second - s * 0.10f, line)
+        canvas.drawCircle(c.first, c.second - s * 0.14f, s * 0.05f, line)
+        // The small numbers next to them.
+        val num = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Design.INK
+            textSize = s * 0.11f
+            typeface = Design.typeface(context, 700)
+        }
+        canvas.drawText("1", a.first + s * 0.07f, a.second + s * 0.01f, num)
+        canvas.drawText("2", b.first + s * 0.08f, b.second + s * 0.01f, num)
+        canvas.drawText("3", c.first + s * 0.06f, c.second + s * 0.01f, num)
+        // A handwritten rumour line below the coast.
+        val rumour = Path().apply {
+            moveTo(cx - s * 0.34f, cy + s * 0.32f)
+            cubicTo(cx - s * 0.18f, cy + s * 0.24f, cx - s * 0.08f, cy + s * 0.38f, cx + s * 0.04f, cy + s * 0.31f)
+            cubicTo(cx + s * 0.14f, cy + s * 0.25f, cx + s * 0.24f, cy + s * 0.36f, cx + s * 0.34f, cy + s * 0.30f)
+        }
+        canvas.drawPath(rumour, thin)
     }
 
     private fun wash(canvas: Canvas, res: Int, left: Float, top: Float, right: Float, bottom: Float) {

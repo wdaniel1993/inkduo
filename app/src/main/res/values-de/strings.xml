@@ -378,4 +378,27 @@
     <string name="msg_sprouts_close_dot">Zu nah an einem Punkt</string>
     <string name="msg_sprouts_close_self">Die Linie kommt sich selbst zu nah</string>
     <string name="msg_sprouts_too_short">Die Linie ist zu kurz</string>
+
+    <!-- Growing Map / Wachsende Karte -->
+    <string name="title_growingmap">Wachsende Karte</string>
+    <string name="rules_growingmap">Eine gemeinsame Karte für beide Spieler. Fox zeichnet die Küste mit einer geschlossenen Linie, dann zeichnet jeder Zug einen Ort und schreibt ein Gerücht darüber. Der andere sieht das Gerücht und zeichnet einen Ort, der darauf antwortet. Nach acht Orten gebt ihr der Karte einen Namen; aus der Galerie kann sie weiterwachsen.</string>
+    <string name="map_step_coast">Zeichne die Küste: eine geschlossene Linie.</string>
+    <string name="map_step_place">Zeichne einen Ort, der auf das Gerücht antwortet.</string>
+    <string name="map_step_rumour">Schreibe ein Gerücht darüber.</string>
+    <string name="map_step_name">Gib der Karte einen Namen.</string>
+    <string name="map_hint_coast">Küste zeichnen</string>
+    <string name="map_hint_place">Ort zeichnen</string>
+    <string name="map_hint_rumour">Gerücht schreiben</string>
+    <string name="map_hint_name">Karte benennen</string>
+    <string name="map_progress">Ort %1$d von %2$d</string>
+    <string name="map_coast_one_line">Die Küste ist eine geschlossene Linie. Nimm Rückgängig.</string>
+    <string name="map_need_line">Zeichne zuerst mindestens eine Linie.</string>
+    <string name="map_need_rumour">Schreibe zuerst mindestens ein Wort.</string>
+    <string name="map_need_coast">Zeichne zuerst die Küste.</string>
+    <string name="map_idea">Gib mir eine Idee</string>
+    <string name="map_name_prompt">Name der Karte</string>
+    <string name="map_default_title">Unsere Karte</string>
+    <string name="map_rumours">Gerüchte</string>
+    <string name="button_keep_growing">Weiterwachsen</string>
+    <string name="map_grown_line">Vier weitere Orte, bis zu sechzehn insgesamt.</string>
 </resources>

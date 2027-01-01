@@ -379,4 +379,27 @@
     <string name="msg_sprouts_close_dot">Too close to a dot</string>
     <string name="msg_sprouts_close_self">The line is too close to itself</string>
     <string name="msg_sprouts_too_short">The line is too short</string>
+
+    <!-- Growing Map / Wachsende Karte -->
+    <string name="title_growingmap">Growing Map</string>
+    <string name="rules_growingmap">One shared map for both players. Fox draws the coast with one closed line, then every turn draws one place and writes a rumour about it. The other sees the rumour and draws a place that answers it. After eight places you name the map; from the gallery it can keep growing.</string>
+    <string name="map_step_coast">Draw the coast: one closed line.</string>
+    <string name="map_step_place">Draw a place that answers the rumour.</string>
+    <string name="map_step_rumour">Write a rumour about it.</string>
+    <string name="map_step_name">Name the map.</string>
+    <string name="map_hint_coast">Draw the coast</string>
+    <string name="map_hint_place">Draw a place</string>
+    <string name="map_hint_rumour">Write a rumour</string>
+    <string name="map_hint_name">Name the map</string>
+    <string name="map_progress">Place %1$d of %2$d</string>
+    <string name="map_coast_one_line">The coast is one closed line. Use Undo.</string>
+    <string name="map_need_line">Draw at least one line first.</string>
+    <string name="map_need_rumour">Write at least one word first.</string>
+    <string name="map_need_coast">Draw the coast first.</string>
+    <string name="map_idea">Give me an idea</string>
+    <string name="map_name_prompt">Name the map</string>
+    <string name="map_default_title">Our map</string>
+    <string name="map_rumours">Rumours</string>
+    <string name="button_keep_growing">Keep growing</string>
+    <string name="map_grown_line">Four more places, up to sixteen in total.</string>
 </resources>
